@@ -19,7 +19,7 @@
 # $$
 # N = \begin{cases}
 # r \,, & \mathfrak{g} = \mathfrak{u}(r) \,, \\
-# r + 1 \,, & \mathfrak{g} = \mathfrak{su}(r + 1) \,, \\
+# r + 1 \,, & \mathfrak{g} = \mathfrak{su}(r + 1) \quad (r \ge 1) \,, \\
 # 2r + \varepsilon \,, & \mathfrak{g} = \mathfrak{so}(2r + \varepsilon) \,,
 #   \quad \varepsilon \in \{0, 1\} \,, \\
 # 2r \,, & \mathfrak{g} = \mathfrak{usp}(2r) \,.
@@ -365,9 +365,10 @@ q_e6_os_part  # noqa: B018
 # %% [markdown]
 # ## 8. Dynkin, Affine Dynkin, and $T_\rho^\sigma[G]$ Tail Constructors
 #
-# Finite and untwisted affine Dynkin diagrams are generated with Kac-mark ranks
-# (scaled by an optional integer $k \ge 1$) via `Quiver.affine`,
-# `affine_dynkin_quiver`, `Quiver.from_dynkin`, and `dynkin_quiver`. Linear
+# Finite and untwisted affine Dynkin diagrams are generated with dual
+# Kac-comark ranks $a_i^\vee$ (scaled by an optional integer $k \ge 1$) via
+# `Quiver.affine`, `affine_dynkin_quiver`, `Quiver.from_dynkin`, and
+# `dynkin_quiver`. Linear
 # Gaiotto--Witten boundary theories $T_\rho^\sigma[G]$ parametrized by
 # partitions $(\rho, \sigma)$ of $G^\vee$ and $G$ are constructed via
 # `t_rho_sigma` and its classical shortcuts `Quiver.t_su`, `Quiver.t_so_even`,

@@ -26,7 +26,7 @@ print(
 mqtools v0.8.0 | T[SU(2)] dim_CB: 1 | E6 rank: 6
 ```
 
-All `237` public Python symbols (`51` classes, `185` functions, and `EXCEPTIONAL_ORBITS`) together with all public methods and properties of the `50` domain classes are cataloged in [`docs/llms.txt`](../llms.txt).
+All `237` public Python symbols (`51` classes, comprising `50` domain classes plus `MqtoolsWarning`, `185` functions, and `EXCEPTIONAL_ORBITS`) together with all public methods and properties of the `50` domain classes are cataloged in [`docs/llms.txt`](../llms.txt).
 
 ---
 
@@ -97,7 +97,7 @@ dim_CB = 3 | dim_HB = 3 | balance = Good (excess: {0:0, 1:0})
 
 ## 4. Headless & Interactive Matplotlib Rendering
 
-Plotting functions such as `mq.plot_quiver`, `mq.plot_quivers`, `RootSpace.plot_roots`, `Representation.plot`, and `HasseDiagram.plot` accept three output-control parameters:
+Plotting functions such as `mq.plot_quiver`, `mq.plot_quivers`, `RootSpace.plot_roots`, `Representation.plot_weights`, and `HasseDiagram.plot` accept three output-control parameters:
 
 - `show` (`bool`, default `True`): Calls `plt.show()` when a standalone figure is created (`ax=None`). Under a non-interactive file backend (`MPLBACKEND=Agg`, `pdf`, `svg`), `mqtools` suppresses Matplotlib's non-interactive backend warning and closes the figure handle to prevent memory leaks during batch generation.
 - `filename` / `save_to` (`str | None`, default `None`): Saves the rendered figure to disk (supporting `.png`, `.pdf`, and `.svg`) with `bbox_inches="tight"` at resolution `dpi` (default `300`).

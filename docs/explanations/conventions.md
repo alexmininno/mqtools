@@ -6,11 +6,16 @@ Computational reproducibility across representation theory, nilpotent orbit geom
 
 ## 1. Cartan Matrix Normalization
 
-For a simple Lie algebra $\mathfrak{g}$ of rank $r$ with simple roots $\Delta = \{\alpha_1, \dots, \alpha_r\}$ and bilinear form $(\cdot, \cdot)$ normalized so that long roots satisfy $(\alpha_{\text{long}}, \alpha_{\text{long}}) = 2$, the Cartan matrix $A = (A_{ij})_{1 \le i,j \le r}$ is defined in `mqtools` by
+For a simple Lie algebra $\mathfrak{g}$ of rank $r$ with simple roots $\Delta = \{\alpha_1, \dots, \alpha_r\}$ and invariant bilinear form $(\cdot, \cdot)$, the Cartan matrix $A = (A_{ij})_{1 \le i,j \le r}$ is scale-invariant under rescaling $(\cdot, \cdot)$ and is defined in `mqtools` by
 
 $$
 A_{ij} = \langle \alpha_i, \alpha_j^\vee \rangle = \frac{2(\alpha_i, \alpha_j)}{(\alpha_j, \alpha_j)}, \qquad \alpha_j^\vee = \frac{2\alpha_j}{(\alpha_j, \alpha_j)}. \tag{1}
 $$
+
+Two standard bilinear-form normalizations appear across representation and root-system routines:
+
+- **Short-root normalization** $(\alpha_{\text{short}}, \alpha_{\text{short}}) = 2$: used by `RootSpace.D_int` and `casimir_invariant` when constructing the integer-symmetrized weight metric $G = A^{-1} D_{\text{int}}$.
+- **Long-root normalization** $(\alpha_{\text{long}}, \alpha_{\text{long}}) = 2$: used by `index_of` (so the integer Dynkin index satisfies $l(\text{adj}) = 2h^\vee$ across all simple series) and by 2D Euclidean root/weight plots (`plot_roots`, `plot_weights`).
 
 Under $(1)$, row $i$ of $A$ encodes the expansion of simple root $\alpha_i$ in the basis of fundamental weights $\varpi_1, \dots, \varpi_r$ as
 
@@ -32,7 +37,7 @@ In high-energy physics literature (following Slansky, *Phys. Rept.* **79**, 1981
 
 `mqtools` supports both conventions via `slansky=False` (the Bourbaki default across `RootSpace`, `Representation`, `BranchingEngine`, and `NilpotentOrbit`) and `slansky=True`:
 
-| Series | Bourbaki Convention (`slansky=False`) | Slansky Convention (`slansky=True`) | Permutation $\pi: \text{Bourbaki} \mapsto \text{Slansky}$ |
+| Series | Bourbaki Convention (`slansky=False`) | Slansky Convention (`slansky=True`) | Index Pullback $P$ ($w_i^{\text{S}} = w_{P[i]}^{\text{B}}$) |
 | :--- | :--- | :--- | :--- |
 | $A_n, B_n, C_n, D_n, F_4$ | Standard linear / bifurcated chain | Identical to Bourbaki | Identity |
 | $G_2$ | $\alpha_1$ short, $\alpha_2$ long ($A_{12} = -1, A_{21} = -3$) | $\alpha_1$ long, $\alpha_2$ short ($A_{12} = -3, A_{21} = -1$) | $[1, 0]$ (0-indexed) |
@@ -87,7 +92,7 @@ Comparing $(3)$ and $(4)$ shows that the gauge ranks $k_i$ of a balanced untwist
 - For $B_n^{(1)}$, the dual comarks are $[1, 1, 2, \dots, 2, 1]$ with $\sum a_i^\vee = 2n - 1 = h^\vee(\mathfrak{so}_{2n+1})$.
 - For $C_n^{(1)}$, the dual comarks are $[1, 1, \dots, 1]$ with $\sum a_i^\vee = n + 1 = h^\vee(\mathfrak{usp}_{2n})$.
 - For $F_4^{(1)}$, the dual comarks are $[1, 2, 3, 2, 1]$ with $\sum a_i^\vee = 9 = h^\vee(\mathfrak{f}_4)$.
-- For $G_2^{(1)}$, the dual comarks are $[1, 2, 1]$ with $\sum a_i^\vee = 4 = h^\vee(\mathfrak{g}_2)$.
+- For $G_2^{(1)}$, `kac_marks("G2", dual=True)` returns $(1, 1, 2)$ in Bourbaki node order $(0, 1, 2)$ ($\alpha_1$ short, $\alpha_2$ long), which appears as $[1, 2, 1]$ along the linear quiver chain $0 - 2 \Rightarrow 1$ in `AffineDynkinQuivers`, with $\sum a_i^\vee = 4 = h^\vee(\mathfrak{g}_2)$.
 
 ---
 

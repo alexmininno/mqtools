@@ -569,6 +569,9 @@ SeriesResult.resum(
     grading_var: str | sp.Symbol | None = None,
     order: int | float | None = None,
     max_denom_power: int = 50,
+    strict: bool = False,
+    *,
+    warn: bool = True,
 ) -> SeriesResult | None
 ```
 

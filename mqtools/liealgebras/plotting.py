@@ -1161,6 +1161,96 @@ def plot_dynkin(
     else:
         fig = ax.figure
 
+    try:
+        _render_dynkin_axes(
+            fig=fig,
+            ax=ax,
+            total_nodes=total_nodes,
+            global_pos=global_pos,
+            bonds=bonds,
+            textbook_indices=textbook_indices,
+            removed_set=removed_set,
+            colors=colors,
+            prefer_below_flags=prefer_below_flags,
+            ext_texts=ext_texts,
+            all_x=all_x,
+            all_y=all_y,
+            is_affine=is_affine,
+            show_indices=show_indices,
+            show_legend=show_legend,
+            title=title,
+            filename=filename,
+            dpi=dpi,
+            node_size=node_size,
+            font_size=font_size,
+            edge_hex=edge_hex,
+            edge_width=edge_width,
+            affine_color=affine_color,
+        )
+        if created_fig and show:
+            _safe_plt_show(fig)
+        elif created_fig:
+            plt.close(fig)
+    except BaseException:
+        if created_fig:
+            plt.close(fig)
+        raise
+    return fig if return_fig else None
+
+
+def _render_dynkin_axes(
+    *,
+    fig: Figure,
+    ax: Any,
+    total_nodes: int,
+    global_pos: dict[int, tuple[float, float]],
+    bonds: list[tuple[int, int, int, int]],
+    textbook_indices: list[int],
+    removed_set: set[int],
+    colors: list[Any],
+    prefer_below_flags: list[bool],
+    ext_texts: list[str | None],
+    all_x: list[float],
+    all_y: list[float],
+    is_affine: bool,
+    show_indices: bool,
+    show_legend: bool | None,
+    title: str | None,
+    filename: str | None,
+    dpi: int,
+    node_size: int | float,
+    font_size: int,
+    edge_hex: str,
+    edge_width: float,
+    affine_color: Any,
+) -> None:
+    """Render prepared Dynkin diagram geometry onto `ax` and optionally save.
+
+    Args:
+        fig (Figure): Parent Matplotlib figure.
+        ax (Any): Target Matplotlib axes.
+        total_nodes (int): Total node count across components.
+        global_pos (dict[int, tuple[float, float]]): Node coordinates.
+        bonds (list[tuple[int, int, int, int]]): Directed Cartan bond entries.
+        textbook_indices (list[int]): 1-based (or 0-based affine) node labels.
+        removed_set (set[int]): Deleted textbook node indices.
+        colors (list[Any]): Per-node RGBA fill colors.
+        prefer_below_flags (list[bool]): Below-node label placement hints.
+        ext_texts (list[str | None]): External node annotations.
+        all_x (list[float]): X coordinates of all nodes.
+        all_y (list[float]): Y coordinates of all nodes.
+        is_affine (bool): Whether affine extension roots are rendered.
+        show_indices (bool): Whether to draw node indices inside circles.
+        show_legend (bool | None): Legend visibility flag.
+        title (str | None): Optional axes title.
+        filename (str | None): Optional output image path.
+        dpi (int): Save resolution in dots per inch.
+        node_size (int | float): Node scatter area in `pt^2`.
+        font_size (int): Base font size in points.
+        edge_hex (str): Hex bond stroke color.
+        edge_width (float): Bond stroke width in points.
+        affine_color (Any): Affine node fill color specification.
+    """
     r_node_pt = max(0.5 * math.sqrt(max(float(node_size), 16.0)), 3.0)
     adj_map: dict[int, list[int]] = {i: [] for i in range(total_nodes)}
     for u, v, _, _ in bonds:
@@ -1363,11 +1453,6 @@ def plot_dynkin(
         ax.set_title(title, fontsize=font_size + 1, pad=6)
     if filename is not None:
         fig.savefig(filename, dpi=dpi, bbox_inches="tight")
-    if created_fig and show:
-        _safe_plt_show(fig)
-    elif created_fig:
-        plt.close(fig)
-    return fig if return_fig else None
 
 
 def plot_dynkins(
@@ -1557,15 +1642,19 @@ def plot_dynkins(
 
     if n_panels == 0:
         fig, ax = plt.subplots(figsize=figsize or (5.0, 3.0))
-        ax.axis("off")
-        if title is not None:
-            fig.suptitle(title)
-        if filename is not None:
-            fig.savefig(filename, dpi=dpi, bbox_inches="tight")
-        if show:
-            _safe_plt_show(fig)
-        else:
+        try:
+            ax.axis("off")
+            if title is not None:
+                fig.suptitle(title)
+            if filename is not None:
+                fig.savefig(filename, dpi=dpi, bbox_inches="tight")
+            if show:
+                _safe_plt_show(fig)
+            else:
+                plt.close(fig)
+        except BaseException:
             plt.close(fig)
+            raise
         return fig if return_fig else None
 
     if cols is None:
@@ -1580,6 +1669,113 @@ def plot_dynkins(
         figsize = (4.1 * n_cols, 2.55 * n_rows + (0.45 if title else 0.15))
 
     fig, axes = plt.subplots(n_rows, n_cols, figsize=figsize, squeeze=False)
+    try:
+        _render_dynkins_grid(
+            fig=fig,
+            axes=axes,
+            n_rows=n_rows,
+            n_cols=n_cols,
+            n_panels=n_panels,
+            items=items,
+            panel_titles=panel_titles,
+            aff_list=aff_list,
+            tw_list=tw_list,
+            sl_list=sl_list,
+            idx_list=idx_list,
+            marks_list=marks_list,
+            show_marks=show_marks,
+            comarks=comarks,
+            w_list=w_list,
+            rem_list=rem_list,
+            highlight_nonzero=highlight_nonzero,
+            show_legend=show_legend,
+            title=title,
+            filename=filename,
+            dpi=dpi,
+            node_size=node_size,
+            font_size=font_size,
+            edge_color=edge_color,
+            edge_width=edge_width,
+            node_color=node_color,
+            affine_color=affine_color,
+            nonzero_color=nonzero_color,
+            node_alpha=node_alpha,
+        )
+        if show:
+            _safe_plt_show(fig)
+        else:
+            plt.close(fig)
+    except BaseException:
+        plt.close(fig)
+        raise
+    return fig if return_fig else None
+
+
+def _render_dynkins_grid(
+    *,
+    fig: Figure,
+    axes: Any,
+    n_rows: int,
+    n_cols: int,
+    n_panels: int,
+    items: list[Any],
+    panel_titles: list[str | None],
+    aff_list: list[Any],
+    tw_list: list[Any],
+    sl_list: list[Any],
+    idx_list: list[Any],
+    marks_list: list[Any],
+    show_marks: bool,
+    comarks: bool,
+    w_list: list[Any],
+    rem_list: list[Any],
+    highlight_nonzero: bool,
+    show_legend: bool | None,
+    title: str | None,
+    filename: str | None,
+    dpi: int,
+    node_size: int | float,
+    font_size: int,
+    edge_color: Any,
+    edge_width: float,
+    node_color: Any,
+    affine_color: Any,
+    nonzero_color: Any,
+    node_alpha: float | None,
+) -> None:
+    """Render all panels of `plot_dynkins` onto `axes` and optionally save.
+
+    Args:
+        fig (Figure): Grid Matplotlib figure.
+        axes (Any): 2D array of subplot axes.
+        n_rows (int): Grid row count.
+        n_cols (int): Grid column count.
+        n_panels (int): Active panel count.
+        items (list[Any]): Per-panel Dynkin targets.
+        panel_titles (list[str | None]): Per-panel title overrides.
+        aff_list (list[Any]): Per-panel `affine` flags.
+        tw_list (list[Any]): Per-panel `twist` values.
+        sl_list (list[Any]): Per-panel `slansky` flags.
+        idx_list (list[Any]): Per-panel `show_indices` flags.
+        marks_list (list[Any]): Per-panel `marks` specifications.
+        show_marks (bool): Global `show_marks` alias.
+        comarks (bool): Global `comarks` alias.
+        w_list (list[Any]): Per-panel `weights` sequences.
+        rem_list (list[Any]): Per-panel `removed_nodes` specifications.
+        highlight_nonzero (bool): Non-zero weight highlighting toggle.
+        show_legend (bool | None): Shared legend visibility flag.
+        title (str | None): Optional figure super-title.
+        filename (str | None): Optional output image path.
+        dpi (int): Save resolution in dots per inch.
+        node_size (int | float): Node scatter area in `pt^2`.
+        font_size (int): Base font size in points.
+        edge_color (Any): Bond stroke color specification.
+        edge_width (float): Bond stroke width in points.
+        node_color (Any): Finite node fill color specification.
+        affine_color (Any): Affine node fill color specification.
+        nonzero_color (Any): Non-zero weight node fill color specification.
+        node_alpha (float | None): Optional fill opacity override.
+    """
     flat_axes = [axes[r, c] for r in range(n_rows) for c in range(n_cols)]
 
     any_affine_rendered = False
@@ -1691,11 +1887,6 @@ def plot_dynkins(
     fig.tight_layout()
     if filename is not None:
         fig.savefig(filename, dpi=dpi, bbox_inches="tight")
-    if show:
-        _safe_plt_show(fig)
-    else:
-        plt.close(fig)
-    return fig if return_fig else None
 
 
 def _euclidean_root_basis(
@@ -1978,6 +2169,81 @@ def plot_roots(
     else:
         fig = ax.figure
 
+    try:
+        _render_roots_axes(
+            fig=fig,
+            ax=ax,
+            rs=rs,
+            pos_roots_s=pos_roots_s,
+            b_mat=b_mat,
+            w_mat=w_mat,
+            r=r,
+            use_slansky=use_slansky,
+            show_simple=show_simple,
+            show_highest=show_highest,
+            show_fundamental_weights=show_fundamental_weights,
+            show_chamber=show_chamber,
+            show_shells=show_shells,
+            title=title,
+            filename=filename,
+            dpi=dpi,
+            node_size=node_size,
+            font_size=font_size,
+        )
+        if created_fig and show:
+            _safe_plt_show(fig)
+        elif created_fig:
+            plt.close(fig)
+    except BaseException:
+        if created_fig:
+            plt.close(fig)
+        raise
+    return fig if return_fig else None
+
+
+def _render_roots_axes(
+    *,
+    fig: Figure,
+    ax: Any,
+    rs: RootSpace,
+    pos_roots_s: list[tuple[int, ...]],
+    b_mat: np.ndarray,
+    w_mat: np.ndarray,
+    r: int,
+    use_slansky: bool,
+    show_simple: bool,
+    show_highest: bool,
+    show_fundamental_weights: bool,
+    show_chamber: bool | None,
+    show_shells: bool,
+    title: str | None,
+    filename: str | None,
+    dpi: int,
+    node_size: int | float,
+    font_size: int,
+) -> None:
+    """Render prepared root-system geometry onto `ax` and optionally save.
+
+    Args:
+        fig (Figure): Parent Matplotlib figure.
+        ax (Any): Target Matplotlib axes.
+        rs (RootSpace): Coerced Lie algebra root space.
+        pos_roots_s (list[tuple[int, ...]]): Positive roots in alpha basis.
+        b_mat (np.ndarray): Euclidean simple-root basis matrix.
+        w_mat (np.ndarray): Euclidean fundamental-weight basis matrix.
+        r (int): Rank of `rs`.
+        use_slansky (bool): Whether Slansky ordering is active.
+        show_simple (bool): Whether to highlight simple roots.
+        show_highest (bool): Whether to highlight the highest root.
+        show_fundamental_weights (bool): Whether to draw fundamental weights.
+        show_chamber (bool | None): Weyl chamber shading option.
+        show_shells (bool): Concentric Coxeter shell option.
+        title (str | None): Optional axes title.
+        filename (str | None): Optional output image path.
+        dpi (int): Save resolution in dots per inch.
+        node_size (int | float): Marker area in `pt^2`.
+        font_size (int): Base font size in points.
+    """
     is_simple_alg = " + " not in rs.algebra and rs.algebra not in ("U1", "D2")
     theta_s = rs.highest_root_simple if is_simple_alg else None
 
@@ -2357,11 +2623,6 @@ def plot_roots(
 
     if filename is not None:
         fig.savefig(filename, dpi=dpi, bbox_inches="tight")
-    if created_fig and show:
-        _safe_plt_show(fig)
-    elif created_fig:
-        plt.close(fig)
-    return fig if return_fig else None
 
 
 def _coerce_weight_system_target(
@@ -2592,13 +2853,6 @@ def plot_weights(
         else _DEFAULT_AFFINE_RGBA
     )
 
-    created_fig = ax is None
-    if created_fig:
-        default_fs = (5.6, 2.3) if r == 1 else (5.8, 5.8)
-        fig, ax = plt.subplots(figsize=figsize or default_fs)
-    else:
-        fig = ax.figure
-
     proj = (
         np.array([[1.0, 0.0]], dtype=float)
         if r == 1
@@ -2609,6 +2863,8 @@ def plot_weights(
 
     point_buckets: dict[tuple[float, float], dict[str, Any]] = {}
     for w_tup, mult in weight_map.items():
+        if int(mult) == 0:
+            continue
         vec_r = np.array(w_tup, dtype=float) @ w_mat
         xy = vec_r @ proj
         px, py = float(xy[0]), (0.0 if r == 1 else float(xy[1]))
@@ -2625,6 +2881,100 @@ def plot_weights(
         if w_tup in hw_set:
             point_buckets[key]["is_hw"] = True
 
+    if not point_buckets:
+        raise ValueError(
+            "plot_weights requires a non-empty representation of rank >= 1."
+        )
+
+    created_fig = ax is None
+    if created_fig:
+        default_fs = (5.6, 2.3) if r == 1 else (5.8, 5.8)
+        fig, ax = plt.subplots(figsize=figsize or default_fs)
+    else:
+        fig = ax.figure
+
+    try:
+        _render_weights_axes(
+            fig=fig,
+            ax=ax,
+            rs=rs,
+            r=r,
+            w_mat=w_mat,
+            proj=proj,
+            point_buckets=point_buckets,
+            weight_map=weight_map,
+            dom_list=dom_list,
+            rep_tag=rep_tag,
+            base_rgba=base_rgba,
+            hw_rgba=hw_rgba,
+            show_shells=show_shells,
+            show_labels=show_labels,
+            show_chamber=show_chamber,
+            title=title,
+            filename=filename,
+            dpi=dpi,
+            node_size=node_size,
+            font_size=font_size,
+        )
+        if created_fig and show:
+            _safe_plt_show(fig)
+        elif created_fig:
+            plt.close(fig)
+    except BaseException:
+        if created_fig:
+            plt.close(fig)
+        raise
+    return fig if return_fig else None
+
+
+def _render_weights_axes(
+    *,
+    fig: Figure,
+    ax: Any,
+    rs: RootSpace,
+    r: int,
+    w_mat: np.ndarray,
+    proj: np.ndarray,
+    point_buckets: dict[tuple[float, float], dict[str, Any]],
+    weight_map: dict[tuple[int, ...], int],
+    dom_list: list[tuple[int, ...]],
+    rep_tag: str,
+    base_rgba: Any,
+    hw_rgba: Any,
+    show_shells: bool,
+    show_labels: bool | str,
+    show_chamber: bool,
+    title: str | None,
+    filename: str | None,
+    dpi: int,
+    node_size: int | float,
+    font_size: int,
+) -> None:
+    """Render prepared weight-diagram geometry onto `ax` and optionally save.
+
+    Args:
+        fig (Figure): Parent Matplotlib figure.
+        ax (Any): Target Matplotlib axes.
+        rs (RootSpace): Coerced Lie algebra root space.
+        r (int): Rank of `rs`.
+        w_mat (np.ndarray): Euclidean fundamental-weight basis matrix.
+        proj (np.ndarray): Projection matrix onto 1D/2D plotting plane.
+        point_buckets (dict[tuple[float, float], dict[str, Any]]): Projected
+            weight coordinates and multiplicities.
+        weight_map (dict[tuple[int, ...], int]): Full Dynkin weight map.
+        dom_list (list[tuple[int, ...]]): Dominant weight tuples.
+        rep_tag (str): Representation display label.
+        base_rgba (Any): RGBA fill for non-highest weights.
+        hw_rgba (Any): RGBA fill for highest-weight nodes.
+        show_shells (bool): Whether to draw Weyl-orbit shells.
+        show_labels (bool | str): Weight coordinate label mode.
+        show_chamber (bool): Whether to shade the dominant Weyl chamber.
+        title (str | None): Optional axes title.
+        filename (str | None): Optional output image path.
+        dpi (int): Save resolution in dots per inch.
+        node_size (int | float): Base marker area in `pt^2`.
+        font_size (int): Font size in points.
+    """
     all_pts = [b["xy"] for b in point_buckets.values()]
     xs = [p[0] for p in all_pts]
     ys = [p[1] for p in all_pts]
@@ -2838,11 +3188,6 @@ def plot_weights(
 
     if filename is not None:
         fig.savefig(filename, dpi=dpi, bbox_inches="tight")
-    if created_fig and show:
-        _safe_plt_show(fig)
-    elif created_fig:
-        plt.close(fig)
-    return fig if return_fig else None
 
 
 def _coerce_branching_inputs(
@@ -3175,6 +3520,10 @@ def plot_branching(
     n_levels = len(level_sums)
     max_breadth = max(max(len(ks) for ks in level_keys), 1)
 
+    root_hex = mcolors.to_hex(_parse_color_spec(root_color)[0], keep_alpha=True)
+    br_hex = mcolors.to_hex(_parse_color_spec(branch_color)[0], keep_alpha=True)
+    edge_hex = mcolors.to_hex(_parse_color_spec(edge_color)[0], keep_alpha=True)
+
     created_fig = ax is None
     if created_fig:
         if figsize is None:
@@ -3192,10 +3541,78 @@ def plot_branching(
     else:
         fig = ax.figure
 
-    root_hex = mcolors.to_hex(_parse_color_spec(root_color)[0], keep_alpha=True)
-    br_hex = mcolors.to_hex(_parse_color_spec(branch_color)[0], keep_alpha=True)
-    edge_hex = mcolors.to_hex(_parse_color_spec(edge_color)[0], keep_alpha=True)
+    try:
+        _render_branching_axes(
+            fig=fig,
+            ax=ax,
+            orient=orient,
+            root_sum=root_sum,
+            chain_algs=chain_algs,
+            level_sums=level_sums,
+            level_keys=level_keys,
+            step_edges=step_edges,
+            show_dims=show_dims,
+            show_weights=show_weights,
+            title=title,
+            filename=filename,
+            dpi=dpi,
+            font_size=font_size,
+            root_hex=root_hex,
+            br_hex=br_hex,
+            edge_hex=edge_hex,
+        )
+        if created_fig and show:
+            _safe_plt_show(fig)
+        elif created_fig:
+            plt.close(fig)
+    except BaseException:
+        if created_fig:
+            plt.close(fig)
+        raise
+    return fig if return_fig else None
 
+
+def _render_branching_axes(
+    *,
+    fig: Figure,
+    ax: Any,
+    orient: str,
+    root_sum: RepSum,
+    chain_algs: list[str],
+    level_sums: list[RepSum],
+    level_keys: list[list[Any]],
+    step_edges: list[list[tuple[int, int, int]]],
+    show_dims: bool,
+    show_weights: bool,
+    title: str | None,
+    filename: str | None,
+    dpi: int,
+    font_size: int,
+    root_hex: str,
+    br_hex: str,
+    edge_hex: str,
+) -> None:
+    """Render prepared branching-tree geometry onto `ax` and optionally save.
+
+    Args:
+        fig (Figure): Parent Matplotlib figure.
+        ax (Any): Target Matplotlib axes.
+        orient (str): Tree layout direction (`"horizontal"` or `"vertical"`).
+        root_sum (RepSum): Level-0 parent representation sum.
+        chain_algs (list[str]): Target subalgebra chain labels.
+        level_sums (list[RepSum]): Per-level `RepSum` instances.
+        level_keys (list[list[Any]]): Ordered irrep keys at each level.
+        step_edges (list[list[tuple[int, int, int]]]): Transition edges.
+        show_dims (bool): Append `[d=...]` to node labels.
+        show_weights (bool): Append Dynkin tuples to node labels.
+        title (str | None): Optional figure/axes title.
+        filename (str | None): Optional output image path.
+        dpi (int): Save resolution in dots per inch.
+        font_size (int): Font size in points.
+        root_hex (str): Hex fill color for level-0 nodes.
+        br_hex (str): Hex fill color for branched nodes.
+        edge_hex (str): Hex stroke color for transition arrows.
+    """
     node_coords: list[list[tuple[float, float]]] = []
     for lvl_i, keys_i in enumerate(level_keys):
         cnt = len(keys_i)
@@ -3340,8 +3757,3 @@ def plot_branching(
 
     if filename is not None:
         fig.savefig(filename, dpi=dpi, bbox_inches="tight")
-    if created_fig and show:
-        _safe_plt_show(fig)
-    elif created_fig:
-        plt.close(fig)
-    return fig if return_fig else None

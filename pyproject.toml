@@ -32,6 +32,15 @@ dev = [
     "pytest",
     "ruff",
 ]
+docs = [
+    "mkdocs-material",
+]
+dataframe = [
+    "pandas",
+]
+pandas = [
+    "pandas",
+]
 
 [dependency-groups]
 test = [
@@ -43,6 +52,15 @@ lint = [
 debug = [
     "debugpy",
     "py-spy",
+]
+docs = [
+    "mkdocs-material",
+]
+dataframe = [
+    "pandas",
+]
+pandas = [
+    "pandas",
 ]
 dev = [
     {include-group = "test"},

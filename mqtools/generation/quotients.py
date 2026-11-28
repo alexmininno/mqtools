@@ -10,7 +10,11 @@ from collections.abc import Generator
 from ..core import QuiverNode
 from ..physics import dim_hb as _dim_hb
 from ..quiver import Quiver
-from .dynkin import _format_catalog_html, _format_catalog_summary
+from .dynkin import (
+    _format_catalog_html,
+    _format_catalog_summary,
+    _validate_catalog_init_args,
+)
 
 
 class QuotientQuivers:
@@ -60,19 +64,25 @@ class QuotientQuivers:
                 templates by Weisfeiler--Lehman hash. Defaults to `True`.
             rank_algebra (int | None, optional): Legacy alias for `rank_limit`.
         """
-        if isinstance(min_hb, (str, list)) and algebra is None:
-            algebra = min_hb
-            min_hb = None
-        if rank_limit is None:
-            rank_limit = 10 if rank_algebra is None else rank_algebra
-        self.rank_limit = rank_limit
-        self.min_hb = min_hb
-        self.max_hb = max_hb
-        self.min_cb = min_cb
-        self.max_cb = max_cb
-        self.algebra = algebra
-        self.orthosymplectic = orthosymplectic
-        self.unique = unique
+        (
+            self.rank_limit,
+            self.min_hb,
+            self.max_hb,
+            self.min_cb,
+            self.max_cb,
+            self.algebra,
+        ) = _validate_catalog_init_args(
+            rank_limit,
+            rank_algebra,
+            min_hb,
+            max_hb,
+            min_cb,
+            max_cb,
+            algebra,
+            default_rank=10,
+        )
+        self.orthosymplectic = bool(orthosymplectic)
+        self.unique = bool(unique)
 
     @property
     def rank_algebra(self) -> int:
@@ -92,14 +102,19 @@ class QuotientQuivers:
         bifundamental hypermultiplets carrying unit weight.
 
         Args:
-            n (int): The rank `n` determining the `SU(n)` algebra.
+            n (int): The rank `n` determining the `SU(n)` algebra (`n >= 2`).
 
         Returns:
             Quiver: The `SU(n)` quotient quiver template.
 
         Raises:
+            TypeError: If `n` is not an integer.
             ValueError: If `n < 2`.
         """
+        if isinstance(n, bool) or not isinstance(n, int):
+            raise TypeError(
+                f"n must be an integer >= 2, got {type(n).__name__}: {n!r}."
+            )
         if n < 2:
             raise ValueError("n must be >= 2 for SU(n) quotient quiver")
 
@@ -120,11 +135,23 @@ class QuotientQuivers:
         associated with `C_n` singularities in the moduli space.
 
         Args:
-            n (int): The Cartan rank `n` of the `USp(2n)` algebra.
+            n (int): The Cartan rank `n` of the `USp(2n)` algebra (`n >= 1`).
 
         Returns:
             Quiver: The `USp(2n)` quotient quiver template.
+
+        Raises:
+            TypeError: If `n` is not an integer.
+            ValueError: If `n < 1`.
         """
+        if isinstance(n, bool) or not isinstance(n, int):
+            raise TypeError(
+                f"n must be an integer >= 1, got {type(n).__name__}: {n!r}."
+            )
+        if n < 1:
+            raise ValueError(
+                f"n must be >= 1 for USp(2n) quotient quiver, got {n}."
+            )
         ranks = list(range(1, 2 * n + 1))
         nodes = [QuiverNode(rank=r) for r in ranks]
         edges = [(i, i + 1, 1) for i in range(len(ranks) - 1)]
@@ -139,11 +166,23 @@ class QuotientQuivers:
         the localized subtraction mechanics for `D_n` singularities.
 
         Args:
-            n (int): The Cartan rank `n` of the `SO(2n)` algebra.
+            n (int): The Cartan rank `n` of the `SO(2n)` algebra (`n >= 1`).
 
         Returns:
             Quiver: The `SO(2n)` quotient quiver template.
+
+        Raises:
+            TypeError: If `n` is not an integer.
+            ValueError: If `n < 1`.
         """
+        if isinstance(n, bool) or not isinstance(n, int):
+            raise TypeError(
+                f"n must be an integer >= 1, got {type(n).__name__}: {n!r}."
+            )
+        if n < 1:
+            raise ValueError(
+                f"n must be >= 1 for SO(2n) quotient quiver, got {n}."
+            )
         ranks = list(range(1, 2 * n))
         nodes = [QuiverNode(rank=r) for r in ranks]
         edges = [(i, i + 1, 1) for i in range(len(ranks) - 1)]
@@ -158,12 +197,24 @@ class QuotientQuivers:
         rules for `B_n` type singularities.
 
         Args:
-            n (int): Integer parameter `n` defining the `SO(2n+1)`
-                algebra.
+            n (int): Integer parameter `n` defining the `SO(2n+1)` algebra
+                (`n >= 1`).
 
         Returns:
             Quiver: The `SO(2n+1)` quotient quiver template.
+
+        Raises:
+            TypeError: If `n` is not an integer.
+            ValueError: If `n < 1`.
         """
+        if isinstance(n, bool) or not isinstance(n, int):
+            raise TypeError(
+                f"n must be an integer >= 1, got {type(n).__name__}: {n!r}."
+            )
+        if n < 1:
+            raise ValueError(
+                f"n must be >= 1 for SO(2n+1) quotient quiver, got {n}."
+            )
         ranks = list(range(1, 2 * n + 1))
         nodes = [QuiverNode(rank=r) for r in ranks]
         edges = [(i, i + 1, 1) for i in range(len(ranks) - 1)]
@@ -534,7 +585,7 @@ class QuotientQuivers:
                 if self.max_hb is not None and hb > self.max_hb:
                     continue
             if need_cb:
-                cb = q.dim_cb()
+                cb = int(q.dim_cb)
                 if self.min_cb is not None and cb < self.min_cb:
                     continue
                 if self.max_cb is not None and cb > self.max_cb:

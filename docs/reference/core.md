@@ -1170,7 +1170,7 @@ class mqtools.QuiverDatabase(
 )
 ```
 
-Indexed collection of [`QuiverRecord`](#mqtools.QuiverRecord) entries supporting integer, slice, and string `id` lookup (`db[0]`, `db[:5]`, `db["sqed_2"]`), `add(...)`, predicate and metadata filtering (`db.filter(predicate=..., arxiv=..., category=..., algebra=..., has_flavor=...)`), deduplication (`db.unique(by="quiver" | "coefficients" | "hs")`), `summary(max_rows=25)`, and multi-format export (`save`, `load`, `to_mqdb`, `to_json`, `to_csv`, `to_pickle`, `to_dataframe`).
+Indexed collection of [`QuiverRecord`](#mqtools.QuiverRecord) entries supporting integer, slice, and string `id` lookup (`db[0]`, `db[:5]`, `db["sqed_2"]`), `add(...)`, predicate and metadata filtering (`db.filter(predicate=..., arxiv=..., category=..., algebra=..., has_flavor=...)`), deduplication (`db.unique(by="quiver" | "coefficients" | "hs")`), `summary(max_rows=25)`, and multi-format export (`save`, `load`, `to_mqdb`, `to_json`, `to_csv`, `to_pickle`, `to_dataframe`). Calling `db.to_dataframe()` requires the optional `pandas` dependency (`pip install mqtools[dataframe]` or `pip install pandas`).
 
 ```python
 import mqtools as mq

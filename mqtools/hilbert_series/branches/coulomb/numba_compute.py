@@ -6,15 +6,104 @@ convolutions over G-monopole flux configurations.
 
 from __future__ import annotations
 
+import contextlib
+import math
+from collections.abc import Iterator
+
+import numba
 import numpy as np
 
 # Numba imports
 from numba import njit, prange, types
 from numba.typed import Dict, List
 
+from ....utils import _emit_user_warning
+
 
 class _DPSoftMemoryLimitError(RuntimeError):
     """Raised when Phase-2 DP exceeds the soft per-worker memory ceiling."""
+
+
+def _validate_max_mem_gb(max_mem_gb: float) -> float:
+    """Validate and normalize `max_mem_gb` as a finite non-negative float.
+
+    Args:
+        max_mem_gb (float): Maximum allowed memory cap in gigabytes (`0.0`
+            disables the cap).
+
+    Returns:
+        float: Validated non-negative float memory limit.
+
+    Raises:
+        TypeError: If `max_mem_gb` is a `bool` or non-real type.
+        ValueError: If `max_mem_gb` is `NaN`, infinite, or negative.
+    """
+    if isinstance(max_mem_gb, bool) or not isinstance(
+        max_mem_gb, (int, float, np.integer, np.floating)
+    ):
+        raise TypeError(
+            "max_mem_gb must be a non-negative real number, "
+            f"got {type(max_mem_gb).__name__}."
+        )
+    val = float(max_mem_gb)
+    if math.isnan(val) or math.isinf(val) or val < 0.0:
+        raise ValueError(
+            "max_mem_gb must be a finite non-negative number, "
+            f"got {max_mem_gb!r}."
+        )
+    return val
+
+
+@contextlib.contextmanager
+def _configure_numba_threads(
+    num_cpus: int, *, warn: bool = True
+) -> Iterator[int]:
+    """Validate, clamp, and restore Numba's thread count around a kernel call.
+
+    Args:
+        num_cpus (int): Requested positive integer worker thread count.
+        warn (bool, optional): Whether to emit an `MqtoolsWarning` when
+            `num_cpus` exceeds `numba.config.NUMBA_NUM_THREADS`. Defaults to
+            `True`.
+
+    Yields:
+        int: Effective clamped thread count in `[1, NUMBA_NUM_THREADS]`.
+
+    Raises:
+        TypeError: If `num_cpus` is a `bool` or non-integer.
+        ValueError: If `num_cpus < 1`.
+    """
+    if isinstance(num_cpus, bool) or not isinstance(
+        num_cpus, (int, np.integer)
+    ):
+        raise TypeError(
+            "num_cpus must be a positive integer, "
+            f"got {type(num_cpus).__name__}."
+        )
+    req = int(num_cpus)
+    if req < 1:
+        raise ValueError(f"num_cpus must be >= 1, got {req}.")
+    max_threads = int(numba.config.NUMBA_NUM_THREADS)
+    if req > max_threads:
+        _emit_user_warning(
+            f"Requested num_cpus={req} exceeds Numba thread pool size "
+            f"({max_threads}); clamping to {max_threads}.",
+            warn=warn,
+            stacklevel=3,
+        )
+        eff = max_threads
+    else:
+        eff = req
+    prev = int(numba.get_num_threads())
+    changed = False
+    if prev != eff:
+        numba.set_num_threads(eff)
+        changed = True
+    try:
+        yield eff
+    finally:
+        if changed and numba.get_num_threads() != prev:
+            numba.set_num_threads(prev)
 
 
 @njit(inline="always")
@@ -3014,6 +3103,41 @@ def _dp_core_engine_numba(
         if p_v >= 0:
             needs_s[p_v] = 1
 
+    hard_bytes = (
+        np.int64(max_mem_gb * 1073741824.0)
+        if max_mem_gb > 0.0
+        else np.int64(-1)
+    )
+    soft_bytes = (
+        np.int64(soft_mem_gb * 1073741824.0)
+        if (max_mem_gb <= 0.0 and soft_mem_gb > 0.0)
+        else np.int64(-1)
+    )
+    p1_bytes = (
+        np.int64(flux_arr.size) * np.int64(4)
+        + np.int64(dim2_arr.size) * np.int64(8)
+        + np.int64(coeff_arr.size) * np.int64(8)
+    )
+    for i in range(num_nodes):
+        if needs_s[i] == 1:
+            p1_bytes += np.int64(num_fluxes[i]) * np.int64(arr_size4 * 8 + 9)
+    if num_peeled > 0:
+        p1_bytes += np.int64(4 * (arr_size + offset) + arr_size4) * np.int64(8)
+    if hard_bytes > 0 and p1_bytes > hard_bytes:
+        return (
+            np.zeros(1, dtype=np.int64),
+            np.zeros((1, 1), dtype=np.int64),
+            False,
+            2,
+        )
+    if soft_bytes > 0 and p1_bytes > soft_bytes:
+        return (
+            np.zeros(1, dtype=np.int64),
+            np.zeros((1, 1), dtype=np.int64),
+            False,
+            1,
+        )
+
     s_list = List()
     s_first_list = List()
     s_last_list = List()
@@ -3836,17 +3960,6 @@ def _dp_core_engine_numba(
                 cnt += 1
         frontier_len[s_idx] = cnt
 
-    hard_bytes = (
-        np.int64(max_mem_gb * 1073741824.0)
-        if max_mem_gb > 0.0
-        else np.int64(-1)
-    )
-    soft_bytes = (
-        np.int64(soft_mem_gb * 1073741824.0)
-        if (max_mem_gb <= 0.0 and soft_mem_gb > 0.0)
-        else np.int64(-1)
-    )
-
     prev_keys = np.zeros(1, dtype=np.int64)
     prev_bounds = np.empty(1, dtype=np.int64)
     prev_bounds[0] = _pack_slab_bound(0, dp_offset, dp_offset)
@@ -4309,6 +4422,45 @@ def _dp_core_engine_parallel_numba(
         p_v = peel_parent[v]
         if p_v >= 0:
             needs_s[p_v] = 1
+
+    hard_bytes = (
+        np.int64(max_mem_gb * 1073741824.0)
+        if max_mem_gb > 0.0
+        else np.int64(-1)
+    )
+    soft_bytes = (
+        np.int64(soft_mem_gb * 1073741824.0)
+        if (max_mem_gb <= 0.0 and soft_mem_gb > 0.0)
+        else np.int64(-1)
+    )
+    p1_bytes = (
+        np.int64(flux_arr.size) * np.int64(4)
+        + np.int64(dim2_arr.size) * np.int64(8)
+        + np.int64(coeff_arr.size) * np.int64(8)
+    )
+    for i in range(num_nodes):
+        if needs_s[i] == 1:
+            p1_bytes += np.int64(num_fluxes[i]) * np.int64(arr_size4 * 8 + 9)
+    if num_peeled > 0:
+        p1_bytes += (
+            np.int64(max_workers_p1)
+            * np.int64(4 * (arr_size + offset) + arr_size4)
+            * np.int64(8)
+        )
+    if hard_bytes > 0 and p1_bytes > hard_bytes:
+        return (
+            np.zeros(1, dtype=np.int64),
+            np.zeros((1, 1), dtype=np.int64),
+            False,
+            2,
+        )
+    if soft_bytes > 0 and p1_bytes > soft_bytes * np.int64(max_workers_p1):
+        return (
+            np.zeros(1, dtype=np.int64),
+            np.zeros((1, 1), dtype=np.int64),
+            False,
+            1,
+        )
 
     s_list = List()
     s_first_list = List()
@@ -5136,17 +5288,6 @@ def _dp_core_engine_parallel_numba(
                 cnt += 1
         frontier_len[s_idx] = cnt
 
-    hard_bytes = (
-        np.int64(max_mem_gb * 1073741824.0)
-        if max_mem_gb > 0.0
-        else np.int64(-1)
-    )
-    soft_bytes = (
-        np.int64(soft_mem_gb * 1073741824.0)
-        if (max_mem_gb <= 0.0 and soft_mem_gb > 0.0)
-        else np.int64(-1)
-    )
-
     prev_keys = np.zeros(1, dtype=np.int64)
     prev_bounds = np.empty(1, dtype=np.int64)
     prev_bounds[0] = _pack_slab_bound(0, dp_offset, dp_offset)
@@ -5625,17 +5766,48 @@ def _dp_core_engine_parallel_numba(
             w_bounds_d[np.int64(0)].clear()
             w_vals_d[np.int64(0)].clear()
 
+            row_b_merge = np.int64(
+                (4 * wlen if slab_4limb else wlen) * 8 + 16
+            )
+            rem_unmerged_rows = np.int64(0)
+            for w_rem in range(1, n_step_workers):
+                rem_unmerged_rows += np.int64(
+                    w_vals_d[np.int64(w_rem)][np.int64(0)].shape[0]
+                )
+            init_live_b = (
+                prev_bytes
+                + (np.int64(m_vals.shape[0]) + rem_unmerged_rows)
+                * row_b_merge
+            )
+            if hard_bytes > 0 and init_live_b > hard_bytes:
+                return (
+                    np.zeros(1, dtype=np.int64),
+                    np.zeros((1, 1), dtype=np.int64),
+                    False,
+                    2,
+                )
+
             soft_tot = (
                 soft_bytes * np.int64(n_step_workers)
                 if soft_bytes > 0
                 else np.int64(-1)
             )
+            if soft_tot > 0 and init_live_b > soft_tot:
+                return (
+                    np.zeros(1, dtype=np.int64),
+                    np.zeros((1, 1), dtype=np.int64),
+                    False,
+                    1,
+                )
+
             for w_id in range(1, n_step_workers):
                 wid64 = np.int64(w_id)
                 sk = w_keys_d[wid64][np.int64(0)]
                 sb = w_bounds_d[wid64][np.int64(0)]
                 sv = w_vals_d[wid64][np.int64(0)]
+                sv_rows = np.int64(sv.shape[0])
                 sn = int(w_n_arr[w_id])
+                merge_base_bytes = prev_bytes + rem_unmerged_rows * row_b_merge
                 if sn > 0:
                     if not slab_4limb:
                         m_keys, m_bounds, m_vals, m_n, m_abs, st_m = (
@@ -5651,7 +5823,7 @@ def _dp_core_engine_parallel_numba(
                                 wlen,
                                 hard_bytes,
                                 soft_tot,
-                                prev_bytes,
+                                merge_base_bytes,
                             )
                         )
                     else:
@@ -5668,7 +5840,7 @@ def _dp_core_engine_parallel_numba(
                                 wlen,
                                 hard_bytes,
                                 soft_tot,
-                                prev_bytes,
+                                merge_base_bytes,
                             )
                         )
                     if st_m != 0:
@@ -5681,6 +5853,7 @@ def _dp_core_engine_parallel_numba(
                 w_keys_d[wid64].clear()
                 w_bounds_d[wid64].clear()
                 w_vals_d[wid64].clear()
+                rem_unmerged_rows -= sv_rows
 
             prev_keys = m_keys[: max(1, m_n)]
             prev_bounds = m_bounds[: max(1, m_n)]
@@ -5922,6 +6095,21 @@ def _dp_bigint_fallback(
         pv = int(peel_parent[v])
         if pv >= 0:
             needs_s[pv] = True
+
+    hard_bytes_p1 = int(max_mem_gb * 1073741824.0) if max_mem_gb > 0.0 else -1
+    if hard_bytes_p1 > 0:
+        est_p1 = (
+            flux_arr.nbytes
+            + dim2_arr.nbytes
+            + coeff_arr.nbytes
+            + sum(
+                int(num_fluxes[i]) * arr_size * 28
+                for i in range(num_nodes)
+                if needs_s[i]
+            )
+        )
+        if est_p1 > hard_bytes_p1:
+            raise MemoryError("DP states exceeded memory limit")
 
     s_rows: list[list[list[int]]] = [[] for _ in range(num_nodes)]
     s_bounds: list[list[tuple[int, int]]] = [[] for _ in range(num_nodes)]
@@ -6496,6 +6684,7 @@ def _dfs_bigint_fallback(
     weight_offsets: np.ndarray | None = None,
     pot_hi: np.ndarray | None = None,
     pot_lo: np.ndarray | None = None,
+    max_mem_gb: float = 0.0,
 ) -> tuple[np.ndarray, np.ndarray] | np.ndarray | dict[int, np.ndarray]:
     """Evaluate DFS monopole series in exact Python arbitrary-precision `int`.
 
@@ -6528,10 +6717,16 @@ def _dfs_bigint_fallback(
             Defaults to `None`.
         pot_lo (np.ndarray | None, optional): Lower-endpoint edge potentials.
             Defaults to `None`.
+        max_mem_gb (float, optional): Hard memory cap in gigabytes (`0.0`
+            disables the cap). Defaults to `0.0`.
 
     Returns:
         tuple[np.ndarray, np.ndarray] | np.ndarray | dict[int, np.ndarray]:
         Exact `dtype=object` series result matching the caller DFS signature.
+
+    Raises:
+        MemoryError: If `max_mem_gb > 0` and refined dictionary entries exceed
+            the configured memory budget.
     """
     if is_branch and keep_node_flux == -1 and num_nodes > 0:
         keep_node_flux = num_nodes - 1
@@ -6655,6 +6850,22 @@ def _dfs_bigint_fallback(
                 if ord_kf + 1 > out_size:
                     out_size = ord_kf + 1
 
+    hard_bytes_dfs = int(max_mem_gb * 1073741824.0) if max_mem_gb > 0.0 else -1
+    base_dfs_bytes = (
+        flux_arr.nbytes
+        + dim2_64.nbytes
+        + coeff_arr.nbytes
+        + pot_hi_arr.nbytes
+        + pot_lo_arr.nbytes
+        + (num_nodes + 1) * series_size * 28
+    )
+    if not is_refined:
+        base_dfs_bytes += (
+            kf_size * series_size * 28 if is_branch else (order_2x + 1) * 28
+        )
+    if hard_bytes_dfs > 0 and base_dfs_bytes > hard_bytes_dfs:
+        raise MemoryError("DFS buffers exceeded memory limit")
+
     hi_neighbors: list[list[tuple[int, int, int, int, int]]] = [
         [] for _ in range(num_nodes)
     ]
@@ -6744,6 +6955,15 @@ def _dfs_bigint_fallback(
                             ) << w_sh_list[i]
                         arr_w = ref_dict.get(pw)
                         if arr_w is None:
+                            if hard_bytes_dfs > 0 and (
+                                base_dfs_bytes
+                                + (len(ref_dict) + 1)
+                                * (kf_size * out_size * 28 + 64)
+                                > hard_bytes_dfs
+                            ):
+                                raise MemoryError(
+                                    "DFS buffers exceeded memory limit"
+                                )
                             arr_w = np.empty((kf_size, out_size), dtype=object)
                             arr_w.fill(0)
                             ref_dict[pw] = arr_w
@@ -6766,6 +6986,15 @@ def _dfs_bigint_fallback(
                             ) << w_sh_list[i]
                         arr_w = ref_dict.get(pw)
                         if arr_w is None:
+                            if hard_bytes_dfs > 0 and (
+                                base_dfs_bytes
+                                + (len(ref_dict) + 1)
+                                * ((order_2x + 1) * 28 + 64)
+                                > hard_bytes_dfs
+                            ):
+                                raise MemoryError(
+                                    "DFS buffers exceeded memory limit"
+                                )
                             arr_w = np.empty(order_2x + 1, dtype=object)
                             arr_w.fill(0)
                             ref_dict[pw] = arr_w
@@ -7005,63 +7234,63 @@ def compute_dp_numba_branch(
     )
     dim2_64 = np.asarray(dim2_arr, dtype=np.int64)
     edge_t_64 = np.asarray(edge_t, dtype=np.int64)
-    if num_cpus > 1:
-        import numba
-
-        if numba.get_num_threads() != num_cpus:
-            numba.set_num_threads(num_cpus)
-        out_keys, out_vals, is_multi, status = _dp_core_engine_parallel_numba(
-            num_nodes,
-            order_2x,
-            ranks,
-            num_fluxes,
-            flux_arr,
-            dim2_64,
-            coeff_arr,
-            edge_u,
-            edge_v,
-            edge_w,
-            edge_t_64,
-            offset,
-            half_integer,
-            max_mem_gb,
-            soft_mem_gb,
-            bits_arr,
-            keep_node_flux,
-            True,
-            max_cv_shift,
-            cv_shifts_arr,
-            num_cpus,
-            pot_hi_arr,
-            pot_lo_arr,
-            core_ord_arr,
-        )
-    else:
-        out_keys, out_vals, is_multi, status = _dp_core_engine_numba(
-            num_nodes,
-            order_2x,
-            ranks,
-            num_fluxes,
-            flux_arr,
-            dim2_64,
-            coeff_arr,
-            edge_u,
-            edge_v,
-            edge_w,
-            edge_t_64,
-            offset,
-            half_integer,
-            max_mem_gb,
-            soft_mem_gb,
-            bits_arr,
-            keep_node_flux,
-            True,
-            max_cv_shift,
-            cv_shifts_arr,
-            pot_hi_arr,
-            pot_lo_arr,
-            core_ord_arr,
-        )
+    max_mem_gb = _validate_max_mem_gb(max_mem_gb)
+    with _configure_numba_threads(num_cpus) as eff_cpus:
+        if eff_cpus > 1:
+            out_keys, out_vals, is_multi, status = (
+                _dp_core_engine_parallel_numba(
+                    num_nodes,
+                    order_2x,
+                    ranks,
+                    num_fluxes,
+                    flux_arr,
+                    dim2_64,
+                    coeff_arr,
+                    edge_u,
+                    edge_v,
+                    edge_w,
+                    edge_t_64,
+                    offset,
+                    half_integer,
+                    max_mem_gb,
+                    soft_mem_gb,
+                    bits_arr,
+                    keep_node_flux,
+                    True,
+                    max_cv_shift,
+                    cv_shifts_arr,
+                    eff_cpus,
+                    pot_hi_arr,
+                    pot_lo_arr,
+                    core_ord_arr,
+                )
+            )
+        else:
+            out_keys, out_vals, is_multi, status = _dp_core_engine_numba(
+                num_nodes,
+                order_2x,
+                ranks,
+                num_fluxes,
+                flux_arr,
+                dim2_64,
+                coeff_arr,
+                edge_u,
+                edge_v,
+                edge_w,
+                edge_t_64,
+                offset,
+                half_integer,
+                max_mem_gb,
+                soft_mem_gb,
+                bits_arr,
+                keep_node_flux,
+                True,
+                max_cv_shift,
+                cv_shifts_arr,
+                pot_hi_arr,
+                pot_lo_arr,
+                core_ord_arr,
+            )
     if status == 2:
         raise MemoryError("DP states exceeded memory limit")
     if status == 1:
@@ -7195,63 +7424,61 @@ def compute_dp_numba(
     )
     dim2_64 = np.asarray(dim2_arr, dtype=np.int64)
     edge_t_64 = np.asarray(edge_t, dtype=np.int64)
-    if num_cpus > 1:
-        import numba
-
-        if numba.get_num_threads() != num_cpus:
-            numba.set_num_threads(num_cpus)
-        _, res_2d, is_multi, status = _dp_core_engine_parallel_numba(
-            num_nodes,
-            order_2x,
-            ranks,
-            num_fluxes,
-            flux_arr,
-            dim2_64,
-            coeff_arr,
-            edge_u,
-            edge_v,
-            edge_w,
-            edge_t_64,
-            offset,
-            half_integer,
-            max_mem_gb,
-            soft_mem_gb,
-            bits_arr,
-            -1,
-            False,
-            0,
-            empty_shifts,
-            num_cpus,
-            pot_hi_arr,
-            pot_lo_arr,
-            core_ord_arr,
-        )
-    else:
-        _, res_2d, is_multi, status = _dp_core_engine_numba(
-            num_nodes,
-            order_2x,
-            ranks,
-            num_fluxes,
-            flux_arr,
-            dim2_64,
-            coeff_arr,
-            edge_u,
-            edge_v,
-            edge_w,
-            edge_t_64,
-            offset,
-            half_integer,
-            max_mem_gb,
-            soft_mem_gb,
-            bits_arr,
-            -1,
-            False,
-            0,
-            empty_shifts,
-            pot_hi_arr,
-            pot_lo_arr,
-            core_ord_arr,
-        )
+    max_mem_gb = _validate_max_mem_gb(max_mem_gb)
+    with _configure_numba_threads(num_cpus) as eff_cpus:
+        if eff_cpus > 1:
+            _, res_2d, is_multi, status = _dp_core_engine_parallel_numba(
+                num_nodes,
+                order_2x,
+                ranks,
+                num_fluxes,
+                flux_arr,
+                dim2_64,
+                coeff_arr,
+                edge_u,
+                edge_v,
+                edge_w,
+                edge_t_64,
+                offset,
+                half_integer,
+                max_mem_gb,
+                soft_mem_gb,
+                bits_arr,
+                -1,
+                False,
+                0,
+                empty_shifts,
+                eff_cpus,
+                pot_hi_arr,
+                pot_lo_arr,
+                core_ord_arr,
+            )
+        else:
+            _, res_2d, is_multi, status = _dp_core_engine_numba(
+                num_nodes,
+                order_2x,
+                ranks,
+                num_fluxes,
+                flux_arr,
+                dim2_64,
+                coeff_arr,
+                edge_u,
+                edge_v,
+                edge_w,
+                edge_t_64,
+                offset,
+                half_integer,
+                max_mem_gb,
+                soft_mem_gb,
+                bits_arr,
+                -1,
+                False,
+                0,
+                empty_shifts,
+                pot_hi_arr,
+                pot_lo_arr,
+                core_ord_arr,
+            )
     if status == 2:
         raise MemoryError("DP states exceeded memory limit")
     if status == 1:
@@ -7294,6 +7521,105 @@ def compute_dp_numba(
         + (res_2d[0, 3 * n_cols : 4 * n_cols].astype(object) << 78)
     )
     return res_obj
+
+
+def _check_dfs_memory_budget(
+    max_mem_gb: float,
+    num_nodes: int,
+    order_2x: int,
+    offset: int,
+    num_fluxes: np.ndarray,
+    flux_arr: np.ndarray,
+    dim2_64: np.ndarray,
+    coeff_arr: np.ndarray,
+    pot_hi_arr: np.ndarray,
+    pot_lo_arr: np.ndarray,
+    *,
+    is_branch: bool = False,
+    is_refined: bool = False,
+    keep_node_flux: int = -1,
+    max_cv_shift: int = 0,
+    num_cpus: int = 1,
+) -> int:
+    """Validate `max_mem_gb` and pre-check DFS input/stack/output buffers.
+
+    Args:
+        max_mem_gb (float): Maximum allowed memory cap in gigabytes.
+        num_nodes (int): Number of gauge nodes or orbit cycles.
+        order_2x (int): Twice the maximum truncation order in `t`.
+        offset (int): Negative conformal dimension offset.
+        num_fluxes (np.ndarray): Dominant flux counts per node.
+        flux_arr (np.ndarray): Precomputed Weyl flux vectors.
+        dim2_64 (np.ndarray): Precomputed local `2*Delta` dimensions.
+        coeff_arr (np.ndarray): Precomputed Casimir series coefficients.
+        pot_hi_arr (np.ndarray): Higher-endpoint edge potentials.
+        pot_lo_arr (np.ndarray): Lower-endpoint edge potentials.
+        is_branch (bool, optional): Whether evaluating a cut-vertex branch.
+            Defaults to `False`.
+        is_refined (bool, optional): Whether evaluating refined series.
+            Defaults to `False`.
+        keep_node_flux (int, optional): Retained cut-vertex index. Defaults to
+            `-1`.
+        max_cv_shift (int, optional): Maximum cut-vertex shift. Defaults to
+            `0`.
+        num_cpus (int, optional): Effective worker thread count. Defaults to
+            `1`.
+
+    Returns:
+        int: Remaining `hard_bytes` budget after input/stack buffers, or `-1`
+        when `max_mem_gb == 0.0`.
+
+    Raises:
+        TypeError: If `max_mem_gb` has an invalid type.
+        ValueError: If `max_mem_gb` is negative or non-finite.
+        MemoryError: If DFS input/stack/output buffers exceed `max_mem_gb`.
+    """
+    val_gb = _validate_max_mem_gb(max_mem_gb)
+    if val_gb <= 0.0:
+        return -1
+    hard_bytes = max(1, int(val_gb * 1073741824.0))
+    eff_order_2x = order_2x + max_cv_shift if is_branch else order_2x
+    coeff_width = int(coeff_arr.shape[2]) if coeff_arr.ndim == 3 else 1
+    min_rem = 0
+    for i in range(num_nodes):
+        nf_i = int(num_fluxes[i])
+        if nf_i > 0:
+            m_i = int(np.min(dim2_64[i, :nf_i]))
+            if m_i < 0:
+                min_rem += m_i
+    if is_branch and not is_refined:
+        series_size = max(eff_order_2x + offset - min_rem + 201, coeff_width)
+    else:
+        series_size = eff_order_2x + offset - min_rem + 1
+    kf_idx = (
+        (num_nodes - 1 if keep_node_flux == -1 else keep_node_flux)
+        if (is_branch and num_nodes > 0)
+        else 0
+    )
+    kf_size = int(num_fluxes[kf_idx]) if (is_branch and num_nodes > 0) else 1
+    n_workers = max(1, min(4 * int(num_cpus), 64)) if num_cpus > 1 else 1
+    input_b = (
+        flux_arr.nbytes
+        + dim2_64.nbytes
+        + coeff_arr.nbytes
+        + pot_hi_arr.nbytes
+        + pot_lo_arr.nbytes
+    )
+    stack_b = n_workers * (num_nodes + 1) * series_size * 8
+    if is_refined:
+        out_b = (
+            (kf_size * (eff_order_2x + 1) if is_branch else (order_2x + 1)) * 8
+        )
+    elif is_branch:
+        out_b = (
+            ((n_workers + 1) if num_cpus > 1 else 1) * kf_size * series_size * 8
+        )
+    else:
+        out_b = ((n_workers + 1) if num_cpus > 1 else 1) * (order_2x + 1) * 8
+    used_b = input_b + stack_b + out_b
+    if used_b > hard_bytes:
+        raise MemoryError("DFS buffers exceeded memory limit")
+    return max(1, hard_bytes - (input_b + stack_b))
 
 
 @njit(cache=True)
@@ -7609,6 +7935,7 @@ def compute_dfs_numba_branch(
     cv_shifts: np.ndarray | None = None,
     pot_hi: np.ndarray | None = None,
     pot_lo: np.ndarray | None = None,
+    max_mem_gb: float = 0.0,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Evaluates unrefined Coulomb branch Hilbert series via partitioned DFS.
 
@@ -7639,6 +7966,8 @@ def compute_dfs_numba_branch(
             endpoints. Defaults to `None`.
         pot_lo (np.ndarray | None, optional): Edge potentials for lower-index
             endpoints. Defaults to `None`.
+        max_mem_gb (float, optional): Maximum memory limit in gigabytes (`0.0`
+            disables the cap). Defaults to `0.0`.
 
     Returns:
         tuple[np.ndarray, np.ndarray]: Pair `(out_keys, out_vals)` mapping
@@ -7666,6 +7995,23 @@ def compute_dfs_numba_branch(
     )
     dim2_64 = np.asarray(dim2_arr, dtype=np.int64)
     edge_t_64 = np.asarray(edge_t, dtype=np.int64)
+    _check_dfs_memory_budget(
+        max_mem_gb,
+        num_nodes,
+        order_2x,
+        offset,
+        num_fluxes,
+        flux_arr,
+        dim2_64,
+        coeff_arr,
+        pot_hi_arr,
+        pot_lo_arr,
+        is_branch=True,
+        is_refined=False,
+        keep_node_flux=keep_node_flux,
+        max_cv_shift=max_cv_shift,
+        num_cpus=1,
+    )
     ok, ov, overflow = _dfs_numba_branch_core(
         num_nodes,
         order_2x,
@@ -7708,6 +8054,7 @@ def compute_dfs_numba_branch(
             cv_shifts=cv_shifts_arr,
             pot_hi=pot_hi_arr,
             pot_lo=pot_lo_arr,
+            max_mem_gb=max_mem_gb,
         )
         assert isinstance(res_fb, tuple)
         return res_fb
@@ -8216,6 +8563,7 @@ def compute_dfs_parallel_numba_branch(
     cv_shifts: np.ndarray | None = None,
     pot_hi: np.ndarray | None = None,
     pot_lo: np.ndarray | None = None,
+    max_mem_gb: float = 0.0,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Evaluates unrefined Coulomb branch Hilbert series via parallel DFS.
 
@@ -8248,56 +8596,54 @@ def compute_dfs_parallel_numba_branch(
             endpoints. Defaults to `None`.
         pot_lo (np.ndarray | None, optional): Edge potentials for lower-index
             endpoints. Defaults to `None`.
+        max_mem_gb (float, optional): Maximum memory limit in gigabytes (`0.0`
+            disables the cap). Defaults to `0.0`.
 
     Returns:
         tuple[np.ndarray, np.ndarray]: Pair `(out_keys, out_vals)` mapping
             retained flux indices to their series coefficient arrays.
     """
-    cv_shifts_arr = (
-        np.empty(0, dtype=np.int64)
-        if cv_shifts is None
-        else np.asarray(cv_shifts, dtype=np.int64)
-    )
-    max_nf_p = (
-        max(1, dim2_arr.shape[1])
-        if (dim2_arr.ndim == 2 and num_nodes > 0)
-        else 1
-    )
-    pot_hi_arr = (
-        np.zeros((len(edge_u), max_nf_p), dtype=np.int64)
-        if pot_hi is None
-        else np.asarray(pot_hi, dtype=np.int64)
-    )
-    pot_lo_arr = (
-        np.zeros((len(edge_u), max_nf_p), dtype=np.int64)
-        if pot_lo is None
-        else np.asarray(pot_lo, dtype=np.int64)
-    )
-    dim2_64 = np.asarray(dim2_arr, dtype=np.int64)
-    edge_t_64 = np.asarray(edge_t, dtype=np.int64)
-    ok, ov, overflow = _dfs_parallel_numba_branch_core(
-        num_nodes,
-        order_2x,
-        ranks,
-        num_fluxes,
-        flux_arr,
-        dim2_64,
-        coeff_arr,
-        edge_u,
-        edge_v,
-        edge_w,
-        edge_t_64,
-        offset,
-        half_integer,
-        keep_node_flux,
-        max_cv_shift,
-        cv_shifts_arr,
-        num_cpus,
-        pot_hi_arr,
-        pot_lo_arr,
-    )
-    if overflow:
-        res_fb = _dfs_bigint_fallback(
+    with _configure_numba_threads(num_cpus) as eff_cpus:
+        cv_shifts_arr = (
+            np.empty(0, dtype=np.int64)
+            if cv_shifts is None
+            else np.asarray(cv_shifts, dtype=np.int64)
+        )
+        max_nf_p = (
+            max(1, dim2_arr.shape[1])
+            if (dim2_arr.ndim == 2 and num_nodes > 0)
+            else 1
+        )
+        pot_hi_arr = (
+            np.zeros((len(edge_u), max_nf_p), dtype=np.int64)
+            if pot_hi is None
+            else np.asarray(pot_hi, dtype=np.int64)
+        )
+        pot_lo_arr = (
+            np.zeros((len(edge_u), max_nf_p), dtype=np.int64)
+            if pot_lo is None
+            else np.asarray(pot_lo, dtype=np.int64)
+        )
+        dim2_64 = np.asarray(dim2_arr, dtype=np.int64)
+        edge_t_64 = np.asarray(edge_t, dtype=np.int64)
+        _check_dfs_memory_budget(
+            max_mem_gb,
+            num_nodes,
+            order_2x,
+            offset,
+            num_fluxes,
+            flux_arr,
+            dim2_64,
+            coeff_arr,
+            pot_hi_arr,
+            pot_lo_arr,
+            is_branch=True,
+            is_refined=False,
+            keep_node_flux=keep_node_flux,
+            max_cv_shift=max_cv_shift,
+            num_cpus=eff_cpus,
+        )
+        ok, ov, overflow = _dfs_parallel_numba_branch_core(
             num_nodes,
             order_2x,
             ranks,
@@ -8311,17 +8657,40 @@ def compute_dfs_parallel_numba_branch(
             edge_t_64,
             offset,
             half_integer,
-            is_branch=True,
-            is_refined=False,
-            keep_node_flux=keep_node_flux,
-            max_cv_shift=max_cv_shift,
-            cv_shifts=cv_shifts_arr,
-            pot_hi=pot_hi_arr,
-            pot_lo=pot_lo_arr,
+            keep_node_flux,
+            max_cv_shift,
+            cv_shifts_arr,
+            eff_cpus,
+            pot_hi_arr,
+            pot_lo_arr,
         )
-        assert isinstance(res_fb, tuple)
-        return res_fb
-    return ok, ov
+        if overflow:
+            res_fb = _dfs_bigint_fallback(
+                num_nodes,
+                order_2x,
+                ranks,
+                num_fluxes,
+                flux_arr,
+                dim2_64,
+                coeff_arr,
+                edge_u,
+                edge_v,
+                edge_w,
+                edge_t_64,
+                offset,
+                half_integer,
+                is_branch=True,
+                is_refined=False,
+                keep_node_flux=keep_node_flux,
+                max_cv_shift=max_cv_shift,
+                cv_shifts=cv_shifts_arr,
+                pot_hi=pot_hi_arr,
+                pot_lo=pot_lo_arr,
+                max_mem_gb=max_mem_gb,
+            )
+            assert isinstance(res_fb, tuple)
+            return res_fb
+        return ok, ov
 
 
 @njit(cache=True)
@@ -8591,6 +8960,7 @@ def compute_dfs_numba(
     half_integer: int,
     pot_hi: np.ndarray | None = None,
     pot_lo: np.ndarray | None = None,
+    max_mem_gb: float = 0.0,
 ) -> np.ndarray:
     """Evaluates unrefined Coulomb branch Hilbert series via DFS.
 
@@ -8615,6 +8985,8 @@ def compute_dfs_numba(
             endpoints. Defaults to `None`.
         pot_lo (np.ndarray | None, optional): Edge potentials for lower-index
             endpoints. Defaults to `None`.
+        max_mem_gb (float, optional): Maximum memory limit in gigabytes (`0.0`
+            disables the cap). Defaults to `0.0`.
 
     Returns:
         np.ndarray: Unrefined series coefficients up to `order_2x`.
@@ -8636,6 +9008,21 @@ def compute_dfs_numba(
     )
     dim2_64 = np.asarray(dim2_arr, dtype=np.int64)
     edge_t_64 = np.asarray(edge_t, dtype=np.int64)
+    _check_dfs_memory_budget(
+        max_mem_gb,
+        num_nodes,
+        order_2x,
+        offset,
+        num_fluxes,
+        flux_arr,
+        dim2_64,
+        coeff_arr,
+        pot_hi_arr,
+        pot_lo_arr,
+        is_branch=False,
+        is_refined=False,
+        num_cpus=1,
+    )
     res, overflow = _dfs_numba_core(
         num_nodes,
         order_2x,
@@ -8672,6 +9059,7 @@ def compute_dfs_numba(
             is_refined=False,
             pot_hi=pot_hi_arr,
             pot_lo=pot_lo_arr,
+            max_mem_gb=max_mem_gb,
         )
         assert isinstance(res_fb, np.ndarray)
         return res_fb
@@ -9129,6 +9517,7 @@ def compute_dfs_parallel_numba(
     num_cpus: int = 4,
     pot_hi: np.ndarray | None = None,
     pot_lo: np.ndarray | None = None,
+    max_mem_gb: float = 0.0,
 ) -> np.ndarray:
     """Evaluates unrefined Coulomb branch Hilbert series via parallel DFS.
 
@@ -9155,47 +9544,46 @@ def compute_dfs_parallel_numba(
             endpoints. Defaults to `None`.
         pot_lo (np.ndarray | None, optional): Edge potentials for lower-index
             endpoints. Defaults to `None`.
+        max_mem_gb (float, optional): Maximum memory limit in gigabytes (`0.0`
+            disables the cap). Defaults to `0.0`.
 
     Returns:
         np.ndarray: Unrefined series coefficients up to `order_2x`.
     """
-    max_nf_p = (
-        max(1, dim2_arr.shape[1])
-        if (dim2_arr.ndim == 2 and num_nodes > 0)
-        else 1
-    )
-    pot_hi_arr = (
-        np.zeros((len(edge_u), max_nf_p), dtype=np.int64)
-        if pot_hi is None
-        else np.asarray(pot_hi, dtype=np.int64)
-    )
-    pot_lo_arr = (
-        np.zeros((len(edge_u), max_nf_p), dtype=np.int64)
-        if pot_lo is None
-        else np.asarray(pot_lo, dtype=np.int64)
-    )
-    dim2_64 = np.asarray(dim2_arr, dtype=np.int64)
-    edge_t_64 = np.asarray(edge_t, dtype=np.int64)
-    res, overflow = _dfs_parallel_numba_core(
-        num_nodes,
-        order_2x,
-        ranks,
-        num_fluxes,
-        flux_arr,
-        dim2_64,
-        coeff_arr,
-        edge_u,
-        edge_v,
-        edge_w,
-        edge_t_64,
-        offset,
-        half_integer,
-        num_cpus,
-        pot_hi_arr,
-        pot_lo_arr,
-    )
-    if overflow:
-        res_fb = _dfs_bigint_fallback(
+    with _configure_numba_threads(num_cpus) as eff_cpus:
+        max_nf_p = (
+            max(1, dim2_arr.shape[1])
+            if (dim2_arr.ndim == 2 and num_nodes > 0)
+            else 1
+        )
+        pot_hi_arr = (
+            np.zeros((len(edge_u), max_nf_p), dtype=np.int64)
+            if pot_hi is None
+            else np.asarray(pot_hi, dtype=np.int64)
+        )
+        pot_lo_arr = (
+            np.zeros((len(edge_u), max_nf_p), dtype=np.int64)
+            if pot_lo is None
+            else np.asarray(pot_lo, dtype=np.int64)
+        )
+        dim2_64 = np.asarray(dim2_arr, dtype=np.int64)
+        edge_t_64 = np.asarray(edge_t, dtype=np.int64)
+        _check_dfs_memory_budget(
+            max_mem_gb,
+            num_nodes,
+            order_2x,
+            offset,
+            num_fluxes,
+            flux_arr,
+            dim2_64,
+            coeff_arr,
+            pot_hi_arr,
+            pot_lo_arr,
+            is_branch=False,
+            is_refined=False,
+            num_cpus=eff_cpus,
+        )
+        res, overflow = _dfs_parallel_numba_core(
             num_nodes,
             order_2x,
             ranks,
@@ -9209,14 +9597,34 @@ def compute_dfs_parallel_numba(
             edge_t_64,
             offset,
             half_integer,
-            is_branch=False,
-            is_refined=False,
-            pot_hi=pot_hi_arr,
-            pot_lo=pot_lo_arr,
+            eff_cpus,
+            pot_hi_arr,
+            pot_lo_arr,
         )
-        assert isinstance(res_fb, np.ndarray)
-        return res_fb
-    return res
+        if overflow:
+            res_fb = _dfs_bigint_fallback(
+                num_nodes,
+                order_2x,
+                ranks,
+                num_fluxes,
+                flux_arr,
+                dim2_64,
+                coeff_arr,
+                edge_u,
+                edge_v,
+                edge_w,
+                edge_t_64,
+                offset,
+                half_integer,
+                is_branch=False,
+                is_refined=False,
+                pot_hi=pot_hi_arr,
+                pot_lo=pot_lo_arr,
+                max_mem_gb=max_mem_gb,
+            )
+            assert isinstance(res_fb, np.ndarray)
+            return res_fb
+        return res
 
 
 @njit(cache=True)
@@ -9238,7 +9646,8 @@ def _dfs_refined_numba_core(
     half_integer: int,
     pot_hi: np.ndarray,
     pot_lo: np.ndarray,
-) -> tuple[Dict, bool]:
+    rem_hard_bytes: np.int64,
+) -> tuple[Dict, int]:
     """Core JIT engine for single-threaded refined DFS evaluation.
 
     Args:
@@ -9259,10 +9668,12 @@ def _dfs_refined_numba_core(
         half_integer (int): Nonzero when fluxes are stored doubled (`2*m`).
         pot_hi (np.ndarray): Precomputed higher-endpoint root potentials.
         pot_lo (np.ndarray): Precomputed lower-endpoint root potentials.
+        rem_hard_bytes (np.int64): Remaining byte budget for dictionary entries
+            (`-1` disables the cap).
 
     Returns:
-        tuple[Dict, bool]: Numba typed dictionary of series arrays and `int64`
-        overflow flag.
+        tuple[Dict, int]: Numba typed dictionary of series arrays and status
+        flag (`0` ok, `1` `int64` overflow, `2` memory cap exceeded).
     """
     lim61 = np.int64(1) << np.int64(61)
     total_res = Dict.empty(key_type=types.int64, value_type=types.int64[:])
@@ -9270,7 +9681,7 @@ def _dfs_refined_numba_core(
         res0 = np.zeros(order_2x + 1, dtype=np.int64)
         res0[0] = 1
         total_res[np.int64(0)] = res0
-        return total_res, False
+        return total_res, 0
 
     empty_shifts = np.empty(0, dtype=np.int64)
     (
@@ -9323,7 +9734,7 @@ def _dfs_refined_numba_core(
                 c_v = coeff_arr[i, f_i, e2]
                 if c_v != 0:
                     if c_v >= lim61 or c_v <= -lim61:
-                        return total_res, True
+                        return total_res, 1
                     if last_c < 0:
                         last_c = np.int32(e2)
             coeff_last_nz[i, f_i] = last_c
@@ -9351,6 +9762,7 @@ def _dfs_refined_numba_core(
     rem_stack[0] = init_rem
     step = 0
     f_idx = 0
+    entry_bytes = np.int64((order_2x + 1) * 8 + 48)
 
     while True:
         if step == num_nodes:
@@ -9374,6 +9786,12 @@ def _dfs_refined_numba_core(
                     )
 
                 if packed_w not in total_res:
+                    if (
+                        rem_hard_bytes > 0
+                        and np.int64(len(total_res) + 1) * entry_bytes
+                        > rem_hard_bytes
+                    ):
+                        return total_res, 2
                     total_res[packed_w] = np.zeros(order_2x + 1, dtype=np.int64)
 
                 target = total_res[packed_w]
@@ -9382,7 +9800,7 @@ def _dfs_refined_numba_core(
                         target[i], depth_series[num_nodes, i + offset]
                     )
                     if ov_a:
-                        return total_res, True
+                        return total_res, 1
                     target[i] = nv_a
 
             step -= 1
@@ -9485,7 +9903,7 @@ def _dfs_refined_numba_core(
                             curr_s[e_final], c1, c2
                         )
                         if ov_c:
-                            return total_res, True
+                            return total_res, 1
                         curr_s[e_final] = nv_c
                         if e_final < c_first:
                             c_first = np.int32(e_final)
@@ -9499,7 +9917,7 @@ def _dfs_refined_numba_core(
             continue
         step += 1
         f_idx = 0
-    return total_res, False
+    return total_res, 0
 
 
 def compute_dfs_refined_numba(
@@ -9520,6 +9938,7 @@ def compute_dfs_refined_numba(
     half_integer: int,
     pot_hi: np.ndarray | None = None,
     pot_lo: np.ndarray | None = None,
+    max_mem_gb: float = 0.0,
 ) -> Dict | dict[int, np.ndarray]:
     """Evaluates refined Coulomb branch Hilbert series via Depth First Search.
 
@@ -9548,10 +9967,16 @@ def compute_dfs_refined_numba(
             endpoints. Defaults to `None`.
         pot_lo (np.ndarray | None, optional): Edge potentials for lower-index
             endpoints. Defaults to `None`.
+        max_mem_gb (float, optional): Maximum memory limit in gigabytes (`0.0`
+            disables the cap). Defaults to `0.0`.
 
     Returns:
         Dict | dict[int, np.ndarray]: Mapping from packed topological weight
             keys to series coefficient arrays.
+
+    Raises:
+        MemoryError: If `max_mem_gb > 0` and DFS buffers or refined dictionary
+            entries exceed the configured memory limit.
     """
     max_nf_p = (
         max(1, dim2_arr.shape[1])
@@ -9570,7 +9995,22 @@ def compute_dfs_refined_numba(
     )
     dim2_64 = np.asarray(dim2_arr, dtype=np.int64)
     edge_t_64 = np.asarray(edge_t, dtype=np.int64)
-    res, overflow = _dfs_refined_numba_core(
+    rem_b = _check_dfs_memory_budget(
+        max_mem_gb,
+        num_nodes,
+        order_2x,
+        offset,
+        num_fluxes,
+        flux_arr,
+        dim2_64,
+        coeff_arr,
+        pot_hi_arr,
+        pot_lo_arr,
+        is_branch=False,
+        is_refined=True,
+        num_cpus=1,
+    )
+    res, status = _dfs_refined_numba_core(
         num_nodes,
         order_2x,
         ranks,
@@ -9588,8 +10028,11 @@ def compute_dfs_refined_numba(
         half_integer,
         pot_hi_arr,
         pot_lo_arr,
+        np.int64(rem_b),
     )
-    if overflow:
+    if status == 2:
+        raise MemoryError("DFS buffers exceeded memory limit")
+    if status == 1:
         res_fb = _dfs_bigint_fallback(
             num_nodes,
             order_2x,
@@ -9610,6 +10053,7 @@ def compute_dfs_refined_numba(
             weight_offsets=weight_offsets,
             pot_hi=pot_hi_arr,
             pot_lo=pot_lo_arr,
+            max_mem_gb=max_mem_gb,
         )
         assert isinstance(res_fb, dict)
         return res_fb
@@ -9636,7 +10080,8 @@ def _dfs_parallel_refined_numba_core(
     num_cpus: int,
     pot_hi: np.ndarray,
     pot_lo: np.ndarray,
-) -> tuple[Dict, bool]:
+    rem_hard_bytes: np.int64,
+) -> tuple[Dict, int]:
     """Core JIT engine for parallel refined DFS evaluation.
 
     Args:
@@ -9658,10 +10103,12 @@ def _dfs_parallel_refined_numba_core(
         num_cpus (int): Number of worker threads.
         pot_hi (np.ndarray): Precomputed higher-endpoint root potentials.
         pot_lo (np.ndarray): Precomputed lower-endpoint root potentials.
+        rem_hard_bytes (np.int64): Remaining byte budget for dictionary entries
+            (`-1` disables the cap).
 
     Returns:
-        tuple[Dict, bool]: Numba typed dictionary of series arrays and `int64`
-        overflow flag.
+        tuple[Dict, int]: Numba typed dictionary of series arrays and status
+        flag (`0` ok, `1` `int64` overflow, `2` memory cap exceeded).
     """
     lim61 = np.int64(1) << np.int64(61)
     final_res = Dict.empty(key_type=types.int64, value_type=types.int64[:])
@@ -9669,7 +10116,7 @@ def _dfs_parallel_refined_numba_core(
         res0 = np.zeros(order_2x + 1, dtype=np.int64)
         res0[0] = 1
         final_res[np.int64(0)] = res0
-        return final_res, False
+        return final_res, 0
 
     empty_shifts = np.empty(0, dtype=np.int64)
     (
@@ -9722,7 +10169,7 @@ def _dfs_parallel_refined_numba_core(
                 c_v = coeff_arr[i, f_i, e2]
                 if c_v != 0:
                     if c_v >= lim61 or c_v <= -lim61:
-                        return final_res, True
+                        return final_res, 1
                     if last_c < 0:
                         last_c = np.int32(e2)
             coeff_last_nz[i, f_i] = last_c
@@ -9743,7 +10190,7 @@ def _dfs_parallel_refined_numba_core(
             n0_fluxes += 1
 
     if n0_fluxes == 0:
-        return final_res, False
+        return final_res, 0
 
     n1_fluxes = (
         np.int64(num_fluxes[num_nodes - 2]) if num_nodes > 1 else np.int64(1)
@@ -9772,6 +10219,12 @@ def _dfs_parallel_refined_numba_core(
         )
     worker_ov = np.zeros(num_workers, dtype=np.int8)
 
+    entry_bytes_p = np.int64((order_2x + 1) * 8 + 48)
+    worker_lim = (
+        max(np.int64(1), rem_hard_bytes // np.int64(num_workers))
+        if rem_hard_bytes > 0
+        else np.int64(-1)
+    )
     for w_id in prange(num_workers):
         local_total_res = per_worker_results[np.int64(w_id)]
         depth_series = np.zeros((num_nodes + 1, series_size), dtype=np.int64)
@@ -9931,6 +10384,14 @@ def _dfs_parallel_refined_numba_core(
                                 )
 
                             if packed_w not in local_total_res:
+                                if (
+                                    worker_lim > 0
+                                    and np.int64(len(local_total_res) + 1)
+                                    * entry_bytes_p
+                                    > worker_lim
+                                ):
+                                    worker_ov[w_id] = 2
+                                    break
                                 local_total_res[packed_w] = np.zeros(
                                     order_2x + 1, dtype=np.int64
                                 )
@@ -10082,6 +10543,14 @@ def _dfs_parallel_refined_numba_core(
                             << weight_shifts[i]
                         )
                     if packed_w not in local_total_res:
+                        if (
+                            worker_lim > 0
+                            and np.int64(len(local_total_res) + 1)
+                            * entry_bytes_p
+                            > worker_lim
+                        ):
+                            worker_ov[w_id] = 2
+                            continue
                         local_total_res[packed_w] = np.zeros(
                             order_2x + 1, dtype=np.int64
                         )
@@ -10096,23 +10565,32 @@ def _dfs_parallel_refined_numba_core(
                         target[i] = nv_l
 
     for w_id in range(num_workers):
+        if worker_ov[w_id] == 2:
+            return final_res, 2
+    for w_id in range(num_workers):
         if worker_ov[w_id] != 0:
-            return final_res, True
+            return final_res, 1
 
     for w_id in range(num_workers):
         local_res = per_worker_results[np.int64(w_id)]
         for w_key, series in local_res.items():
             if w_key not in final_res:
+                if (
+                    rem_hard_bytes > 0
+                    and np.int64(len(final_res) + 1) * entry_bytes_p
+                    > rem_hard_bytes
+                ):
+                    return final_res, 2
                 final_res[w_key] = np.copy(series)
             else:
                 dst_s = final_res[w_key]
                 for i in range(order_2x + 1):
                     nv_m, ov_m = _add_int64_checked(dst_s[i], series[i])
                     if ov_m:
-                        return final_res, True
+                        return final_res, 1
                     dst_s[i] = nv_m
         local_res.clear()
-    return final_res, False
+    return final_res, 0
 
 
 def compute_dfs_parallel_refined_numba(
@@ -10134,6 +10612,7 @@ def compute_dfs_parallel_refined_numba(
     num_cpus: int = 4,
     pot_hi: np.ndarray | None = None,
     pot_lo: np.ndarray | None = None,
+    max_mem_gb: float = 0.0,
 ) -> Dict | dict[int, np.ndarray]:
     """Evaluates refined Coulomb branch Hilbert series via parallelized DFS.
 
@@ -10163,50 +10642,51 @@ def compute_dfs_parallel_refined_numba(
             endpoints. Defaults to `None`.
         pot_lo (np.ndarray | None, optional): Edge potentials for lower-index
             endpoints. Defaults to `None`.
+        max_mem_gb (float, optional): Maximum memory limit in gigabytes (`0.0`
+            disables the cap). Defaults to `0.0`.
 
     Returns:
         Dict | dict[int, np.ndarray]: Mapping from packed topological weight
             keys to series coefficient arrays.
+
+    Raises:
+        MemoryError: If `max_mem_gb > 0` and DFS buffers or refined dictionary
+            entries exceed the configured memory limit.
     """
-    max_nf_p = (
-        max(1, dim2_arr.shape[1])
-        if (dim2_arr.ndim == 2 and num_nodes > 0)
-        else 1
-    )
-    pot_hi_arr = (
-        np.zeros((len(edge_u), max_nf_p), dtype=np.int64)
-        if pot_hi is None
-        else np.asarray(pot_hi, dtype=np.int64)
-    )
-    pot_lo_arr = (
-        np.zeros((len(edge_u), max_nf_p), dtype=np.int64)
-        if pot_lo is None
-        else np.asarray(pot_lo, dtype=np.int64)
-    )
-    dim2_64 = np.asarray(dim2_arr, dtype=np.int64)
-    edge_t_64 = np.asarray(edge_t, dtype=np.int64)
-    res, overflow = _dfs_parallel_refined_numba_core(
-        num_nodes,
-        order_2x,
-        ranks,
-        num_fluxes,
-        flux_arr,
-        dim2_64,
-        coeff_arr,
-        edge_u,
-        edge_v,
-        edge_w,
-        edge_t_64,
-        offset,
-        weight_shifts,
-        weight_offsets,
-        half_integer,
-        num_cpus,
-        pot_hi_arr,
-        pot_lo_arr,
-    )
-    if overflow:
-        res_fb = _dfs_bigint_fallback(
+    with _configure_numba_threads(num_cpus) as eff_cpus:
+        max_nf_p = (
+            max(1, dim2_arr.shape[1])
+            if (dim2_arr.ndim == 2 and num_nodes > 0)
+            else 1
+        )
+        pot_hi_arr = (
+            np.zeros((len(edge_u), max_nf_p), dtype=np.int64)
+            if pot_hi is None
+            else np.asarray(pot_hi, dtype=np.int64)
+        )
+        pot_lo_arr = (
+            np.zeros((len(edge_u), max_nf_p), dtype=np.int64)
+            if pot_lo is None
+            else np.asarray(pot_lo, dtype=np.int64)
+        )
+        dim2_64 = np.asarray(dim2_arr, dtype=np.int64)
+        edge_t_64 = np.asarray(edge_t, dtype=np.int64)
+        rem_b = _check_dfs_memory_budget(
+            max_mem_gb,
+            num_nodes,
+            order_2x,
+            offset,
+            num_fluxes,
+            flux_arr,
+            dim2_64,
+            coeff_arr,
+            pot_hi_arr,
+            pot_lo_arr,
+            is_branch=False,
+            is_refined=True,
+            num_cpus=eff_cpus,
+        )
+        res, status = _dfs_parallel_refined_numba_core(
             num_nodes,
             order_2x,
             ranks,
@@ -10219,17 +10699,42 @@ def compute_dfs_parallel_refined_numba(
             edge_w,
             edge_t_64,
             offset,
+            weight_shifts,
+            weight_offsets,
             half_integer,
-            is_branch=False,
-            is_refined=True,
-            weight_shifts=weight_shifts,
-            weight_offsets=weight_offsets,
-            pot_hi=pot_hi_arr,
-            pot_lo=pot_lo_arr,
+            eff_cpus,
+            pot_hi_arr,
+            pot_lo_arr,
+            np.int64(rem_b),
         )
-        assert isinstance(res_fb, dict)
-        return res_fb
-    return res
+        if status == 2:
+            raise MemoryError("DFS buffers exceeded memory limit")
+        if status == 1:
+            res_fb = _dfs_bigint_fallback(
+                num_nodes,
+                order_2x,
+                ranks,
+                num_fluxes,
+                flux_arr,
+                dim2_64,
+                coeff_arr,
+                edge_u,
+                edge_v,
+                edge_w,
+                edge_t_64,
+                offset,
+                half_integer,
+                is_branch=False,
+                is_refined=True,
+                weight_shifts=weight_shifts,
+                weight_offsets=weight_offsets,
+                pot_hi=pot_hi_arr,
+                pot_lo=pot_lo_arr,
+                max_mem_gb=max_mem_gb,
+            )
+            assert isinstance(res_fb, dict)
+            return res_fb
+        return res
 
 
 @njit(cache=True)
@@ -10254,7 +10759,8 @@ def _dfs_refined_numba_branch_core(
     cv_shifts: np.ndarray,
     pot_hi: np.ndarray,
     pot_lo: np.ndarray,
-) -> tuple[Dict, bool]:
+    rem_hard_bytes: np.int64,
+) -> tuple[Dict, int]:
     """Core JIT engine for single-threaded refined DFS branch evaluation.
 
     Args:
@@ -10278,15 +10784,16 @@ def _dfs_refined_numba_branch_core(
         cv_shifts (np.ndarray): Per-flux cut-vertex local dimension shifts.
         pot_hi (np.ndarray): Precomputed higher-endpoint root potentials.
         pot_lo (np.ndarray): Precomputed lower-endpoint root potentials.
+        rem_hard_bytes (np.int64): Remaining byte cap for `total_res`, or `-1`.
 
     Returns:
-        tuple[Dict, bool]: Numba typed dictionary of 2D branch series arrays
-        and `int64` overflow flag.
+        tuple[Dict, int]: Numba typed dictionary of 2D branch series arrays
+        and status (`0` ok, `1` overflow, `2` memory limit).
     """
     lim61 = np.int64(1) << np.int64(61)
     total_res = Dict.empty(key_type=types.int64, value_type=types.int64[:, :])
     if num_nodes == 0:
-        return total_res, False
+        return total_res, 0
 
     if keep_node_flux == -1:
         keep_node_flux = num_nodes - 1
@@ -10354,7 +10861,7 @@ def _dfs_refined_numba_branch_core(
                 c_v = coeff_arr[i, f_i, e2]
                 if c_v != 0:
                     if c_v >= lim61 or c_v <= -lim61:
-                        return total_res, True
+                        return total_res, 1
                     if last_c < 0:
                         last_c = np.int32(e2)
             coeff_last_nz[i, f_i] = last_c
@@ -10383,6 +10890,7 @@ def _dfs_refined_numba_branch_core(
     cur_eff_order = np.int64(eff_order_2x)
     step = 0
     f_idx = 0
+    entry_bytes_b = np.int64(kf_size * out_size * 8 + 48)
 
     while True:
         if step == num_nodes:
@@ -10408,6 +10916,12 @@ def _dfs_refined_numba_branch_core(
                     )
 
                 if packed_w not in total_res:
+                    if (
+                        rem_hard_bytes > 0
+                        and np.int64(len(total_res) + 1) * entry_bytes_b
+                        > rem_hard_bytes
+                    ):
+                        return total_res, 2
                     total_res[packed_w] = np.zeros(
                         (kf_size, out_size), dtype=np.int64
                     )
@@ -10419,7 +10933,7 @@ def _dfs_refined_numba_branch_core(
                         depth_series[num_nodes, i + offset],
                     )
                     if ov_a:
-                        return total_res, True
+                        return total_res, 1
                     target[key_idx, i] = nv_a
 
             step -= 1
@@ -10533,7 +11047,7 @@ def _dfs_refined_numba_branch_core(
                             curr_s[e_final], c1, c2
                         )
                         if ov_c:
-                            return total_res, True
+                            return total_res, 1
                         curr_s[e_final] = nv_c
                         if e_final < c_first:
                             c_first = np.int32(e_final)
@@ -10547,7 +11061,7 @@ def _dfs_refined_numba_branch_core(
             continue
         step += 1
         f_idx = 0
-    return total_res, False
+    return total_res, 0
 
 
 def compute_dfs_refined_numba_branch(
@@ -10571,6 +11085,7 @@ def compute_dfs_refined_numba_branch(
     cv_shifts: np.ndarray | None = None,
     pot_hi: np.ndarray | None = None,
     pot_lo: np.ndarray | None = None,
+    max_mem_gb: float = 0.0,
 ) -> Dict | dict[int, np.ndarray]:
     """Evaluates refined Coulomb branch Hilbert series via partitioned DFS.
 
@@ -10605,10 +11120,16 @@ def compute_dfs_refined_numba_branch(
             endpoints. Defaults to `None`.
         pot_lo (np.ndarray | None, optional): Edge potentials for lower-index
             endpoints. Defaults to `None`.
+        max_mem_gb (float, optional): Maximum memory limit in gigabytes (`0.0`
+            disables the cap). Defaults to `0.0`.
 
     Returns:
         Dict | dict[int, np.ndarray]: Mapping from packed topological weight
             keys to 2D arrays indexed by `(cut_flux_idx, t_power)`.
+
+    Raises:
+        MemoryError: If `max_mem_gb > 0` and DFS buffers or refined dictionary
+            entries exceed the configured memory limit.
     """
     cv_shifts_arr = (
         np.empty(0, dtype=np.int64)
@@ -10632,7 +11153,24 @@ def compute_dfs_refined_numba_branch(
     )
     dim2_64 = np.asarray(dim2_arr, dtype=np.int64)
     edge_t_64 = np.asarray(edge_t, dtype=np.int64)
-    res, overflow = _dfs_refined_numba_branch_core(
+    rem_b = _check_dfs_memory_budget(
+        max_mem_gb,
+        num_nodes,
+        order_2x,
+        offset,
+        num_fluxes,
+        flux_arr,
+        dim2_64,
+        coeff_arr,
+        pot_hi_arr,
+        pot_lo_arr,
+        is_branch=True,
+        is_refined=True,
+        keep_node_flux=keep_node_flux,
+        max_cv_shift=max_cv_shift,
+        num_cpus=1,
+    )
+    res, status = _dfs_refined_numba_branch_core(
         num_nodes,
         order_2x,
         ranks,
@@ -10653,8 +11191,11 @@ def compute_dfs_refined_numba_branch(
         cv_shifts_arr,
         pot_hi_arr,
         pot_lo_arr,
+        np.int64(rem_b),
     )
-    if overflow:
+    if status == 2:
+        raise MemoryError("DFS buffers exceeded memory limit")
+    if status == 1:
         res_fb = _dfs_bigint_fallback(
             num_nodes,
             order_2x,
@@ -10678,6 +11219,7 @@ def compute_dfs_refined_numba_branch(
             weight_offsets=weight_offsets,
             pot_hi=pot_hi_arr,
             pot_lo=pot_lo_arr,
+            max_mem_gb=max_mem_gb,
         )
         assert isinstance(res_fb, dict)
         return res_fb
@@ -10707,7 +11249,8 @@ def _dfs_parallel_refined_numba_branch_core(
     cv_shifts: np.ndarray,
     pot_hi: np.ndarray,
     pot_lo: np.ndarray,
-) -> tuple[Dict, bool]:
+    rem_hard_bytes: np.int64,
+) -> tuple[Dict, int]:
     """Core JIT engine for parallel refined DFS branch evaluation.
 
     Args:
@@ -10732,15 +11275,17 @@ def _dfs_parallel_refined_numba_branch_core(
         cv_shifts (np.ndarray): Per-flux cut-vertex local dimension shifts.
         pot_hi (np.ndarray): Precomputed higher-endpoint root potentials.
         pot_lo (np.ndarray): Precomputed lower-endpoint root potentials.
+        rem_hard_bytes (np.int64): Remaining byte cap for `merged_res`, or
+            `-1`.
 
     Returns:
-        tuple[Dict, bool]: Numba typed dictionary of 2D branch series arrays
-        and `int64` overflow flag.
+        tuple[Dict, int]: Numba typed dictionary of 2D branch series arrays
+        and status (`0` ok, `1` overflow, `2` memory limit).
     """
     lim61 = np.int64(1) << np.int64(61)
     merged_res = Dict.empty(key_type=types.int64, value_type=types.int64[:, :])
     if num_nodes == 0:
-        return merged_res, False
+        return merged_res, 0
 
     if keep_node_flux == -1:
         keep_node_flux = num_nodes - 1
@@ -10808,7 +11353,7 @@ def _dfs_parallel_refined_numba_branch_core(
                 c_v = coeff_arr[i, f_i, e2]
                 if c_v != 0:
                     if c_v >= lim61 or c_v <= -lim61:
-                        return merged_res, True
+                        return merged_res, 1
                     if last_c < 0:
                         last_c = np.int32(e2)
             coeff_last_nz[i, f_i] = last_c
@@ -10829,7 +11374,7 @@ def _dfs_parallel_refined_numba_branch_core(
             n0_fluxes += 1
 
     if n0_fluxes == 0:
-        return merged_res, False
+        return merged_res, 0
 
     n1_fluxes = (
         np.int64(num_fluxes[num_nodes - 2]) if num_nodes > 1 else np.int64(1)
@@ -10858,6 +11403,12 @@ def _dfs_parallel_refined_numba_branch_core(
         )
     worker_ov = np.zeros(num_workers, dtype=np.int8)
 
+    entry_bytes_pb = np.int64(kf_size * out_size * 8 + 48)
+    worker_lim_b = (
+        max(np.int64(1), rem_hard_bytes // np.int64(num_workers))
+        if rem_hard_bytes > 0
+        else np.int64(-1)
+    )
     for w_id in prange(num_workers):
         local_total_res = per_worker_results[np.int64(w_id)]
         depth_series = np.zeros((num_nodes + 1, series_size), dtype=np.int64)
@@ -11034,6 +11585,14 @@ def _dfs_parallel_refined_numba_branch_core(
                                 )
 
                             if packed_w not in local_total_res:
+                                if (
+                                    worker_lim_b > 0
+                                    and np.int64(len(local_total_res) + 1)
+                                    * entry_bytes_pb
+                                    > worker_lim_b
+                                ):
+                                    worker_ov[w_id] = 2
+                                    break
                                 local_total_res[packed_w] = np.zeros(
                                     (kf_size, out_size), dtype=np.int64
                                 )
@@ -11200,6 +11759,14 @@ def _dfs_parallel_refined_numba_branch_core(
                             << weight_shifts[i]
                         )
                     if packed_w not in local_total_res:
+                        if (
+                            worker_lim_b > 0
+                            and np.int64(len(local_total_res) + 1)
+                            * entry_bytes_pb
+                            > worker_lim_b
+                        ):
+                            worker_ov[w_id] = 2
+                            continue
                         local_total_res[packed_w] = np.zeros(
                             (kf_size, out_size), dtype=np.int64
                         )
@@ -11215,13 +11782,22 @@ def _dfs_parallel_refined_numba_branch_core(
                         target[key_idx, i] = nv_l
 
     for w_id in range(num_workers):
+        if worker_ov[w_id] == 2:
+            return merged_res, 2
+    for w_id in range(num_workers):
         if worker_ov[w_id] != 0:
-            return merged_res, True
+            return merged_res, 1
 
     for w_id in range(num_workers):
         task_res = per_worker_results[np.int64(w_id)]
         for k, v in task_res.items():
             if k not in merged_res:
+                if (
+                    rem_hard_bytes > 0
+                    and np.int64(len(merged_res) + 1) * entry_bytes_pb
+                    > rem_hard_bytes
+                ):
+                    return merged_res, 2
                 merged_res[k] = np.copy(v)
             else:
                 target = merged_res[k]
@@ -11229,10 +11805,10 @@ def _dfs_parallel_refined_numba_branch_core(
                     for j in range(out_size):
                         nv_m, ov_m = _add_int64_checked(target[i, j], v[i, j])
                         if ov_m:
-                            return merged_res, True
+                            return merged_res, 1
                         target[i, j] = nv_m
         task_res.clear()
-    return merged_res, False
+    return merged_res, 0
 
 
 def compute_dfs_parallel_refined_numba_branch(
@@ -11257,6 +11833,7 @@ def compute_dfs_parallel_refined_numba_branch(
     cv_shifts: np.ndarray | None = None,
     pot_hi: np.ndarray | None = None,
     pot_lo: np.ndarray | None = None,
+    max_mem_gb: float = 0.0,
 ) -> Dict | dict[int, np.ndarray]:
     """Evaluates refined Coulomb branch Hilbert series via parallel DFS.
 
@@ -11292,58 +11869,58 @@ def compute_dfs_parallel_refined_numba_branch(
             endpoints. Defaults to `None`.
         pot_lo (np.ndarray | None, optional): Edge potentials for lower-index
             endpoints. Defaults to `None`.
+        max_mem_gb (float, optional): Maximum memory limit in gigabytes (`0.0`
+            disables the cap). Defaults to `0.0`.
 
     Returns:
         Dict | dict[int, np.ndarray]: Mapping from packed topological weight
             keys to 2D arrays indexed by `(cut_flux_idx, t_power)`.
+
+    Raises:
+        MemoryError: If `max_mem_gb > 0` and DFS buffers or refined dictionary
+            entries exceed the configured memory limit.
     """
-    cv_shifts_arr = (
-        np.empty(0, dtype=np.int64)
-        if cv_shifts is None
-        else np.asarray(cv_shifts, dtype=np.int64)
-    )
-    max_nf_p = (
-        max(1, dim2_arr.shape[1])
-        if (dim2_arr.ndim == 2 and num_nodes > 0)
-        else 1
-    )
-    pot_hi_arr = (
-        np.zeros((len(edge_u), max_nf_p), dtype=np.int64)
-        if pot_hi is None
-        else np.asarray(pot_hi, dtype=np.int64)
-    )
-    pot_lo_arr = (
-        np.zeros((len(edge_u), max_nf_p), dtype=np.int64)
-        if pot_lo is None
-        else np.asarray(pot_lo, dtype=np.int64)
-    )
-    dim2_64 = np.asarray(dim2_arr, dtype=np.int64)
-    edge_t_64 = np.asarray(edge_t, dtype=np.int64)
-    res, overflow = _dfs_parallel_refined_numba_branch_core(
-        num_nodes,
-        order_2x,
-        ranks,
-        num_fluxes,
-        flux_arr,
-        dim2_64,
-        coeff_arr,
-        edge_u,
-        edge_v,
-        edge_w,
-        edge_t_64,
-        offset,
-        weight_shifts,
-        weight_offsets,
-        half_integer,
-        keep_node_flux,
-        max_cv_shift,
-        num_cpus,
-        cv_shifts_arr,
-        pot_hi_arr,
-        pot_lo_arr,
-    )
-    if overflow:
-        res_fb = _dfs_bigint_fallback(
+    with _configure_numba_threads(num_cpus) as eff_cpus:
+        cv_shifts_arr = (
+            np.empty(0, dtype=np.int64)
+            if cv_shifts is None
+            else np.asarray(cv_shifts, dtype=np.int64)
+        )
+        max_nf_p = (
+            max(1, dim2_arr.shape[1])
+            if (dim2_arr.ndim == 2 and num_nodes > 0)
+            else 1
+        )
+        pot_hi_arr = (
+            np.zeros((len(edge_u), max_nf_p), dtype=np.int64)
+            if pot_hi is None
+            else np.asarray(pot_hi, dtype=np.int64)
+        )
+        pot_lo_arr = (
+            np.zeros((len(edge_u), max_nf_p), dtype=np.int64)
+            if pot_lo is None
+            else np.asarray(pot_lo, dtype=np.int64)
+        )
+        dim2_64 = np.asarray(dim2_arr, dtype=np.int64)
+        edge_t_64 = np.asarray(edge_t, dtype=np.int64)
+        rem_b = _check_dfs_memory_budget(
+            max_mem_gb,
+            num_nodes,
+            order_2x,
+            offset,
+            num_fluxes,
+            flux_arr,
+            dim2_64,
+            coeff_arr,
+            pot_hi_arr,
+            pot_lo_arr,
+            is_branch=True,
+            is_refined=True,
+            keep_node_flux=keep_node_flux,
+            max_cv_shift=max_cv_shift,
+            num_cpus=eff_cpus,
+        )
+        res, status = _dfs_parallel_refined_numba_branch_core(
             num_nodes,
             order_2x,
             ranks,
@@ -11356,17 +11933,45 @@ def compute_dfs_parallel_refined_numba_branch(
             edge_w,
             edge_t_64,
             offset,
+            weight_shifts,
+            weight_offsets,
             half_integer,
-            is_branch=True,
-            is_refined=True,
-            keep_node_flux=keep_node_flux,
-            max_cv_shift=max_cv_shift,
-            cv_shifts=cv_shifts_arr,
-            weight_shifts=weight_shifts,
-            weight_offsets=weight_offsets,
-            pot_hi=pot_hi_arr,
-            pot_lo=pot_lo_arr,
+            keep_node_flux,
+            max_cv_shift,
+            eff_cpus,
+            cv_shifts_arr,
+            pot_hi_arr,
+            pot_lo_arr,
+            np.int64(rem_b),
         )
-        assert isinstance(res_fb, dict)
-        return res_fb
-    return res
+        if status == 2:
+            raise MemoryError("DFS buffers exceeded memory limit")
+        if status == 1:
+            res_fb = _dfs_bigint_fallback(
+                num_nodes,
+                order_2x,
+                ranks,
+                num_fluxes,
+                flux_arr,
+                dim2_64,
+                coeff_arr,
+                edge_u,
+                edge_v,
+                edge_w,
+                edge_t_64,
+                offset,
+                half_integer,
+                is_branch=True,
+                is_refined=True,
+                keep_node_flux=keep_node_flux,
+                max_cv_shift=max_cv_shift,
+                cv_shifts=cv_shifts_arr,
+                weight_shifts=weight_shifts,
+                weight_offsets=weight_offsets,
+                pot_hi=pot_hi_arr,
+                pot_lo=pot_lo_arr,
+                max_mem_gb=max_mem_gb,
+            )
+            assert isinstance(res_fb, dict)
+            return res_fb
+        return res

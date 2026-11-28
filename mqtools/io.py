@@ -18,12 +18,14 @@ into live `mqtools` objects without arbitrary code execution.
 
 from __future__ import annotations
 
+import copy
 import csv
 import gzip
 import html
 import io as _io
 import json
 import pickle
+import zlib
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
@@ -32,6 +34,7 @@ from typing import TYPE_CHECKING, Any
 import sympy as sp
 
 from .core import _restore_hs_kwargs
+from .utils import _emit_user_warning
 
 
 if TYPE_CHECKING:
@@ -392,8 +395,8 @@ def _reconstruct_star_quiver_from_partitions(
             continue
         if fallback_q is None:
             fallback_q = q
-        cb_ok = dim_cb is None or q.dim_cb() == dim_cb
-        hb_ok = dim_hb is None or q.dim_hb() == dim_hb
+        cb_ok = dim_cb is None or q.dim_cb == dim_cb
+        hb_ok = dim_hb is None or q.dim_hb == dim_hb
         if cb_ok and hb_ok:
             return q
     return fallback_q if fallback_q is not None else Quiver()
@@ -1989,6 +1992,30 @@ class QuiverRecord:
         """
         return list(self.to_dict().items())
 
+    def copy(self) -> QuiverRecord:
+        """Create an independent clone of this `QuiverRecord`.
+
+        Copies mutable metadata containers and any hydrated `Quiver` instance
+        so mutating the returned record never modifies `self`.
+
+        Returns:
+            QuiverRecord: Cloned `QuiverRecord` instance.
+        """
+        cloned = copy.copy(self)
+        cloned.paper = dict(self.paper)
+        cloned.parameters = dict(self.parameters)
+        cloned.notes = list(self.notes)
+        cloned.metadata = copy.deepcopy(self.metadata)
+        cloned._quiver_obj = (
+            self._quiver_obj.copy() if self._quiver_obj is not None else None
+        )
+        cloned._quiver_dict = copy.deepcopy(self._quiver_dict)
+        cloned._hs_dict = copy.deepcopy(self._hs_dict)
+        cloned._coeffs = (
+            list(self._coeffs) if self._coeffs is not None else None
+        )
+        return cloned
+
     def __repr__(self) -> str:
         """Return a concise developer representation of the `QuiverRecord`.
 
@@ -2051,7 +2078,7 @@ class QuiverDatabase:
         if records is not None:
             for idx, item in enumerate(records):
                 if isinstance(item, QuiverRecord):
-                    rec = item
+                    rec = item if item.id else item.copy()
                 elif isinstance(item, Quiver):
                     rec = QuiverRecord(id=f"quiver_{idx}", quiver=item)
                 elif isinstance(item, Mapping):
@@ -2070,12 +2097,25 @@ class QuiverDatabase:
     def _append_record(self, rec: QuiverRecord) -> None:
         """Append `rec` to `self.records` and update `self._id_index`.
 
+        When `rec.id` duplicates an existing record ID, emits an
+        `MqtoolsWarning` and replaces the previous entry in-place so string
+        lookup and `self.records` remain consistent without shadowed entries.
+
         Args:
-            rec (QuiverRecord): Record to append.
+            rec (QuiverRecord): Record to append or update.
         """
+        if rec.id and rec.id in self._id_index:
+            old_idx = self._id_index[rec.id]
+            _emit_user_warning(
+                f"Duplicate record id {rec.id!r} in QuiverDatabase; "
+                f"replacing previous entry at index {old_idx}.",
+                stacklevel=3,
+            )
+            self.records[old_idx] = rec
+            return
         idx = len(self.records)
         self.records.append(rec)
-        if rec.id and rec.id not in self._id_index:
+        if rec.id:
             self._id_index[rec.id] = idx
 
     def _rebuild_index(self) -> None:
@@ -2212,7 +2252,7 @@ class QuiverDatabase:
         arxiv: str | None = None,
         parameters: Mapping[str, Any] | None = None,
         category: str = "",
-        status: str = "OK",
+        status: str | None = None,
         elapsed_seconds: float | None = None,
         notes: Sequence[str] | None = None,
         metadata: Mapping[str, Any] | None = None,
@@ -2223,8 +2263,8 @@ class QuiverDatabase:
         Args:
             quiver_or_record (QuiverRecord | Quiver | Mapping[str, Any]):
                 Record instance, `Quiver` object, or serialized dictionary.
-            id (str | None, optional): Record identifier when adding a `Quiver`.
-                Defaults to `None`.
+            id (str | None, optional): Record identifier override. Defaults to
+                `None`.
             hilbert_series (SeriesResult | Mapping | Sequence[int] | None):
                 Associated Hilbert series result or coefficient list. Defaults
                 to `None`.
@@ -2264,7 +2304,9 @@ class QuiverDatabase:
             parameters (Mapping[str, Any] | None, optional): Parameter
                 substitutions. Defaults to `None`.
             category (str, optional): Structural category tag. Defaults to `""`.
-            status (str, optional): Status string. Defaults to `"OK"`.
+            status (str | None, optional): Status string override (`"OK"` by
+                default when creating a record from a `Quiver`). Defaults to
+                `None`.
             elapsed_seconds (float | None, optional): Evaluation time in
                 seconds. Defaults to `None`.
             notes (Sequence[str] | None, optional): Notes strings. Defaults to
@@ -2277,20 +2319,88 @@ class QuiverDatabase:
         Returns:
             QuiverRecord: The appended `QuiverRecord`.
         """
-        if isinstance(quiver_or_record, QuiverRecord):
-            rec = quiver_or_record
-            if id is not None:
-                rec.id = str(id)
-        elif isinstance(quiver_or_record, Mapping) and (
+        is_record = isinstance(quiver_or_record, QuiverRecord)
+        is_record_mapping = isinstance(quiver_or_record, Mapping) and (
             "quiver" in quiver_or_record
             or "id" in quiver_or_record
             or "case_id" in quiver_or_record
             or "adjacency_matrix" in quiver_or_record
             or "partitions" in quiver_or_record
-        ):
-            rec = QuiverRecord.from_dict(quiver_or_record)
+        )
+        if is_record or is_record_mapping:
+            rec = (
+                quiver_or_record.copy()
+                if is_record
+                else QuiverRecord.from_dict(quiver_or_record)
+            )
             if id is not None:
                 rec.id = str(id)
+            if label:
+                rec.label = str(label)
+            if order is not None:
+                rec.order = order
+            if hs_kwargs is not None:
+                cleaned_kw = _clean_hs_kwargs(hs_kwargs)
+                if rec._quiver_obj is not None:
+                    merged_kw = dict(rec._quiver_obj.hs_kwargs)
+                    merged_kw.update(_restore_hs_kwargs(cleaned_kw))
+                    rec._quiver_obj.hs_kwargs = merged_kw
+                elif rec._quiver_dict is not None:
+                    existing_kw = dict(rec._quiver_dict.get("hs_kwargs") or {})
+                    existing_kw.update(cleaned_kw)
+                    rec._quiver_dict["hs_kwargs"] = existing_kw
+                else:
+                    rec._quiver_dict = {
+                        "nodes": [],
+                        "edges": [],
+                        "hs_kwargs": cleaned_kw,
+                    }
+            if hilbert_series is not None:
+                rec.hilbert_series = hilbert_series
+            if coulomb_hs is not None:
+                rec.coulomb_hs = coulomb_hs
+            if higgs_hs is not None:
+                rec.higgs_hs = higgs_hs
+            if wreathed_hs is not None:
+                rec.wreathed_hs = wreathed_hs
+            if hs_refined is not None:
+                rec.hs_refined = hs_refined
+            if pl is not None:
+                rec.pl = pl
+            if pl_refined is not None:
+                rec.pl_refined = pl_refined
+            if hwg is not None:
+                rec.hwg = hwg
+            if pl_hwg is not None:
+                rec.pl_hwg = pl_hwg
+            if hasse_diagram is not None:
+                rec.hasse_diagram = (
+                    _decode_mqtools_value(hasse_diagram)
+                    if isinstance(hasse_diagram, Mapping)
+                    else hasse_diagram
+                )
+            if algebra is not None:
+                rec.algebra = str(algebra)
+            if manifest_algebra is not None:
+                rec.manifest_algebra = str(manifest_algebra)
+            if paper is not None:
+                rec.paper.update(dict(paper))
+            if arxiv is not None:
+                rec.paper["arxiv"] = str(arxiv)
+            if parameters is not None:
+                rec.parameters.update(dict(parameters))
+            if category:
+                rec.category = str(category)
+            if status is not None:
+                rec.status = str(status)
+            if elapsed_seconds is not None:
+                rec.elapsed_seconds = round(float(elapsed_seconds), 4)
+            if notes is not None:
+                rec.notes = [str(n) for n in notes]
+            if metadata is not None:
+                rec.metadata.update(dict(metadata))
+            if extra_fields:
+                rec.metadata.update(extra_fields)
         else:
             rec = QuiverRecord(
                 id=id or f"record_{len(self.records)}",
@@ -2314,7 +2424,7 @@ class QuiverDatabase:
                 arxiv=arxiv,
                 parameters=parameters,
                 category=category,
-                status=status,
+                status=status if status is not None else "OK",
                 elapsed_seconds=elapsed_seconds,
                 notes=notes,
                 metadata=metadata,
@@ -2952,7 +3062,9 @@ class QuiverDatabase:
             import pandas as pd
         except ImportError as exc:  # pragma: no cover
             raise ImportError(
-                "pandas is required for QuiverDatabase.to_dataframe()."
+                "pandas is required for QuiverDatabase.to_dataframe(). "
+                "Install it with 'pip install mqtools[dataframe]' or "
+                "'pip install pandas'."
             ) from exc
 
         rows: list[dict[str, Any]] = []
@@ -3389,6 +3501,11 @@ def _encode_mqtools_value(obj: Any, *, compact: bool = True) -> Any:
             "as_quivers": bool(obj.as_quivers),
             "good_only": bool(obj.good_only),
             "unique": bool(obj.unique),
+            "ortho_global_form": _encode_mqtools_value(
+                obj.ortho_global_form, compact=compact
+            ),
+            "central_global_form": obj.central_global_form,
+            "central_discrete_theta": obj.central_discrete_theta,
         }
     if isinstance(obj, sp.MatrixBase):
         return {
@@ -3474,6 +3591,7 @@ def _decode_mqtools_value(
     from .core import CoreQuiver, EdgeList, QuiverNode
     from .deformation.base import SubtractionMatch, SubtractionMatchList
     from .deformation.subquiver import SubQuiver
+    from .diagrams.base import BaseDiagram
     from .diagrams.deformer import DeformerDiagram
     from .diagrams.hasse import HasseDiagram
     from .generation.connected import ConnectedQuiverDatabase
@@ -3744,8 +3862,13 @@ def _decode_mqtools_value(
             for exps, coeff in data.get("terms", [])
         }
         return ResPoly(terms, fugs)
-    if mtype in ("HasseDiagram", "DeformerDiagram"):
-        diag_cls = HasseDiagram if mtype == "HasseDiagram" else DeformerDiagram
+    if mtype in ("BaseDiagram", "HasseDiagram", "DeformerDiagram"):
+        if mtype == "HasseDiagram":
+            diag_cls: type[BaseDiagram] = HasseDiagram
+        elif mtype == "DeformerDiagram":
+            diag_cls = DeformerDiagram
+        else:
+            diag_cls = BaseDiagram
         root_q = _decode_mqtools_value(
             data["quiver"], keep_benchmark_info=keep_benchmark_info
         )
@@ -4018,6 +4141,14 @@ def _decode_mqtools_value(
             as_quivers=bool(data.get("as_quivers", True)),
         )
     if mtype in ("StarQuiverDatabase", "E7QuiverDatabase", "E8QuiverDatabase"):
+        dec_ogf = (
+            _decode_mqtools_value(
+                data["ortho_global_form"],
+                keep_benchmark_info=keep_benchmark_info,
+            )
+            if data.get("ortho_global_form") is not None
+            else None
+        )
         if mtype == "StarQuiverDatabase":
             return StarQuiverDatabase(
                 N=int(data["N"]),
@@ -4030,6 +4161,9 @@ def _decode_mqtools_value(
                 as_quivers=bool(data.get("as_quivers", True)),
                 good_only=bool(data.get("good_only", True)),
                 unique=bool(data.get("unique", True)),
+                ortho_global_form=dec_ogf,
+                central_global_form=data.get("central_global_form"),
+                central_discrete_theta=data.get("central_discrete_theta"),
             )
         e_cls = (
             E7QuiverDatabase
@@ -4046,6 +4180,9 @@ def _decode_mqtools_value(
             as_quivers=bool(data.get("as_quivers", True)),
             good_only=bool(data.get("good_only", True)),
             unique=bool(data.get("unique", True)),
+            ortho_global_form=dec_ogf,
+            central_global_form=data.get("central_global_form"),
+            central_discrete_theta=data.get("central_discrete_theta"),
         )
     if (
         "quivers" in data
@@ -4244,15 +4381,21 @@ def read_mqdb(path: str | Path, *, keep_benchmark_info: bool = False) -> Any:
     """
     in_path = Path(path)
     raw = in_path.read_bytes()
-    if raw.startswith(MQDB_MAGIC):
-        payload_bytes = gzip.decompress(raw[len(MQDB_MAGIC) :])
-    elif raw.startswith(b"\x1f\x8b"):
-        payload_bytes = gzip.decompress(raw)
-    else:
-        payload_bytes = raw
     try:
+        if raw.startswith(MQDB_MAGIC):
+            payload_bytes = gzip.decompress(raw[len(MQDB_MAGIC) :])
+        elif raw.startswith(b"\x1f\x8b"):
+            payload_bytes = gzip.decompress(raw)
+        else:
+            payload_bytes = raw
         data = json.loads(payload_bytes.decode("utf-8"))
-    except Exception as exc:
+    except (
+        OSError,
+        EOFError,
+        zlib.error,
+        UnicodeDecodeError,
+        json.JSONDecodeError,
+    ) as exc:
         raise ValueError(
             f"Invalid .mqdb container at {in_path}: {exc}"
         ) from exc

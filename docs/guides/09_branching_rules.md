@@ -8,9 +8,9 @@ This guide covers subalgebra classification, weight-space projection matrices, a
 
 Following Dynkin's classification of subalgebras of simple Lie algebras, maximal subalgebras $\mathfrak{h} \subset \mathfrak{g}$ fall into two distinct classes:
 
-1. **Regular Subalgebras (`type="R"`)**: The root system $\Phi(\mathfrak{h})$ is a closed subset of $\Phi(\mathfrak{g})$. Every maximal regular subalgebra is obtained via the Borel--de Siebenthal algorithm:
+1. **Regular Subalgebras (`type="R"`)**: The root system $\Phi(\mathfrak{h})$ is a closed subset of $\Phi(\mathfrak{g})$. Regular embeddings arise from the Borel--de Siebenthal construction and finite node deletions:
    - **Semisimple maximal regular subalgebras** arise by extending the Dynkin diagram of $\mathfrak{g}$ to its untwisted affine diagram $\mathfrak{g}^{(1)}$ and deleting a single node $i$ whose Kac mark $a_i$ is prime.
-   - **Levi subalgebras** with a $\mathfrak{u}(1)$ factor arise by deleting a single node $i$ from the finite Dynkin diagram of $\mathfrak{g}$ with $a_i = 1$.
+   - **Corank-$1$ Levi subalgebras** with a $\mathfrak{u}(1)$ factor arise by deleting a single finite node $i \in \{1, \dots, r\}$ from the ordinary Dynkin diagram of $\mathfrak{g}$. In Dynkin's classification, such a Levi subalgebra is maximal in $\mathfrak{g}$ when $a_i = 1$; `mqtools` catalogs all corank-$1$ Levi deletions $i \in \{1, \dots, r\}$ under `type="R"` (for $a_i \ge 2$, the Levi subalgebra sits inside a semisimple Borel--de Siebenthal regular subalgebra).
 2. **Special Subalgebras (`type="S"`)**: Non-regular embeddings where $\Phi(\mathfrak{h})$ is not a subset of $\Phi(\mathfrak{g})$, encompassing classical symmetric/antisymmetric/tensor embeddings together with exceptional special embeddings ($\mathfrak{g}_2 \subset \mathfrak{b}_3$, $\mathfrak{f}_4 \subset \mathfrak{e}_6$, $\mathfrak{a}_2 \oplus \mathfrak{g}_2 \subset \mathfrak{e}_6$).
 
 ### 1.1 Enumerating Maximal Regular & Special Subalgebras (`get_subalgebras`)

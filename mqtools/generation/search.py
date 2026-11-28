@@ -9,10 +9,15 @@ import itertools
 import re
 from collections.abc import Generator
 
+from ..core import QuiverNode
 from ..physics import dim_hb as _dim_hb
 from ..quiver import Quiver
-from .merging import TRhoSigmaMerger, _normalize_central_node_type
-from .t_rho_sigma import is_partition
+from .merging import TRhoSigmaMerger, _parse_central_hub_spec
+from .t_rho_sigma import (
+    OrthoGlobalFormSpec,
+    _expand_ortho_gf_schedule,
+    is_partition,
+)
 
 
 def _resolve_partitions_spec(n: int | str, algebra: str) -> tuple[int, str]:
@@ -176,6 +181,9 @@ class StarQuiverDatabase:
         *,
         good_only: bool = True,
         unique: bool = True,
+        ortho_global_form: OrthoGlobalFormSpec = None,
+        central_global_form: str | None = None,
+        central_discrete_theta: str | int | bool | None = None,
     ):
         """Initialize the database iterator for star-shaped quivers.
 
@@ -192,9 +200,10 @@ class StarQuiverDatabase:
                 (inclusive). Defaults to `None`.
             max_cb (int | None, optional): Maximum Coulomb Branch dimension
                 (inclusive). Defaults to `None`.
-            central_node_type (str, optional): Lie algebra type of the central
-                gauge node (`"U"`, `"SO_even"`, `"USp"`, `"SO_odd"`, or
-                `"USp_prime"`). Defaults to `"U"`.
+            central_node_type (str, optional): Lie algebra or group type of the
+                central gauge node (`"U"`, `"SO_even"`, `"USp"`, `"SO_odd"`,
+                `"USp_prime"`, or explicit group tokens such as `"Spin(8)"` or
+                `"O+(6)"`). Defaults to `"U"`.
             as_quivers (bool, optional): If `True`, iterating over the database
                 yields merged `Quiver` instances (with `.generating_partitions`
                 attached). If `False`, yields raw partition lists
@@ -205,26 +214,70 @@ class StarQuiverDatabase:
             unique (bool, optional): If `True`, deduplicates orthosymplectic
                 tail partitions that collapse to isomorphic single-leg quivers,
                 retaining the dominant partition. Defaults to `True`.
+            ortho_global_form (OrthoGlobalFormSpec, optional): Global group
+                form forwarded to orthogonal gauge nodes of generated tails.
+                Defaults to `None`.
+            central_global_form (str | None, optional): Global group form for
+                the central gauge node (overrides any form inferred from
+                `central_node_type`). Defaults to `None`.
+            central_discrete_theta (str | int | bool | None, optional):
+                Discrete theta angle (`"+"`, `"-"`, or `None`) for the central
+                gauge node. Defaults to `None`.
 
         Raises:
             ValueError: If `N` or `k` violates positivity or parity rules for
-                `central_node_type`.
+                `central_node_type`, if an explicit dimension in
+                `central_node_type` conflicts with `N`, or if global-form /
+                discrete-theta options are incompatible with the central node.
         """
-        central_node_type = _normalize_central_node_type(central_node_type)
         if not isinstance(N, int) or isinstance(N, bool) or N < 1:
             raise ValueError(f"Central dimension N must be >= 1, got {N!r}.")
         if not isinstance(k, int) or isinstance(k, bool) or k < 1:
             raise ValueError(f"Tail count k must be >= 1, got {k!r}.")
-        if central_node_type in ("SO_even", "USp", "USp_prime") and (
+        central_key, inferred_central_gf, _ = _parse_central_hub_spec(
+            central_node_type, hint_n=N
+        )
+        eff_central_gf = (
+            central_global_form
+            if central_global_form is not None
+            else inferred_central_gf
+        )
+        if central_key in ("SO_even", "USp", "USp_prime") and (
             N < 2 or N % 2 != 0
         ):
             raise ValueError(
-                f"central_node_type={central_node_type!r} requires positive "
+                f"central_node_type={central_key!r} requires positive "
                 f"even N, got N={N}."
             )
-        if central_node_type == "SO_odd" and (N < 3 or N % 2 != 1):
+        if central_key == "SO_odd" and (N < 3 or N % 2 != 1):
             raise ValueError(
                 f"central_node_type='SO_odd' requires odd N >= 3, got N={N}."
+            )
+        if central_key == "U":
+            if ortho_global_form is not None:
+                raise ValueError(
+                    "ortho_global_form is only supported for orthosymplectic "
+                    "star quivers, not 'U'."
+                )
+            QuiverNode(
+                rank=N,
+                algebra="U",
+                global_form=eff_central_gf,
+                discrete_theta=central_discrete_theta,
+            )
+        else:
+            if isinstance(ortho_global_form, str):
+                _expand_ortho_gf_schedule(
+                    ortho_global_form, [], "ortho_global_form"
+                )
+            hub_alg = "SO" if central_key in ("SO_even", "SO_odd") else "USp"
+            hub_eps = 1 if central_key == "SO_odd" else 0
+            QuiverNode(
+                rank=N // 2,
+                algebra=hub_alg,
+                epsilon=hub_eps,
+                global_form=eff_central_gf,
+                discrete_theta=central_discrete_theta,
             )
 
         self.N = N
@@ -233,21 +286,24 @@ class StarQuiverDatabase:
         self.max_hb = max_hb
         self.min_cb = min_cb
         self.max_cb = max_cb
-        self.central_node_type = central_node_type
+        self.central_node_type = central_key
         self.as_quivers = as_quivers
         self.good_only = good_only
         self.unique = unique
+        self.ortho_global_form = ortho_global_form
+        self.central_global_form = eff_central_gf
+        self.central_discrete_theta = central_discrete_theta
 
-        if central_node_type == "SO_even":
+        if central_key == "SO_even":
             algebra = "D"
             part_n = N
-        elif central_node_type == "USp":
+        elif central_key == "USp":
             algebra = "B"
             part_n = N + 1
-        elif central_node_type == "SO_odd":
+        elif central_key == "SO_odd":
             algebra = "C"
             part_n = N - 1
-        elif central_node_type == "USp_prime":
+        elif central_key == "USp_prime":
             algebra = "C"
             part_n = N
         else:
@@ -304,7 +360,11 @@ class StarQuiverDatabase:
         """
         try:
             q = TRhoSigmaMerger.merge(
-                [rho], central_node_type=self.central_node_type
+                [rho],
+                central_node_type=self.central_node_type,
+                ortho_global_form=self.ortho_global_form,
+                central_global_form=self.central_global_form,
+                central_discrete_theta=self.central_discrete_theta,
             )
         except ValueError as e:
             if "Cannot gauge" in str(e):
@@ -444,6 +504,9 @@ class StarQuiverDatabase:
                 q = TRhoSigmaMerger.merge(
                     parts,
                     central_node_type=self.central_node_type,
+                    ortho_global_form=self.ortho_global_form,
+                    central_global_form=self.central_global_form,
+                    central_discrete_theta=self.central_discrete_theta,
                 )
                 if q.is_scaled_affine():
                     continue
@@ -570,7 +633,7 @@ class StarQuiverDatabase:
             hb_val = _dim_hb(q, warn=False)
             hb_str = "N/A" if hb_val is None else str(hb_val)
             lines.append(
-                f"{idx:>3}  {q.n:>5} {q.dim_cb():>6} {hb_str:>6}  {parts}"
+                f"{idx:>3}  {q.n:>5} {q.dim_cb:>6} {hb_str:>6}  {parts}"
             )
         return "\n".join(lines)
 
@@ -606,7 +669,7 @@ class StarQuiverDatabase:
                 f"<td style='padding:2px 8px;text-align:right'>{idx}</td>"
                 f"<td style='padding:2px 8px;text-align:right'>{q.n}</td>"
                 f"<td style='padding:2px 8px;text-align:right'>"
-                f"{q.dim_cb()}</td>"
+                f"{q.dim_cb}</td>"
                 f"<td style='padding:2px 8px;text-align:right'>"
                 f"{hb_str}</td>"
                 f"<td style='padding:2px 8px'>{status}</td>"
@@ -650,6 +713,9 @@ class E8QuiverDatabase(StarQuiverDatabase):
         *,
         good_only: bool = True,
         unique: bool = True,
+        ortho_global_form: OrthoGlobalFormSpec = None,
+        central_global_form: str | None = None,
+        central_discrete_theta: str | int | bool | None = None,
     ):
         """Initialize the E_8 star quiver database for central dimension `N`.
 
@@ -670,8 +736,8 @@ class E8QuiverDatabase(StarQuiverDatabase):
             max_cb (int | None, optional): Maximum Coulomb branch dimension.
                 Defaults to `None`.
             central_node_type (str, optional): Central gauge node type (`"U"`,
-                `"SO_even"`, `"USp"`, `"SO_odd"`, or `"USp_prime"`). Defaults
-                to `"U"`.
+                `"SO_even"`, `"USp"`, `"SO_odd"`, `"USp_prime"`, or explicit
+                group tokens such as `"Spin(8)"`). Defaults to `"U"`.
             as_quivers (bool, optional): If `True`, yields merged `Quiver`
                 objects; if `False`, yields raw partition lists. Defaults to
                 `True`.
@@ -679,6 +745,14 @@ class E8QuiverDatabase(StarQuiverDatabase):
                 quivers. Defaults to `True`.
             unique (bool, optional): If `True`, deduplicates collapsed single
                 legs. Defaults to `True`.
+            ortho_global_form (OrthoGlobalFormSpec, optional): Global group
+                form forwarded to orthogonal gauge nodes of generated tails.
+                Defaults to `None`.
+            central_global_form (str | None, optional): Global group form for
+                the central gauge node. Defaults to `None`.
+            central_discrete_theta (str | int | bool | None, optional):
+                Discrete theta angle (`"+"`, `"-"`, or `None`) for the central
+                gauge node. Defaults to `None`.
         """
         super().__init__(
             N,
@@ -691,6 +765,9 @@ class E8QuiverDatabase(StarQuiverDatabase):
             as_quivers=as_quivers,
             good_only=good_only,
             unique=unique,
+            ortho_global_form=ortho_global_form,
+            central_global_form=central_global_form,
+            central_discrete_theta=central_discrete_theta,
         )
 
         self.s1 = [
@@ -740,6 +817,9 @@ class E8QuiverDatabase(StarQuiverDatabase):
                 q = TRhoSigmaMerger.merge(
                     parts,
                     central_node_type=self.central_node_type,
+                    ortho_global_form=self.ortho_global_form,
+                    central_global_form=self.central_global_form,
+                    central_discrete_theta=self.central_discrete_theta,
                 )
                 if q.is_scaled_affine():
                     continue
@@ -764,6 +844,9 @@ class E7QuiverDatabase(StarQuiverDatabase):
         *,
         good_only: bool = True,
         unique: bool = True,
+        ortho_global_form: OrthoGlobalFormSpec = None,
+        central_global_form: str | None = None,
+        central_discrete_theta: str | int | bool | None = None,
     ):
         """Initialize the E_7 star quiver database for central dimension `N`.
 
@@ -784,8 +867,8 @@ class E7QuiverDatabase(StarQuiverDatabase):
             max_cb (int | None, optional): Maximum Coulomb branch dimension.
                 Defaults to `None`.
             central_node_type (str, optional): Central gauge node type (`"U"`,
-                `"SO_even"`, `"USp"`, `"SO_odd"`, or `"USp_prime"`). Defaults
-                to `"U"`.
+                `"SO_even"`, `"USp"`, `"SO_odd"`, `"USp_prime"`, or explicit
+                group tokens such as `"Spin(8)"`). Defaults to `"U"`.
             as_quivers (bool, optional): If `True`, yields merged `Quiver`
                 objects; if `False`, yields raw partition lists. Defaults to
                 `True`.
@@ -793,6 +876,14 @@ class E7QuiverDatabase(StarQuiverDatabase):
                 quivers. Defaults to `True`.
             unique (bool, optional): If `True`, deduplicates collapsed single
                 legs. Defaults to `True`.
+            ortho_global_form (OrthoGlobalFormSpec, optional): Global group
+                form forwarded to orthogonal gauge nodes of generated tails.
+                Defaults to `None`.
+            central_global_form (str | None, optional): Global group form for
+                the central gauge node. Defaults to `None`.
+            central_discrete_theta (str | int | bool | None, optional):
+                Discrete theta angle (`"+"`, `"-"`, or `None`) for the central
+                gauge node. Defaults to `None`.
         """
         super().__init__(
             N,
@@ -805,6 +896,9 @@ class E7QuiverDatabase(StarQuiverDatabase):
             as_quivers=as_quivers,
             good_only=good_only,
             unique=unique,
+            ortho_global_form=ortho_global_form,
+            central_global_form=central_global_form,
+            central_discrete_theta=central_discrete_theta,
         )
 
         short_len = 2 if self.central_node_type == "SO_even" else 1
@@ -837,6 +931,9 @@ class E7QuiverDatabase(StarQuiverDatabase):
                     q = TRhoSigmaMerger.merge(
                         parts,
                         central_node_type=self.central_node_type,
+                        ortho_global_form=self.ortho_global_form,
+                        central_global_form=self.central_global_form,
+                        central_discrete_theta=self.central_discrete_theta,
                     )
                     if q.is_scaled_affine():
                         continue
@@ -858,6 +955,9 @@ def star_quiver_database(
     *,
     good_only: bool = True,
     unique: bool = True,
+    ortho_global_form: OrthoGlobalFormSpec = None,
+    central_global_form: str | None = None,
+    central_discrete_theta: str | int | bool | None = None,
 ) -> StarQuiverDatabase:
     """Create a filterable search database of `k`-tail star-shaped quivers.
 
@@ -873,14 +973,22 @@ def star_quiver_database(
         max_cb (int | None, optional): Maximum Coulomb branch dimension.
             Defaults to `None`.
         central_node_type (str, optional): Central gauge node type (`"U"`,
-            `"SO_even"`, `"USp"`, `"SO_odd"`, or `"USp_prime"`). Defaults to
-            `"U"`.
+            `"SO_even"`, `"USp"`, `"SO_odd"`, `"USp_prime"`, or explicit group
+            tokens such as `"Spin(8)"`). Defaults to `"U"`.
         as_quivers (bool, optional): If `True`, yields merged `Quiver` objects;
             if `False`, yields raw partition lists. Defaults to `True`.
         good_only (bool, optional): If `True`, retains only `"Good"` star
             quivers (`e_i >= 0` on all gauge nodes). Defaults to `True`.
         unique (bool, optional): If `True`, deduplicates collapsed single legs.
             Defaults to `True`.
+        ortho_global_form (OrthoGlobalFormSpec, optional): Global group form
+            forwarded to orthogonal gauge nodes of generated tails. Defaults to
+            `None`.
+        central_global_form (str | None, optional): Global group form for the
+            central gauge node. Defaults to `None`.
+        central_discrete_theta (str | int | bool | None, optional): Discrete
+            theta angle (`"+"`, `"-"`, or `None`) for the central gauge node.
+            Defaults to `None`.
 
     Returns:
         StarQuiverDatabase: Iterable and sliceable star-quiver search database.
@@ -896,6 +1004,9 @@ def star_quiver_database(
         as_quivers=as_quivers,
         good_only=good_only,
         unique=unique,
+        ortho_global_form=ortho_global_form,
+        central_global_form=central_global_form,
+        central_discrete_theta=central_discrete_theta,
     )
 
 
@@ -910,6 +1021,9 @@ def e7_quiver_database(
     *,
     good_only: bool = True,
     unique: bool = True,
+    ortho_global_form: OrthoGlobalFormSpec = None,
+    central_global_form: str | None = None,
+    central_discrete_theta: str | int | bool | None = None,
 ) -> E7QuiverDatabase:
     """Create a filterable search database of E_7-family star-shaped quivers.
 
@@ -924,14 +1038,22 @@ def e7_quiver_database(
         max_cb (int | None, optional): Maximum Coulomb branch dimension.
             Defaults to `None`.
         central_node_type (str, optional): Central gauge node type (`"U"`,
-            `"SO_even"`, `"USp"`, `"SO_odd"`, or `"USp_prime"`). Defaults to
-            `"U"`.
+            `"SO_even"`, `"USp"`, `"SO_odd"`, `"USp_prime"`, or explicit group
+            tokens such as `"Spin(8)"`). Defaults to `"U"`.
         as_quivers (bool, optional): If `True`, yields merged `Quiver` objects;
             if `False`, yields raw partition lists. Defaults to `True`.
         good_only (bool, optional): If `True`, retains only `"Good"` star
             quivers. Defaults to `True`.
         unique (bool, optional): If `True`, deduplicates collapsed single legs.
             Defaults to `True`.
+        ortho_global_form (OrthoGlobalFormSpec, optional): Global group form
+            forwarded to orthogonal gauge nodes of generated tails. Defaults to
+            `None`.
+        central_global_form (str | None, optional): Global group form for the
+            central gauge node. Defaults to `None`.
+        central_discrete_theta (str | int | bool | None, optional): Discrete
+            theta angle (`"+"`, `"-"`, or `None`) for the central gauge node.
+            Defaults to `None`.
 
     Returns:
         E7QuiverDatabase: Iterable and sliceable E_7 star-quiver database.
@@ -946,6 +1068,9 @@ def e7_quiver_database(
         as_quivers=as_quivers,
         good_only=good_only,
         unique=unique,
+        ortho_global_form=ortho_global_form,
+        central_global_form=central_global_form,
+        central_discrete_theta=central_discrete_theta,
     )
 
 
@@ -960,6 +1085,9 @@ def e8_quiver_database(
     *,
     good_only: bool = True,
     unique: bool = True,
+    ortho_global_form: OrthoGlobalFormSpec = None,
+    central_global_form: str | None = None,
+    central_discrete_theta: str | int | bool | None = None,
 ) -> E8QuiverDatabase:
     """Create a filterable search database of E_8-family star-shaped quivers.
 
@@ -974,14 +1102,22 @@ def e8_quiver_database(
         max_cb (int | None, optional): Maximum Coulomb branch dimension.
             Defaults to `None`.
         central_node_type (str, optional): Central gauge node type (`"U"`,
-            `"SO_even"`, `"USp"`, `"SO_odd"`, or `"USp_prime"`). Defaults to
-            `"U"`.
+            `"SO_even"`, `"USp"`, `"SO_odd"`, `"USp_prime"`, or explicit group
+            tokens such as `"Spin(8)"`). Defaults to `"U"`.
         as_quivers (bool, optional): If `True`, yields merged `Quiver` objects;
             if `False`, yields raw partition lists. Defaults to `True`.
         good_only (bool, optional): If `True`, retains only `"Good"` star
             quivers. Defaults to `True`.
         unique (bool, optional): If `True`, deduplicates collapsed single legs.
             Defaults to `True`.
+        ortho_global_form (OrthoGlobalFormSpec, optional): Global group form
+            forwarded to orthogonal gauge nodes of generated tails. Defaults to
+            `None`.
+        central_global_form (str | None, optional): Global group form for the
+            central gauge node. Defaults to `None`.
+        central_discrete_theta (str | int | bool | None, optional): Discrete
+            theta angle (`"+"`, `"-"`, or `None`) for the central gauge node.
+            Defaults to `None`.
 
     Returns:
         E8QuiverDatabase: Iterable and sliceable E_8 star-quiver database.
@@ -996,4 +1132,7 @@ def e8_quiver_database(
         as_quivers=as_quivers,
         good_only=good_only,
         unique=unique,
+        ortho_global_form=ortho_global_form,
+        central_global_form=central_global_form,
+        central_discrete_theta=central_discrete_theta,
     )

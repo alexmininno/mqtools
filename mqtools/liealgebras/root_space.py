@@ -6,6 +6,7 @@ generation.
 """
 
 import collections
+import numbers
 from fractions import Fraction
 from typing import Any
 
@@ -32,6 +33,56 @@ __all__ = [
     "orbit",
     "parse_algebra",
 ]
+
+
+def _require_int(value: Any, name: str) -> int:
+    """Validate that `value` is a true integer (rejecting `bool` and `float`).
+
+    Args:
+        value (Any): Candidate integer value.
+        name (str): Parameter name for error diagnostics.
+
+    Returns:
+        int: Coerced Python `int`.
+
+    Raises:
+        TypeError: If `value` is a `bool` or non-integral object.
+    """
+    if isinstance(value, bool) or not isinstance(value, numbers.Integral):
+        raise TypeError(
+            f"{name} must be an integer, got {type(value).__name__}: {value!r}."
+        )
+    return int(value)
+
+
+def _extract_bound_weight_info(
+    weight: Any,
+) -> tuple[str | None, bool | None, tuple[int, ...] | None]:
+    """Extract `(algebra, slansky, coords)` when `weight` is a bound rep/weight.
+
+    Args:
+        weight (Any): Candidate weight or representation object.
+
+    Returns:
+        tuple[str | None, bool | None, tuple[int, ...] | None]: Bound algebra,
+        Slansky flag, and coordinate tuple if `weight` is a `Representation` or
+        bound `HighestWeight`, else `(None, None, None)`.
+    """
+    if hasattr(weight, "root_space") and hasattr(weight, "highest_weight"):
+        rs_w = weight.root_space
+        if isinstance(rs_w, RootSpace):
+            return (
+                rs_w.algebra,
+                rs_w.slansky,
+                tuple(int(x) for x in weight.highest_weight),
+            )
+    if isinstance(weight, tuple) and getattr(weight, "algebra", ""):
+        return (
+            str(weight.algebra),
+            bool(getattr(weight, "_slansky", False)),
+            tuple(int(x) for x in weight),
+        )
+    return None, None, None
 
 
 def _coerce_root_space(
@@ -341,10 +392,26 @@ class RootSpace:
                 in Dynkin labels.
 
         Raises:
+            TypeError: If `i` is not an integer.
             ValueError: If `i` is out of `[0, rank)` or `weight` has the wrong
                 length.
         """
+        i = _require_int(i, "i")
+        w_alg, w_sl, w_coords = _extract_bound_weight_info(weight)
+        if w_alg is not None and w_alg != self.algebra:
+            raise ValueError(
+                f"Weight algebra {w_alg!r} does not match {self.algebra!r}."
+            )
         use_slansky = self.slansky if slansky is None else bool(slansky)
+        if w_coords is not None:
+            if w_sl != use_slansky and self.algebra not in ("U1", "A0"):
+                weight = (
+                    dynkin_bourbaki_to_slansky(self.algebra, w_coords)
+                    if use_slansky
+                    else dynkin_slansky_to_bourbaki(self.algebra, w_coords)
+                )
+            else:
+                weight = w_coords
         if not (0 <= i < self.rank):
             raise ValueError(
                 f"Simple root index i={i} out of range for rank {self.rank} "
@@ -395,8 +462,26 @@ class RootSpace:
         Returns:
             list[tuple[int, ...]]: Dominant weights in the weight system of
                 `highest_weight`.
+
+        Raises:
+            ValueError: If `highest_weight` has a mismatched bound algebra or
+                invalid Dynkin coordinates.
         """
+        w_alg, w_sl, w_coords = _extract_bound_weight_info(highest_weight)
+        if w_alg is not None and w_alg != self.algebra:
+            raise ValueError(
+                f"Weight algebra {w_alg!r} does not match {self.algebra!r}."
+            )
         use_slansky = self.slansky if slansky is None else bool(slansky)
+        if w_coords is not None:
+            if w_sl != use_slansky and self.algebra not in ("U1", "A0"):
+                highest_weight = (
+                    dynkin_bourbaki_to_slansky(self.algebra, w_coords)
+                    if use_slansky
+                    else dynkin_slansky_to_bourbaki(self.algebra, w_coords)
+                )
+            else:
+                highest_weight = w_coords
         if use_slansky != self.slansky:
             if use_slansky:
                 highest_weight = dynkin_slansky_to_bourbaki(
@@ -551,8 +636,26 @@ class RootSpace:
 
         Returns:
             tuple: The weight coordinates in the alpha-basis.
+
+        Raises:
+            ValueError: If `weight` has a mismatched bound algebra or invalid
+                length.
         """
+        w_alg, w_sl, w_coords = _extract_bound_weight_info(weight)
+        if w_alg is not None and w_alg != self.algebra:
+            raise ValueError(
+                f"Weight algebra {w_alg!r} does not match {self.algebra!r}."
+            )
         use_slansky = self.slansky if slansky is None else bool(slansky)
+        if w_coords is not None:
+            if w_sl != use_slansky and self.algebra not in ("U1", "A0"):
+                weight = (
+                    dynkin_bourbaki_to_slansky(self.algebra, w_coords)
+                    if use_slansky
+                    else dynkin_slansky_to_bourbaki(self.algebra, w_coords)
+                )
+            else:
+                weight = w_coords
         if use_slansky != self.slansky:
             if use_slansky:
                 weight = dynkin_slansky_to_bourbaki(self.algebra, weight)
@@ -958,9 +1061,10 @@ class RootSpace:
             `self.slansky` (for `twist=1`) or canonical folded order (for
             `twist > 1`).
         """
+        tw_int = _require_int(twist, "twist")
         return kac_marks(
             self.algebra,
-            twist=twist,
+            twist=tw_int,
             dual=dual,
             include_affine=include_affine,
             slansky=self.slansky,
@@ -1004,10 +1108,11 @@ class RootSpace:
             `g^(twist)`.
 
         Raises:
+            TypeError: If `twist` is not an integer.
             ValueError: If `self.algebra` is not a simple Lie algebra or if
                 `twist` is unsupported for `self.algebra`.
         """
-        ell = int(twist)
+        ell = _require_int(twist, "twist")
         allowed = valid_affine_twists(self.algebra)
         if ell not in allowed:
             raise ValueError(
@@ -1381,13 +1486,31 @@ def orbit(
     Raises:
         ValueError: If `weight` does not match the rank of `root_space`.
     """
-    use_slansky = (
-        root_space.slansky
-        if isinstance(root_space, RootSpace) and slansky is None
-        else bool(slansky)
-    )
+    w_alg, w_sl, w_coords = _extract_bound_weight_info(weight)
+    if slansky is not None:
+        use_slansky = bool(slansky)
+    elif isinstance(root_space, RootSpace):
+        use_slansky = root_space.slansky
+    elif w_sl is not None:
+        use_slansky = w_sl
+    else:
+        use_slansky = False
     rs = _coerce_root_space(root_space, slansky=use_slansky)
-    if isinstance(weight, (str, int)):
+    if w_alg is not None:
+        if w_alg != rs.algebra:
+            raise ValueError(
+                f"Weight algebra {w_alg!r} does not match {rs.algebra!r}."
+            )
+        assert w_coords is not None
+        if w_sl != use_slansky and rs.algebra not in ("U1", "A0"):
+            weight = (
+                dynkin_bourbaki_to_slansky(rs.algebra, w_coords)
+                if use_slansky
+                else dynkin_slansky_to_bourbaki(rs.algebra, w_coords)
+            )
+        else:
+            weight = w_coords
+    elif isinstance(weight, (str, int)) and not isinstance(weight, bool):
         from .representations import resolve_representation
 
         weight = resolve_representation(rs, weight, slansky=use_slansky)
@@ -1463,11 +1586,15 @@ def lowest_orbit(
     if isinstance(weight, bool):
         slansky = weight
         weight = None
-    use_slansky = (
-        root_space.slansky
-        if isinstance(root_space, RootSpace) and slansky is None
-        else bool(slansky)
-    )
+    _, w_sl, _ = _extract_bound_weight_info(weight)
+    if slansky is not None:
+        use_slansky = bool(slansky)
+    elif isinstance(root_space, RootSpace):
+        use_slansky = root_space.slansky
+    elif w_sl is not None:
+        use_slansky = w_sl
+    else:
+        use_slansky = False
     rs = _coerce_root_space(root_space, slansky=use_slansky)
     if weight is not None:
         return orbit(rs, weight, slansky=use_slansky)

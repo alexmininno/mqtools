@@ -5,8 +5,10 @@ and Higgs branch Hilbert series of quiver gauge theories. It exposes utilities
 for plethystic exponentials and branch-specific integrations.
 """
 
+import inspect
 import sys
 
+from . import branches, core, result, utils
 from .branches.coulomb import (
     delta_contribution,
     estimate_hs_complexity,
@@ -92,4 +94,11 @@ __all__ = [
     "unrefine",
 ]
 
-sys.modules[__name__].__class__ = _CallableHilbertSeriesModule
+_self_mod = sys.modules[__name__]
+_self_mod.branches = branches
+_self_mod.core = core
+_self_mod.result = result
+_self_mod.utils = utils
+_self_mod.__class__ = _CallableHilbertSeriesModule
+_self_mod.__doc__ = hilbert_series.__doc__
+_self_mod.__signature__ = inspect.signature(hilbert_series)

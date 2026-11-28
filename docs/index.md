@@ -6,7 +6,7 @@
 
 `mqtools` is a Python library for constructing, deforming, and computing algebraic invariants of $3\text{d}\ \mathcal{N}=4$ quiver gauge theories and magnetic quivers. Given a framed or unframed quiver graph $Q$, the package evaluates its Coulomb branch $\mathcal{M}_C(Q)$ and Higgs branch $\mathcal{M}_H(Q)$ as hyperkähler cones, computes their unrefined, refined, and discrete-wreathed Hilbert series, decomposes chiral ring generators into irreducible representations of the infrared global symmetry algebra $\mathfrak{g}_F$, and constructs the symplectic leaf stratification via quiver subtraction, Fayet--Iliopoulos deformations, and Hasse diagram algorithms.
 
-Every public class, function, warning, and constant is hoisted to the top-level `mqtools` namespace (`237` public Python symbols across `51` classes, `185` functions, and `EXCEPTIONAL_ORBITS` in `v0.8.0`), allowing interactive notebooks and batch scripts to operate from a single `import mqtools as mq` entry point.
+Every public class, function, warning, and constant is hoisted to the top-level `mqtools` namespace (`237` public Python symbols across `51` classes, comprising `50` domain classes plus `MqtoolsWarning`, `185` functions, and `EXCEPTIONAL_ORBITS` in `v0.8.0`), allowing interactive notebooks and batch scripts to operate from a single `import mqtools as mq` entry point.
 
 ---
 
@@ -142,4 +142,4 @@ The documentation follows the Diátaxis structure, separating step-by-step domai
    - [Quiver Subtractions, Deformations & Quotients](reference/deformations.md): Per-symbol reference and standalone examples for `SubQuiver`, `SubtractionMatch`, `SubtractionMatchList`, `QuiverSubtraction`, `QuiverDeformer`, `UnitaryQuotientSubtraction`, `ClassicalQuotientSubtraction`, `OrthosymplecticQuotientSubtraction`, and top-level dispatchers.
    - [Hasse & Deformation Diagrams](reference/diagrams.md): Per-symbol reference and standalone examples for `BaseDiagram`, `HasseDiagram`, `DeformerDiagram`, `hasse_diagram`, `deformation_diagram`, `deformer_diagram`, and `interactive_spine_plot`.
    - [Catalogs, Star Mergers & Parallel Pipelines](reference/generation.md): Per-symbol reference and standalone examples for `DynkinDiagram`, `AffineDynkinQuivers`, `QuotientQuivers`, `TRhoSigmaMerger`, `ConnectedQuiverDatabase`, `StarQuiverDatabase`, `E7QuiverDatabase`, `E8QuiverDatabase`, `DiskQueue`, `DatabaseGraph`, and `run_bfs_pipeline`.
-   - [LLM API Cheatsheet](llms.txt): Machine-readable listing of all `237` public top-level `mqtools` symbols together with all public methods and properties of the `50` core domain classes.
+   - [LLM API Cheatsheet](llms.txt): Machine-readable listing of all `237` public top-level `mqtools` symbols (`51` classes, comprising `50` domain classes plus `MqtoolsWarning`, `185` functions, and `EXCEPTIONAL_ORBITS`) together with all public methods and properties of the `50` core domain classes.

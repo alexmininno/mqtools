@@ -17,7 +17,7 @@ from ....physics import _get_quiver_hyperedges
 from ....utils import _emit_user_warning
 from ...result import SeriesResult
 from ...utils.factorization import _make_branch_subgraph
-from ...utils.utils import _with_quiver_hs_kwargs
+from ...utils.utils import _validate_hs_order, _with_quiver_hs_kwargs
 from .evaluation import (
     _average_twisted_hs,
     _evaluate_hs_coulomb,
@@ -28,6 +28,7 @@ from .evaluation import (
     _project_and_dress_lattice_constraints,
     _resolve_refined_set,
 )
+from .numba_compute import _configure_numba_threads, _validate_max_mem_gb
 from .utils import (
     _resolve_half_integer_coset,
     _select_decoupling_nodes_per_component,
@@ -109,7 +110,7 @@ def _postprocess_coulomb_result(
         res (list[Any] | sp.Expr): Raw coefficient list or symbolic rational
             expression returned by the Coulomb branch evaluator.
         order (int | float | None): Maximum monopole scaling dimension for
-            series truncation, or `np.inf` / `None` for exact evaluation.
+            series truncation (defaults to `10` when `None`).
         as_list (bool): If `True`, returns the raw list of series
             coefficients.
         eff_refined (bool | Sequence[int] | set[int]): Effective refinement
@@ -816,6 +817,93 @@ def hilbert_series_coulomb_branch(
     Returns:
         list | SeriesResult: The evaluated Coulomb branch Hilbert series.
     """
+    order = _validate_hs_order(order)
+    max_mem_gb = _validate_max_mem_gb(max_mem_gb)
+    with _configure_numba_threads(num_cpus, warn=warn) as eff_num_cpus:
+        return _hilbert_series_coulomb_branch_impl(
+            quiver=quiver,
+            order=order,
+            refined=refined,
+            as_list=as_list,
+            max_flux=max_flux,
+            decoupling_node=decoupling_node,
+            double_charge=double_charge,
+            max_mem_gb=max_mem_gb,
+            dp_width_threshold=dp_width_threshold,
+            dp_state_threshold=dp_state_threshold,
+            num_cpus=eff_num_cpus,
+            force_dfs=force_dfs,
+            unrefine_nodes=unrefine_nodes,
+            fugacities=fugacities,
+            half_integer=half_integer,
+            group=group,
+            subgroup=subgroup,
+            generators=generators,
+            wreathed=wreathed,
+            ungauge_mode=ungauge_mode,
+            lattice_constraints=lattice_constraints,
+            discrete_gauging=discrete_gauging,
+            warn=warn,
+        )
+
+
+def _hilbert_series_coulomb_branch_impl(
+    quiver: Quiver,
+    order: int | float,
+    refined: bool | Sequence[int] | set[int] | None,
+    as_list: bool,
+    max_flux: int | dict[int, int] | None,
+    decoupling_node: int | bool | None,
+    double_charge: bool,
+    max_mem_gb: float,
+    dp_width_threshold: int,
+    dp_state_threshold: int,
+    num_cpus: int,
+    force_dfs: bool,
+    unrefine_nodes: Sequence[int] | int | None,
+    fugacities: dict[Any, Any] | Sequence[Any] | None,
+    half_integer: bool | Sequence[int] | set[int] | dict[int, Any] | None,
+    group: str | list | bool | None,
+    subgroup: str | list | bool | None,
+    generators: list | None,
+    wreathed: bool | str | list | None,
+    ungauge_mode: str,
+    lattice_constraints: Sequence[dict[str, Any]] | None,
+    discrete_gauging: dict[str, Any] | Sequence[dict[str, Any]] | None,
+    warn: bool,
+) -> list | SeriesResult:
+    """Internal worker for `hilbert_series_coulomb_branch` after validation.
+
+    Args:
+        quiver (Quiver): Quiver graph representation.
+        order (int | float): Validated non-negative truncation order.
+        refined (bool | Sequence[int] | set[int] | None): Refinement selector.
+        as_list (bool): Whether to return raw coefficient list.
+        max_flux (int | dict[int, int] | None): Per-node or uniform flux bound.
+        decoupling_node (int | bool | None): Overall `U(1)` decoupling target.
+        double_charge (bool): Whether to use `2*Delta` grading exponents.
+        max_mem_gb (float): Validated memory cap in gigabytes.
+        dp_width_threshold (int): Max frontier width before switching to DFS.
+        dp_state_threshold (int): Max state estimate before switching to DFS.
+        num_cpus (int): Validated and clamped CPU thread count.
+        force_dfs (bool): Whether to force DFS summation.
+        unrefine_nodes (Sequence[int] | int | None): Unrefined node subset.
+        fugacities (dict[Any, Any] | Sequence[Any] | None): Fugacity mapping.
+        half_integer (bool | Sequence[int] | set[int] | dict | None): Coset
+            selector.
+        group (str | list | bool | None): Discrete wreathing group.
+        subgroup (str | list | bool | None): Alias for `group`.
+        generators (list | None): Explicit wreathing generators.
+        wreathed (bool | str | list | None): Wreathing toggle or group spec.
+        ungauge_mode (str): Overall `U(1)` fixing convention.
+        lattice_constraints (Sequence[dict[str, Any]] | None): Lattice
+            constraints.
+        discrete_gauging (dict | Sequence | None): Discrete gauging spec.
+        warn (bool): Whether to emit diagnostic warnings.
+
+    Returns:
+        list | SeriesResult: Evaluated Coulomb branch Hilbert series.
+    """
     if refined is None:
         refined = False
 
@@ -1478,6 +1566,90 @@ def hilbert_series_coulomb_branch_wreathed(
         warn (bool, optional): If `True`, emit diagnostic `MqtoolsWarning`s
             (`UserWarning`) for `'Ugly'` or `'Bad'` quiver balance or mixed
             orthosymplectic-unitary refinement. Defaults to `True`.
+
+    Returns:
+        list | SeriesResult: Averaged twisted Coulomb branch Hilbert series.
+    """
+    order = _validate_hs_order(order)
+    max_mem_gb = _validate_max_mem_gb(max_mem_gb)
+    with _configure_numba_threads(num_cpus, warn=warn) as eff_num_cpus:
+        return _hilbert_series_coulomb_branch_wreathed_impl(
+            quiver=quiver,
+            order=order,
+            refined=refined,
+            as_list=as_list,
+            group=group,
+            subgroup=subgroup,
+            generators=generators,
+            max_flux=max_flux,
+            decoupling_node=decoupling_node,
+            double_charge=double_charge,
+            max_mem_gb=max_mem_gb,
+            dp_width_threshold=dp_width_threshold,
+            dp_state_threshold=dp_state_threshold,
+            num_cpus=eff_num_cpus,
+            force_dfs=force_dfs,
+            unrefine_nodes=unrefine_nodes,
+            fugacities=fugacities,
+            half_integer=half_integer,
+            ungauge_mode=ungauge_mode,
+            lattice_constraints=lattice_constraints,
+            discrete_gauging=discrete_gauging,
+            warn=warn,
+        )
+
+
+def _hilbert_series_coulomb_branch_wreathed_impl(
+    quiver: Quiver,
+    order: int | float,
+    refined: bool | Sequence[int] | set[int] | None,
+    as_list: bool,
+    group: str | list | None,
+    subgroup: str | list | None,
+    generators: list | None,
+    max_flux: int | dict[int, int] | None,
+    decoupling_node: int | bool | None,
+    double_charge: bool,
+    max_mem_gb: float,
+    dp_width_threshold: int,
+    dp_state_threshold: int,
+    num_cpus: int,
+    force_dfs: bool,
+    unrefine_nodes: Sequence[int] | int | None,
+    fugacities: dict[Any, Any] | Sequence[Any] | None,
+    half_integer: bool | Sequence[int] | set[int] | dict[int, Any] | None,
+    ungauge_mode: str,
+    lattice_constraints: Sequence[dict[str, Any]] | None,
+    discrete_gauging: dict[str, Any] | Sequence[dict[str, Any]] | None,
+    warn: bool,
+) -> list | SeriesResult:
+    """Internal worker for `hilbert_series_coulomb_branch_wreathed`.
+
+    Args:
+        quiver (Quiver): Quiver graph representation.
+        order (int | float): Validated non-negative truncation order.
+        refined (bool | Sequence[int] | set[int] | None): Refinement selector.
+        as_list (bool): Whether to return raw coefficient list.
+        group (str | list | None): Discrete wreathing group.
+        subgroup (str | list | None): Alias for `group`.
+        generators (list | None): Explicit wreathing generators.
+        max_flux (int | dict[int, int] | None): Per-node or uniform flux bound.
+        decoupling_node (int | bool | None): Overall `U(1)` decoupling target.
+        double_charge (bool): Whether to use `2*Delta` grading exponents.
+        max_mem_gb (float): Validated memory cap in gigabytes.
+        dp_width_threshold (int): Max frontier width before switching to DFS.
+        dp_state_threshold (int): Max state estimate before switching to DFS.
+        num_cpus (int): Validated and clamped CPU thread count.
+        force_dfs (bool): Whether to force DFS summation.
+        unrefine_nodes (Sequence[int] | int | None): Unrefined node subset.
+        fugacities (dict[Any, Any] | Sequence[Any] | None): Fugacity mapping.
+        half_integer (bool | Sequence[int] | set[int] | dict | None): Coset
+            selector.
+        ungauge_mode (str): Overall `U(1)` fixing convention.
+        lattice_constraints (Sequence[dict[str, Any]] | None): Lattice
+            constraints.
+        discrete_gauging (dict | Sequence | None): Discrete gauging spec.
+        warn (bool): Whether to emit diagnostic warnings.
 
     Returns:
         list | SeriesResult: Averaged twisted Coulomb branch Hilbert series.

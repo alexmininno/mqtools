@@ -32,8 +32,18 @@ def _coerce_quiver(quiver: Quiver | str) -> Quiver:
 
     Returns:
         Quiver: Validated `Quiver` instance.
+
+    Raises:
+        TypeError: If `quiver` is neither a `Quiver` instance nor a `str`.
     """
-    return Quiver(quiver) if isinstance(quiver, str) else quiver
+    if isinstance(quiver, str):
+        return Quiver(quiver)
+    if not isinstance(quiver, Quiver):
+        raise TypeError(
+            f"Expected Quiver instance or quiver string, "
+            f"got {type(quiver).__name__}."
+        )
+    return quiver
 
 
 def subquivers(

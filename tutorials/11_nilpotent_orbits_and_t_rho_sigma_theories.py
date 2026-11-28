@@ -294,11 +294,11 @@ q_srule_empty = mqtools.t_su([3, 3], [3, 1, 1, 1])
 
 print(
     f"Electric T_[2,1,1]^[1^4][SU(4)]: {q_su_e} "
-    f"(status={q_su_e.status}, CB={q_su_e.dim_cb()}, HB={q_su_e.dim_hb()})"
+    f"(status={q_su_e.status}, CB={q_su_e.dim_cb}, HB={q_su_e.dim_hb})"
 )
 print(
     f"Mirror   T_[1^4]^[2,1,1][SU(4)]: {q_su_m} "
-    f"(status={q_su_m.status}, CB={q_su_m.dim_cb()}, HB={q_su_m.dim_hb()})"
+    f"(status={q_su_m.status}, CB={q_su_m.dim_cb}, HB={q_su_m.dim_hb})"
 )
 print(
     f"Boundary N_1=0 self-mirror: {q_sqed_a} <-> {q_sqed_b} "

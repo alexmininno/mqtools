@@ -516,11 +516,11 @@ class HasseDiagram(BaseDiagram):
             return None
 
         tr_raw = nx.transitive_reduction(kp_dag)
-        root_cb = float(self.theory_store[root_id].dim_cb())
+        root_cb = float(self.theory_store[root_id].dim_cb)
         kp_tr = nx.DiGraph()
         rel_dims: list[int] = []
         for nid in kp_dag.nodes():
-            cur_cb = float(self.theory_store[nid].dim_cb())
+            cur_cb = float(self.theory_store[nid].dim_cb)
             rel_d = int(round(target_dim - 2.0 * (root_cb - cur_cb)))
             kp_tr.add_node(nid, rel_dim=rel_d)
             rel_dims.append(rel_d)
@@ -540,7 +540,7 @@ class HasseDiagram(BaseDiagram):
     ) -> NilpotentOrbitList:
         """Identify nilpotent orbits matching the root Coulomb branch and poset.
 
-        Evaluates the complex dimension `dim_C = 2 * dim_cb()` of the root
+        Evaluates the complex dimension `dim_C = 2 * dim_cb` of the root
         magnetic quiver's Coulomb branch, queries `NilpotentOrbitCatalog` for
         orbits of `algebra` with matching complex dimension, and when
         `check_poset=True` and multiple equidimensional candidates exist,
@@ -572,7 +572,7 @@ class HasseDiagram(BaseDiagram):
         from ..utils import _emit_user_warning
 
         self._ensure_built()
-        target_dim = int(round(2 * float(self.quiver.dim_cb())))
+        target_dim = int(round(2 * float(self.quiver.dim_cb)))
         orbits = NilpotentOrbitCatalog.identify_orbit(algebra, target_dim)
         if len(orbits) <= 1:
             return orbits

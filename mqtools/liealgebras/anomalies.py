@@ -11,6 +11,7 @@ transforming faithfully under `Z(G_sc)`).
 from __future__ import annotations
 
 import math
+import numbers
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -371,6 +372,26 @@ def _align_coweight_convention(
     return tuple(int(x) for x in conv)
 
 
+def _require_int(value: Any, name: str) -> int:
+    """Validate that `value` is an integer (rejecting `bool` and `float`).
+
+    Args:
+        value (Any): Candidate integer value.
+        name (str): Parameter name for error diagnostics.
+
+    Returns:
+        int: Coerced Python `int`.
+
+    Raises:
+        TypeError: If `value` is a `bool` or non-integral object.
+    """
+    if isinstance(value, bool) or not isinstance(value, numbers.Integral):
+        raise TypeError(
+            f"{name} must be an integer, got {type(value).__name__}: {value!r}."
+        )
+    return int(value)
+
+
 def _resolve_global_group(
     global_group: GlobalLieGroup | str | RootSpace | None,
     fallback_algebra: str | None,
@@ -380,8 +401,10 @@ def _resolve_global_group(
 
     Args:
         global_group (GlobalLieGroup | str | RootSpace | None): Explicit group
-            instance, physics group string, `RootSpace`, or `None` (defaulting
-            to the adjoint group `G_adj = Inn(g)` of `fallback_algebra`).
+            instance, physics group string, `RootSpace` (resolved to its simply
+            connected cover `GlobalLieGroup(global_group)`), or `None`
+            (defaulting to the adjoint group `G_adj = Inn(g)` of
+            `fallback_algebra`).
         fallback_algebra (str | None): Algebra inferred from `morphism` when
             `global_group is None`.
         slansky (bool | None): Requested Slansky flag.
@@ -394,16 +417,11 @@ def _resolve_global_group(
     """
     if isinstance(global_group, GlobalLieGroup):
         if slansky is not None and bool(slansky) != global_group.slansky:
-            return GlobalLieGroup(
-                global_group.algebra,
-                quotient=global_group.quotient_subgroup,
-                name=global_group.name,
-                slansky=bool(slansky),
-            )
+            return GlobalLieGroup(global_group, slansky=bool(slansky))
         return global_group
     if isinstance(global_group, RootSpace):
         eff_sl = global_group.slansky if slansky is None else bool(slansky)
-        return adjoint_group(global_group.algebra_id, slansky=eff_sl)
+        return GlobalLieGroup(global_group, slansky=eff_sl)
     if isinstance(global_group, str):
         return GlobalLieGroup(global_group, slansky=slansky)
     if fallback_algebra is not None:
@@ -457,7 +475,7 @@ def _obstruction_for_kac_sequence(
     if order is None:
         n_ord = lcm_ord
     else:
-        n_ord = int(order)
+        n_ord = _require_int(order, "order")
         if n_ord < 1 or n_ord % lcm_ord != 0:
             raise ValueError(
                 f"Explicit order={order} must be a positive multiple of "
@@ -479,6 +497,7 @@ def _obstruction_for_diagram_subgroup(
     subgroup: Any,
     grp: GlobalLieGroup,
     *,
+    order: int | None = None,
     warn: bool = True,
 ) -> LiftingObstruction:
     """Evaluate lifting obstructions across `H_inn = H cap Omega(g)`.
@@ -487,13 +506,26 @@ def _obstruction_for_diagram_subgroup(
         subgroup (Any): `SymmetryGroup`, list of cycle elements, or single
             cycle element in `Aut(tilde_D_g)`.
         grp (GlobalLieGroup): Target simple or semisimple `GlobalLieGroup`.
+        order (int | None, optional): Optional explicit cyclic period `N`
+            (validated against `|H_inn|`, scaling cyclic `H_inn` when
+            `|H_inn|` divides `N`). Defaults to None.
         warn (bool, optional): Emit `MqtoolsWarning` when outer diagram
             automorphisms are ignored (`[H : H_inn] > 1`) or when `H_inn` is
             non-cyclic. Defaults to `True`.
 
     Returns:
         LiftingObstruction: Aggregated lifting obstruction over `H_inn`.
+
+    Raises:
+        TypeError: If `order` is a boolean or non-integral value.
+        ValueError: If `order < 1` or `order` is incompatible with `|H_inn|`.
     """
+    n_ord_req: int | None = None
+    if order is not None:
+        n_ord_req = _require_int(order, "order")
+        if n_ord_req < 1:
+            raise ValueError(f"Explicit order must be >= 1, got {order!r}.")
+
     hom = canonical_automorphism_lift(grp.algebra, slansky=grp.slansky)
     closed_elems = hom._normalize_subgroup_elements(subgroup)
     inner_elems = [
@@ -520,6 +552,7 @@ def _obstruction_for_diagram_subgroup(
     ]
 
     cyc_obs_list: list[LiftingObstruction] = []
+    cyc_auts_list: list[tuple[int, list[KacAutomorphism]]] = []
     for key, p_dict in inner_elems:
         if len(key) == 0:
             continue
@@ -534,16 +567,19 @@ def _obstruction_for_diagram_subgroup(
             )
             factor_auts.append(kac_p)
         elem_ord = _perm_dict_order(p_dict)
+        cyc_auts_list.append((elem_ord, factor_auts))
         cyc_obs_list.append(
             _obstruction_for_kac_sequence(factor_auts, grp, elem_ord)
         )
 
     if len(cyc_obs_list) == 0:
-        # Purely trivial inner intersection (e.g. identity or pure outer Z_2)
-        triv_obs = _evaluate_coweight_obstruction(grp, (0,) * grp.rank, order=1)
+        eff_triv_ord = 1 if n_ord_req is None else n_ord_req
+        triv_obs = _evaluate_coweight_obstruction(
+            grp, (0,) * grp.rank, order=eff_triv_ord
+        )
         return LiftingObstruction(
             global_group=grp,
-            order=1,
+            order=eff_triv_ord,
             raw_center_element=triv_obs.raw_center_element,
             lands_in_group=True,
             cohomology_group_factors=triv_obs.cohomology_group_factors,
@@ -557,26 +593,54 @@ def _obstruction_for_diagram_subgroup(
         )
 
     # Check if H_inn is cyclic (contains an element of order |H_inn|)
-    gen_matches = [obs for obs in cyc_obs_list if obs.order == h_inn_ord]
+    gen_matches = [
+        (obs, auts)
+        for obs, (_, auts) in zip(cyc_obs_list, cyc_auts_list, strict=True)
+        if obs.order == h_inn_ord
+    ]
     if gen_matches:
-        gen = gen_matches[0]
-        lands_all = all(obs.lands_in_group for obs in cyc_obs_list)
-        all_ok = lands_all and all(
-            obs.lifts_to_simply_connected for obs in cyc_obs_list
-        )
+        gen_obs, gen_auts = gen_matches[0]
+        if n_ord_req is not None:
+            if n_ord_req % h_inn_ord != 0:
+                raise ValueError(
+                    f"Explicit order={n_ord_req} must be a positive multiple "
+                    f"of inner subgroup order {h_inn_ord}."
+                )
+            if n_ord_req != h_inn_ord:
+                scale_k = n_ord_req // h_inn_ord
+                cyc_obs_list = [
+                    _obstruction_for_kac_sequence(
+                        auts_i, grp, obs_i.order * scale_k
+                    )
+                    for obs_i, (_, auts_i) in zip(
+                        cyc_obs_list, cyc_auts_list, strict=True
+                    )
+                ]
+                gen_obs = _obstruction_for_kac_sequence(
+                    gen_auts, grp, n_ord_req
+                )
+        eff_cyc_ord = h_inn_ord if n_ord_req is None else n_ord_req
+        lands_all = gen_obs.lands_in_group
+        all_ok = lands_all and gen_obs.lifts_to_simply_connected
         return LiftingObstruction(
             global_group=grp,
-            order=h_inn_ord,
-            raw_center_element=gen.raw_center_element,
+            order=eff_cyc_ord,
+            raw_center_element=gen_obs.raw_center_element,
             lands_in_group=lands_all,
-            cohomology_group_factors=gen.cohomology_group_factors,
-            cohomology_group_name=gen.cohomology_group_name,
-            obstruction_class=gen.obstruction_class if lands_all else None,
+            cohomology_group_factors=gen_obs.cohomology_group_factors,
+            cohomology_group_name=gen_obs.cohomology_group_name,
+            obstruction_class=gen_obs.obstruction_class if lands_all else None,
             lifts_to_simply_connected=all_ok,
             is_anomaly_free=all_ok if lands_all else None,
             inner_subgroup_order=h_inn_ord,
             outer_quotient_order=outer_idx,
             cyclic_obstructions=tuple(cyc_obs_list),
+        )
+
+    if n_ord_req is not None and n_ord_req != h_inn_ord:
+        raise ValueError(
+            f"Explicit order={n_ord_req} does not match non-cyclic inner "
+            f"subgroup order {h_inn_ord}."
         )
 
     # Non-cyclic abelian inner subgroup (e.g. V_4 = Z_2 x Z_2 on D_{2m})
@@ -649,11 +713,13 @@ def lifting_obstruction(
             symmetry morphism specification.
         global_group (GlobalLieGroup | str | RootSpace | None, optional):
             Target global Lie group `G = G_sc / Z_quot` (e.g. `"PSU(3)"`,
-            `"E6/Z3"`, `"SO(10)"`, `"(SU(3) x SU(2))/Z6"`). When `None` and
+            `"E6/Z3"`, `"SO(10)"`, `"(SU(3) x SU(2))/Z6"`, or a `RootSpace`
+            resolving to its simply connected cover). When `None` and
             `morphism` carries an algebra, defaults to `adjoint_group(algebra)`.
             Defaults to None.
         order (int | None, optional): Explicit cyclic period `N` when scaling
-            or validating Kac tuples. Defaults to None.
+            or validating Kac tuples and cyclic diagram subgroups. Defaults to
+            None.
         slansky (bool | None, optional): Slansky numbering convention for raw
             integer Kac label tuples. Defaults to None.
         quiver (Any | None, optional): Optional unframed affine Dynkin `Quiver`
@@ -667,13 +733,18 @@ def lifting_obstruction(
         LiftingObstruction: Full cohomological obstruction result.
 
     Raises:
+        TypeError: If `morphism` or `order` has an invalid type.
         ValueError: If `morphism` is an outer `KacAutomorphism`, has malformed
-            Kac label lengths, or mismatches `global_group`.
+            Kac label lengths, or mismatches `global_group` or `order`.
     """
     if isinstance(morphism, (str, bytes)):
         raise TypeError(
             f"morphism cannot be a string or bytes, got {morphism!r}."
         )
+    if order is not None:
+        order = _require_int(order, "order")
+        if order < 1:
+            raise ValueError(f"Explicit order must be >= 1, got {order}.")
     if quiver is not None:
         fb_alg = getattr(morphism, "_algebra", None)
         grp_q = _resolve_global_group(global_group, fb_alg, slansky)
@@ -681,7 +752,9 @@ def lifting_obstruction(
             grp_q.algebra, slansky=grp_q.slansky
         )
         sg_q = hom_q.from_quiver_symmetry(quiver, morphism)
-        return _obstruction_for_diagram_subgroup(sg_q, grp_q, warn=warn)
+        return _obstruction_for_diagram_subgroup(
+            sg_q, grp_q, order=order, warn=warn
+        )
 
     if isinstance(morphism, KacAutomorphism):
         eff_sl = morphism.slansky if slansky is None else bool(slansky)
@@ -696,7 +769,9 @@ def lifting_obstruction(
         )
         fb_alg = getattr(morphism, "_algebra", None)
         grp = _resolve_global_group(global_group, fb_alg, eff_sl)
-        return _obstruction_for_diagram_subgroup(morphism, grp, warn=warn)
+        return _obstruction_for_diagram_subgroup(
+            morphism, grp, order=order, warn=warn
+        )
 
     seq = list(morphism)
     if len(seq) > 0 and all(isinstance(x, KacAutomorphism) for x in seq):
@@ -708,9 +783,14 @@ def lifting_obstruction(
     grp = _resolve_global_group(global_group, None, slansky)
     raw_sl = grp.slansky if slansky is None else bool(slansky)
 
+    if len(seq) > 0 and any(isinstance(x, (bool, float)) for x in seq):
+        raise TypeError(
+            f"Kac label entries must be integers, got {tuple(seq)!r}."
+        )
+
     # Raw integer Kac tuple (s_0, s_1, ..., s_r) on a simple global_group
     if len(seq) > 0 and all(
-        isinstance(x, int) and not isinstance(x, bool) for x in seq
+        isinstance(x, numbers.Integral) and not isinstance(x, bool) for x in seq
     ):
         if len(grp.components) != 1:
             raise ValueError(
@@ -741,11 +821,6 @@ def lifting_obstruction(
         )
         if n_sum < 1:
             raise ValueError("Kac labels cannot be identically zero.")
-        if order is not None and int(order) != n_sum:
-            raise ValueError(
-                f"Kac tuple {tuple(seq)!r} has weighted sum N={n_sum}, "
-                f"mismatching order={order}."
-            )
         eff_ord = n_sum // math.gcd(*(int(x) for x in seq))
         kac_obj = KacAutomorphism(
             algebra=alg,
@@ -765,7 +840,8 @@ def lifting_obstruction(
             isinstance(part, (tuple, list))
             and len(part) == rank_of(comp) + 1
             and all(
-                isinstance(v, int) and not isinstance(v, bool) for v in part
+                isinstance(v, numbers.Integral) and not isinstance(v, bool)
+                for v in part
             )
             for part, comp in zip(seq, grp.components, strict=True)
         )
@@ -803,7 +879,7 @@ def lifting_obstruction(
         return _obstruction_for_kac_sequence(built_auts, grp, order)
 
     # Otherwise interpret as diagram cycle element or subgroup list
-    return _obstruction_for_diagram_subgroup(seq, grp, warn=warn)
+    return _obstruction_for_diagram_subgroup(seq, grp, order=order, warn=warn)
 
 
 def stiefel_whitney_obstruction(

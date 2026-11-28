@@ -296,11 +296,11 @@ for q_str, ord_k in exc_cb_benchmarks:
     hs_exc_cb = mq.Quiver(q_str).coulomb_hs(order=ord_k)
     print(f"{q_str:<14} (order={ord_k}): {hs_exc_cb}")
 
-q_g2_u2 = mq.Quiver("[U(2)]-G2")
-hs_hb_g2_unr = q_g2_u2.higgs_hs(order=3, refined=False)
-hs_hb_g2_ref = q_g2_u2.higgs_hs(order=2, refined=True)
-unr_ok = hs_hb_g2_ref.unrefine() == q_g2_u2.higgs_hs(order=2, refined=False)
-print(f"[U(2)]-G2 HB (ord=3): {hs_hb_g2_unr} | unrefine match={unr_ok}")
+q_g2_u3 = mq.Quiver("[U(3)]-G2")
+hs_hb_g2_unr = q_g2_u3.higgs_hs(order=3, refined=False)
+hs_hb_g2_ref = q_g2_u3.higgs_hs(order=2, refined=True)
+unr_ok = hs_hb_g2_ref.unrefine() == q_g2_u3.higgs_hs(order=2, refined=False)
+print(f"[U(3)]-G2 HB (ord=3): {hs_hb_g2_unr} | unrefine match={unr_ok}")
 hs_hb_g2_ref  # noqa: B018
 
 # %% [markdown]
@@ -357,14 +357,14 @@ cb_fc_unr  # noqa: B018
 q_g2_sym = mq.Quiver("G2 - [USp(10)] - G2")
 hs_g2_z2 = q_g2_sym.wreathed_hs("Z2", branch="coulomb", order=4)
 
-q_g2_hb_sym = mq.Quiver("G2 - [U(2)] - G2")
+q_g2_hb_sym = mq.Quiver("G2 - [U(3)] - G2")
 hb_g2_z2 = q_g2_hb_sym.wreathed_hs("Z2", branch="higgs", order=2)
 
 q_o2p_sym = mq.Quiver("(O+(2)) - (USp(2))([SO(2)]) - (O+(2))")
 cb_o2p_z2 = q_o2p_sym.wreathed_hs("Z2", branch="coulomb", order=3)
 
 print("G2-[USp(10)]-G2 / Z2 (CB)   :", hs_g2_z2.to_list(), "|", hs_g2_z2)
-print("G2-[U(2)]-G2 / Z2    (HB)   :", hb_g2_z2.to_list(), "|", hb_g2_z2)
+print("G2-[U(3)]-G2 / Z2    (HB)   :", hb_g2_z2.to_list(), "|", hb_g2_z2)
 print("O+(2)-USp(2)-O+(2) / Z2 (CB):", cb_o2p_z2.to_list(), "|", cb_o2p_z2)
 hb_g2_z2  # noqa: B018
 

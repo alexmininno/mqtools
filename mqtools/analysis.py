@@ -2058,6 +2058,10 @@ def generate_subgroup(
     Returns:
         SymmetryGroup: The generated subgroup, formatted as disjoint cycle
         tuples.
+
+    Raises:
+        ValueError: If `nodes` is explicitly supplied and any generator cycle
+            references an unknown vertex index.
     """
     norm_gens: list[list[tuple[int, ...]]] = []
     inferred_nodes: set[int] = set()
@@ -2091,12 +2095,17 @@ def generate_subgroup(
     else:
         node_list = sorted(inferred_nodes)
 
-    for n_id in sorted(inferred_nodes):
-        if n_id not in node_list:
-            node_list.append(n_id)
-
     n_nodes = len(node_list)
     node_to_idx = {n: i for i, n in enumerate(node_list)}
+    if nodes is not None:
+        unknown = sorted(
+            n_id for n_id in inferred_nodes if n_id not in node_to_idx
+        )
+        if unknown:
+            raise ValueError(
+                f"Generator cycle indices {unknown} are not in nodes "
+                f"{node_list}."
+            )
     idx_to_node = dict(enumerate(node_list))
 
     def cycles_to_perm(cycles: list[tuple[int, ...]]) -> tuple[int, ...]:
@@ -2180,32 +2189,43 @@ def find_all_subgroups(
     Returns:
         SubgroupList: A list of `SymmetryGroup` subgroups, sorted by their
         order (size).
+
+    Raises:
+        ValueError: If `nodes` is explicitly supplied and any group cycle
+            references an unknown vertex index.
     """
+    explicit_nodes = nodes is not None
     if isinstance(group, CoreQuiver):
         if nodes is None:
             nodes = list(group.graph.nodes())
+            explicit_nodes = True
         group = get_symmetries(group)
+
+    cycle_nodes: set[int] = set()
+    for g in group:
+        for c in g:
+            cycle_nodes.update(int(x) for x in c)
 
     if isinstance(nodes, CoreQuiver):
         node_list = list(nodes.graph.nodes())
     elif nodes is not None:
         node_list = [int(x) for x in nodes]
     elif isinstance(group, SymmetryGroup):
-        inferred_sg: set[int] = set(group.nodes)
-        for g in group:
-            for c in g:
-                inferred_sg.update(int(x) for x in c)
-        node_list = sorted(inferred_sg)
+        node_list = sorted(set(group.nodes) | cycle_nodes)
     else:
-        inferred: set[int] = set()
-        for g in group:
-            for c in g:
-                inferred.update(int(x) for x in c)
-        node_list = sorted(inferred)
+        node_list = sorted(cycle_nodes)
 
     nodes = node_list
     n_nodes = len(nodes)
     node_to_idx = {n: i for i, n in enumerate(nodes)}
+    if explicit_nodes:
+        unknown = sorted(
+            n_id for n_id in cycle_nodes if n_id not in node_to_idx
+        )
+        if unknown:
+            raise ValueError(
+                f"Group cycle indices {unknown} are not in nodes {node_list}."
+            )
     idx_to_node = dict(enumerate(nodes))
 
     def cycles_to_perm(cycles: list[tuple[int, ...]]) -> tuple[int, ...]:

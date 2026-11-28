@@ -17,18 +17,43 @@ OrthoGlobalFormSpec = (
 )
 
 
+def _validate_rank_shift_arg(a: int) -> int:
+    """Validate integer input `a >= 0` for orthosymplectic rank-shift helpers.
+
+    Args:
+        a (int): Candidate non-negative integer rank parameter.
+
+    Returns:
+        int: Validated integer `a`.
+
+    Raises:
+        TypeError: If `a` is a boolean or not an integer.
+        ValueError: If `a < 0`.
+    """
+    if isinstance(a, bool) or not isinstance(a, int):
+        raise TypeError(
+            f"Rank parameter must be an integer, got {type(a).__name__}: {a!r}."
+        )
+    if a < 0:
+        raise ValueError(
+            f"Rank parameter must be non-negative (>= 0), got {a}."
+        )
+    return a
+
+
 def r_o_even(a: int) -> int:
     """Computes the rank shift for even orthogonal algebras.
 
     Returns the smallest even integer greater than or equal to the input value.
 
     Args:
-        a (int): Input integer rank parameter.
+        a (int): Input non-negative integer rank parameter.
 
     Returns:
         int: Smallest even integer greater than or equal to `a`.
     """
-    return a + 1 if a % 2 != 0 else a
+    val = _validate_rank_shift_arg(a)
+    return val + 1 if val % 2 != 0 else val
 
 
 def r_o_odd(a: int) -> int:
@@ -37,12 +62,13 @@ def r_o_odd(a: int) -> int:
     Returns the smallest odd integer greater than or equal to the input value.
 
     Args:
-        a (int): Input integer rank parameter.
+        a (int): Input non-negative integer rank parameter.
 
     Returns:
         int: Smallest odd integer greater than or equal to `a`.
     """
-    return a + 1 if a % 2 == 0 else a
+    val = _validate_rank_shift_arg(a)
+    return val + 1 if val % 2 == 0 else val
 
 
 def r_usp(a: int) -> int:
@@ -51,12 +77,13 @@ def r_usp(a: int) -> int:
     Returns the largest even integer less than or equal to the input value.
 
     Args:
-        a (int): Input integer rank parameter.
+        a (int): Input non-negative integer rank parameter.
 
     Returns:
         int: Largest even integer less than or equal to `a`.
     """
-    return a - 1 if a % 2 != 0 else a
+    val = _validate_rank_shift_arg(a)
+    return val - 1 if val % 2 != 0 else val
 
 
 def _normalize_partition_algebra(algebra: str, total: int | None = None) -> str:
@@ -1123,6 +1150,7 @@ def _resolve_single_ortho_gf(raw: str | None, dim_n: int) -> str | None:
 
     Raises:
         TypeError: If `raw` is neither `str` nor `None`.
+        ValueError: If `raw` is not a recognized orthogonal global-form token.
     """
     if raw is None:
         return None
@@ -1134,6 +1162,16 @@ def _resolve_single_ortho_gf(raw: str | None, dim_n: int) -> str | None:
     su = s.upper()
     if su in ("", "NONE", "SO"):
         return None
+    if su in ("O", "O+", "O-"):
+        return su
+    if su == "SPIN":
+        return "Spin" if dim_n >= 2 else None
+    if su == "PIN":
+        return "Pin" if dim_n >= 2 else "O+"
+    if su == "PIN+":
+        return "Pin+" if dim_n >= 2 else "O+"
+    if su == "PIN-":
+        return "Pin-" if dim_n >= 2 else "O-"
     if su in ("ODD_O+", "ODD_O"):
         return "O+" if dim_n % 2 == 1 else None
     if su == "ODD_O-":
@@ -1142,7 +1180,11 @@ def _resolve_single_ortho_gf(raw: str | None, dim_n: int) -> str | None:
         return "O+" if dim_n % 2 == 0 else None
     if su == "EVEN_O-":
         return "O-" if dim_n % 2 == 0 else None
-    return s
+    raise ValueError(
+        f"Unsupported orthogonal global form {raw!r}. Allowed values are "
+        "'SO', 'Spin', 'O', 'O+', 'O-', 'Pin', 'Pin+', 'Pin-', "
+        "'odd_O+', 'odd_O-', 'even_O+', 'even_O-', or None."
+    )
 
 
 def _expand_ortho_gf_schedule(
@@ -1165,11 +1207,15 @@ def _expand_ortho_gf_schedule(
 
     Raises:
         TypeError: If `spec` has an unsupported container or element type.
-        ValueError: If a sequence length or mapping index does not match
+        ValueError: If `spec` contains an unrecognized global-form token, or if
+            a sequence length or mapping index does not match
             `len(ortho_dims)`.
     """
     total = len(ortho_dims)
-    if spec is None or isinstance(spec, str):
+    if spec is None:
+        return [None] * total
+    if isinstance(spec, str):
+        _resolve_single_ortho_gf(spec, 2)
         return [_resolve_single_ortho_gf(spec, d) for d in ortho_dims]
     if isinstance(spec, Mapping):
         for k in spec:
@@ -1455,9 +1501,12 @@ def t_so_odd(
             positional argument for `sigma` when the first argument is `2N+1`.
         n (int | None, optional): Optional explicit rank validation parameter.
         ortho_global_form (OrthoGlobalFormSpec, optional): Global group form
-            for orthogonal gauge nodes (`None` / `"SO"` default, `"O+"` for
-            Variant (I) required by 3d mirror symmetry, or a per-node
-            sequence/mapping). Defaults to `None`.
+            for orthogonal gauge nodes (`None` / `"SO"` selects Variant (II),
+            while `"O+"` selects Variant (I) of arXiv:1410.1548; 3d mirror
+            symmetry with `T_sigma^rho[USp(2N)]` exchanges discrete electric
+            `O/SO` projections with dual magnetic `Z_2` topological gaugings,
+            Variant (I) <-> Variant (II), rather than setting `"O+"` on both
+            quivers at once). Defaults to `None`.
         flavor_global_form (OrthoGlobalFormSpec, optional): Global group form
             for orthogonal flavor nodes. Defaults to `None`.
 
@@ -1490,6 +1539,14 @@ def t_usp_prime(
     flavor_global_form: OrthoGlobalFormSpec = None,
 ) -> Quiver:
     """Generates the Quiver for the `T_rho^sigma[USp'(2N)]` theory.
+
+    Note that for generic small or trivial partitions (such as
+    `rho = sigma = [1]^(2N)`), the Gaiotto--Witten `T[USp'(2N)]` quiver is
+    `"Bad"` (`e = -1`) and exhibits incomplete Higgsing (`higgs_hs` returns
+    `None`). Under 3d S-duality, exchanging `(rho, sigma) <-> (sigma, rho)`
+    also exchanges discrete electric `O/SO` projections with dual magnetic
+    `Z_2` topological gaugings (Variant (I) <-> Variant (II) of
+    arXiv:1410.1548).
 
     Args:
         rho (list[int] | tuple[int, ...] | int): C-partition `rho` of `2N` (odd

@@ -207,7 +207,7 @@ print("Recorded edges:", [(d, m) for _, _, d, m in db_1.transitions()])
 ```text
 max_tunnel_depth=0 -> stars=2, edges=1
 max_tunnel_depth=1 -> stars=3, edges=2
-Recorded edges: [('D4', 3), ('A3->A2', 1)]
+Recorded edges: [('D4', 3), ('A3->A2', 1), ('A3->A3', 1)]
 ```
 
 ### 3.3 Inspecting & Persisting `DatabaseGraph` Transition Networks
@@ -229,7 +229,7 @@ print("Visited star IDs:", len(visited))
 ```
 
 ```text
-DatabaseGraph(quivers=3, transitions=2)
+DatabaseGraph(quivers=3, transitions=3)
 ID           Nodes dim_CB dim_HB  Out  Gauge Nodes
 ----------------------------------------------------------------------
 107f544e89       7     23      1    1  [U(2), U(4), U(6), U(4), U(2), U(4), U(2)]
@@ -238,5 +238,6 @@ ID           Nodes dim_CB dim_HB  Out  Gauge Nodes
 ----------------------------------------------------------------------
   107f544e89 -> 8e92ad898d : D4 (x3)
   8e92ad898d -> 3fffeb9fd6 : A3->A2
+  8e92ad898d -> 3fffeb9fd6 : A3->A3
 Visited star IDs: 3
 ```

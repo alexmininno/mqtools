@@ -14,10 +14,11 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 import networkx as nx
+import numpy as np
 
 # Re-export QuiverNode and CoreQuiver functionality
 from . import analysis, physics, plotting, utils
-from .core import CoreQuiver, QuiverNode
+from .core import CoreQuiver, QuiverNode, _remap_hs_kwargs
 
 
 def _quiver_hs_dispatch(mode: str) -> Any:
@@ -205,62 +206,6 @@ class _CallableInt(int):
         return int(self)
 
 
-class _CallableNone:
-    """Sentinel representing `None` that can also be called as a method."""
-
-    def __call__(self) -> None:
-        """Return `None` when called as a zero-argument method.
-
-        Returns:
-            None: Always returns `None`.
-        """
-        return None
-
-    def __eq__(self, other: object) -> bool:
-        """Compare equal to `None` or another `_CallableNone` instance.
-
-        Args:
-            other (object): Value to compare against.
-
-        Returns:
-            bool: `True` when `other is None` or `isinstance(other,
-            _CallableNone)`.
-        """
-        return other is None or isinstance(other, _CallableNone)
-
-    def __hash__(self) -> int:
-        """Return the hash of `None`.
-
-        Returns:
-            int: Hash value matching `hash(None)`.
-        """
-        return hash(None)
-
-    def __bool__(self) -> bool:
-        """Evaluate truthiness as `False`, matching `bool(None)`.
-
-        Returns:
-            bool: Always `False`.
-        """
-        return False
-
-    def __repr__(self) -> str:
-        """Return `'None'` as the canonical representation.
-
-        Returns:
-            str: String `'None'`.
-        """
-        return "None"
-
-    def __str__(self) -> str:
-        """Return `'None'` when formatted as a string.
-
-        Returns:
-            str: String `'None'`.
-        """
-        return "None"
-
-
 class Quiver(CoreQuiver):
     """Full-featured Quiver class for analytical, physical, and visual logic.
 
@@ -311,8 +256,18 @@ class Quiver(CoreQuiver):
                 `+free_hypers` to `dim_hb` and `(1 - t^(1/2))^(-2*free_hypers)`
                 to `higgs_hs`, while leaving `dim_cb` and `coulomb_hs`
                 unchanged. Defaults to 0.
+
+        Raises:
+            ValueError: If `node_list` is a string while `edges_list` is also
+                supplied, if a quiver string or edge specification is invalid,
+                or if `strict=True` fails on underbalanced nodes.
         """
-        if isinstance(node_list, str) and edges_list is None:
+        if isinstance(node_list, str):
+            if edges_list is not None:
+                raise ValueError(
+                    "Cannot pass explicit edges_list when node_list is a "
+                    "quiver string specification."
+                )
             parsed_nodes, parsed_edges, parsed_fh = (
                 utils._parse_quiver_string_full(node_list)
             )
@@ -397,6 +352,7 @@ class Quiver(CoreQuiver):
         charges: Sequence[int] | None = None,
         matter: str = "full",
         reps: Sequence[str | None] | None = None,
+        kind: str | None = None,
     ) -> Quiver:
         """Add a multi-node hypermultiplet or half-hypermultiplet hyperedge.
 
@@ -413,6 +369,8 @@ class Quiver(CoreQuiver):
                 representation labels (`"fundamental"`, `"adjoint"`,
                 `"antisymmetric"`, `"symmetric"`, `"determinant"`, etc.).
                 Defaults to `("fundamental", ..., "fundamental")`.
+            kind (str | None, optional): Alias for `matter` (`"full"` or
+                `"half"`). Defaults to `None`.
 
         Returns:
             Quiver: `self` with updated excess numbers and connectivity.
@@ -423,6 +381,7 @@ class Quiver(CoreQuiver):
             charges=charges,
             matter=matter,
             reps=reps,
+            kind=kind,
         )
         self.compute_excess()
         self.compute_connection()
@@ -538,9 +497,16 @@ class Quiver(CoreQuiver):
             Quiver: Constructed linear quiver.
 
         Raises:
+            TypeError: If `nodes` is a string/bytes or a node/flavor entry has
+                an unsupported type (such as `bool` or `float`).
             ValueError: If `edges` length does not match `len(nodes) - 1`
                 or a flavor attachment index is out of range.
         """
+        if isinstance(nodes, (str, bytes)):
+            raise TypeError(
+                "Quiver.linear nodes must be a sequence of node specs, "
+                "not a string or bytes."
+            )
         node_list: list[Any] = list(nodes)
         n_spine = len(node_list)
         if edges is not None and len(edges) != max(0, n_spine - 1):
@@ -565,8 +531,10 @@ class Quiver(CoreQuiver):
                     if isinstance(item, QuiverNode):
                         fnode = copy.copy(item)
                         fnode.is_flavor = True
-                    elif isinstance(item, int):
-                        fnode = QuiverNode(N=item, is_flavor=True)
+                    elif isinstance(item, (int, np.integer)) and not isinstance(
+                        item, bool
+                    ):
+                        fnode = QuiverNode(N=int(item), is_flavor=True)
                     elif isinstance(item, str):
                         fnode = QuiverNode.from_str(item)
                         fnode.is_flavor = True
@@ -1168,23 +1136,22 @@ class Quiver(CoreQuiver):
         return self.classify_quiver() == "Bad"
 
     @property
-    def dim_hb(self) -> _CallableInt | _CallableNone:
+    def dim_hb(self) -> _CallableInt | None:
         """Return the quaternionic dimension of the Higgs branch.
 
-        Emits a `UserWarning` and returns a `_CallableNone` sentinel (which
-        compares equal to `None` and returns `None` when called as
-        `q.dim_hb()`) if the quiver contains a non-Lagrangian
-        non-simply-laced bond or is not completely Higgsed (`n_H - n_V < 0`).
+        Emits an `MqtoolsWarning` (`UserWarning`) and returns `None` if the
+        quiver contains a non-Lagrangian non-simply-laced bond or is not
+        completely Higgsed (`n_H - n_V < 0`).
 
         Returns:
-            _CallableInt | _CallableNone: Quaternionic dimension of the Higgs
-            branch, or a callable `None` sentinel when undefined.
+            _CallableInt | None: Quaternionic dimension of the Higgs branch, or
+            `None` when undefined.
         """
         val, reason = physics._diagnose_higgs_branch(self)
         if val is None:
             if reason is not None:
                 utils._emit_user_warning(reason, stacklevel=2)
-            return _CallableNone()
+            return None
         return _CallableInt(val)
 
     @property
@@ -1233,7 +1200,12 @@ class Quiver(CoreQuiver):
         Returns:
             int | float | None: Computed excess number for a gauge node, or
             `None` if `node_idx` is a flavor node.
+
+        Raises:
+            KeyError: If `node_idx` is not found in the quiver.
         """
+        if node_idx not in self.graph:
+            raise KeyError(f"Node index {node_idx} not found in quiver.")
         node = self.graph.nodes[node_idx]["data"]
         if node.is_flavor:
             return None
@@ -1296,10 +1268,19 @@ class Quiver(CoreQuiver):
             if isinstance(raw_empty_fhs, list)
             else []
         )
+        raw_hs_kw = self.hs_kwargs
         if self.n == 0:
             if empty_fhs:
+                empty_kw = (
+                    _remap_hs_kwargs(raw_hs_kw, {}) if raw_hs_kw else None
+                )
                 return [
-                    Quiver([], graph_type=self.graph_type, free_hypers=fh)
+                    Quiver(
+                        [],
+                        graph_type=self.graph_type,
+                        hs_kwargs=empty_kw,
+                        free_hypers=fh,
+                    )
                     for fh in empty_fhs
                 ]
             return []
@@ -1349,17 +1330,29 @@ class Quiver(CoreQuiver):
             else:
                 rem_fh = max(0, int(self.free_hypers) - sum(empty_fhs))
                 c_fh = rem_fh if comp_idx == 0 else 0
+            c_hs_kw = (
+                _remap_hs_kwargs(raw_hs_kw, loc_map) if raw_hs_kw else None
+            )
             out.append(
                 Quiver(
                     c_nodes,
                     c_edges,
                     graph_type=self.graph_type,
                     hyperedges=c_hes or None,
+                    hs_kwargs=c_hs_kw,
                     free_hypers=c_fh,
                 )
             )
+        empty_tail_kw = _remap_hs_kwargs(raw_hs_kw, {}) if raw_hs_kw else None
         for fh in empty_fhs:
-            out.append(Quiver([], graph_type=self.graph_type, free_hypers=fh))
+            out.append(
+                Quiver(
+                    [],
+                    graph_type=self.graph_type,
+                    hs_kwargs=empty_tail_kw,
+                    free_hypers=fh,
+                )
+            )
         return out
 
     def drop_zeros(self, inplace: bool = True) -> Quiver:
@@ -1523,10 +1516,16 @@ class Quiver(CoreQuiver):
                 )
             )
 
+        remapped_hs_kw = (
+            _remap_hs_kwargs(self.hs_kwargs, gauge_mapping)
+            if self.hs_kwargs
+            else None
+        )
         return self.__class__(
             new_nodes,
             new_edges,
             graph_type=self.graph_type,
+            hs_kwargs=remapped_hs_kw,
             free_hypers=self.free_hypers,
         )
 
@@ -2858,6 +2857,7 @@ class Quiver(CoreQuiver):
             return engine.deform_fi(
                 remapped_fi,
                 check_hb=check_hb,
+                freeze_rebalancing=freeze_rebalancing,
                 allow_bad_quivers=allow_bad_quivers,
                 allow_bad_leaves=allow_bad_leaves,
                 return_all=return_all,
@@ -3132,12 +3132,13 @@ class Quiver(CoreQuiver):
         include_preamble: bool = False,
         **kwargs: Any,
     ) -> str:
-        """Export the quiver to LaTeX (TikZ diagram or inline chain).
+        """Export the quiver to LaTeX (TikZ diagram or inline math expression).
 
         Args:
             tikz (bool): If True, return a `tikzpicture` block via
-                `to_tikz`; if False, return an inline math string.
-                Defaults to True.
+                `to_tikz`; if False, return an inline math string encoding
+                edges, self-loops, hyperedges, disconnected components, and
+                decoupled `free_hypers`. Defaults to True.
             include_preamble (bool): If True and `tikz=True`, prepend the
                 standard TikZ preamble. Defaults to False.
             **kwargs (Any): Additional keyword arguments forwarded to
@@ -3148,20 +3149,94 @@ class Quiver(CoreQuiver):
         """
         if tikz:
             return self.to_tikz(include_preamble=include_preamble, **kwargs)
-        return " - ".join(nd.latex for nd in self.nodes)
+        return utils._format_quiver_inline_latex(self)
 
     def to_mathematica(self) -> str:
-        """Export the quiver's nodes and adjacency matrix in Mathematica syntax.
+        """Export the quiver graph and matter data in Mathematica syntax.
 
         Returns:
-            str: Mathematica association encoding node labels and adjacency.
+            str: Mathematica `Association` encoding `"Nodes"`, `"Adjacency"`,
+            `"Edges"`, `"Hyperedges"`, `"FreeHypers"`, and (when present)
+            `"DiscreteTheta"`.
         """
+        node_ids = sorted(self.graph.nodes())
+        idx_map = {nid: pos for pos, nid in enumerate(node_ids)}
+        ordered_nodes = [self.graph.nodes[nid]["data"] for nid in node_ids]
         adj = self.adjacency_matrix().astype(int).tolist()
-        nodes_str = ", ".join(f'"{nd.label}"' for nd in self.nodes)
+        nodes_str = ", ".join(f'"{nd.label}"' for nd in ordered_nodes)
         rows_str = ", ".join(
             "{" + ", ".join(str(x) for x in row) + "}" for row in adj
         )
-        return f'<|"Nodes" -> {{{nodes_str}}}, "Adjacency" -> {{{rows_str}}}|>'
+
+        edge_entries: list[str] = []
+        for u, v, data in sorted(
+            self.graph.edges(data=True),
+            key=lambda e: (min(e[0], e[1]), max(e[0], e[1])),
+        ):
+            w = data.get("weight", 1)
+            u_lo, v_hi = (u, v) if u <= v else (v, u)
+            iu, iv = idx_map[u_lo], idx_map[v_hi]
+            nd_u = self.graph.nodes[u_lo]["data"]
+            nd_v = self.graph.nodes[v_hi]["data"]
+            if u_lo == v_hi:
+                for m_c, q_c, r_c, tr_c in physics._unpack_self_loop_channels(
+                    w, nd_u.algebra
+                ):
+                    if m_c <= 0:
+                        continue
+                    if r_c is None and not tr_c and q_c == 1:
+                        edge_entries.append(f"{{{iu}, {iu}, {m_c}}}")
+                    else:
+                        rep_m = f'"{r_c}"' if r_c is not None else "None"
+                        tr_m = "True" if tr_c else "False"
+                        edge_entries.append(
+                            f"{{{iu}, {iu}, {m_c}, {q_c}, {rep_m}, {tr_m}}}"
+                        )
+            else:
+                for m_e, q_u, q_v in physics._unpack_edge_channels(
+                    w, u_lo, v_hi, nd_u.is_flavor, nd_v.is_flavor
+                ):
+                    if m_e <= 0:
+                        continue
+                    if (q_u, q_v) == (1, 1):
+                        edge_entries.append(f"{{{iu}, {iv}, {m_e}}}")
+                    else:
+                        edge_entries.append(
+                            f"{{{iu}, {iv}, {m_e}, {{{q_u}, {q_v}}}}}"
+                        )
+
+        he_entries: list[str] = []
+        for he in self.hyperedges:
+            he_nodes_m = ", ".join(
+                str(idx_map[int(u)]) for u in he["nodes"] if int(u) in idx_map
+            )
+            he_charges_m = ", ".join(str(int(q)) for q in he["charges"])
+            he_reps_m = ", ".join(f'"{r}"' for r in he["reps"])
+            he_entries.append(
+                f'<|"Nodes" -> {{{he_nodes_m}}}, '
+                f'"Multiplicity" -> {int(he["multiplicity"])}, '
+                f'"Charges" -> {{{he_charges_m}}}, '
+                f'"Matter" -> "{he["matter"]}", '
+                f'"Reps" -> {{{he_reps_m}}}|>'
+            )
+
+        theta_entries = [
+            f'{pos} -> "{nd.discrete_theta}"'
+            for pos, nd in enumerate(ordered_nodes)
+            if nd.discrete_theta is not None
+        ]
+        theta_part = (
+            f', "DiscreteTheta" -> <|{", ".join(theta_entries)}|>'
+            if theta_entries
+            else ""
+        )
+        return (
+            f'<|"Nodes" -> {{{nodes_str}}}, '
+            f'"Adjacency" -> {{{rows_str}}}, '
+            f'"Edges" -> {{{", ".join(edge_entries)}}}, '
+            f'"Hyperedges" -> {{{", ".join(he_entries)}}}, '
+            f'"FreeHypers" -> {int(self.free_hypers)}{theta_part}|>'
+        )
 
     def summary(self) -> str:
         """Return a human-readable physical diagnostic summary of the quiver.

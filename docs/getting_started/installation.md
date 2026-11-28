@@ -65,22 +65,23 @@ Runtime and development dependencies declared in `pyproject.toml`:
 | `psutil` | Runtime | Available-memory inspection for soft-ceiling dynamic programming fallbacks and `PolySeries` safety guards. |
 | `tqdm` | Runtime | Progress bars for multi-worker star quiver, connected quiver, and deformation database pipelines. |
 | `ipykernel` / `ipywidgets` | Runtime | Named Jupyter kernel support and interactive spine inspection in notebooks. |
-| `pytest` / `ruff` / `debugpy` / `py-spy` | `dev` | Automated unit test suite, Google-style linting and code-block formatting, debugging, and sampling profilers. |
-| `mkdocs-material` | Docs | Building and serving the MathJax-enabled HTML documentation suite. |
+| `pytest` / `ruff` / `debugpy` / `py-spy` | `dev` | Automated unit test suite, Google-style linting and code-block formatting, debugging, and sampling profilers (`uv sync --group dev` or `pip install -e ".[dev]"`). |
+| `mkdocs-material` | `docs` | Building and serving the MathJax-enabled HTML documentation suite (`uv sync --group docs` or `pip install -e ".[docs]"`). |
+| `pandas` | `dataframe` / `pandas` | Optional tabular export via `QuiverDatabase.to_dataframe()` (`uv sync --group dataframe` or `pip install -e ".[dataframe]"`). |
 
 ---
 
 ## Building & Verifying the Documentation Locally
 
-To preview the documentation site with live reloading at `http://127.0.0.1:8000`:
+After installing the `docs` dependency group (`uv sync --group docs` or `pip install -e ".[docs]"`), preview the documentation site with live reloading at `http://127.0.0.1:8000`:
 
 ```bash
 uv run mkdocs serve
 ```
 
-To execute all standalone documentation code blocks in isolated fresh namespaces, validate `100%` of API signatures against `docs/llms.txt`, and run a strict MkDocs link check:
+To run the automated test suite and verify a strict MkDocs build locally:
 
 ```bash
-MPLBACKEND=Agg uv run python scratch/verify_docs.py
+uv run pytest
 uv run mkdocs build --strict
 ```

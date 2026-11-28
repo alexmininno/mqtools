@@ -87,19 +87,37 @@ def _clean_scalar_coeff(val: Any, tol: float = 1e-9) -> Any:
     return val
 
 
-def _is_b1_ortho_spec(alg_clean: str) -> bool:
-    """Return True if `alg_clean` denotes `SO(3)`, `Spin(3)`, `O(3)`, or `B_1`.
+def _normalize_ortho_group_spec(alg_clean: str) -> str:
+    """Normalize `O+/-` and `Pin+/-` group strings to their `SO(N)` Lie form.
 
     Args:
         alg_clean (str): Stripped algebra or group identifier string.
 
     Returns:
-        bool: `True` when `alg_clean` matches `SO(3)`, `Spin(3)`, `O(3)`,
-        `B1`, or `B_1`.
+        str: Group identifier with disconnected `O+/-` / `Pin+/-` prefixes
+        rewritten as `SO`.
+    """
+    return re.sub(
+        r"^(?:O\s*[+-]?|Pin\s*[+-]?)\s*\(",
+        "SO(",
+        alg_clean,
+        flags=re.IGNORECASE,
+    )
+
+
+def _is_b1_ortho_spec(alg_clean: str) -> bool:
+    """Return True if `alg_clean` denotes `SO(3)`/`Spin(3)`/`O+-(3)`/`Pin+-(3)`.
+
+    Args:
+        alg_clean (str): Stripped algebra or group identifier string.
+
+    Returns:
+        bool: `True` when `alg_clean` matches a rank-1 odd orthogonal group or
+        `B1` / `B_1`.
     """
     return bool(
         re.match(
-            r"^(?:(?:SO|Spin|O)\s*\(\s*3\s*\)|B_?1)$",
+            r"^(?:(?:SO|Spin|O\s*[+-]?|Pin\s*[+-]?)\s*\(\s*3\s*\)|B_?1)$",
             alg_clean,
             re.IGNORECASE,
         )
@@ -107,18 +125,18 @@ def _is_b1_ortho_spec(alg_clean: str) -> bool:
 
 
 def _is_d1_ortho_spec(alg_clean: str) -> bool:
-    """Return True if `alg_clean` denotes `SO(2)`, `Spin(2)`, `O(2)`, or `D_1`.
+    """Return True if `alg_clean` denotes `SO(2)`/`Spin(2)`/`O+-(2)`/`Pin+-(2)`.
 
     Args:
         alg_clean (str): Stripped algebra or group identifier string.
 
     Returns:
-        bool: `True` when `alg_clean` matches `SO(2)`, `Spin(2)`, `O(2)`,
-        `D1`, or `D_1`.
+        bool: `True` when `alg_clean` matches a rank-1 even orthogonal group or
+        `D1` / `D_1`.
     """
     return bool(
         re.match(
-            r"^(?:(?:SO|Spin|O)\s*\(\s*2\s*\)|D_?1)$",
+            r"^(?:(?:SO|Spin|O\s*[+-]?|Pin\s*[+-]?)\s*\(\s*2\s*\)|D_?1)$",
             alg_clean,
             re.IGNORECASE,
         )
@@ -132,10 +150,16 @@ def _resolve_algebra_family_and_rank(
 ) -> tuple[str, int, str]:
     """Resolve `(algebra, rank, irrep)` into `(family, rank_int, irrep_str)`.
 
+    When `rank` is an integer, Cartan letters `"A"`..`"G"` interpret `rank` as
+    the Cartan rank `r`, `"U"` and `"SU"` interpret `rank` as the defining
+    dimension `N` (`SU(N) = A_{N-1}`, matching `haar_measure`), and `"USp"` /
+    `"SO"` interpret `rank` as the Cartan rank `r` (`C_r` / `D_r`).
+
     Args:
         algebra (str): Cartan family letter (`"A"`..`"G"`), Cartan label
-            (`"A2"`, `"E6"`), or group name (`"SU(3)"`, `"U(3)"`, `"SO(5)"`).
-        rank (int | str | None): Rank integer, or `irrep` string when
+            (`"A2"`, `"E6"`), or group name (`"SU(3)"`, `"U(3)"`, `"O+(4)"`,
+            `"Pin+(4)"`, `"SO(5)"`).
+        rank (int | str | None): Integer parameter, or `irrep` string when
             `algebra` already encodes the rank.
         irrep (str): Representation selector (`"fundamental"`,
             `"antifundamental"`, `"adjoint"`, or `"trivial"`).
@@ -144,9 +168,11 @@ def _resolve_algebra_family_and_rank(
         tuple[str, int, str]: Normalized `(family, rank_int, irrep_str)`.
 
     Raises:
-        ValueError: If `algebra` is a multi-factor composite direct sum without
-            a single simple Dynkin highest weight.
+        ValueError: If `algebra` is unrecognized or is a multi-factor composite
+            direct sum without a single simple Dynkin highest weight.
     """
+    if not isinstance(algebra, str) or not algebra.strip():
+        raise ValueError(f"Unrecognized algebra specification {algebra!r}.")
     eff_irrep = irrep
     eff_rank = rank
     if isinstance(rank, str):
@@ -154,12 +180,13 @@ def _resolve_algebra_family_and_rank(
         eff_rank = None
 
     alg_clean = algebra.strip()
+    norm_alg = _normalize_ortho_group_spec(alg_clean)
     if eff_rank is None:
         if _is_b1_ortho_spec(alg_clean):
             return "B", 1, eff_irrep
         if _is_d1_ortho_spec(alg_clean):
             return "D", 1, eff_irrep
-        can = canonicalize_algebra(alg_clean)
+        can = canonicalize_algebra(norm_alg)
         if can == "A0":
             return "A", 0, eff_irrep
         if can == "U1":
@@ -177,26 +204,52 @@ def _resolve_algebra_family_and_rank(
             if not non_u1:
                 return "U", 0, eff_irrep
             can = non_u1[0]
-        return can[0], int(can[1:]), eff_irrep
+        if len(can) < 2 or can[0] not in "ABCDEFG":
+            raise ValueError(f"Unrecognized algebra specification {algebra!r}.")
+        try:
+            parsed_rk = int(can[1:])
+        except ValueError as exc:
+            raise ValueError(
+                f"Unrecognized algebra specification {algebra!r}."
+            ) from exc
+        return can[0], parsed_rk, eff_irrep
 
+    if isinstance(eff_rank, bool) or not isinstance(
+        eff_rank, (int, np.integer)
+    ):
+        raise ValueError(
+            f"rank must be an integer or irrep string, got {eff_rank!r}."
+        )
     rk_int = int(eff_rank)
-    alg_up = alg_clean.upper()
+    alg_up = re.sub(r"\s+", "", alg_clean).upper()
     if alg_up == "U":
-        if rk_int <= 1:
+        if rk_int < 1:
+            raise ValueError(f"U(N) requires N >= 1, got {rk_int}.")
+        if rk_int == 1:
             return "U", 0, eff_irrep
         return "A", rk_int - 1, eff_irrep
+    if alg_up == "SU":
+        if rk_int < 1:
+            raise ValueError(f"SU(N) requires N >= 1, got {rk_int}.")
+        return (
+            ("A", 0, eff_irrep) if rk_int == 1 else ("A", rk_int - 1, eff_irrep)
+        )
     if len(alg_clean) == 1 and alg_clean in "ABCDEFG":
+        if rk_int < 0:
+            raise ValueError(f"Rank must be non-negative, got {rk_int}.")
         return alg_clean, rk_int, eff_irrep
     if rk_int == 1 and _is_b1_ortho_spec(alg_clean):
         return "B", 1, eff_irrep
-    if alg_up == "SU":
-        return ("A", 0, eff_irrep) if rk_int <= 0 else ("A", rk_int, eff_irrep)
     if alg_up in ("USP", "SP"):
-        return ("A", 0, eff_irrep) if rk_int <= 0 else ("C", rk_int, eff_irrep)
-    if alg_up in ("SO", "SPIN", "O"):
-        return ("A", 0, eff_irrep) if rk_int <= 0 else ("D", rk_int, eff_irrep)
+        if rk_int < 0:
+            raise ValueError(f"USp requires rank >= 0, got {rk_int}.")
+        return ("A", 0, eff_irrep) if rk_int == 0 else ("C", rk_int, eff_irrep)
+    if alg_up in ("SO", "SPIN", "O", "O+", "O-", "PIN", "PIN+", "PIN-"):
+        if rk_int < 0:
+            raise ValueError(f"SO requires rank >= 0, got {rk_int}.")
+        return ("A", 0, eff_irrep) if rk_int == 0 else ("D", rk_int, eff_irrep)
 
-    can = canonicalize_algebra(alg_clean)
+    can = canonicalize_algebra(norm_alg)
     if " + " in can:
         parts = [p.strip() for p in can.split(" + ") if p.strip()]
         non_u1 = [p for p in parts if p != "U1"]
@@ -207,11 +260,18 @@ def _resolve_algebra_family_and_rank(
             )
         can = non_u1[0] if non_u1 else "U1"
         if can != "U1":
-            rk_int = int(can[1:])
+            try:
+                rk_int = int(can[1:])
+            except ValueError as exc:
+                raise ValueError(
+                    f"Unrecognized algebra specification {algebra!r}."
+                ) from exc
     if can == "A0":
         return "A", 0, eff_irrep
     if can == "U1":
         return "U", 0, eff_irrep
+    if len(can) < 2 or can[0] not in "ABCDEFG":
+        raise ValueError(f"Unrecognized algebra specification {algebra!r}.")
     return can[0], rk_int, eff_irrep
 
 
@@ -399,17 +459,53 @@ class ResPoly:
             fugacities (Sequence[Any] | str | Any): Coordinate symbols (or
                 comma/space-separated symbol string) indexing the exponent
                 vectors.
+
+        Raises:
+            ValueError: If any exponent-tuple key is not an integer tuple of
+                length `len(fugacities)`.
         """
         norm_fugs = _normalize_fugacity_list(fugacities)
         self.fugacities = [
             sp.Symbol(v, positive=True) if isinstance(v, str) else v
             for v in norm_fugs
         ]
-        if isinstance(data_dict, dict):
-            self.data_dict = data_dict
+        n_fugs = len(self.fugacities)
+        if isinstance(data_dict, Mapping):
+            copied: dict[tuple[int, ...], Any] = {}
+            for raw_k, raw_v in dict(data_dict).items():
+                if not isinstance(raw_k, tuple):
+                    raise ValueError(
+                        "ResPoly exponent key must be a tuple of ints, "
+                        f"got {type(raw_k).__name__}."
+                    )
+                if len(raw_k) != n_fugs:
+                    raise ValueError(
+                        f"ResPoly exponent key {raw_k!r} has length "
+                        f"{len(raw_k)}, expected {n_fugs} matching fugacities."
+                    )
+                norm_k_list: list[int] = []
+                for x in raw_k:
+                    if isinstance(x, bool) or not isinstance(
+                        x, (int, np.integer)
+                    ):
+                        raise ValueError(
+                            f"ResPoly exponent key {raw_k!r} must contain "
+                            f"integers, got {x!r} ({type(x).__name__})."
+                        )
+                    norm_k_list.append(int(x))
+                copied[tuple(norm_k_list)] = raw_v
+            self.data_dict = copied
         else:
             self.data_dict = _laurent_expr_to_dict(data_dict, self.fugacities)
-        self.vals = list(self.data_dict.values())
+
+    @property
+    def vals(self) -> list[Any]:
+        """Return current coefficient values from `self.data_dict`.
+
+        Returns:
+            list[Any]: Live list of values stored in `self.data_dict`.
+        """
+        return list(self.data_dict.values())
 
     @classmethod
     def from_sympy(
@@ -590,7 +686,10 @@ def _eval_bifund_leg(
     """
     from mqtools.hilbert_series.result import SeriesResult
 
+    if not isinstance(algebra, str) or not algebra.strip():
+        raise ValueError(f"Unrecognized algebra specification {algebra!r}.")
     alg_clean = algebra.strip()
+    norm_alg = _normalize_ortho_group_spec(alg_clean)
     is_b1 = _is_b1_ortho_spec(alg_clean)
     is_d1 = _is_d1_ortho_spec(alg_clean)
     if len(alg_clean) == 1 and alg_clean in "ABCDEFG":
@@ -610,7 +709,7 @@ def _eval_bifund_leg(
             is_d1 = True
         alg_str = "A0" if rk == 0 else canonicalize_algebra(f"{alg_clean}{rk}")
     else:
-        alg_str = canonicalize_algebra(alg_clean)
+        alg_str = canonicalize_algebra(norm_alg)
 
     # Trivial A0 endpoint (SU(1), SO(1))
     if alg_str == "A0":
@@ -668,9 +767,23 @@ def _eval_bifund_leg(
         expected_len = 1
     elif " + " in alg_str:
         non_u1 = [p.strip() for p in alg_str.split(" + ") if p.strip() != "U1"]
-        expected_len = int(non_u1[0][1:]) + 1
+        if not non_u1 or len(non_u1[0]) < 2 or non_u1[0][0] not in "ABCDEFG":
+            raise ValueError(f"Unrecognized algebra specification {algebra!r}.")
+        try:
+            expected_len = int(non_u1[0][1:]) + 1
+        except ValueError as exc:
+            raise ValueError(
+                f"Unrecognized algebra specification {algebra!r}."
+            ) from exc
     else:
-        expected_len = int(alg_str[1:])
+        if len(alg_str) < 2 or alg_str[0] not in "ABCDEFG":
+            raise ValueError(f"Unrecognized algebra specification {algebra!r}.")
+        try:
+            expected_len = int(alg_str[1:])
+        except ValueError as exc:
+            raise ValueError(
+                f"Unrecognized algebra specification {algebra!r}."
+            ) from exc
 
     if fugacities is None:
         fugs: list[Any] = [
@@ -967,6 +1080,10 @@ def higgs_bifundamental_character(
 
     Returns:
         SeriesResult: The bifundamental hypermultiplet character polynomial.
+
+    Raises:
+        ValueError: If `v_algebra` is omitted when passing an explicit
+            `u_highest_weight`, or if any algebra or weight is invalid.
     """
     _irrep_keywords = {
         "fundamental",
@@ -997,6 +1114,12 @@ def higgs_bifundamental_character(
             v_fugacities if v_fugacities is not None else v_highest_weight
         )
     else:
+        if v_algebra is None:
+            raise ValueError(
+                "v_algebra is required when calling "
+                "higgs_bifundamental_character with an explicit "
+                "u_highest_weight."
+            )
         eff_u_alg = u_algebra
         eff_u_hw = u_highest_weight
         eff_v_alg = str(v_algebra)

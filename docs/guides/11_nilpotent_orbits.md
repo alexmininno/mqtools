@@ -14,7 +14,7 @@ $$
 
 ### 1.1 Orbit Catalogs & Extremal Nilpotent Orbits
 
-[`mq.nilpotent_orbits`](../reference/nilpotent_orbits.md#mqtools.nilpotent_orbits) returns a [`NilpotentOrbitList`](../reference/nilpotent_orbits.md#mqtools.NilpotentOrbitList) containing every [`NilpotentOrbit`](../reference/nilpotent_orbits.md#mqtools.NilpotentOrbit) of a classical or exceptional Lie algebra, ordered from the principal (regular) orbit down to the zero orbit. Extremal orbits are exposed via `.zero`, `.minimal`, `.subregular`, and `.principal` (`.regular`), together with their weighted Dynkin labels $d_i \in \{0, 1, 2\}$.
+[`mq.nilpotent_orbits`](../reference/nilpotent_orbits.md#mqtools.nilpotent_orbits) returns a [`NilpotentOrbitList`](../reference/nilpotent_orbits.md#mqtools.NilpotentOrbitList) containing every [`NilpotentOrbit`](../reference/nilpotent_orbits.md#mqtools.NilpotentOrbit) of a classical or exceptional Lie algebra, ordered in reverse-lexicographic partition order (from $[N]$ down to $[1, \dots, 1]$) on classical families and by ascending complex dimension (from `"0"` up to the principal Bala--Carter orbit) on exceptional families. Extremal orbits are exposed via `.zero`, `.minimal`, `.subregular`, and `.principal` (`.regular`), together with their weighted Dynkin labels $d_i \in \{0, 1, 2\}$.
 
 ```python
 import mqtools as mq

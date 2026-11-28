@@ -33,6 +33,59 @@ _WREATHING_KW_KEYS: frozenset[str] = frozenset(
 )
 
 
+def _validate_hs_order(order: int | float | sp.Basic | None) -> int | float:
+    """Validate and normalize a Hilbert series truncation `order` parameter.
+
+    Args:
+        order (int | float | sp.Basic | None): Requested truncation order, or
+            `None` to use the default order `10`.
+
+    Returns:
+        int | float: Validated non-negative finite truncation order.
+
+    Raises:
+        TypeError: If `order` is a `bool` or non-real value.
+        ValueError: If `order` is `NaN`, infinite, or negative.
+    """
+    if order is None:
+        return 10
+    if isinstance(order, bool):
+        raise TypeError("order must be a non-negative real number, got bool.")
+    if isinstance(order, sp.Basic):
+        if order.is_real is not True:
+            raise TypeError(
+                f"order must be a non-negative real number, got {order!r}."
+            )
+        if order.is_finite is not True:
+            raise ValueError(f"order must be finite, got {order!r}.")
+        f_val = float(order)
+    elif isinstance(order, (int, float)) or (
+        hasattr(order, "__float__")
+        and not isinstance(order, (str, bytes, complex))
+    ):
+        try:
+            f_val = float(order)
+        except (TypeError, ValueError) as exc:
+            raise TypeError(
+                "order must be a non-negative real number, "
+                f"got {type(order).__name__}."
+            ) from exc
+    else:
+        raise TypeError(
+            "order must be a non-negative real number, "
+            f"got {type(order).__name__}."
+        )
+    if math.isnan(f_val) or math.isinf(f_val):
+        raise ValueError(f"order must be finite, got {order!r}.")
+    if f_val < 0:
+        raise ValueError(f"order must be non-negative, got {order!r}.")
+    if isinstance(order, int):
+        return order
+    if f_val.is_integer():
+        return int(f_val)
+    return f_val
+
+
 def _extract_quiver_hs_kwargs(quiver: Any) -> dict[str, Any]:
     """Extract default `hs_kwargs` dictionary from `quiver` if present.
 
@@ -1136,6 +1189,12 @@ def to_latex(expr: Any, grading_var: str | sp.Symbol | None = None) -> str:
     Returns:
         str: LaTeX representation of `expr`.
     """
+    if (
+        not isinstance(expr, SeriesResult)
+        and hasattr(expr, "to_latex")
+        and callable(expr.to_latex)
+    ):
+        return expr.to_latex()
     if isinstance(expr, (list, tuple)):
         expr = SeriesResult(expr, grading_var=grading_var)
     g_var = _resolve_grading_var(expr, grading_var)
@@ -1232,6 +1291,12 @@ def to_mathematica(
     Returns:
         str: Mathematica code representation of `expr`.
     """
+    if (
+        not isinstance(expr, SeriesResult)
+        and hasattr(expr, "to_mathematica")
+        and callable(expr.to_mathematica)
+    ):
+        return expr.to_mathematica()
     if isinstance(expr, (list, tuple)):
         expr = SeriesResult(expr, grading_var=grading_var)
     g_var = _resolve_grading_var(expr, grading_var)
@@ -1486,6 +1551,9 @@ def resum_hilbert_series(
     grading_var: str | sp.Symbol | None = None,
     order: int | float | None = None,
     max_denom_power: int = 50,
+    strict: bool = False,
+    *,
+    warn: bool = True,
 ) -> SeriesResult | None:
     """Reconstruct the closed rational form of a truncated Hilbert series.
 
@@ -1502,14 +1570,27 @@ def resum_hilbert_series(
             degree.
         max_denom_power (int, optional): Upper bound on sum_i a_i in trial
             denominators. Defaults to `50`.
+        strict (bool, optional): If `True`, require at least two trailing zero
+            numerator coefficients above `deg(P)` (with `order_limit >= 2` on
+            truncated inputs) to verify termination, returning `None` otherwise.
+            Defaults to `False`.
+        warn (bool, optional): If `True`, emit an `MqtoolsWarning` when
+            returning or rejecting an unverified low-order reconstruction.
+            Defaults to `True`.
 
     Returns:
         SeriesResult | None: Closed rational function wrapped in
-        `SeriesResult`, or `None` if no palindromic rational reconstruction
-        is found.
+        `SeriesResult`, or `None` if no verified palindromic rational
+        reconstruction is found.
     """
+    from ...utils import _emit_user_warning
     from .plethystics import pl
 
+    was_truncated = (
+        isinstance(expr, (list, tuple))
+        or (order is not None)
+        or (isinstance(expr, SeriesResult) and expr.order is not None)
+    )
     if isinstance(expr, (list, tuple)):
         expr = SeriesResult(expr, grading_var=grading_var, order=order)
     is_sr = isinstance(expr, SeriesResult)
@@ -1541,6 +1622,8 @@ def resum_hilbert_series(
             grading_var=u_var,
             order=u_order,
             max_denom_power=max_denom_power,
+            strict=strict,
+            warn=warn,
         )
         if u_res is None:
             return None
@@ -1612,6 +1695,22 @@ def resum_hilbert_series(
             )
 
             if pal:
+                trailing_zeros = order_limit - _deg
+                unverified = allow_unterminated or (
+                    trailing_zeros < 2
+                    and (was_truncated or _deg > 0 or bool(generators))
+                )
+                if unverified:
+                    _emit_user_warning(
+                        "Rational Hilbert series reconstruction is unverified "
+                        f"(order_limit={order_limit}, numerator degree={_deg}, "
+                        "fewer than 2 trailing zero coefficients verify "
+                        "termination); increase truncation order to confirm.",
+                        warn=warn,
+                        stacklevel=2,
+                    )
+                    if strict:
+                        return None
                 full_num = sum(
                     c * (g_var**i) for i, c in enumerate(full_coeffs)
                 )

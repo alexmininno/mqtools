@@ -121,7 +121,7 @@ class mqtools.NilpotentOrbitList(
 )
 ```
 
-Ordered `list` subclass holding [`NilpotentOrbit`](#mqtools.NilpotentOrbit) instances sorted by ascending complex dimension, supporting integer indexing, slice lookup, Bala--Carter string lookup (`orbs["G2(a1)"]`), and partition lookup (`orbs[[3, 1]]`).
+Ordered `list` subclass holding [`NilpotentOrbit`](#mqtools.NilpotentOrbit) instances in caller insertion order (reverse-lexicographic partition order on classical catalogs and ascending complex dimension on exceptional catalogs returned by [`mq.nilpotent_orbits`](#mqtools.nilpotent_orbits)), supporting integer indexing, slice lookup, Bala--Carter string lookup (`orbs["G2(a1)"]`), and partition lookup (`orbs[[3, 1]]`, raising `ValueError` on ambiguous bare very-even $D_{2k}$ partitions so `^I` or `^II` must be specified).
 
 Key properties and methods on `NilpotentOrbitList` include `.labels`, `.partitions`, `.by_label`, `.zero` ($\dim_{\mathbb{C}} = 0$), `.minimal` (unique or lowest-index minimal non-zero orbit), `.subregular`, `.principal` (alias `.regular`), `.by_dim(target_dim)`, and `.save(path, format=None)`.
 
@@ -209,7 +209,7 @@ mqtools.nilpotent_orbits(
 ) -> NilpotentOrbitList
 ```
 
-Enumerate all nilpotent orbits of a simple classical or exceptional Lie algebra $\mathfrak{g}$ in ascending order of complex dimension, including distinct `^I` and `^II` spinor orbits for very-even partitions of $\mathfrak{so}(4m)$.
+Enumerate all nilpotent orbits of a simple classical or exceptional Lie algebra $\mathfrak{g}$, ordered by reverse-lexicographic partition order on classical families ($A_r, B_r, C_r, D_r$) and by ascending complex dimension on exceptional families ($G_2, F_4, E_6, E_7, E_8$), including distinct `^I` and `^II` spinor orbits for very-even partitions of $\mathfrak{so}(4m)$.
 
 #### Parameters
 
@@ -1017,7 +1017,7 @@ Construct the alternating orthosymplectic linear quiver for $T_\rho^\sigma[\math
 - **`sigma`** (`list[int] | tuple[int, ...] | None`, default `None`): $B$-partition $\sigma \vdash 2N + 1$ (even parts have even multiplicity; defaults to $[1^{2N+1}]$).
 - **`_sigma`** (`list[int] | tuple[int, ...] | None`, default `None`): Legacy third positional slot for $\sigma$.
 - **`n`** (`int | None`, default `None`): Optional rank validation parameter.
-- **`ortho_global_form`** (`OrthoGlobalFormSpec`, default `None`): Global form applied to orthogonal gauge nodes (`"O+"` selects Variant I required by 3d mirror symmetry).
+- **`ortho_global_form`** (`OrthoGlobalFormSpec`, default `None`): Global form applied to orthogonal gauge nodes (`None` / `"SO"` selects Variant II, whereas `"O+"` selects Variant I of `arXiv:1410.1548`; 3d mirror symmetry with $T_\sigma^\rho[\mathrm{USp}(2N)]$ exchanges discrete electric $\mathrm{O}/\mathrm{SO}$ projections with dual magnetic $\mathbb{Z}_2$ topological gaugings between Variant I and Variant II rather than setting `"O+"` on both quivers at once).
 - **`flavor_global_form`** (`OrthoGlobalFormSpec`, default `None`): Global form applied to orthogonal flavor nodes.
 
 #### Returns
@@ -1111,7 +1111,7 @@ mqtools.t_usp_prime(
 ) -> Quiver
 ```
 
-Construct the Gaiotto--Witten shifted boundary theory $T_\rho^\sigma[\mathrm{USp}'(2N)]$, where both $\rho$ and $\sigma$ are admissible $C$-partitions of $2N$ (odd parts have even multiplicity). Under 3d $S$-duality, $T_\rho^\sigma[\mathrm{USp}'(2N)]$ is self-dual up to exchanging $(\rho, \sigma) \leftrightarrow (\sigma, \rho)$ when orthogonal gauge groups are taken as $\mathrm{O}^+$.
+Construct the Gaiotto--Witten shifted boundary theory $T_\rho^\sigma[\mathrm{USp}'(2N)]$, where both $\rho$ and $\sigma$ are admissible $C$-partitions of $2N$ (odd parts have even multiplicity). Under 3d $S$-duality, exchanging $(\rho, \sigma) \leftrightarrow (\sigma, \rho)$ exchanges discrete electric $\mathrm{O}/\mathrm{SO}$ projections with dual magnetic $\mathbb{Z}_2$ topological gaugings (Variant I $\leftrightarrow$ Variant II of `arXiv:1410.1548`) rather than setting `"O+"` on both quivers at once; for small or trivial partitions such as $\rho = \sigma = [1^{2N}]$, the Gaiotto--Witten quiver is `"Bad"` ($e = -1$) and exhibits incomplete Higgsing (`higgs_hs` returns `None`).
 
 #### Parameters
 

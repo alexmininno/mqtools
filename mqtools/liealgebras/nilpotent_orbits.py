@@ -1420,35 +1420,38 @@ class NilpotentOrbit:
         )
 
     def __eq__(self, other: object) -> bool:
-        """Compares equality against `NilpotentOrbit`, label, or partition.
+        """Compares equality strictly against another `NilpotentOrbit`.
 
         Args:
-            other (object): `NilpotentOrbit`, Bala-Carter label string, or
-                integer partition sequence.
+            other (object): Candidate `NilpotentOrbit` instance.
 
         Returns:
-            bool: True if `other` matches this nilpotent orbit.
+            bool: True if `other` is a `NilpotentOrbit` with identical algebra,
+            label, dimension, and weighted Dynkin diagram.
         """
-        if isinstance(other, NilpotentOrbit):
-            return (
-                self.algebra == other.algebra
-                and self.label == other.label
-                and self.dim == other.dim
-                and self.weighted_dynkin == other.weighted_dynkin
+        if not isinstance(other, NilpotentOrbit):
+            return NotImplemented
+        return (
+            self.algebra == other.algebra
+            and self.label == other.label
+            and self.dim == other.dim
+            and self.weighted_dynkin == other.weighted_dynkin
+        )
+
+    def __hash__(self) -> int:
+        """Returns hash consistent with `NilpotentOrbit` equality.
+
+        Returns:
+            int: Hash computed from `(algebra, label, dim, weighted_dynkin)`.
+        """
+        return hash(
+            (
+                self.algebra,
+                self.label,
+                self.dim,
+                tuple(self.weighted_dynkin),
             )
-        if isinstance(other, str):
-            norm_self = self.label.replace(" ", "")
-            norm_other = other.strip().replace(" ", "")
-            if norm_self == norm_other:
-                return True
-            return (
-                self.partition is not None
-                and "^" not in norm_other
-                and str(self.partition).replace(" ", "") == norm_other
-            )
-        if isinstance(other, (list, tuple)) and self.partition is not None:
-            return list(other) == self.partition
-        return False
+        )
 
     def __repr__(self) -> str:
         """Returns the string representation of the NilpotentOrbit instance.
@@ -1554,6 +1557,8 @@ class NilpotentOrbitList(list):
 
         Raises:
             KeyError: If a string label or partition key is not present.
+            ValueError: If a bare partition string or sequence matches multiple
+                very-even `D_{2k}` spinor-split orbits (`^I` and `^II`).
         """
         if isinstance(key, int):
             return super().__getitem__(key)
@@ -1563,22 +1568,57 @@ class NilpotentOrbitList(list):
             )
         if isinstance(key, str):
             norm_q = key.strip().replace("_", "").replace(" ", "").lower()
-            for orb in self:
-                norm_lbl = orb.label.replace("_", "").replace(" ", "").lower()
-                if norm_lbl == norm_q:
-                    return orb
-            for orb in self:
-                if orb == key:
-                    return orb
+            exact_matches = [
+                orb
+                for orb in self
+                if orb.label.replace("_", "").replace(" ", "").lower() == norm_q
+            ]
+            if len(exact_matches) == 1:
+                return exact_matches[0]
+            if len(exact_matches) > 1:
+                labels_str = ", ".join(repr(o.label) for o in exact_matches)
+                raise ValueError(
+                    f"Ambiguous nilpotent orbit key {key!r} in "
+                    f"{self.algebra or 'NilpotentOrbitList'} matches multiple "
+                    f"orbits ({labels_str})."
+                )
+            if "^" not in norm_q:
+                part_matches = [
+                    orb
+                    for orb in self
+                    if orb.partition is not None
+                    and str(orb.partition).replace(" ", "").lower() == norm_q
+                ]
+                if len(part_matches) > 1:
+                    labels_str = ", ".join(repr(o.label) for o in part_matches)
+                    raise ValueError(
+                        f"Ambiguous nilpotent orbit key {key!r} in "
+                        f"{self.algebra or 'NilpotentOrbitList'} matches "
+                        f"multiple spinor-split orbits ({labels_str}); specify "
+                        f"{part_matches[0].label!r} or "
+                        f"{part_matches[1].label!r} (or call "
+                        "get_nilpotent_orbit(..., spinor='I' | 'II'))."
+                    )
+                if len(part_matches) == 1:
+                    return part_matches[0]
             raise KeyError(
                 f"Nilpotent orbit {key!r} not found in "
                 f"{self.algebra or 'NilpotentOrbitList'}."
             )
         if isinstance(key, (list, tuple)):
             target = list(key)
-            for orb in self:
-                if orb.partition == target:
-                    return orb
+            matches = [orb for orb in self if orb.partition == target]
+            if len(matches) > 1:
+                labels_str = ", ".join(repr(o.label) for o in matches)
+                raise ValueError(
+                    f"Ambiguous nilpotent orbit partition {target} in "
+                    f"{self.algebra or 'NilpotentOrbitList'} matches multiple "
+                    f"spinor-split orbits ({labels_str}); specify "
+                    f"{matches[0].label!r} or {matches[1].label!r} (or call "
+                    "get_nilpotent_orbit(..., spinor='I' | 'II'))."
+                )
+            if len(matches) == 1:
+                return matches[0]
             raise KeyError(
                 f"Nilpotent orbit partition {target} not found in "
                 f"{self.algebra or 'NilpotentOrbitList'}."
@@ -1599,7 +1639,13 @@ class NilpotentOrbitList(list):
             norm_q = item.strip().replace("_", "").replace(" ", "").lower()
             for orb in self:
                 norm_lbl = orb.label.replace("_", "").replace(" ", "").lower()
-                if norm_lbl == norm_q or orb == item:
+                if norm_lbl == norm_q:
+                    return True
+                if (
+                    "^" not in norm_q
+                    and orb.partition is not None
+                    and str(orb.partition).replace(" ", "").lower() == norm_q
+                ):
                     return True
             return False
         if isinstance(item, (list, tuple)):

@@ -22,6 +22,37 @@ from mqtools.deformation.deformer import QuiverDeformer
 from mqtools.physics import dim_hb as _dim_hb
 from mqtools.queue import DiskQueue
 from mqtools.quiver import Quiver
+from mqtools.utils import _emit_user_warning
+
+
+def _validate_target_hb(hb_val: object, param_name: str = "hb") -> int:
+    """Validate that `hb_val` is a non-boolean integer `>= 0`.
+
+    Args:
+        hb_val (object): Candidate quaternionic Higgs branch dimension.
+        param_name (str, optional): Parameter name used in error messages.
+            Defaults to `"hb"`.
+
+    Returns:
+        int: Validated non-negative integer Higgs branch dimension.
+
+    Raises:
+        TypeError: If `hb_val` is a boolean or not an integer (unless `None`).
+        ValueError: If `hb_val` is `None` or negative (`< 0`).
+    """
+    if hb_val is None:
+        raise ValueError(
+            f"{param_name} could not be determined (seed dim_hb is None); "
+            "pass an explicit non-negative integer hb >= 0."
+        )
+    if isinstance(hb_val, bool) or not isinstance(hb_val, int):
+        raise TypeError(
+            f"{param_name} must be a non-negative integer, "
+            f"got {type(hb_val).__name__}: {hb_val!r}."
+        )
+    if hb_val < 0:
+        raise ValueError(f"{param_name} must be >= 0, got {hb_val}.")
+    return hb_val
 
 
 def get_quiver_id(quiver: Quiver, *, include_rebalancing: bool = False) -> str:
@@ -62,7 +93,7 @@ class DatabaseGraph(nx.DiGraph):
         Args:
             quiver (Quiver): Magnetic quiver to record.
             dim_hb (int | None, optional): Precomputed quaternionic Higgs
-                branch dimension. When `None`, evaluates `quiver.dim_hb()`.
+                branch dimension. When `None`, evaluates `quiver.dim_hb`.
                 Defaults to `None`.
             quiver_id (str | None, optional): Explicit node hash identifier.
                 When `None`, evaluates `get_quiver_id(quiver)`. Defaults to
@@ -83,7 +114,7 @@ class DatabaseGraph(nx.DiGraph):
                 "node_labels": [str(n) for n in clean_q.nodes],
                 "graph_type": clean_q.graph_type,
                 "dimHB": hb_val,
-                "dimCB": clean_q.dim_cb(),
+                "dimCB": int(clean_q.dim_cb),
             }
             if clean_q.free_hypers > 0:
                 node_attrs["free_hypers"] = int(clean_q.free_hypers)
@@ -99,22 +130,98 @@ class DatabaseGraph(nx.DiGraph):
     ) -> None:
         """Record a directed deformation edge `parent -> child`.
 
+        Stores a deduplicated `transitions` list of `(deformation, multiplier)`
+        pairs on each `(u, v)` edge while maintaining `deformation` and
+        `multiplier` attributes for the first recorded transition.
+
         Args:
-            parent (str | Quiver): Source quiver or its node identifier.
-            child (str | Quiver): Target quiver or its node identifier.
+            parent (str | Quiver): Source quiver or its registered node ID.
+            child (str | Quiver): Target quiver or its registered node ID.
             deformation (str): Deformation template label or tunnel path
                 (e.g. `"E6^(1)"` or `"A3^(1)->A1^(1)"`).
-            multiplier (int, optional): Subtraction multiplicity. Defaults to
-                `1`.
+            multiplier (int, optional): Subtraction multiplicity (`>= 1`).
+                Defaults to `1`.
+
+        Raises:
+            TypeError: If `parent`/`child` is neither `Quiver` nor `str`, or
+                `multiplier` is not an integer.
+            KeyError: If a string `parent` or `child` ID has not been
+                registered via `add_quiver`.
+            ValueError: If `multiplier < 1`.
         """
-        u = self.add_quiver(parent) if isinstance(parent, Quiver) else parent
-        v = self.add_quiver(child) if isinstance(child, Quiver) else child
+        if isinstance(multiplier, bool) or not isinstance(multiplier, int):
+            raise TypeError(
+                "multiplier must be an integer >= 1, "
+                f"got {type(multiplier).__name__}: {multiplier!r}."
+            )
+        if multiplier < 1:
+            raise ValueError(f"multiplier must be >= 1, got {multiplier}.")
+
+        if isinstance(parent, Quiver):
+            u = self.add_quiver(parent)
+        elif isinstance(parent, str):
+            if parent not in self:
+                raise KeyError(
+                    f"Parent quiver ID {parent!r} is not registered in "
+                    "DatabaseGraph; call add_quiver() first."
+                )
+            u = parent
+        else:
+            raise TypeError(
+                "parent must be a Quiver or registered node ID str, "
+                f"got {type(parent).__name__}."
+            )
+
+        if isinstance(child, Quiver):
+            v = self.add_quiver(child)
+        elif isinstance(child, str):
+            if child not in self:
+                raise KeyError(
+                    f"Child quiver ID {child!r} is not registered in "
+                    "DatabaseGraph; call add_quiver() first."
+                )
+            v = child
+        else:
+            raise TypeError(
+                "child must be a Quiver or registered node ID str, "
+                f"got {type(child).__name__}."
+            )
+
         if u == v:
             return
+        pair = (str(deformation), int(multiplier))
         if not self.has_edge(u, v):
             self.add_edge(
-                u, v, deformation=str(deformation), multiplier=int(multiplier)
+                u,
+                v,
+                deformation=pair[0],
+                multiplier=pair[1],
+                transitions=[pair],
             )
+        else:
+            edge_data = self.edges[u, v]
+            raw_trans = edge_data.get("transitions")
+            if isinstance(raw_trans, list):
+                trans_list = [
+                    (str(item[0]), int(item[1]))
+                    for item in raw_trans
+                    if isinstance(item, (list, tuple)) and len(item) == 2
+                ]
+            elif "deformation" in edge_data:
+                trans_list = [
+                    (
+                        str(edge_data.get("deformation", "")),
+                        int(edge_data.get("multiplier", 1)),
+                    )
+                ]
+            else:
+                trans_list = []
+            if pair not in trans_list:
+                trans_list.append(pair)
+            edge_data["transitions"] = trans_list
+            if "deformation" not in edge_data and trans_list:
+                edge_data["deformation"] = trans_list[0][0]
+                edge_data["multiplier"] = trans_list[0][1]
 
     def to_quiver(self, node_id: str) -> Quiver:
         """Reconstruct the `Quiver` stored under `node_id`.
@@ -187,21 +294,35 @@ class DatabaseGraph(nx.DiGraph):
         return list(self.quivers().values())
 
     def transitions(self) -> list[tuple[str, str, str, int]]:
-        """Return all recorded deformation edges as 4-tuples.
+        """Return all recorded deformation transitions as 4-tuples.
+
+        Expands parallel `(deformation, multiplier)` pairs stored in each
+        edge's `transitions` list while preserving backward compatibility with
+        single-pair `(deformation, multiplier)` edge attributes.
 
         Returns:
             list[tuple[str, str, str, int]]: List of
             `(parent_id, child_id, deformation, multiplier)` tuples.
         """
-        return [
-            (
-                str(u),
-                str(v),
-                str(data.get("deformation", "")),
-                int(data.get("multiplier", 1)),
-            )
-            for u, v, data in self.edges(data=True)
-        ]
+        out: list[tuple[str, str, str, int]] = []
+        for u, v, data in self.edges(data=True):
+            raw_trans = data.get("transitions")
+            if isinstance(raw_trans, list) and raw_trans:
+                for item in raw_trans:
+                    if isinstance(item, (list, tuple)) and len(item) == 2:
+                        out.append(
+                            (str(u), str(v), str(item[0]), int(item[1]))
+                        )
+            else:
+                out.append(
+                    (
+                        str(u),
+                        str(v),
+                        str(data.get("deformation", "")),
+                        int(data.get("multiplier", 1)),
+                    )
+                )
+        return out
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize this `DatabaseGraph` to a JSON-compatible node-link dict.
@@ -231,7 +352,26 @@ class DatabaseGraph(nx.DiGraph):
         db_g = cls()
         db_g.graph.update(nx_g.graph)
         db_g.add_nodes_from(nx_g.nodes(data=True))
-        db_g.add_edges_from(nx_g.edges(data=True))
+        for u, v, e_attrs in nx_g.edges(data=True):
+            norm_attrs = dict(e_attrs)
+            raw_trans = norm_attrs.get("transitions")
+            if isinstance(raw_trans, list) and raw_trans:
+                trans_tuples = [
+                    (str(item[0]), int(item[1]))
+                    for item in raw_trans
+                    if isinstance(item, (list, tuple)) and len(item) == 2
+                ]
+                norm_attrs["transitions"] = trans_tuples
+                if trans_tuples:
+                    norm_attrs.setdefault("deformation", trans_tuples[0][0])
+                    norm_attrs.setdefault("multiplier", trans_tuples[0][1])
+            elif "deformation" in norm_attrs:
+                pair = (
+                    str(norm_attrs.get("deformation", "")),
+                    int(norm_attrs.get("multiplier", 1)),
+                )
+                norm_attrs["transitions"] = [pair]
+            db_g.add_edge(u, v, **norm_attrs)
         return db_g
 
     def save(
@@ -271,16 +411,17 @@ class DatabaseGraph(nx.DiGraph):
             str: Multi-line ASCII summary table.
         """
         q_map = self.quivers()
+        all_trans = self.transitions()
         lines = [
             f"DatabaseGraph(quivers={self.number_of_nodes()}, "
-            f"transitions={self.number_of_edges()})",
+            f"transitions={len(all_trans)})",
             f"{'ID':<12} {'Nodes':>5} {'dim_CB':>6} "
             f"{'dim_HB':>6} {'Out':>4}  {'Gauge Nodes'}",
             "-" * 70,
         ]
         for qid, q in q_map.items():
             attrs = self.nodes[qid]
-            cb = attrs.get("dimCB", q.dim_cb())
+            cb = attrs.get("dimCB", int(q.dim_cb))
             hb = attrs.get("dimHB", _dim_hb(q, warn=False))
             hb_s = "N/A" if hb is None else str(hb)
             out_deg = self.out_degree(qid)
@@ -289,9 +430,9 @@ class DatabaseGraph(nx.DiGraph):
                 f"{qid[:10]:<12} {q.n:>5} {cb:>6} "
                 f"{hb_s:>6} {out_deg:>4}  [{nodes_str}]"
             )
-        if self.number_of_edges() > 0:
+        if all_trans:
             lines.append("-" * 70)
-            for u, v, deform, mult in self.transitions():
+            for u, v, deform, mult in all_trans:
                 mult_tag = f" (x{mult})" if mult > 1 else ""
                 lines.append(f"  {u[:10]} -> {v[:10]} : {deform}{mult_tag}")
         return "\n".join(lines)
@@ -303,12 +444,13 @@ class DatabaseGraph(nx.DiGraph):
             str: HTML table string for Jupyter display.
         """
         q_map = self.quivers()
+        edges = self.transitions()
         max_rows = 25
         rows = [
             "<div style='margin:4px 0'>",
             f"<strong>DatabaseGraph</strong> "
             f"({self.number_of_nodes()} quivers, "
-            f"{self.number_of_edges()} transitions)",
+            f"{len(edges)} transitions)",
             "<table style='border-collapse:collapse;margin-top:4px'>",
             "<thead><tr>"
             "<th style='padding:3px 8px;text-align:left'>ID</th>"
@@ -322,7 +464,7 @@ class DatabaseGraph(nx.DiGraph):
         items = list(q_map.items())
         for qid, q in items[:max_rows]:
             attrs = self.nodes[qid]
-            cb = attrs.get("dimCB", q.dim_cb())
+            cb = attrs.get("dimCB", int(q.dim_cb))
             hb = attrs.get("dimHB", _dim_hb(q, warn=False))
             hb_s = "N/A" if hb is None else str(hb)
             out_deg = self.out_degree(qid)
@@ -347,7 +489,6 @@ class DatabaseGraph(nx.DiGraph):
             )
         rows.append("</tbody></table>")
 
-        edges = self.transitions()
         if edges:
             rows.append(
                 "<div style='margin-top:4px'><strong>Transitions:</strong> "
@@ -372,7 +513,7 @@ class DatabaseGraph(nx.DiGraph):
         """
         return (
             f"DatabaseGraph(quivers={self.number_of_nodes()}, "
-            f"transitions={self.number_of_edges()})"
+            f"transitions={len(self.transitions())})"
         )
 
     def __str__(self) -> str:
@@ -468,14 +609,37 @@ def load_visited_ids(filename: str) -> set[str]:
 
     Returns:
         set[str]: Set of visited quiver node ID strings.
+
+    Raises:
+        ValueError: If `filename` contains valid JSON whose top-level value is
+            not a mapping or whose `"nodes"` entries lack `"id"`.
     """
     if os.path.exists(filename):
-        with open(filename) as f:
+        with open(filename, encoding="utf-8") as f:
             try:
                 data = json.load(f)
-                return {str(node["id"]) for node in data.get("nodes", [])}
             except json.JSONDecodeError:
                 return set()
+        if not isinstance(data, Mapping):
+            raise ValueError(
+                f"Expected JSON object in {filename}, "
+                f"got {type(data).__name__}."
+            )
+        raw_nodes = data.get("nodes", [])
+        if not isinstance(raw_nodes, list):
+            raise ValueError(
+                f"Expected 'nodes' list in {filename}, "
+                f"got {type(raw_nodes).__name__}."
+            )
+        visited: set[str] = set()
+        for node in raw_nodes:
+            if not isinstance(node, Mapping) or "id" not in node:
+                raise ValueError(
+                    f"Malformed node entry in {filename}: expected mapping "
+                    "with 'id'."
+                )
+            visited.add(str(node["id"]))
+        return visited
     return set()
 
 
@@ -533,6 +697,7 @@ def process_hb_seeds(
     Returns:
         str: Status message reporting processed item count and saved JSON path.
     """
+    hb = _validate_target_hb(hb, "hb")
     base_dir = (
         output_dir.directory
         if isinstance(output_dir, DiskQueue)
@@ -550,7 +715,15 @@ def process_hb_seeds(
     for q in seeds:
         clean_seed = q.copy()
         clean_seed.reset_rebalancing()
-        qid = db_graph.add_quiver(clean_seed, dim_hb=hb)
+        actual_hb = _dim_hb(clean_seed, warn=False)
+        if actual_hb != hb:
+            _emit_user_warning(
+                f"Seed quiver in process_hb_seeds has dim_hb={actual_hb}, "
+                f"which differs from target hb={hb}; recording actual "
+                f"dimHB={actual_hb}.",
+                stacklevel=2,
+            )
+        qid = db_graph.add_quiver(clean_seed, dim_hb=actual_hb)
         visited_stars.add(qid)
         if qid not in queued_stars:
             queued_stars.add(qid)
@@ -657,7 +830,7 @@ def expand_batch(
         deform_opts = {}
 
     results: list[dict[str, Any]] = []
-    seen_records: set[tuple[str, str, str | None]] = set()
+    seen_records: set[tuple[Any, ...]] = set()
 
     for curr_q, depth, ancestor_id, path_str in quivers_with_meta:
         curr_id = get_quiver_id(curr_q)
@@ -698,7 +871,13 @@ def expand_batch(
                 if final_parent_id == res_id:
                     continue
 
-                rec_key = ("star", res_id, final_parent_id)
+                rec_key: tuple[Any, ...] = (
+                    "star",
+                    res_id,
+                    final_parent_id,
+                    edge_info[0],
+                    int(edge_info[1]),
+                )
                 if rec_key in seen_records:
                     continue
                 seen_records.add(rec_key)
@@ -787,7 +966,7 @@ def run_bfs_pipeline(
         seeds (list[Quiver]): Non-empty list of seed quivers sharing a common
             Higgs branch dimension.
         hb (int | None, optional): Target Higgs branch dimension. Inferred from
-            `seeds[0].dim_hb()` when `None`. Defaults to `None`.
+            `seeds[0].dim_hb` when `None`. Defaults to `None`.
         max_tunnel_depth (int, optional): Maximum consecutive non-star tunnel
             steps (`0` for direct star-to-star moves). Defaults to `1`.
         batch_size (int, optional): Number of frontier states dispatched per
@@ -832,13 +1011,17 @@ def run_bfs_pipeline(
             f"{executor!r}."
         )
 
+    if hb is not None:
+        hb = _validate_target_hb(hb, "hb")
+
     db_graph = load_database_graph(output_file)
     if not seeds:
         if output_file is not None:
             save_database_graph(db_graph, output_file)
         return db_graph
 
-    target_hb = _dim_hb(seeds[0], warn=False) if hb is None else hb
+    raw_target_hb = _dim_hb(seeds[0], warn=False) if hb is None else hb
+    target_hb = _validate_target_hb(raw_target_hb, "target_hb")
     n_label = max((q.n for q in seeds), default=0)
     deform_opts: dict[str, Any] = {
         "rank_limit": rank_limit,
@@ -853,7 +1036,13 @@ def run_bfs_pipeline(
 
     with DiskQueue(directory=directory, N=n_label, hb=target_hb) as dq:
         for seed in seeds:
-            if _dim_hb(seed, warn=False) != target_hb:
+            seed_hb = _dim_hb(seed, warn=False)
+            if seed_hb != target_hb:
+                _emit_user_warning(
+                    f"Skipping seed quiver with dim_hb={seed_hb} != "
+                    f"target_hb={target_hb} in run_bfs_pipeline.",
+                    stacklevel=2,
+                )
                 continue
             clean_seed = seed.copy()
             clean_seed.reset_rebalancing()

@@ -68,7 +68,7 @@ runtime_reqs = sorted(
 dev_reqs = sorted(
     req.split(";")[0].split(">")[0].split("=")[0].strip()
     for req in raw_reqs
-    if "extra ==" in req
+    if 'extra == "dev"' in req or "extra == 'dev'" in req
 )
 
 print(f"Python version          : {sys.version.split()[0]}")
@@ -96,6 +96,11 @@ print(f"Dev extra dependencies  : {', '.join(dev_reqs)}")
 # or through top-level symbol imports (`from mqtools import Quiver, ...`).
 
 # %%
+exported_modules = [
+    name
+    for name in mq.__all__
+    if inspect.ismodule(getattr(mq, name)) and not callable(getattr(mq, name))
+]
 exported_classes = [
     name for name in mq.__all__ if inspect.isclass(getattr(mq, name))
 ]
@@ -107,7 +112,9 @@ exported_functions = [
 exported_constants = [
     name
     for name in mq.__all__
-    if name not in exported_classes and name not in exported_functions
+    if name not in exported_modules
+    and name not in exported_classes
+    and name not in exported_functions
 ]
 
 role_samples = {
@@ -337,7 +344,7 @@ with mq.mute_warnings():
 
 mq.set_warnings(False)
 try:
-    session_muted_hb = q_f4_aff.dim_hb()
+    session_muted_hb = q_f4_aff.dim_hb
 finally:
     mq.set_warnings(True)
 

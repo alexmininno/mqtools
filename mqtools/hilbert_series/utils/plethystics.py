@@ -856,7 +856,7 @@ def pl(
 
     For a Hilbert series f(t; z) with constant term f(0; z) = 1, isolates
     the single-trace chiral ring generators and syzygy relations via
-    Möbius inversion:
+    Mobius inversion:
 
         PL[f(t; z)] = sum_{k=1}^{infinity} (mu(k) / k) log f(t^k; z^k)
 
@@ -899,7 +899,7 @@ def _(
     """Evaluate the bosonic Plethystic Logarithm on a coefficient list.
 
     Extracts logarithmic derivatives l_n = h_n - (1 / n) sum_{k=1}^{n-1}
-    k l_k h_{n-k} and applies Möbius inversion
+    k l_k h_{n-k} and applies Mobius inversion
     sum_{k | n} (mu(k) / k) l_{n/k}(z^k).
 
     Args:
@@ -1582,6 +1582,7 @@ class PolySeries:
         min_free_gb: float = 0.0,
         max_terms: int = 10_000_000,
         fugacities: list[sp.Symbol] | None = None,
+        max_mem_gb: float = 0.0,
     ) -> None:
         """Initialize the polynomial power series container.
 
@@ -1589,18 +1590,97 @@ class PolySeries:
             coeffs (list[dict]): Monomial coefficient dictionaries indexed by
                 the power of `t`.
             order (int): Truncation order of the series expansion in `t`.
-            min_free_gb (float): Required free memory threshold in gigabytes.
-                Defaults to 0.0.
+            min_free_gb (float): Minimum free system RAM floor in gigabytes
+                (`0.0` disables the floor). Defaults to 0.0.
             max_terms (int): Maximum total monomial count allowed across all
                 orders. Defaults to 10_000_000.
             fugacities (list[sp.Symbol] | None, optional): Ordered fugacity
                 symbols indexing the exponent tuples. Defaults to `None`.
+            max_mem_gb (float, optional): Maximum delta/series memory allocation
+                cap in gigabytes (`0.0` disables the cap). Defaults to 0.0.
+
+        Raises:
+            TypeError: If `order`, `min_free_gb`, or `max_mem_gb` has an invalid
+                type.
+            ValueError: If `order < 0` or a memory bound is negative or
+                non-finite.
         """
+        if isinstance(order, bool) or not isinstance(order, int):
+            raise TypeError(
+                f"order must be an int, got {type(order).__name__}."
+            )
+        if order < 0:
+            raise ValueError(f"order must be non-negative, got {order}.")
+        for lbl, raw_lim in (
+            ("min_free_gb", min_free_gb),
+            ("max_mem_gb", max_mem_gb),
+        ):
+            if isinstance(raw_lim, bool) or not isinstance(
+                raw_lim, (int, float)
+            ):
+                raise TypeError(
+                    f"{lbl} must be a non-negative real number, "
+                    f"got {type(raw_lim).__name__}."
+                )
+            f_lim = float(raw_lim)
+            if math.isnan(f_lim) or math.isinf(f_lim) or f_lim < 0.0:
+                raise ValueError(
+                    f"{lbl} must be a finite non-negative number, "
+                    f"got {raw_lim!r}."
+                )
         self.coeffs = coeffs
         self.order = order
-        self.min_free_gb = min_free_gb
+        self.min_free_gb = float(min_free_gb)
         self.max_terms = max_terms
         self.fugacities = fugacities
+        self.max_mem_gb = float(max_mem_gb)
+        self._baseline_rss: int = (
+            psutil.Process().memory_info().rss if self.max_mem_gb > 0.0 else 0
+        )
+
+    def _copy_limits_to(
+        self, target: "PolySeries", other: "PolySeries | None" = None
+    ) -> "PolySeries":
+        """Propagate memory bounds and baseline RSS onto a derived `PolySeries`.
+
+        Args:
+            target (PolySeries): Derived series instance to configure.
+            other (PolySeries | None, optional): Second operand when combining
+                two `PolySeries` instances. Defaults to `None`.
+
+        Returns:
+            PolySeries: `target` with propagated limits and baseline RSS.
+        """
+        if other is not None:
+            eff_max_mem = (
+                min(self.max_mem_gb, other.max_mem_gb)
+                if (self.max_mem_gb > 0.0 and other.max_mem_gb > 0.0)
+                else max(self.max_mem_gb, other.max_mem_gb)
+            )
+            eff_min_free = max(self.min_free_gb, other.min_free_gb)
+            eff_max_terms = (
+                min(self.max_terms, other.max_terms)
+                if (self.max_terms > 0 and other.max_terms > 0)
+                else max(self.max_terms, other.max_terms)
+            )
+            b1 = getattr(self, "_baseline_rss", 0)
+            b2 = getattr(other, "_baseline_rss", 0)
+            eff_base = min(b1, b2) if (b1 > 0 and b2 > 0) else max(b1, b2)
+        else:
+            eff_max_mem = self.max_mem_gb
+            eff_min_free = self.min_free_gb
+            eff_max_terms = self.max_terms
+            eff_base = getattr(self, "_baseline_rss", 0)
+        target.max_mem_gb = eff_max_mem
+        target.min_free_gb = eff_min_free
+        target.max_terms = eff_max_terms
+        if eff_max_mem > 0.0:
+            target._baseline_rss = (
+                eff_base
+                if eff_base > 0
+                else psutil.Process().memory_info().rss
+            )
+        return target
 
     @property
     def max_order(self) -> int:
@@ -1621,6 +1701,7 @@ class PolySeries:
         order: int = 10,
         min_free_gb: float = 0.0,
         max_terms: int = 10_000_000,
+        max_mem_gb: float = 0.0,
     ) -> "PolySeries":
         """Construct the identically zero series up to `t^order`.
 
@@ -1630,15 +1711,28 @@ class PolySeries:
                 Defaults to 0.0.
             max_terms (int, optional): Maximum monomial count across all orders.
                 Defaults to 10_000_000.
+            max_mem_gb (float, optional): Maximum memory allocation cap in GB.
+                Defaults to 0.0.
 
         Returns:
             PolySeries: Zero series with empty coefficient dictionaries.
+
+        Raises:
+            TypeError: If `order` is a `bool` or not an `int`.
+            ValueError: If `order` is negative.
         """
+        if isinstance(order, bool) or not isinstance(order, int):
+            raise TypeError(
+                f"order must be an int, got {type(order).__name__}."
+            )
+        if order < 0:
+            raise ValueError(f"order must be non-negative, got {order}.")
         return cls(
             [{} for _ in range(order + 1)],
             order,
             min_free_gb,
             max_terms,
+            max_mem_gb=max_mem_gb,
         )
 
     @classmethod
@@ -1649,6 +1743,7 @@ class PolySeries:
         order: int = 10,
         min_free_gb: float = 0.0,
         max_terms: int = 10_000_000,
+        max_mem_gb: float = 0.0,
     ) -> "PolySeries":
         """Construct a constant series equal to `scalar` at `t^0`.
 
@@ -1660,11 +1755,13 @@ class PolySeries:
                 Defaults to 0.0.
             max_terms (int, optional): Maximum monomial count across all orders.
                 Defaults to 10_000_000.
+            max_mem_gb (float, optional): Maximum memory allocation cap in GB.
+                Defaults to 0.0.
 
         Returns:
             PolySeries: Constant series concentrated at degree zero.
         """
-        s = cls.zero(order, min_free_gb, max_terms)
+        s = cls.zero(order, min_free_gb, max_terms, max_mem_gb=max_mem_gb)
         if scalar != 0:
             s.coeffs[0][tuple([0] * num_vars)] = scalar
         return s
@@ -1674,34 +1771,48 @@ class PolySeries:
     # ------------------------------------------------------------------
 
     def check_memory(self) -> None:
-        """Verify free system RAM and total monomial count against bounds.
+        """Verify series/delta memory usage, free RAM floor, and term cap.
 
-        Checks against `min_free_gb` and `max_terms` safety caps.
+        Checks against `max_terms`, `max_mem_gb`, and `min_free_gb` bounds.
 
         Raises:
-            MemoryError: If total monomial count exceeds `self.max_terms` or
-                available system RAM drops below `self.min_free_gb`.
+            MemoryError: If total monomial count exceeds `self.max_terms`,
+                series/delta memory exceeds `self.max_mem_gb`, or available
+                system RAM drops below `self.min_free_gb`.
         """
-        # 1. Hard cap on term count (safety net)
-        if self.max_terms > 0:
-            total = sum(len(c) for c in self.coeffs)
-            if total > self.max_terms:
+        total = sum(len(c) for c in self.coeffs)
+        if self.max_terms > 0 and total > self.max_terms:
+            raise MemoryError(
+                f"PolySeries hard cap exceeded "
+                f"({total} > {self.max_terms} terms). "
+                "Raise max_terms or reduce order.",
+                total,
+            )
+
+        if self.max_mem_gb > 0:
+            rss_now = psutil.Process().memory_info().rss
+            base_rss = getattr(self, "_baseline_rss", 0) or rss_now
+            delta_rss_bytes = max(0, rss_now - base_rss)
+            num_v = _infer_num_vars(self)
+            est_series_bytes = len(self.coeffs) * 72 + total * (96 + num_v * 8)
+            used_gb = max(delta_rss_bytes, est_series_bytes) / (1024**3)
+            if used_gb > self.max_mem_gb:
                 raise MemoryError(
-                    f"PolySeries hard cap exceeded "
-                    f"({total} > {self.max_terms} terms). "
-                    "Raise max_terms or reduce order.",
-                    total,
+                    f"PolySeries exceeded max_mem_gb cap "
+                    f"({used_gb:.4f} GB > {self.max_mem_gb} GB). "
+                    "Increase max_mem_gb or reduce order (set max_mem_gb=0.0 "
+                    "to disable).",
+                    used_gb,
                 )
 
-        # 2. System RAM check
         if self.min_free_gb > 0:
             free_gb = psutil.virtual_memory().available / (1024**3)
             if free_gb < self.min_free_gb:
                 raise MemoryError(
                     f"PolySeries aborted: available system RAM "
-                    f"({free_gb:.2f} GB) is below the safety threshold "
+                    f"({free_gb:.2f} GB) is below min_free_gb "
                     f"({self.min_free_gb} GB). Close other apps or lower "
-                    "--mem_limit (set to 0 to disable).",
+                    "min_free_gb (set to 0.0 to disable).",
                     free_gb,
                 )
 
@@ -1726,24 +1837,88 @@ class PolySeries:
     # Arithmetic
     # ------------------------------------------------------------------
 
+    @staticmethod
+    def _validate_binary_arity(s1: "PolySeries", s2: "PolySeries") -> None:
+        """Verify that `s1` and `s2` use matching exponent-tuple lengths.
+
+        Args:
+            s1 (PolySeries): Left operand.
+            s2 (PolySeries): Right operand.
+
+        Raises:
+            ValueError: If `s1` and `s2` have incompatible exponent arities.
+        """
+        a1: int | None = None
+        for c in s1.coeffs:
+            if c:
+                a1 = len(next(iter(c)))
+                break
+        if a1 is None and s1.fugacities is not None:
+            a1 = len(s1.fugacities)
+
+        a2: int | None = None
+        for c in s2.coeffs:
+            if c:
+                a2 = len(next(iter(c)))
+                break
+        if a2 is None and s2.fugacities is not None:
+            a2 = len(s2.fugacities)
+
+        if a1 is not None and a2 is not None and a1 != a2:
+            raise ValueError(
+                f"Incompatible PolySeries exponent tuple arities: "
+                f"{a1} vs {a2}."
+            )
+
     def __add__(self, other: "PolySeries") -> "PolySeries":
-        """Add two polynomial series order-by-order.
+        """Add two polynomial series order-by-order up to `min` order.
 
         Args:
             other (PolySeries): Summand polynomial series.
 
         Returns:
-            PolySeries: Sum series truncated to `self.order`.
+            PolySeries: Sum series truncated to `min(self.order, other.order)`.
+
+        Raises:
+            ValueError: If `self` and `other` have mismatched exponent arities.
         """
-        res = [self.coeffs[n].copy() for n in range(self.order + 1)]
-        for n in range(min(self.order, other.order) + 1):
+        if not isinstance(other, PolySeries):
+            return NotImplemented
+        self._validate_binary_arity(self, other)
+        out_order = min(self.order, other.order)
+        max_n1 = min(out_order, len(self.coeffs) - 1)
+        max_n2 = min(out_order, len(other.coeffs) - 1)
+        res = [
+            self.coeffs[n].copy() if n <= max_n1 else {}
+            for n in range(out_order + 1)
+        ]
+        exp_len: int | None = None
+        for d in res:
+            if d:
+                exp_len = len(next(iter(d)))
+                break
+        for n in range(max_n2 + 1):
             for k, v in other.coeffs[n].items():
+                if exp_len is None:
+                    exp_len = len(k)
+                elif len(k) != exp_len:
+                    raise ValueError(
+                        f"Incompatible PolySeries exponent tuple arities: "
+                        f"{exp_len} vs {len(k)}."
+                    )
                 res[n][k] = res[n].get(k, 0) + v
         fugs = self.fugacities or getattr(other, "fugacities", None)
         out = PolySeries(
-            res, self.order, self.min_free_gb, self.max_terms, fugacities=fugs
+            res,
+            out_order,
+            self.min_free_gb,
+            self.max_terms,
+            fugacities=fugs,
+            max_mem_gb=self.max_mem_gb,
         )
+        self._copy_limits_to(out, other)
         out.prune_tol()
+        out.check_memory()
         return out
 
     def __neg__(self) -> "PolySeries":
@@ -1754,15 +1929,19 @@ class PolySeries:
         """
         res = [
             {k: -v for k, v in self.coeffs[n].items()}
+            if n < len(self.coeffs)
+            else {}
             for n in range(self.order + 1)
         ]
-        return PolySeries(
+        out = PolySeries(
             res,
             self.order,
             self.min_free_gb,
             self.max_terms,
             fugacities=self.fugacities,
+            max_mem_gb=self.max_mem_gb,
         )
+        return self._copy_limits_to(out)
 
     def __sub__(self, other: "PolySeries") -> "PolySeries":
         """Subtract two polynomial series order-by-order.
@@ -1785,15 +1964,22 @@ class PolySeries:
             PolySeries: Scaled polynomial series, or `NotImplemented` if
                 `other` is non-numeric.
         """
-        if isinstance(other, (int, float, complex)):
+        if isinstance(other, (int, float, complex)) and not isinstance(
+            other, bool
+        ):
             if other == 0:
                 s = PolySeries.zero(
-                    self.order, self.min_free_gb, self.max_terms
+                    self.order,
+                    self.min_free_gb,
+                    self.max_terms,
+                    max_mem_gb=self.max_mem_gb,
                 )
                 s.fugacities = self.fugacities
-                return s
+                return self._copy_limits_to(s)
             res = [
                 {k: other * v for k, v in self.coeffs[n].items()}
+                if n < len(self.coeffs)
+                else {}
                 for n in range(self.order + 1)
             ]
             out = PolySeries(
@@ -1802,7 +1988,9 @@ class PolySeries:
                 self.min_free_gb,
                 self.max_terms,
                 fugacities=self.fugacities,
+                max_mem_gb=self.max_mem_gb,
             )
+            self._copy_limits_to(out)
             out.prune_tol()
             return out
         return NotImplemented
@@ -1817,30 +2005,55 @@ class PolySeries:
                 numeric scalar factor.
 
         Returns:
-            PolySeries: Truncated product series up to `self.order`.
+            PolySeries: Truncated product series up to
+            `min(self.order, other.order)`.
+
+        Raises:
+            ValueError: If `self` and `other` have mismatched exponent arities.
         """
-        if isinstance(other, (int, float, complex)):
+        if isinstance(other, (int, float, complex)) and not isinstance(
+            other, bool
+        ):
             return self.__rmul__(other)
+        if not isinstance(other, PolySeries):
+            return NotImplemented
+        self._validate_binary_arity(self, other)
+        out_order = min(self.order, other.order)
+        max_n1 = min(out_order, len(self.coeffs) - 1)
+        max_len2 = len(other.coeffs) - 1
         _add = operator.add
-        res = [defaultdict(int) for _ in range(self.order + 1)]
-        for n1 in range(self.order + 1):
+        res = [defaultdict(int) for _ in range(out_order + 1)]
+        for n1 in range(max_n1 + 1):
             c1 = self.coeffs[n1]
             if not c1:
                 continue
-            for n2 in range(self.order + 1 - n1):
+            lim_n2 = min(out_order - n1, max_len2)
+            for n2 in range(lim_n2 + 1):
                 c2 = other.coeffs[n2]
                 if not c2:
                     continue
                 tgt = res[n1 + n2]
                 for k1, v1 in c1.items():
+                    len_k1 = len(k1)
                     for k2, v2 in c2.items():
+                        if len(k2) != len_k1:
+                            raise ValueError(
+                                f"Incompatible PolySeries exponent tuple "
+                                f"arities: {len_k1} vs {len(k2)}."
+                            )
                         key = tuple(map(_add, k1, k2))
                         tgt[key] += v1 * v2
-        res = [dict(c) for c in res]
+        res_dicts = [dict(c) for c in res]
         fugs = self.fugacities or getattr(other, "fugacities", None)
         out = PolySeries(
-            res, self.order, self.min_free_gb, self.max_terms, fugacities=fugs
+            res_dicts,
+            out_order,
+            self.min_free_gb,
+            self.max_terms,
+            fugacities=fugs,
+            max_mem_gb=self.max_mem_gb,
         )
+        self._copy_limits_to(out, other)
         out.prune_tol()
         out.check_memory()
         return out
@@ -1869,7 +2082,14 @@ class PolySeries:
         num_v = _infer_num_vars(self)
         if var_indices is None:
             return list(range(num_v))
+        if isinstance(var_indices, bool):
+            raise TypeError("var_indices must not be a bool.")
         if isinstance(var_indices, int):
+            if var_indices < 0 or var_indices >= num_v:
+                raise ValueError(
+                    f"Variable index {var_indices} out of range for "
+                    f"PolySeries with {num_v} variable(s)."
+                )
             return [var_indices]
         if isinstance(var_indices, str):
             items: list[Any] = [
@@ -1892,12 +2112,25 @@ class PolySeries:
             else {}
         )
         for item in items:
+            if isinstance(item, bool):
+                raise TypeError("Variable index entry must not be a bool.")
             if isinstance(item, int):
+                if item < 0 or item >= num_v:
+                    raise ValueError(
+                        f"Variable index {item} out of range for PolySeries "
+                        f"with {num_v} variable(s)."
+                    )
                 resolved.append(item)
             else:
                 name = item.name if isinstance(item, sp.Symbol) else str(item)
                 if name in name_map:
-                    resolved.append(name_map[name])
+                    idx_r = name_map[name]
+                    if idx_r < 0 or idx_r >= num_v:
+                        raise ValueError(
+                            f"Resolved variable index {idx_r} out of range "
+                            f"for PolySeries with {num_v} variable(s)."
+                        )
+                    resolved.append(idx_r)
                 else:
                     raise ValueError(
                         f"Cannot resolve fugacity {item!r} against "
@@ -1941,13 +2174,17 @@ class PolySeries:
             res.append(
                 {k: v for k, v in c.items() if all(k[i] == 0 for i in idx_list)}
             )
-        return PolySeries(
+        out = PolySeries(
             res,
             self.order,
             self.min_free_gb,
             self.max_terms,
             fugacities=self.fugacities,
+            max_mem_gb=self.max_mem_gb,
         )
+        self._copy_limits_to(out)
+        out.check_memory()
+        return out
 
     def get_constant_term_series(self) -> list[int | float | complex]:
         """Extract the scalar constant term at `x^0` per `t^n`.
@@ -2000,6 +2237,8 @@ class PolySeries:
         Raises:
             ValueError: If `expr` has a non-zero constant term at `t^0`.
         """
+        if order < 0:
+            raise ValueError(f"order must be non-negative, got {order}.")
         if expr.coeffs and any(
             (v != 0 if isinstance(v, int) else abs(v) > 1e-12)
             for v in expr.coeffs[0].values()
@@ -2011,7 +2250,7 @@ class PolySeries:
         _add = operator.add
         all_int = True
         int_terms: list[tuple[int, tuple[int, ...], int]] = []
-        max_step_n = min(order, expr.order)
+        max_step_n = min(order, expr.order, len(expr.coeffs) - 1)
         for d in range(1, max_step_n + 1):
             c_f = expr.coeffs[d]
             if not c_f:
@@ -2070,7 +2309,14 @@ class PolySeries:
                                     tgt.pop(key, None)
                                 else:
                                     tgt[key] = nv
-            out = cls(a_coeffs, order, expr.min_free_gb, expr.max_terms)
+            out = cls(
+                a_coeffs,
+                order,
+                expr.min_free_gb,
+                expr.max_terms,
+                max_mem_gb=expr.max_mem_gb,
+            )
+            expr._copy_limits_to(out)
             out.prune_tol()
             out.check_memory()
             return out
@@ -2108,7 +2354,9 @@ class PolySeries:
                 order,
                 expr.min_free_gb,
                 expr.max_terms,
+                max_mem_gb=expr.max_mem_gb,
             )
+            expr._copy_limits_to(out)
             out.prune_tol()
             out.check_memory()
             return out
@@ -2144,7 +2392,9 @@ class PolySeries:
             order,
             expr.min_free_gb,
             expr.max_terms,
+            max_mem_gb=expr.max_mem_gb,
         )
+        expr._copy_limits_to(out)
         out.prune_tol()
         out.check_memory()
         return out
@@ -2237,10 +2487,20 @@ class PolySeries:
 
         Returns:
             PolySeries: Bosonic Plethystic Logarithm series `PL[expr]`.
+
+        Raises:
+            ValueError: If `order` is negative or exceeds `expr.order`.
         """
+        if order < 0:
+            raise ValueError(f"order must be non-negative, got {order}.")
+        if order > expr.order:
+            raise ValueError(
+                f"Cannot compute plethystic logarithm to order {order} "
+                f"exceeding PolySeries truncation order {expr.order}."
+            )
         _add = operator.add
         a_coeffs = cls._normalize_log_constant_term(expr, "PL", warn=warn)
-        max_in = min(order, expr.order)
+        max_in = min(order, expr.order, len(a_coeffs) - 1)
         all_int = all(
             isinstance(v, int)
             for n_i in range(max_in + 1)
@@ -2292,8 +2552,11 @@ class PolySeries:
             order,
             expr.min_free_gb,
             expr.max_terms,
+            max_mem_gb=expr.max_mem_gb,
         )
+        expr._copy_limits_to(out)
         out.prune_tol()
+        out.check_memory()
         return out
 
     @classmethod
@@ -2317,6 +2580,8 @@ class PolySeries:
         Raises:
             ValueError: If `expr` has a non-zero constant term at `t^0`.
         """
+        if order < 0:
+            raise ValueError(f"order must be non-negative, got {order}.")
         if expr.coeffs and any(
             (v != 0 if isinstance(v, int) else abs(v) > 1e-12)
             for v in expr.coeffs[0].values()
@@ -2326,7 +2591,7 @@ class PolySeries:
                 "f(0; z) = 0."
             )
         _add = operator.add
-        max_in = min(order, expr.order)
+        max_in = min(order, expr.order, len(expr.coeffs) - 1)
         all_int = all(
             isinstance(v, int)
             for n_i in range(1, max_in + 1)
@@ -2372,7 +2637,9 @@ class PolySeries:
                 order,
                 expr.min_free_gb,
                 expr.max_terms,
+                max_mem_gb=expr.max_mem_gb,
             )
+            expr._copy_limits_to(out)
             out.prune_tol()
             out.check_memory()
             return out
@@ -2404,8 +2671,13 @@ class PolySeries:
             for p in list(a_coeffs[n].keys()):
                 a_coeffs[n][p] /= n
         out = cls(
-            [dict(c) for c in a_coeffs], order, expr.min_free_gb, expr.max_terms
+            [dict(c) for c in a_coeffs],
+            order,
+            expr.min_free_gb,
+            expr.max_terms,
+            max_mem_gb=expr.max_mem_gb,
         )
+        expr._copy_limits_to(out)
         out.prune_tol()
         out.check_memory()
         return out
@@ -2430,10 +2702,20 @@ class PolySeries:
 
         Returns:
             PolySeries: Fermionic Plethystic Logarithm series `PLF[expr]`.
+
+        Raises:
+            ValueError: If `order` is negative or exceeds `expr.order`.
         """
+        if order < 0:
+            raise ValueError(f"order must be non-negative, got {order}.")
+        if order > expr.order:
+            raise ValueError(
+                f"Cannot compute fermionic plethystic logarithm to order "
+                f"{order} exceeding PolySeries truncation order {expr.order}."
+            )
         _add = operator.add
         a_coeffs = cls._normalize_log_constant_term(expr, "PLF", warn=warn)
-        max_in = min(order, expr.order)
+        max_in = min(order, expr.order, len(a_coeffs) - 1)
         all_int = all(
             isinstance(v, int)
             for n_i in range(max_in + 1)
@@ -2485,8 +2767,11 @@ class PolySeries:
             order,
             expr.min_free_gb,
             expr.max_terms,
+            max_mem_gb=expr.max_mem_gb,
         )
+        expr._copy_limits_to(out)
         out.prune_tol()
+        out.check_memory()
         return out
 
     def pe(self, order: int | None = None) -> "PolySeries":
@@ -2591,6 +2876,7 @@ class PolySeries:
         order: int = 10,
         min_free_gb: float = 0.0,
         max_terms: int = 10_000_000,
+        max_mem_gb: float = 0.0,
     ):
         """Place a Sympy polynomial as the coefficient of `t^t_power`.
 
@@ -2609,10 +2895,29 @@ class PolySeries:
                 Defaults to 0.0.
             max_terms (int, optional): Maximum monomial count across all orders.
                 Defaults to 10_000_000.
+            max_mem_gb (float, optional): Maximum memory allocation cap in GB.
+                Defaults to 0.0.
 
         Returns:
             PolySeries: Sparse polynomial power series with `expr` at `t_power`.
+
+        Raises:
+            TypeError: If `t_power` or `order` is not an integer.
+            ValueError: If `t_power < 0`, `order < 0`, `expr` contains symbols
+                outside `fugacities`, or `expr` has non-integer exponents.
         """
+        if isinstance(t_power, bool) or not isinstance(t_power, int):
+            raise TypeError(
+                f"t_power must be an int, got {type(t_power).__name__}."
+            )
+        if t_power < 0:
+            raise ValueError(f"t_power must be non-negative, got {t_power}.")
+        if isinstance(order, bool) or not isinstance(order, int):
+            raise TypeError(
+                f"order must be an int, got {type(order).__name__}."
+            )
+        if order < 0:
+            raise ValueError(f"order must be non-negative, got {order}.")
         if isinstance(fugacities, str):
             norm_fugs = [
                 sp.Symbol(tok.strip(), positive=True)
@@ -2626,11 +2931,25 @@ class PolySeries:
                 sp.Symbol(v, positive=True) if isinstance(v, str) else v
                 for v in fugacities
             ]
-        raw_expr = expr.expr if isinstance(expr, SeriesResult) else expr
+        raw_expr = (
+            expr.expr
+            if isinstance(expr, SeriesResult)
+            else sp.sympify(expr)
+        )
         eff_num_vars = len(norm_fugs) if num_vars is None else int(num_vars)
-        s = cls.zero(order, min_free_gb=min_free_gb, max_terms=max_terms)
+        if eff_num_vars < len(norm_fugs):
+            raise ValueError(
+                f"num_vars={eff_num_vars} is smaller than "
+                f"len(fugacities)={len(norm_fugs)}."
+            )
+        s = cls.zero(
+            order,
+            min_free_gb=min_free_gb,
+            max_terms=max_terms,
+            max_mem_gb=max_mem_gb,
+        )
         s.fugacities = list(norm_fugs)
-        if t_power > order or raw_expr == 0:
+        if raw_expr == 0:
             return s
         var_to_idx = {v: i for i, v in enumerate(norm_fugs)}
         name_to_idx = {
@@ -2640,22 +2959,44 @@ class PolySeries:
         c: dict[tuple[int, ...], Any] = {}
         for term in sp.Add.make_args(sp.expand(raw_expr)):
             coeff, mono = term.as_coeff_Mul()
+            if coeff.free_symbols:
+                raise ValueError(
+                    f"Term coefficient {coeff!r} contains unresolved symbols."
+                )
             exponents = [0] * eff_num_vars
             for factor in sp.Mul.make_args(mono):
+                if factor == 1:
+                    continue
                 if isinstance(factor, sp.Pow):
                     base, exp = factor.as_base_exp()
                     if base in var_to_idx:
-                        exponents[var_to_idx[base]] = int(exp)
+                        v_idx = var_to_idx[base]
                     elif isinstance(base, sp.Symbol) and (
                         base.name in name_to_idx
                     ):
-                        exponents[name_to_idx[base.name]] = int(exp)
+                        v_idx = name_to_idx[base.name]
+                    else:
+                        raise ValueError(
+                            f"Symbol or factor {base!r} in expression is not "
+                            f"in fugacities={norm_fugs}."
+                        )
+                    if not exp.is_Integer:
+                        raise ValueError(
+                            f"Fugacity {base!r} has non-integer exponent "
+                            f"{exp!r}; Laurent exponents must be integers."
+                        )
+                    exponents[v_idx] = int(exp)
                 elif factor in var_to_idx:
                     exponents[var_to_idx[factor]] = 1
                 elif isinstance(factor, sp.Symbol) and (
                     factor.name in name_to_idx
                 ):
                     exponents[name_to_idx[factor.name]] = 1
+                else:
+                    raise ValueError(
+                        f"Symbol or factor {factor!r} in expression is not "
+                        f"in fugacities={norm_fugs}."
+                    )
             key = tuple(exponents)
             if coeff.is_Integer:
                 c[key] = c.get(key, 0) + int(coeff)
@@ -2663,8 +3004,10 @@ class PolySeries:
                 c[key] = c.get(key, 0.0) + float(coeff)
             else:
                 c[key] = c.get(key, 0.0) + complex(coeff)
-        s.coeffs[t_power] = dict(c)
-        s.prune_tol()
+        if t_power <= order:
+            s.coeffs[t_power] = dict(c)
+            s.prune_tol()
+        s.check_memory()
         return s
 
     def to_sympy(
@@ -2732,12 +3075,26 @@ class PolySeries:
                     val_real = (
                         val.real if isinstance(val, complex) else float(val)
                     )
-                    if abs(val_real - round(val_real)) < 1e-9:
-                        coeff_sym = sp.Integer(int(round(val_real)))
+                    val_imag = val.imag if isinstance(val, complex) else 0.0
+                    if abs(val_real) < 1e-12:
+                        re_sym: sp.Expr = sp.Integer(0)
+                    elif abs(val_real - round(val_real)) < 1e-9:
+                        re_sym = sp.Integer(int(round(val_real)))
                     else:
-                        coeff_sym = sp.nsimplify(
+                        re_sym = sp.nsimplify(
                             val_real, rational=True, tolerance=1e-9
                         )
+                    if abs(val_imag) < 1e-9:
+                        im_sym: sp.Expr = sp.Integer(0)
+                    elif abs(val_imag - round(val_imag)) < 1e-9:
+                        im_sym = sp.Integer(int(round(val_imag)))
+                    else:
+                        im_sym = sp.nsimplify(
+                            val_imag, rational=True, tolerance=1e-9
+                        )
+                    coeff_sym = re_sym + im_sym * sp.I
+                    if coeff_sym == 0:
+                        continue
                 mono = sp.Integer(1)
                 for var_sym, p in zip(fugs, exp_tuple, strict=False):
                     if p != 0:

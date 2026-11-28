@@ -1110,11 +1110,11 @@ def _hyperedge_d2_contribution_2x(
 
 
 def delta_contribution(
-    quiver,
-    m_map,
-    grading_var=None,
+    quiver: Any,
+    m_map: Any,
+    grading_var: str | sp.Symbol | None = None,
     as_exponent: bool = False,
-):
+) -> Any:
     """Computes the monopole conformal dimension `Delta(m)`.
 
     Supports Unitary (U, SU) and Orthosymplectic (SO/USp) gauge nodes,
@@ -1138,6 +1138,11 @@ def delta_contribution(
         int | float | sp.Rational | SeriesResult: Monopole dimension
         `Delta(m)` (or `t^Delta(m)` when `grading_var` is
         specified).
+
+    Raises:
+        TypeError: If any flux entry is a `bool` or non-numeric type.
+        ValueError: If `m_map` references an unknown node index or supplies a
+            flux tuple with mismatched length.
     """
     raw_map = (
         dict(enumerate(m_map))
@@ -1157,7 +1162,12 @@ def delta_contribution(
 
         Returns:
             int | sp.Expr: Normalized integer or exact rational flux value.
+
+        Raises:
+            TypeError: If `x` is a `bool`.
         """
+        if isinstance(x, bool):
+            raise TypeError("Magnetic flux entry must be numeric, got bool.")
         if isinstance(x, (int, np.integer)):
             return int(x)
         if isinstance(x, float) and x.is_integer():
@@ -1172,11 +1182,30 @@ def delta_contribution(
             norm_map[idx] = (0,) * flux_len
         else:
             val = raw_map[idx]
+            if isinstance(val, bool):
+                raise TypeError(
+                    f"Magnetic flux on node {idx} must be numeric or a "
+                    "sequence, got bool."
+                )
             if isinstance(val, (int, float, np.integer, sp.Basic)):
                 c_val = _coerce_flux_val(val)
-                norm_map[idx] = (0,) * flux_len if c_val == 0 else (c_val,)
+                if c_val == 0:
+                    norm_map[idx] = (0,) * flux_len
+                elif flux_len == 1:
+                    norm_map[idx] = (c_val,)
+                else:
+                    raise ValueError(
+                        f"Node {idx} ({node.label}) expects a flux sequence "
+                        f"of length {flux_len}, got non-zero scalar {val!r}."
+                    )
             else:
-                norm_map[idx] = tuple(_coerce_flux_val(x) for x in val)
+                m_tup = tuple(_coerce_flux_val(x) for x in val)
+                if len(m_tup) != flux_len:
+                    raise ValueError(
+                        f"Node {idx} ({node.label}) expects a flux sequence "
+                        f"of length {flux_len}, got length {len(m_tup)}."
+                    )
+                norm_map[idx] = m_tup
 
     total = 0
 
@@ -2107,18 +2136,52 @@ def local_monopole_dim_2x(quiver, node_idx, m_vec, flavor_map=None):
         _unpack_self_loop_channels,
     )
 
+    if isinstance(node_idx, bool) or not isinstance(
+        node_idx, (int, np.integer)
+    ):
+        raise ValueError(f"Node {node_idx!r} is not a valid node index.")
+    node_idx = int(node_idx)
+    if node_idx not in quiver.graph:
+        raise ValueError(f"Node {node_idx} is not in the quiver.")
+    node_data = quiver.graph.nodes[node_idx]["data"]
+    if getattr(node_data, "is_flavor", False):
+        raise ValueError(
+            f"Node {node_idx} is a flavor node; local_monopole_dim_2x "
+            "requires a gauge node."
+        )
+    alg = getattr(node_data, "algebra", "U")
+    rank = node_data.rank
+    N = getattr(node_data, "N", 2 * rank)
+    flux_len = N if alg == "SU" else rank
+    if isinstance(m_vec, bool):
+        raise TypeError("m_vec must be an integer or sequence, got bool.")
     if isinstance(m_vec, (int, np.integer)):
-        m_vec = (int(m_vec),)
+        s_val = int(m_vec)
+        if s_val == 0:
+            m_vec = (0,) * flux_len
+        elif flux_len == 1:
+            m_vec = (s_val,)
+        else:
+            raise ValueError(
+                f"Gauge node {node_idx} ({node_data.label}) expects a flux "
+                f"sequence of length {flux_len}, got non-zero scalar {m_vec!r}."
+            )
+    else:
+        m_items = list(m_vec)
+        if any(isinstance(x, bool) for x in m_items):
+            raise TypeError("Flux sequence entries must not be bool.")
+        if len(m_items) != flux_len:
+            raise ValueError(
+                f"Gauge node {node_idx} ({node_data.label}) expects a flux "
+                f"sequence of length {flux_len}, got length {len(m_items)}."
+            )
+        m_vec = tuple(int(x) for x in m_items)
     if flavor_map is None:
         flavor_map = {
             n: True
             for n, d in quiver.graph.nodes(data=True)
             if getattr(d.get("data"), "is_flavor", False)
         }
-    node_data = quiver.graph.nodes[node_idx]["data"]
-    alg = getattr(node_data, "algebra", "U")
-    rank = node_data.rank
-    N = getattr(node_data, "N", 2 * rank)
 
     mixed_2x = 0
     if alg in _EXCEPTIONAL_ALGEBRAS:
@@ -2531,7 +2594,9 @@ def _select_auto_decoupling_node_for_component(
         candidates = ratio_one if ratio_one else u_pool
 
     if cv_best is None:
-        cv_best = get_best_cut_vertex(quiver)
+        from ...utils.factorization import _get_best_cut_vertex_graph
+
+        cv_best = _get_best_cut_vertex_graph(quiver)
     if cv_best is not None and cv_best in candidates:
         return int(cv_best)
     return int(
@@ -2554,11 +2619,13 @@ def _select_decoupling_nodes_per_component(quiver) -> list[int]:
         _count_decoupled_u1,
     )
 
+    from ...utils.factorization import _get_best_cut_vertex_graph
+
     _, dec_comps = _count_decoupled_u1(quiver)
     if not dec_comps:
         return []
     abs_ratios, signed_int_lacing, _ = _compute_gauge_lacing_ratios(quiver)
-    cv_best = get_best_cut_vertex(quiver)
+    cv_best = _get_best_cut_vertex_graph(quiver)
     out: list[int] = []
     for comp in dec_comps:
         sel = _select_auto_decoupling_node_for_component(
@@ -2591,6 +2658,8 @@ def _select_auto_decoupling_node(quiver) -> int | bool:
     """
     from mqtools.physics import _compute_gauge_lacing_ratios
 
+    from ...utils.factorization import _get_best_cut_vertex_graph
+
     gauge_nodes = [
         idx
         for idx in sorted(quiver.graph.nodes())
@@ -2601,7 +2670,7 @@ def _select_auto_decoupling_node(quiver) -> int | bool:
 
     per_comp = _select_decoupling_nodes_per_component(quiver)
     if per_comp:
-        cv_best = get_best_cut_vertex(quiver)
+        cv_best = _get_best_cut_vertex_graph(quiver)
         if cv_best is not None and cv_best in per_comp:
             return int(cv_best)
         return int(
@@ -2626,7 +2695,7 @@ def _select_auto_decoupling_node(quiver) -> int | bool:
         ]
         candidates = ratio_one if ratio_one else u_nodes
 
-    cv_best = get_best_cut_vertex(quiver)
+    cv_best = _get_best_cut_vertex_graph(quiver)
     if cv_best is not None and cv_best in candidates:
         return int(cv_best)
 
@@ -2775,11 +2844,12 @@ def _count_weyl_chamber_fluxes(
 
 def estimate_hs_complexity(
     quiver,
-    max_flux: int | dict[int, int] | None = 10,
+    max_flux: int | dict[int, int] | None = None,
     force_dfs: bool = False,
     decoupling_node: int | bool | None = None,
     dp_width_threshold: int = 5,
     dp_state_threshold: int = 1000000,
+    order: int | float = 10,
 ) -> bool:
     """Estimate whether unpruned Coulomb-branch routing selects DFS over DP.
 
@@ -2791,7 +2861,8 @@ def estimate_hs_complexity(
     Args:
         quiver (Quiver): The quiver graph representation.
         max_flux (int | dict[int, int] | None): Maximum monopole flux per
-            gauge node or `{node_idx: bound}` mapping. Defaults to 10.
+            gauge node, `{node_idx: bound}` mapping, or `None` for automatic
+            lacing- and quality-scaled bounds. Defaults to `None`.
         force_dfs (bool): If True, forces depth-first search summation.
             Defaults to False.
         decoupling_node (int | bool | None): Gauge node index or flag for
@@ -2800,10 +2871,16 @@ def estimate_hs_complexity(
             Defaults to 5.
         dp_state_threshold (int): Maximum state count before switching to DFS.
             Defaults to 1000000.
+        order (int | float): Series truncation order in `t` used for automatic
+            `max_flux` resolution when `max_flux` is `None`. Defaults to 10.
 
     Returns:
         bool: `True` if routing selects DFS, `False` if routing selects DP.
     """
+    from mqtools.hilbert_series.utils.utils import _validate_hs_order
+    from mqtools.physics import _get_quiver_hyperedges
+
+    order = _validate_hs_order(order)
     if force_dfs:
         return True
 
@@ -2829,18 +2906,26 @@ def estimate_hs_complexity(
     if num_nodes == 0:
         return False
 
+    gauge_set = set(gauge_nodes)
     edge_pairs = [
         (u, v)
         for u, v in quiver.graph.edges()
-        if u in gauge_nodes and v in gauge_nodes and u != v
+        if u in gauge_set and v in gauge_set and u != v
     ]
+    for he in _get_quiver_hyperedges(quiver):
+        he_g = [u_a for u_a in he.get("nodes", ()) if u_a in gauge_set]
+        for idx_a in range(len(he_g)):
+            for idx_b in range(idx_a + 1, len(he_g)):
+                if he_g[idx_a] != he_g[idx_b]:
+                    edge_pairs.append((he_g[idx_a], he_g[idx_b]))
+
     ranks_map = {u: quiver.graph.nodes[u]["data"].rank for u in gauge_nodes}
     root_cand = (
         decoupling_node
         if (
             isinstance(decoupling_node, int)
             and not isinstance(decoupling_node, bool)
-            and decoupling_node in gauge_nodes
+            and decoupling_node in gauge_set
         )
         else None
     )
@@ -2848,10 +2933,16 @@ def estimate_hs_complexity(
         gauge_nodes, edge_pairs, ranks_map, root_node=root_cand
     )
 
+    quality = (
+        quiver.classify_quiver()
+        if hasattr(quiver, "classify_quiver")
+        else None
+    )
     flux_bound_map = _resolve_per_node_max_flux(
         quiver,
-        order=10,
-        max_flux=10 if max_flux is None else max_flux,
+        order=order,
+        max_flux=max_flux,
+        quality=quality,
     )
 
     node_to_fix = -1
@@ -2885,16 +2976,18 @@ def estimate_hs_complexity(
 
     edge_u, edge_v, edge_w = [], [], []
     processed = set()
-    for u in gauge_nodes:
-        for v in quiver.graph.neighbors(u):
-            if v in gauge_nodes and v != u:
-                edge = tuple(sorted((u, v)))
-                if edge not in processed:
-                    processed.add(edge)
-                    w = quiver.graph.edges[u, v].get("weight", 1)
-                    edge_u.append(gauge_nodes.index(u))
-                    edge_v.append(gauge_nodes.index(v))
-                    edge_w.append(w)
+    for u, v in edge_pairs:
+        edge = (u, v) if u < v else (v, u)
+        if edge not in processed:
+            processed.add(edge)
+            w = (
+                quiver.graph.edges[u, v].get("weight", 1)
+                if quiver.graph.has_edge(u, v)
+                else 1
+            )
+            edge_u.append(gauge_nodes.index(u))
+            edge_v.append(gauge_nodes.index(v))
+            edge_w.append(w)
 
     max_width = 1 if (num_peeled > 0 and num_nodes > 1) else 0
     max_frontier_bits = 0

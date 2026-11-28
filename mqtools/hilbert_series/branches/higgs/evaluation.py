@@ -9,6 +9,7 @@ import math
 from collections.abc import Sequence
 from typing import Any
 
+import psutil
 import sympy as sp
 
 from mqtools.hilbert_series.result import SeriesResult
@@ -150,7 +151,8 @@ def _pe_with_ortho_sign(
     num_vars: int,
     order_2x: int,
     max_terms: int,
-    poly_min_free_gb: float,
+    poly_max_mem_gb: float = 0.0,
+    baseline_rss: int = 0,
 ) -> PolySeries:
     """Evaluate `PE[expr * t^t_power]` with `_W_ORTHO_SIGN = -1`.
 
@@ -166,7 +168,10 @@ def _pe_with_ortho_sign(
         num_vars (int): Length of `actual_vars`.
         order_2x (int): Truncation degree in `t^(1/2)`.
         max_terms (int): Maximum polynomial terms to retain.
-        poly_min_free_gb (float): Minimum free memory threshold in GB.
+        poly_max_mem_gb (float, optional): Maximum delta/series memory cap in
+            GB (`0.0` disables the cap). Defaults to `0.0`.
+        baseline_rss (int, optional): Baseline process RSS in bytes recorded at
+            the start of the Higgs evaluation. Defaults to `0`.
 
     Returns:
         PolySeries: Expanded Plethystic exponential factor.
@@ -182,10 +187,13 @@ def _pe_with_ortho_sign(
             num_vars=num_vars,
             order=order_2x,
             max_terms=max_terms,
+            max_mem_gb=poly_max_mem_gb,
         )
-        f_s.min_free_gb = poly_min_free_gb
+        if baseline_rss > 0:
+            f_s._baseline_rss = baseline_rss
         pe_s = PolySeries._plethystic_exp(f_s, order_2x, num_vars)
-        pe_s.min_free_gb = poly_min_free_gb
+        f_s._copy_limits_to(pe_s)
+        pe_s.check_memory()
         return pe_s
 
     e_pos = expr.subs(_W_ORTHO_SIGN, 1)
@@ -194,9 +202,15 @@ def _pe_with_ortho_sign(
     expr_minus = sp.expand((e_pos - e_neg) / 2)
 
     out = PolySeries.from_scalar(
-        1, num_vars, order=order_2x, max_terms=max_terms
+        1,
+        num_vars,
+        order=order_2x,
+        max_terms=max_terms,
+        max_mem_gb=poly_max_mem_gb,
     )
-    out.min_free_gb = poly_min_free_gb
+    if baseline_rss > 0:
+        out._baseline_rss = baseline_rss
+    out.check_memory()
 
     if expr_plus != 0:
         f_p = PolySeries.from_sympy(
@@ -206,10 +220,13 @@ def _pe_with_ortho_sign(
             num_vars=num_vars,
             order=order_2x,
             max_terms=max_terms,
+            max_mem_gb=poly_max_mem_gb,
         )
-        f_p.min_free_gb = poly_min_free_gb
+        if baseline_rss > 0:
+            f_p._baseline_rss = baseline_rss
         pe_p = PolySeries._plethystic_exp(f_p, order_2x, num_vars)
-        pe_p.min_free_gb = poly_min_free_gb
+        f_p._copy_limits_to(pe_p)
+        pe_p.check_memory()
         out = out * pe_p
 
     if expr_minus != 0:
@@ -220,10 +237,13 @@ def _pe_with_ortho_sign(
             num_vars=num_vars,
             order=order_2x,
             max_terms=max_terms,
+            max_mem_gb=poly_max_mem_gb,
         )
-        f_m.min_free_gb = poly_min_free_gb
+        if baseline_rss > 0:
+            f_m._baseline_rss = baseline_rss
         pe_m = PolySeries._fermionic_exp(f_m, order_2x, num_vars)
-        pe_m.min_free_gb = poly_min_free_gb
+        f_m._copy_limits_to(pe_m)
+        pe_m.check_memory()
         out = out * pe_m
 
     return out
@@ -827,13 +847,126 @@ def _divide_poly_series_exact(ps: PolySeries, denom: int) -> PolySeries:
                 if abs(nv_f) > 1e-12:
                     d_out[k] = nv_f
         new_coeffs.append(d_out)
-    return PolySeries(
+    out_ps = PolySeries(
         new_coeffs,
         ps.order,
         ps.min_free_gb,
         ps.max_terms,
         fugacities=ps.fugacities,
+        max_mem_gb=ps.max_mem_gb,
     )
+    return ps._copy_limits_to(out_ps)
+
+
+def _validate_higgs_res_orders(
+    res_orders: Sequence[ResPoly | None],
+    *,
+    any_refined: bool,
+    fugacities: Any,
+    hb_val_bare: int | None,
+    order: int,
+    double_charge: bool,
+    prefix: str,
+    warn: bool,
+) -> bool:
+    """Validate evaluated Higgs `ResPoly` coefficients for incomplete Higgsing.
+
+    Args:
+        res_orders (Sequence[ResPoly | None]): Half-integer R-charge `ResPoly`
+            coefficients prior to `free_hypers` convolution.
+        any_refined (bool): Whether flavor fugacities remain refined.
+        fugacities (Any): User-supplied custom fugacity mapping or `None`.
+        hb_val_bare (int | None): Naive quaternionic Higgs dimension
+            `n_H - n_V` excluding decoupled `free_hypers`, or `None`.
+        order (int): Requested expansion order in `t`.
+        double_charge (bool): Whether `double_charge` grading is active.
+        prefix (str): Diagnostic prefix (`"Higgs branch Hilbert series"` or
+            `"Wreathed Higgs branch Hilbert series"`).
+        warn (bool): Whether to emit `MqtoolsWarning` on failure.
+
+    Returns:
+        bool: `True` when all physical positivity and dimension checks pass;
+        `False` when incomplete Higgsing is detected.
+    """
+    real_unrefs: list[tuple[int, float]] = []
+    for i, p in enumerate(res_orders):
+        if not p:
+            continue
+        unref_val = (
+            p.get_constant_term()
+            if not any_refined
+            else sum(p.data_dict.values())
+        )
+        if isinstance(unref_val, (int, float, complex, sp.Number)) or hasattr(
+            unref_val, "numerator"
+        ):
+            real_v = (
+                complex(unref_val).real
+                if isinstance(unref_val, complex)
+                else float(unref_val)
+            )
+            if real_v < -1e-7:
+                t_deg = sp.Integer(i) if double_charge else sp.Rational(i, 2)
+                _emit_user_warning(
+                    f"{prefix} contains a negative "
+                    f"unrefined coefficient ({round(real_v)}) at t^({t_deg}): "
+                    "F-term syzygy over-subtraction indicates incomplete "
+                    "Higgsing on a subquiver, so the Molien--Weyl integral is "
+                    "not physically valid.",
+                    warn=warn,
+                    stacklevel=4,
+                )
+                return False
+            real_unrefs.append((i, real_v))
+
+        if any_refined and fugacities is None:
+            for exp_tup, c_val in p.data_dict.items():
+                if isinstance(
+                    c_val, (int, float, complex, sp.Number)
+                ) or hasattr(c_val, "numerator"):
+                    c_real = (
+                        complex(c_val).real
+                        if isinstance(c_val, complex)
+                        else float(c_val)
+                    )
+                    if c_real < -1e-7:
+                        t_deg = (
+                            sp.Integer(i)
+                            if double_charge
+                            else sp.Rational(i, 2)
+                        )
+                        c_disp = (
+                            round(c_real)
+                            if abs(c_real - round(c_real)) < 1e-6
+                            else round(c_real, 6)
+                        )
+                        _emit_user_warning(
+                            f"{prefix} contains a negative refined Laurent "
+                            f"coefficient ({c_disp}) at weight {exp_tup} and "
+                            f"t^({t_deg}): F-term syzygy over-subtraction "
+                            "indicates incomplete Higgsing, so the "
+                            "Molien--Weyl integral is not physically valid.",
+                            warn=warn,
+                            stacklevel=4,
+                        )
+                        return False
+
+    if hb_val_bare == 0 and order >= 1:
+        for i, real_v in real_unrefs:
+            if i >= 1 and real_v > 1e-7:
+                t_deg = sp.Integer(i) if double_charge else sp.Rational(i, 2)
+                _emit_user_warning(
+                    f"{prefix} has naive quaternionic Higgs dimension "
+                    f"n_H - n_V == 0 but non-zero coefficient at t^({t_deg}), "
+                    "indicating an unbroken continuous gauge subgroup "
+                    "(incomplete Higgsing); the Molien--Weyl integral is not "
+                    "physically valid.",
+                    warn=warn,
+                    stacklevel=4,
+                )
+                return False
+
+    return True
 
 
 def _scalar_to_exact_sympy(val: Any) -> int | sp.Expr:
@@ -1873,13 +2006,16 @@ def _eliminate_gauge_vars(
                             else:
                                 d_new.pop(k_zero, None)
                     proj_c.append(d_new)
-                merged = PolySeries(
+                merged_next = PolySeries(
                     proj_c,
                     merged.order,
                     merged.min_free_gb,
                     merged.max_terms,
                     fugacities=merged.fugacities,
+                    max_mem_gb=merged.max_mem_gb,
                 )
+                merged = merged._copy_limits_to(merged_next)
+                merged.check_memory()
             else:
                 merged = merged.integrate_vars([best_vi])
             keep_tagged.append((_factor_active_gauge(merged), merged))
@@ -1996,6 +2132,7 @@ def _evaluate_hs_higgs(
         [set(s) for s in cc_subsets] if cc_subsets else [set()]
     )
 
+    hb_val: int | None = None
     if _ortho_comp_sector is None and _cc_unitary_nodes is None:
         hb_val, hb_reason = _diagnose_higgs_branch(
             quiver,
@@ -2484,7 +2621,10 @@ def _evaluate_hs_higgs(
                     raw = raw.xreplace(rep)
             return raw
 
-        poly_min_free_gb = float(max_mem_gb)
+        poly_max_mem_gb = float(max_mem_gb)
+        baseline_rss = (
+            psutil.Process().memory_info().rss if poly_max_mem_gb > 0.0 else 0
+        )
 
         # 2. Local Factors
         factors = []
@@ -3035,7 +3175,8 @@ def _evaluate_hs_higgs(
                     num_vars=num_vars,
                     order_2x=2 * order,
                     max_terms=max_terms,
-                    poly_min_free_gb=poly_min_free_gb,
+                    poly_max_mem_gb=poly_max_mem_gb,
+                    baseline_rss=baseline_rss,
                 )
                 factors.append(pe_hyper)
 
@@ -3048,7 +3189,8 @@ def _evaluate_hs_higgs(
                     num_vars=num_vars,
                     order_2x=2 * order,
                     max_terms=max_terms,
-                    poly_min_free_gb=poly_min_free_gb,
+                    poly_max_mem_gb=poly_max_mem_gb,
+                    baseline_rss=baseline_rss,
                 )
                 factors.append(pe_hyper_t2)
 
@@ -3167,7 +3309,8 @@ def _evaluate_hs_higgs(
                             num_vars=num_vars,
                             order_2x=2 * order,
                             max_terms=max_terms,
-                            poly_min_free_gb=poly_min_free_gb,
+                            poly_max_mem_gb=poly_max_mem_gb,
+                            baseline_rss=baseline_rss,
                         )
                     )
                 continue
@@ -3240,7 +3383,8 @@ def _evaluate_hs_higgs(
                     num_vars=num_vars,
                     order_2x=2 * order,
                     max_terms=max_terms,
-                    poly_min_free_gb=poly_min_free_gb,
+                    poly_max_mem_gb=poly_max_mem_gb,
+                    baseline_rss=baseline_rss,
                 )
                 factors.append(pe_he)
 
@@ -3279,9 +3423,15 @@ def _evaluate_hs_higgs(
 
             vectors_expr = prepare_expr(vectors_expr)
             pe_node = PolySeries.from_scalar(
-                1, num_vars, order=2 * order, max_terms=max_terms
+                1,
+                num_vars,
+                order=2 * order,
+                max_terms=max_terms,
+                max_mem_gb=poly_max_mem_gb,
             )
-            pe_node.min_free_gb = poly_min_free_gb
+            if baseline_rss > 0:
+                pe_node._baseline_rss = baseline_rss
+            pe_node.check_memory()
             if vectors_expr != 0:
                 pe_vector = _pe_with_ortho_sign(
                     -vectors_expr,
@@ -3290,7 +3440,8 @@ def _evaluate_hs_higgs(
                     num_vars=num_vars,
                     order_2x=2 * order,
                     max_terms=max_terms,
-                    poly_min_free_gb=poly_min_free_gb,
+                    poly_max_mem_gb=poly_max_mem_gb,
+                    baseline_rss=baseline_rss,
                 )
                 pe_node = pe_node * pe_vector
 
@@ -3316,7 +3467,11 @@ def _evaluate_hs_higgs(
                     num_vars=num_vars,
                     order=2 * order,
                     max_terms=max_terms,
+                    max_mem_gb=poly_max_mem_gb,
                 )
+                if baseline_rss > 0:
+                    p_haar._baseline_rss = baseline_rss
+                p_haar.check_memory()
                 pe_node = pe_node * p_haar
 
             factors.append(pe_node)
@@ -3332,9 +3487,15 @@ def _evaluate_hs_higgs(
                 res = res * f
         else:
             res = PolySeries.from_scalar(
-                1, num_vars, 2 * order, max_terms=max_terms
+                1,
+                num_vars,
+                2 * order,
+                max_terms=max_terms,
+                max_mem_gb=poly_max_mem_gb,
             )
-            res.min_free_gb = poly_min_free_gb
+            if baseline_rss > 0:
+                res._baseline_rss = baseline_rss
+            res.check_memory()
 
         if _return_raw_poly:
             n_fv = len(flavor_vars) if any_refined else 0
@@ -3352,8 +3513,14 @@ def _evaluate_hs_higgs(
                         {(): total_c} if abs(total_c) > 1e-12 else {}
                     )
             res_proj = PolySeries(
-                proj_coeffs, res.order, res.min_free_gb, res.max_terms
+                proj_coeffs,
+                res.order,
+                res.min_free_gb,
+                res.max_terms,
+                max_mem_gb=res.max_mem_gb,
             )
+            res._copy_limits_to(res_proj)
+            res_proj.check_memory()
             return res_proj, flavor_vars, node_fugacities, any_refined
 
     res_orders = []
@@ -3363,36 +3530,20 @@ def _evaluate_hs_higgs(
         else:
             res_orders.append(None)
 
-    for i, p in enumerate(res_orders):
-        if not p:
-            continue
-        unref_val = (
-            p.get_constant_term()
-            if not any_refined
-            else sum(p.data_dict.values())
-        )
-        if isinstance(unref_val, (int, float, complex, sp.Number)) or hasattr(
-            unref_val, "numerator"
-        ):
-            real_v = (
-                complex(unref_val).real
-                if isinstance(unref_val, complex)
-                else float(unref_val)
-            )
-            if real_v < -1e-7:
-                t_deg = sp.Integer(i) if double_charge else sp.Rational(i, 2)
-                _emit_user_warning(
-                    "Higgs branch Hilbert series contains a negative "
-                    f"unrefined coefficient ({round(real_v)}) at t^({t_deg}): "
-                    "F-term syzygy over-subtraction indicates incomplete "
-                    "Higgsing on a subquiver, so the Molien--Weyl integral is "
-                    "not physically valid.",
-                    warn=warn,
-                    stacklevel=3,
-                )
-                return None
-
     k_free = int(getattr(quiver, "free_hypers", 0))
+    hb_val_bare = (hb_val - k_free) if hb_val is not None else None
+    if not _validate_higgs_res_orders(
+        res_orders,
+        any_refined=any_refined,
+        fugacities=fugacities,
+        hb_val_bare=hb_val_bare,
+        order=order,
+        double_charge=double_charge,
+        prefix="Higgs branch Hilbert series",
+        warn=warn,
+    ):
+        return None
+
     if k_free > 0:
         res_orders = _convolve_free_hypers(res_orders, k_free, actual_vars)
 
@@ -4139,7 +4290,10 @@ def _evaluate_hs_higgs_twisted_element(
                 raw = raw.xreplace(rep)
         return raw
 
-    poly_min_free_gb = float(max_mem_gb)
+    poly_max_mem_gb = float(max_mem_gb)
+    baseline_rss = (
+        psutil.Process().memory_info().rss if poly_max_mem_gb > 0.0 else 0
+    )
     factors: list[PolySeries] = []
 
     def _get_node_vars(node_idx: int) -> tuple[list[sp.Expr], sp.Expr]:
@@ -4913,7 +5067,8 @@ def _evaluate_hs_higgs_twisted_element(
                         num_vars=num_vars,
                         order_2x=2 * order,
                         max_terms=max_terms,
-                        poly_min_free_gb=poly_min_free_gb,
+                        poly_max_mem_gb=poly_max_mem_gb,
+                        baseline_rss=baseline_rss,
                     )
                 )
 
@@ -5105,7 +5260,8 @@ def _evaluate_hs_higgs_twisted_element(
                         num_vars=num_vars,
                         order_2x=2 * order,
                         max_terms=max_terms,
-                        poly_min_free_gb=poly_min_free_gb,
+                        poly_max_mem_gb=poly_max_mem_gb,
+                        baseline_rss=baseline_rss,
                     )
                 )
             continue
@@ -5194,7 +5350,8 @@ def _evaluate_hs_higgs_twisted_element(
                     num_vars=num_vars,
                     order_2x=2 * order,
                     max_terms=max_terms,
-                    poly_min_free_gb=poly_min_free_gb,
+                    poly_max_mem_gb=poly_max_mem_gb,
+                    baseline_rss=baseline_rss,
                 )
                 factors.append(pe_he)
         else:
@@ -5235,7 +5392,11 @@ def _evaluate_hs_higgs_twisted_element(
                     num_vars=num_vars,
                     order=1,
                     max_terms=max_terms,
+                    max_mem_gb=poly_max_mem_gb,
                 )
+                if baseline_rss > 0:
+                    p_m._baseline_rss = baseline_rss
+                p_m.check_memory()
                 for p_key, c_val in p_m.coeffs[1].items():
                     c_real = (
                         float(c_val.real)
@@ -5263,10 +5424,14 @@ def _evaluate_hs_higgs_twisted_element(
             pe_he = PolySeries(
                 [dict(c) for c in a_coeffs],
                 order_2x,
-                poly_min_free_gb,
+                0.0,
                 max_terms,
+                max_mem_gb=poly_max_mem_gb,
             )
+            if baseline_rss > 0:
+                pe_he._baseline_rss = baseline_rss
             pe_he.prune_tol()
+            pe_he.check_memory()
             factors.append(pe_he)
 
     # 3. Gauge Cycles (Vector multiplets & Haar measure)
@@ -5306,9 +5471,15 @@ def _evaluate_hs_higgs_twisted_element(
 
         vectors_expr = prepare_expr(vectors_expr)
         pe_node = PolySeries.from_scalar(
-            1, num_vars, order=2 * order, max_terms=max_terms
+            1,
+            num_vars,
+            order=2 * order,
+            max_terms=max_terms,
+            max_mem_gb=poly_max_mem_gb,
         )
-        pe_node.min_free_gb = poly_min_free_gb
+        if baseline_rss > 0:
+            pe_node._baseline_rss = baseline_rss
+        pe_node.check_memory()
         if vectors_expr != 0:
             pe_vector = _pe_with_ortho_sign(
                 -vectors_expr,
@@ -5317,7 +5488,8 @@ def _evaluate_hs_higgs_twisted_element(
                 num_vars=num_vars,
                 order_2x=2 * order,
                 max_terms=max_terms,
-                poly_min_free_gb=poly_min_free_gb,
+                poly_max_mem_gb=poly_max_mem_gb,
+                baseline_rss=baseline_rss,
             )
             pe_node = pe_node * pe_vector
 
@@ -5334,7 +5506,8 @@ def _evaluate_hs_higgs_twisted_element(
                 num_vars=num_vars,
                 order_2x=2 * order,
                 max_terms=max_terms,
-                poly_min_free_gb=poly_min_free_gb,
+                poly_max_mem_gb=poly_max_mem_gb,
+                baseline_rss=baseline_rss,
             )
             pe_node = pe_node * pe_dec
 
@@ -5360,7 +5533,11 @@ def _evaluate_hs_higgs_twisted_element(
                 num_vars=num_vars,
                 order=2 * order,
                 max_terms=max_terms,
+                max_mem_gb=poly_max_mem_gb,
             )
+            if baseline_rss > 0:
+                p_haar._baseline_rss = baseline_rss
+            p_haar.check_memory()
             pe_node = pe_node * p_haar
 
         factors.append(pe_node)
@@ -5374,8 +5551,15 @@ def _evaluate_hs_higgs_twisted_element(
             if c_v != 0 and 2 * n_i <= 2 * order:
                 inv_coeffs[2 * n_i][z_zero] = int(c_v)
         p_inv = PolySeries(
-            inv_coeffs, 2 * order, poly_min_free_gb, max_terms
+            inv_coeffs,
+            2 * order,
+            0.0,
+            max_terms,
+            max_mem_gb=poly_max_mem_gb,
         )
+        if baseline_rss > 0:
+            p_inv._baseline_rss = baseline_rss
+        p_inv.check_memory()
         factors.append(p_inv)
 
     # 4. Variable Elimination (DP)
@@ -5389,9 +5573,15 @@ def _evaluate_hs_higgs_twisted_element(
             res = res * f
     else:
         res = PolySeries.from_scalar(
-            1, num_vars, 2 * order, max_terms=max_terms
+            1,
+            num_vars,
+            2 * order,
+            max_terms=max_terms,
+            max_mem_gb=poly_max_mem_gb,
         )
-        res.min_free_gb = poly_min_free_gb
+        if baseline_rss > 0:
+            res._baseline_rss = baseline_rss
+        res.check_memory()
 
     # Project exponent tuples onto flavor_vars (stripping integrated gauge_vars)
     n_fv = len(flavor_vars) if any_refined else 0
@@ -5408,8 +5598,14 @@ def _evaluate_hs_higgs_twisted_element(
             )
 
     res_projected = PolySeries(
-        proj_coeffs_list, res.order, res.min_free_gb, res.max_terms
+        proj_coeffs_list,
+        res.order,
+        res.min_free_gb,
+        res.max_terms,
+        max_mem_gb=res.max_mem_gb,
     )
+    res._copy_limits_to(res_projected)
+    res_projected.check_memory()
     return res_projected, flavor_vars, node_fugacities, any_refined
 
 
@@ -5865,36 +6061,20 @@ def _average_twisted_hs_higgs(
         else:
             res_orders.append(None)
 
-    for i, p in enumerate(res_orders):
-        if not p:
-            continue
-        unref_val = (
-            p.get_constant_term()
-            if not any_refined
-            else sum(p.data_dict.values())
-        )
-        if isinstance(unref_val, (int, float, complex, sp.Number)) or hasattr(
-            unref_val, "numerator"
-        ):
-            real_v = (
-                complex(unref_val).real
-                if isinstance(unref_val, complex)
-                else float(unref_val)
-            )
-            if real_v < -1e-7:
-                t_deg = sp.Integer(i) if double_charge else sp.Rational(i, 2)
-                _emit_user_warning(
-                    "Wreathed Higgs branch Hilbert series contains a negative "
-                    f"unrefined coefficient ({round(real_v)}) at t^({t_deg}): "
-                    "F-term syzygy over-subtraction indicates incomplete "
-                    "Higgsing on a subquiver, so the Molien--Weyl integral is "
-                    "not physically valid.",
-                    warn=warn,
-                    stacklevel=3,
-                )
-                return None
-
     k_free = int(getattr(quiver, "free_hypers", 0))
+    hb_val_bare = (hb_val - k_free) if hb_val is not None else None
+    if not _validate_higgs_res_orders(
+        res_orders,
+        any_refined=any_refined,
+        fugacities=fugacities,
+        hb_val_bare=hb_val_bare,
+        order=order,
+        double_charge=double_charge,
+        prefix="Wreathed Higgs branch Hilbert series",
+        warn=warn,
+    ):
+        return None
+
     if k_free > 0:
         res_orders = _convolve_free_hypers(
             res_orders, k_free, flavor_vars if any_refined else []

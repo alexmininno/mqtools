@@ -10,17 +10,19 @@ This guide covers each pathway for instantiating, mutating, visualizing, and exp
 
 ## 1. Node Metadata (`QuiverNode`)
 
-Individual vertices are represented by [`QuiverNode`](../reference/core.md) instances. Each node stores its canonical Lie algebra family (`algebra`), Cartan rank (`rank`, denoted $r_v$), defining representation dimension (`N`, denoted $N_v$), flavor framing flag (`is_flavor`), global group form (`global_form`), and odd-orthogonal parity (`epsilon`, denoted $\epsilon_v \in \{0, 1\}$), where $N_v$ is related to $r_v$ by
+Individual vertices are represented by [`QuiverNode`](../reference/core.md) instances. Each node stores its canonical Lie algebra family (`algebra`), Cartan rank (`rank`, denoted $r_v$), defining representation dimension (`N`, denoted $N_v$), flavor framing flag (`is_flavor`), global group form (`global_form`), and defining zero-weight count (`epsilon`, denoted $\epsilon_v \in \{0, 1\}$ on orthogonal $\mathfrak{so}(N_v)$ nodes and $\epsilon_v \in \{1, 2, 0, 0, 8\}$ on $\mathfrak{g}_2, \mathfrak{f}_4, \mathfrak{e}_6, \mathfrak{e}_7, \mathfrak{e}_8$), where $N_v$ is related to $r_v$ by
 
 $$
 N_v = \begin{cases}
 r_v & \text{if } \mathfrak{g}_v = \mathfrak{u}(N_v), \\
-r_v + 1 & \text{if } \mathfrak{g}_v = \mathfrak{su}(N_v), \\
+r_v + 1 & \text{if } \mathfrak{g}_v = \mathfrak{su}(N_v) \quad (r_v \ge 1), \\
 2r_v + \epsilon_v & \text{if } \mathfrak{g}_v = \mathfrak{so}(N_v), \\
 2r_v & \text{if } \mathfrak{g}_v = \mathfrak{usp}(2r_v), \\
 7, 26, 27, 56, 248 & \text{for } \mathfrak{g}_2, \mathfrak{f}_4, \mathfrak{e}_6, \mathfrak{e}_7, \mathfrak{e}_8 \, .
 \end{cases} \tag{1}
 $$
+
+(with $N_v = 0$ when $r_v = 0$ on depleted $\mathfrak{su}$ vertices).
 
 ### 1.1 Gauge and Flavor Nodes from String Tokens
 
@@ -90,7 +92,7 @@ For chain topologies (including inline flavor framing, non-simply-laced bonds, a
 
 ### 2.1 Framed Linear Chains and Adjacency Matrices
 
-Passing `"(1)-(2)-(3)-[4]"` constructs the self-mirror $T[\mathrm{SU}(4)]$ chain, populates `edges` with `(u, v, weight)` triples, and exposes the symmetric $n \times n$ NumPy adjacency matrix via `q.adjacency_matrix()`.
+Passing `"(1)-(2)-(3)-[4]"` constructs the self-mirror $T[\mathrm{SU}(4)]$ chain, populates `edges` with `(u, v, weight)` triples, and exposes the $n \times n$ NumPy adjacency matrix via `q.adjacency_matrix()` (symmetric on simply-laced quivers and charge-directed with `A[u, v] = m * |q_u|` on non-simply-laced bonds).
 
 ```python
 import mqtools as mq
@@ -205,7 +207,7 @@ T_{[2,1^2]}[SU(4)]: Quiver(nodes=[0:U(1), 1:U(2), 2:[U(4)]], edges=[0-1, 1-2], d
 
 ### 4.2 Finite and Affine Dynkin Quivers
 
-`dynkin_quiver` and `affine_dynkin_quiver` build unframed Dynkin quivers with node ranks equal to the Kac marks $k \cdot a_i$ (or unit ranks when `unit_ranks=True` on finite diagrams).
+`dynkin_quiver` and `affine_dynkin_quiver` build unframed Dynkin quivers with node ranks equal to the dual Kac comarks $k \cdot a_i^\vee$ (or unit ranks when `unit_ranks=True` on finite diagrams).
 
 ```python
 import mqtools as mq
@@ -376,7 +378,7 @@ print(q_small.to_tikz(style="colored", show_excess=True))
 
 ### 7.3 Wolfram Mathematica Export (`to_mathematica`)
 
-For symbolic interoperability with Wolfram Mathematica, `q.to_mathematica()` exports the node labels and symmetric adjacency matrix as an `Association` expression `<|"Nodes" -> {...}, "Adjacency" -> {...}|>`.
+For symbolic interoperability with Wolfram Mathematica, `q.to_mathematica()` exports the node labels, adjacency matrix (symmetric on simply-laced quivers and charge-directed with `A[u, v] = m * |q_u|` on non-simply-laced quivers), unpacked edge channels, multi-node hyperedges, and `free_hypers` count as an `Association` expression:
 
 ```python
 import mqtools as mq
@@ -386,5 +388,5 @@ print("Mathematica:", q_small.to_mathematica())
 ```
 
 ```text
-Mathematica: <|"Nodes" -> {"U(1)", "[U(2)]"}, "Adjacency" -> {{0, 1}, {1, 0}}|>
+Mathematica: <|"Nodes" -> {"U(1)", "[U(2)]"}, "Adjacency" -> {{0, 1}, {1, 0}}, "Edges" -> {{0, 1, 1}}, "Hyperedges" -> {}, "FreeHypers" -> 0|>
 ```

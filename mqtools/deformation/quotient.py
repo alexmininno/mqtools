@@ -594,16 +594,55 @@ class BaseQuotientSubtraction(BaseDeformer):
                 "SubQuiver must have mapping. Use find_subtractions."
             )
 
+        if not isinstance(template, Quiver):
+            raise TypeError(
+                f"Expected template Quiver, got {type(template).__name__}."
+            )
         sub_map = dict(sub.mapping)
-        for q_idx in sub_map:
+        if not sub_map:
+            raise ValueError(
+                "Quotient subtraction node mapping cannot be empty."
+            )
+        if len(set(sub_map.values())) != len(sub_map):
+            raise ValueError(
+                "Quotient subtraction node mapping must be injective on "
+                "template nodes."
+            )
+        for q_idx, t_idx in sub_map.items():
             if q_idx not in self.quiver.graph:
                 raise ValueError(
                     f"Node index {q_idx} not found in parent quiver."
+                )
+            if t_idx not in template.graph:
+                raise ValueError(
+                    f"Template node index {t_idx} not found in template quiver."
                 )
             if self.quiver.graph.has_edge(q_idx, q_idx):
                 raise ValueError(
                     f"Quotient subtraction cannot act on node {q_idx} "
                     "carrying a self-loop."
+                )
+            q_check = self.quiver.graph.nodes[q_idx]["data"]
+            t_check = template.graph.nodes[t_idx]["data"]
+            if q_check.is_flavor or t_check.is_flavor:
+                raise ValueError(
+                    f"Quotient subtraction cannot act on flavor node {q_idx}."
+                )
+            if q_check.algebra != t_check.algebra:
+                raise ValueError(
+                    f"Algebra mismatch at node {q_idx}: parent "
+                    f"{q_check.algebra!r} vs template {t_check.algebra!r}."
+                )
+            if q_check.algebra in ("SO", "USp"):
+                if q_check.N < t_check.N:
+                    raise ValueError(
+                        f"Insufficient defining dimension at node {q_idx}: "
+                        f"{q_check.label} < {t_check.label}."
+                    )
+            elif q_check.rank < t_check.rank:
+                raise ValueError(
+                    f"Insufficient rank at node {q_idx}: "
+                    f"{q_check.label} < {t_check.label}."
                 )
         if self._nodes_touch_hyperedge(self.quiver, sub_map.keys()):
             raise ValueError(

@@ -14,8 +14,14 @@ from mqtools.hilbert_series.branches.coulomb.evaluation import (
     _expand_z2_generators,
     _normalize_discrete_gauging,
 )
+from mqtools.hilbert_series.branches.coulomb.numba_compute import (
+    _validate_max_mem_gb,
+)
 from mqtools.hilbert_series.result import SeriesResult
-from mqtools.hilbert_series.utils.utils import _with_quiver_hs_kwargs
+from mqtools.hilbert_series.utils.utils import (
+    _validate_hs_order,
+    _with_quiver_hs_kwargs,
+)
 from mqtools.physics import _diagnose_higgs_branch
 from mqtools.utils import _emit_user_warning
 
@@ -111,8 +117,8 @@ def hilbert_series_higgs_branch(
             unframed unitary quivers. Defaults to None (automatic).
         double_charge (bool, optional): If True, rescales the R-charge grading
             `t -> t^2` in the returned `SeriesResult`. Defaults to False.
-        max_mem_gb (float): Minimum free memory required to continue
-            computation, in GB. Defaults to 0.0.
+        max_mem_gb (float): Maximum process/delta memory allocation cap in GB
+            (`0.0` disables the cap). Defaults to 0.0.
         max_terms (int): Maximum number of terms allowed in `PolySeries`
             accumulators. Defaults to 10_000_000.
         verbose (bool): If True, prints integration progress. Defaults to False.
@@ -134,6 +140,8 @@ def hilbert_series_higgs_branch(
         list | SeriesResult | None: The evaluated Higgs branch Hilbert series,
         or `None` when the quiver is non-Lagrangian or not completely Higgsed.
     """
+    order = int(_validate_hs_order(order))
+    max_mem_gb = _validate_max_mem_gb(max_mem_gb)
     if refined is None:
         refined = False
 
@@ -170,6 +178,15 @@ def hilbert_series_higgs_branch(
     work_q, cc_gens, _flavor_refs, _has_dg = _normalize_discrete_gauging(
         quiver, discrete_gauging
     )
+    if _flavor_refs:
+        _emit_user_warning(
+            "Flavor-node discrete_gauging (mirror magnetic reflection) is "
+            "only defined on the Coulomb branch; Higgs branch "
+            "discrete_gauging is undefined.",
+            warn=warn,
+            stacklevel=2,
+        )
+        return None
     hb_val, hb_reason = _diagnose_higgs_branch(
         work_q,
         decoupling_node=decoupling_node,
@@ -276,8 +293,8 @@ def hilbert_series_higgs_branch_wreathed(
             unframed unitary quivers. Defaults to None (automatic).
         double_charge (bool, optional): If True, rescales the R-charge grading
             `t -> t^2` in the returned `SeriesResult`. Defaults to False.
-        max_mem_gb (float): Minimum free memory required to continue
-            computation, in GB. Defaults to 0.0.
+        max_mem_gb (float): Maximum process/delta memory allocation cap in GB
+            (`0.0` disables the cap). Defaults to 0.0.
         max_terms (int): Maximum number of terms allowed in `PolySeries`
             accumulators. Defaults to 10_000_000.
         verbose (bool): If True, prints integration progress. Defaults to False.
@@ -299,12 +316,23 @@ def hilbert_series_higgs_branch_wreathed(
         list | SeriesResult | None: The wreathed Higgs branch Hilbert series,
         or `None` when the quiver is non-Lagrangian or not completely Higgsed.
     """
+    order = int(_validate_hs_order(order))
+    max_mem_gb = _validate_max_mem_gb(max_mem_gb)
     if refined is None:
         refined = False
 
     work_q, cc_gens, _flavor_refs, _has_dg = _normalize_discrete_gauging(
         quiver, discrete_gauging
     )
+    if _flavor_refs:
+        _emit_user_warning(
+            "Flavor-node discrete_gauging (mirror magnetic reflection) is "
+            "only defined on the Coulomb branch; Higgs branch "
+            "discrete_gauging is undefined.",
+            warn=warn,
+            stacklevel=2,
+        )
+        return None
     hb_val, hb_reason = _diagnose_higgs_branch(
         work_q,
         decoupling_node=decoupling_node,

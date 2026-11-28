@@ -79,7 +79,7 @@ Quiver(nodes=[0:U(1), 1:U(2), 2:U(3), 3:[U(4)]], edges=[0-1, 1-2, 2-3], dim_cb=6
 | `is_good` / `is_ugly` / `is_bad` | `bool` | Boolean predicates testing whether `status` equals `'Good'`, `'Ugly'`, or `'Bad'`. |
 | `excess` / `balances` | `dict[int, int \| float]` | Mapping `{gauge_node_id: e_v}` of excess numbers across all gauge vertices. |
 | `dim_cb` / `coulomb_dim` | `int` | Quaternionic Coulomb-branch dimension $\dim_{\mathbb{H}}\mathcal{M}_C(Q)$ (`dim_cb` is also callable as `q.dim_cb()`). |
-| `dim_hb` / `higgs_dim` | `int \| None` | Quaternionic Higgs-branch dimension $\dim_{\mathbb{H}}\mathcal{M}_H(Q)$, or `None` when undefined (`dim_hb` is also callable). |
+| `dim_hb` / `higgs_dim` | `int \| None` | Quaternionic Higgs-branch dimension $\dim_{\mathbb{H}}\mathcal{M}_H(Q)$, or `None` when undefined (`dim_hb` is also callable when integer-valued). |
 | `generating_partitions` | `list[list[int]]` | Generating partitions $\rho^{(a)}$ recovered along each leg of a star-shaped quiver. |
 | `symmetries` | `SymmetryGroup` | Full structural vertex automorphism group $\mathrm{Aut}(Q)$ in disjoint cycle notation. |
 | `subgroups` | `SubgroupList` | Closed subgroups $H \subseteq \mathrm{Aut}(Q)$ ordered by group cardinality $\lvert H\rvert$. |
@@ -583,10 +583,11 @@ Quiver.add_hyperedge(
     charges: Sequence[int] | None = None,
     matter: str = "full",
     reps: Sequence[str | None] | None = None,
+    kind: str | None = None,
 ) -> Quiver
 ```
 
-Attach `multiplicity` copies of a multi-node hypermultiplet (`matter="full"`) or pseudoreal half-hypermultiplet (`matter="half"`, validated via the product of Frobenius--Schur indicators $\prod_a \mathrm{FS}(R_a) = -1$) across vertex indices `nodes`, recompute node excesses and connectivity, and return `self`.
+Attach `multiplicity` copies of a multi-node hypermultiplet (`matter="full"`) or pseudoreal half-hypermultiplet (`matter="half"`, or via alias `kind="half"`, validated via the product of Frobenius--Schur indicators $\prod_a \mathrm{FS}(R_a) = -1$) across vertex indices `nodes`, recompute node excesses and connectivity, and return `self`.
 
 ```python
 import mqtools as mq
@@ -1907,7 +1908,7 @@ print(mq.Quiver("(1)-(2)-[3]").to_latex(tikz=False))
 Quiver.to_mathematica() -> str
 ```
 
-Serialize the vertex labels and integer adjacency matrix of `self` as a Wolfram Language `<|"Nodes" -> ..., "Adjacency" -> ...|>` association string.
+Serialize the vertex labels, integer adjacency matrix, edge channels, hyperedges, and `free_hypers` count (plus `DiscreteTheta` when present) of `self` as a Wolfram Language `Association` string.
 
 ```python
 import mqtools as mq
@@ -1916,7 +1917,7 @@ print(mq.Quiver("(1)-[2]").to_mathematica())
 ```
 
 ```text
-<|"Nodes" -> {"U(1)", "[U(2)]"}, "Adjacency" -> {{0, 1}, {1, 0}}|>
+<|"Nodes" -> {"U(1)", "[U(2)]"}, "Adjacency" -> {{0, 1}, {1, 0}}, "Edges" -> {{0, 1, 1}}, "Hyperedges" -> {}, "FreeHypers" -> 0|>
 ```
 
 ---

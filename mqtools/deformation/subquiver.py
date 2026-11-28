@@ -51,10 +51,40 @@ class SubQuiver(Quiver):
             mapping (dict[int, int] | None, optional): Optional isomorphism map
                 `{parent_node_idx: template_node_idx}` attached during
                 template matching. Defaults to `None`.
+
+        Raises:
+            TypeError: If `quiver` is not a `Quiver` or `node_indices` contains
+                non-integers.
+            ValueError: If `node_indices` contains unknown or duplicate parent
+                node IDs.
         """
+        if not isinstance(quiver, Quiver):
+            raise TypeError(
+                f"Expected Quiver instance, got {type(quiver).__name__}."
+            )
+        raw_indices = list(node_indices)
+        seen_indices: set[int] = set()
+        clean_indices: list[int] = []
+        for idx in raw_indices:
+            if isinstance(idx, bool) or not isinstance(idx, int):
+                raise TypeError(
+                    "SubQuiver node_indices must be integers, "
+                    f"got {type(idx).__name__}: {idx!r}."
+                )
+            if idx not in quiver.graph:
+                raise ValueError(
+                    f"Node index {idx} is not present in parent quiver."
+                )
+            if idx in seen_indices:
+                raise ValueError(
+                    f"Duplicate node index {idx} in SubQuiver node_indices."
+                )
+            seen_indices.add(idx)
+            clean_indices.append(idx)
+
         self.quiver = quiver
         self.parent_quiver = quiver
-        self.node_indices = list(node_indices)
+        self.node_indices = clean_indices
         if graph is None:
             graph = quiver.graph.subgraph(self.node_indices).copy()
         self.subgraph = graph
@@ -224,15 +254,32 @@ class SubQuiverIterator:
                 None (all).
 
         Raises:
-            ValueError: If `min_nodes` exceeds `max_nodes`.
+            TypeError: If `quiver` is not a `Quiver` or `min_nodes`/`max_nodes`
+                is not an integer.
+            ValueError: If an explicit `max_nodes` is smaller than `min_nodes`.
         """
+        if not isinstance(quiver, Quiver):
+            raise TypeError(
+                f"Expected Quiver instance, got {type(quiver).__name__}."
+            )
+        if isinstance(min_nodes, bool) or not isinstance(min_nodes, int):
+            raise TypeError(
+                f"min_nodes must be an integer, got {type(min_nodes).__name__}."
+            )
+        if max_nodes is not None and (
+            isinstance(max_nodes, bool) or not isinstance(max_nodes, int)
+        ):
+            raise TypeError(
+                f"max_nodes must be an integer, got {type(max_nodes).__name__}."
+            )
         self.quiver = quiver
         self.min_nodes = max(1, min_nodes)
-        self.max_nodes = max_nodes if max_nodes is not None else quiver.n
-
-        # Validate range
-        if self.min_nodes > self.max_nodes:
-            raise ValueError("min_nodes must be <= max_nodes")
+        if max_nodes is not None:
+            if self.min_nodes > max_nodes:
+                raise ValueError("min_nodes must be <= max_nodes")
+            self.max_nodes = min(max_nodes, quiver.n)
+        else:
+            self.max_nodes = quiver.n
 
     def __iter__(self) -> Generator[SubQuiver]:
         """Yields `SubQuiver` objects representing connected subgraphs.
@@ -244,6 +291,8 @@ class SubQuiverIterator:
         Yields:
             SubQuiver: A connected subgraph of the parent quiver.
         """
+        if self.quiver.n < self.min_nodes or self.max_nodes < self.min_nodes:
+            return
         visited: set[frozenset[int]] = set()
         layers: dict[int, list[frozenset[int]]] = {}
         first_layer: list[frozenset[int]] = []

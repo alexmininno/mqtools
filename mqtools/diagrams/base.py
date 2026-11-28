@@ -449,7 +449,7 @@ class BaseDiagram:
         dims: dict[int, int] = {}
         for i in active_nodes:
             if branch == "cb":
-                dims[i] = int(self.theory_store[i].dim_cb())
+                dims[i] = int(self.theory_store[i].dim_cb)
             else:
                 hb_v = _dim_hb(self.theory_store[i], warn=False)
                 dims[i] = 0 if hb_v is None else int(hb_v)
@@ -854,7 +854,17 @@ class BaseDiagram:
         Returns:
             Figure | None: The Matplotlib `Figure` if `return_fig=True`,
             else None.
+
+        Raises:
+            TypeError: If `cols` is not an integer.
+            ValueError: If `cols` is less than `1`.
         """
+        if isinstance(cols, bool) or not isinstance(cols, int):
+            raise TypeError(
+                f"cols must be an integer >= 1, got {type(cols).__name__}."
+            )
+        if cols < 1:
+            raise ValueError(f"cols must be >= 1, got {cols}.")
         if filename is None and save_to is not None:
             filename = save_to
         self._ensure_built()
@@ -953,7 +963,7 @@ class BaseDiagram:
             dims: dict[int, int] = {}
             for nid in active_nodes:
                 if branch == "cb":
-                    dims[nid] = int(self.theory_store[nid].dim_cb())
+                    dims[nid] = int(self.theory_store[nid].dim_cb)
                 else:
                     hb_v = _dim_hb(self.theory_store[nid], warn=False)
                     dims[nid] = 0 if hb_v is None else int(hb_v)
@@ -1074,7 +1084,7 @@ class BaseDiagram:
                     hb_v = _dim_hb(q, warn=False)
                     d_str = "N/A" if hb_v is None else str(hb_v)
                 else:
-                    d_str = str(q.dim_cb())
+                    d_str = str(int(q.dim_cb))
                 lbl = f"$Q_{{{nid}}}\\; (d={d_str})$"
             else:
                 lbl = f"$Q_{{{nid}}}$"
@@ -1244,7 +1254,7 @@ class BaseDiagram:
             hb_v = _dim_hb(self.theory_store[n], warn=False)
             hb_s = "N/A" if hb_v is None else str(hb_v)
             min_parts.append(
-                f"Q{n} (dim_CB={self.theory_store[n].dim_cb()}, dim_HB={hb_s})"
+                f"Q{n} (dim_CB={self.theory_store[n].dim_cb}, dim_HB={hb_s})"
             )
         min_str = ", ".join(min_parts)
         lines = [
@@ -1328,7 +1338,7 @@ class BaseDiagram:
                 f"<tr><td style='padding:2px 8px;'><code>Q{nid}</code></td>"
                 f"<td style='padding:2px 8px;'>{role}</td>"
                 f"<td style='padding:2px 8px;'><code>{nodes_desc}</code></td>"
-                f"<td style='padding:2px 8px;'>{q.dim_cb()}</td>"
+                f"<td style='padding:2px 8px;'>{q.dim_cb}</td>"
                 f"<td style='padding:2px 8px;'>{hb_s}</td>"
                 f"<td style='padding:2px 8px;'>{trans_cell}</td></tr>"
             )
@@ -1367,3 +1377,37 @@ class BaseDiagram:
         from ..io import save as _save_mqtools
 
         return _save_mqtools(self, path, format=format, **kwargs)
+
+    @classmethod
+    def load(
+        cls,
+        path: Any,
+        format: str | None = None,
+        **kwargs: Any,
+    ) -> Any:
+        """Load a diagram (`BaseDiagram`, `HasseDiagram`, `DeformerDiagram`).
+
+        Args:
+            path (str | Path): Source filesystem path (`.mqdb`, `.json`, or
+                `.pkl`).
+            format (str | None, optional): Explicit format override (`"mqdb"`,
+                `"json"`, or `"pickle"`). Auto-detected when `None`. Defaults
+                to `None`.
+            **kwargs (Any): Additional keyword arguments forwarded to
+                `mqtools.io.load`.
+
+        Returns:
+            BaseDiagram: Hydrated diagram instance of type `cls`.
+
+        Raises:
+            TypeError: If the loaded object is not an instance of `cls`.
+        """
+        from ..io import load as _load_mqtools
+
+        loaded = _load_mqtools(path, format=format, **kwargs)
+        if not isinstance(loaded, cls):
+            raise TypeError(
+                f"Loaded object from {path!r} has type "
+                f"{type(loaded).__name__}, expected {cls.__name__}."
+            )
+        return loaded

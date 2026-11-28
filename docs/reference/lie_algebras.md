@@ -15,7 +15,7 @@ For step-by-step derivations and multi-panel figures, see [Guide 8: Lie Algebras
 ```python
 class mqtools.RootSpace(
     algebra: RootSpace | str,
-    slansky: bool = False,
+    slansky: bool | None = None,
 )
 ```
 
@@ -28,18 +28,21 @@ $$
 #### Parameters
 
 - **`algebra`** (`RootSpace | str`): Cartan--Killing or physics Lie algebra specification (`"A3"`, `"SO(10)"`, `"E6"`, `"A2 + A1 + U1"`) or an existing `RootSpace` instance.
-- **`slansky`** (`bool`, default `False`): When `True`, orders simple roots and fundamental weights in the Slansky numbering convention (`Phys. Rept. 79 (1981)`) rather than Bourbaki.
+- **`slansky`** (`bool | None`, default `None`): Numbering convention override (`Phys. Rept. 79 (1981)` vs. Bourbaki). Inherits `algebra.slansky` when `algebra` is a `RootSpace` and `slansky` is `None`, defaulting to `False` for strings.
 
 #### Key Attributes & Methods
 
 | Attribute / Method | Type / Signature | Description |
 | :--- | :--- | :--- |
-| `algebra` | `str` | Canonical Cartan--Killing string (`"A3"`, `"E6"`, `"A2 + A1 + U1"`) |
+| `algebra` / `algebra_id` | `str` | Canonical Cartan--Killing string (`"A3"`, `"E6"`, `"A2 + A1 + U1"`) |
+| `slansky` | `bool` | Active simple-root numbering convention (`False` for Bourbaki, `True` for Slansky) |
 | `rank` | `int` | Total Cartan rank $r = \mathrm{rk}(\mathfrak{g})$ |
 | `dim` / `dimension` | `int` | Total adjoint dimension $\dim(\mathfrak{g}) = r + \lvert \Phi \rvert$ |
 | `coxeter_number` | `int` | Coxeter number $h(\mathfrak{g})$ on simple Lie algebras |
 | `dual_coxeter_number` | `int` | Dual Coxeter number $h^\vee(\mathfrak{g})$ on simple Lie algebras |
 | `cartan_matrix` | `numpy.ndarray` | $r \times r$ Cartan matrix $A_{ij} = \langle \alpha_i, \alpha_j^\vee \rangle$ |
+| `cartan_matrix_inv` | `numpy.ndarray` | $r \times r$ floating-point inverse (or Moore--Penrose pseudoinverse) of `cartan_matrix` |
+| `D_int` | `numpy.ndarray` | Integer symmetrizing diagonal scaling short roots to $(\alpha_{\text{short}}, \alpha_{\text{short}}) = 2$ |
 | `omega_matrix` | `sympy.Matrix` | Fundamental-weight metric matrix $\Omega$ mapping Dynkin labels to an orthogonal basis |
 | `simple_roots` | `list[tuple[int, ...]]` | Simple roots $\alpha_1, \dots, \alpha_r$ in Dynkin ($\omega$) coordinates |
 | `positive_roots` | `list[tuple[int, ...]]` | Positive roots $\Phi^+$ in Dynkin ($\omega$) coordinates |
@@ -80,7 +83,7 @@ E6 6 78 36 (0, 1, 0, 0, 0, 0)
 ```python
 mqtools.parse_algebra(
     algebra: str | RootSpace,
-    slansky: bool = False,
+    slansky: bool | None = None,
 ) -> RootSpace
 ```
 
@@ -89,7 +92,7 @@ Instantiates or coerces a [`RootSpace`](#mqtools.RootSpace) from any Cartan--Kil
 #### Parameters
 
 - **`algebra`** (`str | RootSpace`): Lie algebra string or existing [`RootSpace`](#mqtools.RootSpace) instance.
-- **`slansky`** (`bool`, default `False`): When `True`, constructs the returned `RootSpace` in Slansky root ordering.
+- **`slansky`** (`bool | None`, default `None`): Numbering convention override (inheriting `algebra.slansky` when `algebra` is a `RootSpace` and `slansky` is `None`).
 
 #### Returns
 
@@ -1047,20 +1050,23 @@ mqtools.casimir_invariant(
     root_space: RootSpace | str | Representation | HighestWeight,
     highest_weight: tuple | list | str | int | None = None,
     slansky: bool | None = None,
-) -> sympy.Rational
+    *,
+    per_factor: bool = False,
+) -> sympy.Rational | tuple[sympy.Rational, ...]
 ```
 
-Evaluates the exact quadratic Casimir invariant $C_2(\Lambda) = \frac{1}{2}(\Lambda, \Lambda + 2\rho)$ as a `sympy.Rational` using the inverse Cartan metric in short-root normalization.
+Evaluates the quadratic Casimir invariant $C_2(\Lambda) = \frac{1}{2}(\Lambda, \Lambda + 2\rho)$ as a `sympy.Rational` using the symmetrized Cartan metric $G = A^{-1} D_{\text{int}}$ in short-root normalization $(\alpha_{\text{short}}, \alpha_{\text{short}}) = 2$ (with abelian `"U1"` factors contributing `0`).
 
 #### Parameters
 
 - **`root_space`** (`RootSpace | str | Representation | HighestWeight`): Lie algebra identifier, [`RootSpace`](#mqtools.RootSpace), [`Representation`](#mqtools.Representation), or bound [`HighestWeight`](#mqtools.HighestWeight).
 - **`highest_weight`** (`tuple | list | str | int | None`, default `None`): Highest weight or representation specification.
 - **`slansky`** (`bool | None`, default `None`): Interpret Dynkin coordinates in Slansky numbering when `True` (inheriting from bound objects when `None`).
+- **`per_factor`** (`bool`, default `False`): When `True`, returns the tuple of per-ideal `sympy.Rational` Casimir eigenvalues (splitting `"D2"` into `("A1", "A1")`) rather than their scalar sum.
 
 #### Returns
 
-- **`sympy.Rational`**: Exact rational quadratic Casimir eigenvalue $C_2(\Lambda)$.
+- **`sympy.Rational | tuple[sympy.Rational, ...]`**: Quadratic Casimir eigenvalue $C_2(\Lambda)$, or per-ideal tuple when `per_factor=True`.
 
 ```python
 import mqtools as mq
@@ -1118,7 +1124,7 @@ Slansky : (0, 0, 0, 0, 0, 1)
 mqtools.find_highest_weights_by_dimension(
     algebra: str | RootSpace,
     target_dim: int,
-    slansky: bool = False,
+    slansky: bool | None = None,
 ) -> RepresentationList
 ```
 
@@ -1128,7 +1134,7 @@ Performs a terminating breadth-first search on the dominant weight lattice $P^+$
 
 - **`algebra`** (`str | RootSpace`): Lie algebra identifier or [`RootSpace`](#mqtools.RootSpace).
 - **`target_dim`** (`int`): Target Weyl dimension $\dim V(\Lambda) \ge 1$.
-- **`slansky`** (`bool`, default `False`): Return [`HighestWeight`](#mqtools.HighestWeight) coordinates in Slansky ordering when `True`.
+- **`slansky`** (`bool | None`, default `None`): Return [`HighestWeight`](#mqtools.HighestWeight) coordinates in Slansky ordering when `True`; inherits `.slansky` from `algebra` when `None` (defaulting to `False` for plain strings).
 
 #### Returns
 
@@ -1155,7 +1161,7 @@ print([(tuple(w), w.name) for w in reps])
 mqtools.find_name_by_highest_weights(
     algebra: str | RootSpace,
     highest_weight: tuple,
-    slansky: bool = False,
+    slansky: bool | None = None,
 ) -> str
 ```
 
@@ -1165,7 +1171,7 @@ Formats the canonical Slansky / LieART representation string (`"27"`, `r"\overli
 
 - **`algebra`** (`str | RootSpace`): Lie algebra identifier or [`RootSpace`](#mqtools.RootSpace).
 - **`highest_weight`** (`tuple`): Dominant Dynkin coordinate tuple.
-- **`slansky`** (`bool`, default `False`): Interpret `highest_weight` in Slansky numbering when `True`.
+- **`slansky`** (`bool | None`, default `None`): Interpret `highest_weight` in Slansky numbering when `True`; inherits `.slansky` from bound inputs when `None`.
 
 #### Returns
 
@@ -1193,7 +1199,7 @@ print(mq.find_name_by_highest_weights("D5", (0, 0, 0, 1, 0)))
 mqtools.get_conjugate_irrep(
     algebra: str | object,
     irrep: tuple | object | None = None,
-    slansky: bool = False,
+    slansky: bool | None = None,
 ) -> tuple | object
 ```
 
@@ -1203,7 +1209,7 @@ Applies the charge-conjugation involution $\Lambda \mapsto \bar{\Lambda} = -w_0(
 
 - **`algebra`** (`str | object`): Lie algebra string, [`Representation`](#mqtools.Representation), bound [`HighestWeight`](#mqtools.HighestWeight), or [`RepSum`](#mqtools.RepSum).
 - **`irrep`** (`tuple | object | None`, default `None`): Dynkin tuple or `RepSum` when `algebra` is passed as a string.
-- **`slansky`** (`bool`, default `False`): Interpret and return Dynkin coordinates in Slansky numbering when `True`.
+- **`slansky`** (`bool | None`, default `None`): Interpret and return Dynkin coordinates in Slansky numbering when `True`; inherits `.slansky` from bound inputs when `None`.
 
 #### Returns
 
@@ -1229,7 +1235,7 @@ print(mq.get_conjugate_irrep("E6", (1, 0, 0, 0, 0, 0)))
 mqtools.get_conjugate_weight(
     algebra: str | RootSpace,
     highest_weight: Any,
-    slansky: bool = False,
+    slansky: bool | None = None,
 ) -> tuple
 ```
 
@@ -1239,7 +1245,7 @@ Computes the highest-weight Dynkin coordinate tuple $\bar{\Lambda} = -w_0(\Lambd
 
 - **`algebra`** (`str | RootSpace`): Lie algebra identifier or [`RootSpace`](#mqtools.RootSpace).
 - **`highest_weight`** (`Any`): Highest-weight Dynkin tuple or representation specification.
-- **`slansky`** (`bool`, default `False`): Interpret and return coordinates in Slansky numbering when `True`.
+- **`slansky`** (`bool | None`, default `None`): Interpret and return coordinates in Slansky numbering when `True`; inherits `.slansky` from bound inputs when `None`.
 
 #### Returns
 
@@ -1268,7 +1274,7 @@ print(
 mqtools.is_real_irrep(
     algebra: str | RootSpace | Representation | HighestWeight,
     highest_weight: Any = None,
-    slansky: bool = False,
+    slansky: bool | None = None,
 ) -> bool
 ```
 
@@ -1278,7 +1284,7 @@ Tests whether an irreducible representation $V(\Lambda)$ is self-conjugate ($\ba
 
 - **`algebra`** (`str | RootSpace | Representation | HighestWeight`): Lie algebra identifier, [`RootSpace`](#mqtools.RootSpace), [`Representation`](#mqtools.Representation), or bound [`HighestWeight`](#mqtools.HighestWeight).
 - **`highest_weight`** (`Any`, default `None`): Highest weight or representation specification when `algebra` is a string or `RootSpace`.
-- **`slansky`** (`bool`, default `False`): Interpret Dynkin coordinates in Slansky numbering when `True`.
+- **`slansky`** (`bool | None`, default `None`): Interpret Dynkin coordinates in Slansky numbering when `True`; inherits `.slansky` from bound inputs when `None`.
 
 #### Returns
 
@@ -1304,7 +1310,7 @@ True False
 mqtools.is_complex_irrep(
     algebra: str | RootSpace | Representation | HighestWeight,
     highest_weight: Any = None,
-    slansky: bool = False,
+    slansky: bool | None = None,
 ) -> bool
 ```
 
@@ -1314,7 +1320,7 @@ Tests whether an irreducible representation $V(\Lambda)$ is complex ($\bar{\Lamb
 
 - **`algebra`** (`str | RootSpace | Representation | HighestWeight`): Lie algebra identifier, [`RootSpace`](#mqtools.RootSpace), [`Representation`](#mqtools.Representation), or bound [`HighestWeight`](#mqtools.HighestWeight).
 - **`highest_weight`** (`Any`, default `None`): Highest weight or representation specification when `algebra` is a string or `RootSpace`.
-- **`slansky`** (`bool`, default `False`): Interpret Dynkin coordinates in Slansky numbering when `True`.
+- **`slansky`** (`bool | None`, default `None`): Interpret Dynkin coordinates in Slansky numbering when `True`; inherits `.slansky` from bound inputs when `None`.
 
 #### Returns
 
@@ -1343,7 +1349,7 @@ True False
 mqtools.frobenius_schur_indicator(
     algebra: str | RootSpace | Representation | HighestWeight,
     highest_weight: Any = None,
-    slansky: bool = False,
+    slansky: bool | None = None,
 ) -> int
 ```
 
@@ -1359,7 +1365,7 @@ and multiplying factor indicators across tensor products on semisimple Lie algeb
 
 - **`algebra`** (`str | RootSpace | Representation | HighestWeight`): Lie algebra identifier, [`RootSpace`](#mqtools.RootSpace), [`Representation`](#mqtools.Representation), or bound [`HighestWeight`](#mqtools.HighestWeight).
 - **`highest_weight`** (`Any`, default `None`): Highest weight or representation specification when `algebra` is a string or `RootSpace`.
-- **`slansky`** (`bool`, default `False`): Interpret Dynkin coordinates in Slansky numbering when `True`.
+- **`slansky`** (`bool | None`, default `None`): Interpret Dynkin coordinates in Slansky numbering when `True`; inherits `.slansky` from bound inputs when `None`.
 
 #### Returns
 
@@ -1390,7 +1396,7 @@ mqtools.decompose_product(
     algebra_or_irrep1: Any,
     irrep2_or_spec1: Any,
     spec2_or_slansky: Any = None,
-    slansky: bool = False,
+    slansky: bool | None = None,
 ) -> RepSum
 ```
 
@@ -1401,7 +1407,7 @@ Evaluates the Clebsch--Gordan tensor product decomposition $V(\Lambda_1) \otimes
 - **`algebra_or_irrep1`** (`Any`): First [`Representation`](#mqtools.Representation) / [`RepSum`](#mqtools.RepSum) (in 2-argument calls) or Lie algebra identifier / [`RootSpace`](#mqtools.RootSpace) (in 3-argument calls).
 - **`irrep2_or_spec1`** (`Any`): Second representation/sum (in 2-argument calls) or first representation specification (in 3-argument calls).
 - **`spec2_or_slansky`** (`Any`, default `None`): Second representation specification (in 3-argument calls) or boolean `slansky` flag (in 2-argument calls).
-- **`slansky`** (`bool`, default `False`): Format returned [`RepSum`](#mqtools.RepSum) keys in Slansky ordering when `True`.
+- **`slansky`** (`bool | None`, default `None`): Format returned [`RepSum`](#mqtools.RepSum) keys in Slansky ordering when `True`; inherits `.slansky` from bound operands when `None`.
 
 #### Returns
 
@@ -1434,7 +1440,7 @@ Catalog and weight-projection engine for maximal regular Borel--de Siebenthal su
 
 #### Key Static & Class Methods
 
-- **`BranchingEngine.get_subalgebras(algebra: str) -> list[tuple[str, numpy.ndarray, str]]`**: Return `(target, projection_matrix, embedding_type)` triples for maximal subalgebras of a simple Lie algebra `algebra`.
+- **`BranchingEngine.get_subalgebras(algebra: str | RootSpace, include_types: Sequence[str] | set[str] | str | None = None) -> list[tuple[str, numpy.ndarray, str]]`**: Return `(target, projection_matrix, embedding_type)` triples for maximal subalgebras of `algebra`, optionally filtered by `include_types`.
 - **`BranchingEngine.get_subalgebras_composite(algebra: str) -> list[tuple[str, numpy.ndarray, str]]`**: Enumerate single-step maximal regular, special, and diagonal $\mathfrak{g} \oplus \mathfrak{g} \to \mathfrak{g}_{\mathrm{diag}}$ embedding triples for a composite Lie algebra.
 
 ```python
@@ -1498,7 +1504,7 @@ mqtools.projection_matrix(
     target_algebra: str | list | RootSpace,
     embedding_type: str | None = None,
     embedding_index: int = 0,
-    slansky: bool = False,
+    slansky: bool | None = None,
     return_all: bool = False,
 ) -> numpy.ndarray | list[numpy.ndarray]
 ```
@@ -1511,7 +1517,7 @@ Computes the $r_{\mathfrak{h}} \times r_{\mathfrak{g}}$ integer weight-projectio
 - **`target_algebra`** (`str | list | RootSpace`): Target subalgebra $\mathfrak{h}$ (for example `"D5 + U1"` or `["A5", "A1"]`).
 - **`embedding_type`** (`str | None`, default `None`): Optional filter (`"R"`, `"S"`, `"D"`, `"non-semisimple"`).
 - **`embedding_index`** (`int`, default `0`): Zero-based index selecting among inequivalent embeddings $\mathfrak{h} \hookrightarrow \mathfrak{g}$.
-- **`slansky`** (`bool`, default `False`): Express $P$ in Slansky Dynkin coordinates when `True`.
+- **`slansky`** (`bool | None`, default `None`): Express $P$ in Slansky Dynkin coordinates when `True` (inheriting from `RootSpace` inputs when `None`).
 - **`return_all`** (`bool`, default `False`): Return all inequivalent projection matrices reaching `target_algebra` when `True`.
 
 #### Returns
@@ -1540,7 +1546,7 @@ mqtools.decompose_irrep(
     source_algebra: str | RootSpace | Representation | RepSum,
     target_algebra: str | RootSpace,
     highest_weight: tuple | list | str | int | RepSum | None = None,
-    slansky: bool = False,
+    slansky: bool | None = None,
     embedding_type: str | None = None,
     embedding_index: int = 0,
     rule_index: int | None = None,
@@ -1554,7 +1560,7 @@ Evaluates the branching rule $\left. V(\Lambda) \right|_{\mathfrak{h}} = \bigopl
 - **`source_algebra`** (`str | RootSpace | Representation | RepSum`): Parent Lie algebra, [`RootSpace`](#mqtools.RootSpace), [`Representation`](#mqtools.Representation), bound [`HighestWeight`](#mqtools.HighestWeight), or [`RepSum`](#mqtools.RepSum).
 - **`target_algebra`** (`str | RootSpace`): Target subalgebra $\mathfrak{h}$ or `RootSpace`.
 - **`highest_weight`** (`tuple | list | str | int | RepSum | None`, default `None`): Parent representation specification (optional when `source_algebra` already carries a representation).
-- **`slansky`** (`bool`, default `False`): Interpret input and format output Dynkin labels in Slansky ordering when `True`.
+- **`slansky`** (`bool | None`, default `None`): Interpret input and format output Dynkin labels in Slansky ordering when `True` (inheriting from bound inputs when `None`).
 - **`embedding_type`** (`str | None`, default `None`): Optional embedding filter (`"R"`, `"S"`, `"D"`).
 - **`embedding_index`** (`int`, default `0`): Zero-based index among distinct embeddings $\mathfrak{h} \hookrightarrow \mathfrak{g}$.
 - **`rule_index`** (`int | None`, default `None`): Alias overriding `embedding_index` when supplied.
@@ -1585,7 +1591,7 @@ mqtools.decompose_irrep_by_projection(
     irrep: Representation,
     target_root_space: RootSpace,
     projection_matrix: numpy.ndarray,
-    slansky: bool = False,
+    slansky: bool | None = None,
 ) -> RepSum
 ```
 
@@ -1596,7 +1602,7 @@ Branches an irreducible [`Representation`](#mqtools.Representation) onto `target
 - **`irrep`** (`Representation`): Parent irreducible [`Representation`](#mqtools.Representation) $V(\Lambda)$.
 - **`target_root_space`** (`RootSpace`): Target subalgebra [`RootSpace`](#mqtools.RootSpace) $\mathfrak{h}$.
 - **`projection_matrix`** (`numpy.ndarray`): Integer matrix $P$ of shape `(target_root_space.rank, irrep.root_space.rank)`.
-- **`slansky`** (`bool`, default `False`): Evaluate and format Dynkin coordinates in Slansky ordering when `True`.
+- **`slansky`** (`bool | None`, default `None`): Evaluate and format Dynkin coordinates in Slansky ordering when `True` (inheriting from `irrep` or `target_root_space` when `None`).
 
 #### Returns
 
@@ -1644,11 +1650,12 @@ Dictionary subclass returned by [`identify_algebra`](#mqtools.identify_algebra) 
 
 #### Key Attributes & Methods
 
-- **`.algebra`** (`str`), **`.manifest_algebra`** (`str`), **`.subalgebra`** (`str | None`), **`.depth`** (`int`): Identified Lie algebra $\mathfrak{g}$, manifest refined subalgebra, branched subalgebra (at Depth `3` or `4`), and search depth (`1` to `4`).
+- **`.algebra`** (`str`), **`.manifest_algebra`** (`str`), **`.subalgebra`** (`str | None`), **`.depth`** (`int`): Parent global Lie algebra $\mathfrak{g}$, manifest refined subalgebra carried by the active fugacities (differing from `.algebra` on Depth `3`/`4` branchings and $\mathbb{Z}_2$-graded matches), branched subalgebra, and search depth (`1` to `4`).
+- **`.source_fugacities`** (`list`), **`.target_fugacities`** (`list`): Ordered source and target fugacity symbols.
 - **`.mapping`** / **`.forward_map`** (`dict`), **`.inverse_map`** (`dict`), and **`.specialization_map`** (`dict`): Forward substitution map from source fugacities to fundamental-weight fugacities (empty on non-invertible partial unrefinements and $\mathbb{Z}_2$-graded orthosymplectic matches) and its target-to-source inverse/specialization map.
-- **`.rewrite(series=None)`** $\to$ [`SeriesResult`](series_result.md#mqtools.SeriesResult): Substitute `.mapping` into `series` (or the bound parent series), raising `ValueError` on non-invertible partial specializations or $\mathbb{Z}_2$-graded matches.
-- **`.decompose(series=None, **kwargs)`** $\to$ [`SeriesResult`](series_result.md#mqtools.SeriesResult): Rewrite and decompose each $t^k$ coefficient into [`RepSum`](#mqtools.RepSum) characters of `.manifest_algebra`.
-- **`.to_hwg(series=None, **kwargs)`** $\to$ [`SeriesResult`](series_result.md#mqtools.SeriesResult): Evaluate the Highest Weight Generating function in `.manifest_algebra`.
+- **`.rewrite(series=None, *, slansky=False)`** (aliases **`.rewrite_series`**, **`.rewrite_in_fugacities`**) $\to$ [`SeriesResult`](series_result.md#mqtools.SeriesResult): Substitute `.mapping` into `series` (or the bound parent series), permuting target fugacities into Slansky ordering when `slansky=True` and raising `ValueError` on non-invertible partial specializations or $\mathbb{Z}_2$-graded matches.
+- **`.decompose(series=None, **kwargs)`** $\to$ [`SeriesResult`](series_result.md#mqtools.SeriesResult): Rewrite and decompose each $t^k$ coefficient into [`RepSum`](#mqtools.RepSum) characters of `.manifest_algebra` (forwarding `slansky=True` when requested).
+- **`.to_hwg(series=None, **kwargs)`** $\to$ [`SeriesResult`](series_result.md#mqtools.SeriesResult): Evaluate the Highest Weight Generating function in `.manifest_algebra` (forwarding `slansky=True` when requested).
 
 ```python
 import mqtools as mq
@@ -1684,7 +1691,7 @@ mqtools.identify_algebra(
     orthosymplectic: bool = False,
     _full_series: tuple | None = None,
     warn: bool = True,
-) -> AlgebraMatch | list[AlgebraMatch] | str
+) -> AlgebraMatch | list[AlgebraMatch] | None
 ```
 
 Identifies the global symmetry Lie algebra $\mathfrak{g}$ from a spin-1 moment-map character $\chi(\mathbf{z})$ or refined [`SeriesResult`](series_result.md#mqtools.SeriesResult) across up to four depths (simple, semisimple, branched subalgebra, and unrefined assignment), supporting $\mathbb{Z}_2$-graded orthosymplectic decompositions $\mathfrak{g} = \mathfrak{g}_+ \oplus \mathfrak{g}_-$ when `orthosymplectic=True`.
@@ -1707,7 +1714,7 @@ Identifies the global symmetry Lie algebra $\mathfrak{g}$ from a spin-1 moment-m
 
 #### Returns
 
-- **`AlgebraMatch | list[AlgebraMatch] | str`**: Best [`AlgebraMatch`](#mqtools.AlgebraMatch) (or list when `return_all=True`, or `"No match found"` if unmatched).
+- **`AlgebraMatch | list[AlgebraMatch] | None`**: Best [`AlgebraMatch`](#mqtools.AlgebraMatch) (or list when `return_all=True`, or `None` if unmatched).
 
 ```python
 import mqtools as mq
@@ -1939,10 +1946,10 @@ mqtools.highest_weights_from(
     fugacities: Any = None,
     algebra: Any = "A",
     slansky: bool = False,
-) -> list[tuple[int, ...]]
+) -> list[HighestWeight]
 ```
 
-Extracts the dominant highest-weight Dynkin tuples that are maximal under the simple-root partial order among all weight monomials present in `expr`.
+Decomposes `expr` into irreducible characters of `algebra` via [`character_decomposition`](#mqtools.character_decomposition) and returns the distinct dominant [`HighestWeight`](#mqtools.HighestWeight) tuples of all irreducible summands.
 
 #### Parameters
 
@@ -1953,7 +1960,7 @@ Extracts the dominant highest-weight Dynkin tuples that are maximal under the si
 
 #### Returns
 
-- **`list[tuple[int, ...]]`**: Maximal dominant weight tuples in `expr`.
+- **`list[HighestWeight]`**: Dominant highest-weight tuples of all irreducible constituents in `expr`.
 
 ```python
 import mqtools as mq
@@ -2147,6 +2154,7 @@ mqtools.kac_automorphisms(
     *,
     twist: int | None = None,
     faithful_only: bool = True,
+    adjoint_faithful: bool = False,
     include_outer: bool = True,
     conjugacy: str | GlobalLieGroup = "aut",
     slansky: bool | None = None,
@@ -2160,9 +2168,10 @@ Classifies finite-order automorphisms of a simple Lie algebra `algebra` of perio
 - **`algebra`** (`str | RootSpace`): Simple Lie algebra or twisted affine specification.
 - **`order`** (`int`): Positive cyclic period $N \ge 1$.
 - **`twist`** (`int | None`, default `None`): Restrict to a single twist $\ell \in \{1, 2, 3\}$ when given.
-- **`faithful_only`** (`bool`, default `True`): Retain only faithful actions with $\gcd(s_0, \dots, s_m) = 1$ when `True`.
+- **`faithful_only`** (`bool`, default `True`): Retain actions of exact order `order` in $\mathrm{Aut}(\mathfrak{g})$ ($\gcd(s_0, \dots, s_m) = 1$) for `"aut"`/`"inn"`/`"none"`, or exact order `order` in $G = \widetilde{G}/Z_{\mathrm{quot}}$ when `conjugacy` is a [`GlobalLieGroup`](#mqtools.GlobalLieGroup).
+- **`adjoint_faithful`** (`bool`, default `False`): Require $\gcd(s_0, \dots, s_m) = 1$ (exact order `order` in $G_{\mathrm{ad}}$) even when `conjugacy` is a [`GlobalLieGroup`](#mqtools.GlobalLieGroup).
 - **`include_outer`** (`bool`, default `True`): Include outer twists $\ell \in \{2, 3\}$ dividing `order` when `twist=None`.
-- **`conjugacy`** (`str | GlobalLieGroup`, default `"aut"`): Equivalence relation (`"aut"`, `"inn"`, `"none"`, or a [`GlobalLieGroup`](#mqtools.GlobalLieGroup) / global group string for $G$-conjugacy of $\mathbb{Z}_N \to G$).
+- **`conjugacy`** (`str | GlobalLieGroup`, default `"aut"`): Equivalence relation (`"aut"`, `"inn"`, `"none"`, or a [`GlobalLieGroup`](#mqtools.GlobalLieGroup) / global group string for $G$-conjugacy of $\mathbb{Z}_N \to G$; for $\ell > 1$ on $D_4$, `"inn"` classifies classes within the canonical pinned outer coset $D_4^{(2)}$).
 - **`slansky`** (`bool | None`, default `None`): Slansky numbering convention for untwisted finite nodes.
 
 #### Returns
@@ -2473,7 +2482,7 @@ $$
 - **`.fundamental_group_name`** (`str`), **`.center_name`** (`str`), **`.quotient_subgroup`** (`tuple[tuple[int, ...], ...]`): Labels and elements of $\pi_1(G) \cong Z_{\mathrm{quot}}$ and $Z(G)$.
 - **`.is_simply_connected`** (`bool`), **`.is_adjoint`** (`bool`), **`.is_isomorphic_to(other)`** $\to$ `bool`: Topological cover, adjoint, and abstract Lie-group isomorphism predicates.
 - **`.admits_representation(rep, slansky=None)`** (alias **`.allows_representation`**) $\to$ `bool`: Test whether `rep` (`Representation`, `HighestWeight`, `RepSum`, or spec) is trivial on $Z_{\mathrm{quot}}$.
-- **`.torsion_homomorphisms(order, faithful_only=True, slansky=None)`** $\to$ `list[KacAutomorphism]`: Classify $G$-conjugacy classes of homomorphisms $\mathbb{Z}_{\text{order}} \to G$.
+- **`.torsion_homomorphisms(order, *, faithful_only=True, adjoint_faithful=False, slansky=None)`** $\to$ `list[KacAutomorphism]`: Classify $G$-conjugacy classes of homomorphisms $\mathbb{Z}_{\text{order}} \to G$ of exact order in $G$ (or in $G_{\mathrm{ad}}$ when `adjoint_faithful=True`).
 - **`.lifting_obstruction(morphism, ...)`** $\to$ [`LiftingObstruction`](#mqtools.LiftingObstruction): Evaluate the degree-2 Stiefel--Whitney lifting obstruction into `self`.
 
 ```python
@@ -2729,8 +2738,8 @@ Evaluates the degree-2 Stiefel--Whitney / Brauer lifting obstruction $[\varphi^*
 #### Parameters
 
 - **`morphism`** (`KacAutomorphism | SymmetryGroup | Sequence[Any]`): Inner [`KacAutomorphism`](#mqtools.KacAutomorphism) (or per-factor sequence), raw untwisted Kac tuple, or affine diagram [`SymmetryGroup`](core.md#mqtools.SymmetryGroup).
-- **`global_group`** (`GlobalLieGroup | str | RootSpace | None`, default `None`): Target global Lie group $G$ (defaults to `adjoint_group(algebra)` when `None`).
-- **`order`** (`int | None`, default `None`): Explicit cyclic period $N$ when scaling raw Kac tuples.
+- **`global_group`** (`GlobalLieGroup | str | RootSpace | None`, default `None`): Target global Lie group $G$ (resolving a `RootSpace` to its simply connected cover $\widetilde{G}$ and defaulting to `adjoint_group(algebra)` only when `None`).
+- **`order`** (`int | None`, default `None`): Optional cyclic period $N$ when scaling raw Kac tuples or cyclic diagram subgroups.
 - **`slansky`** (`bool | None`, default `None`): Slansky numbering convention for raw Kac tuples.
 - **`quiver`** (`Quiver | None`, default `None`): Optional unframed affine Dynkin [`Quiver`](quiver.md#mqtools.Quiver) mapping quiver node IDs to extended Cartan indices.
 - **`warn`** (`bool`, default `True`): Emit `MqtoolsWarning` when outer diagram symmetries are quotiented out or $H_{\mathrm{inn}}$ is non-cyclic.

@@ -129,7 +129,7 @@ def sort_algebra_labels(labels: list[str]) -> list[str]:
     return sorted(labels, key=get_key)
 
 
-def dual_partition(partition: list[int]) -> list[int]:
+def dual_partition(partition: Sequence[int]) -> list[int]:
     """Computes the transpose partition lambda^T of a partition lambda.
 
     For a non-increasing partition lambda = [lambda_1, ..., lambda_k] with
@@ -138,14 +138,39 @@ def dual_partition(partition: list[int]) -> list[int]:
     lambda_j^T = |{i | lambda_i >= j}| for 1 <= j <= lambda_1.
 
     Args:
-        partition (list[int]): Input integer partition lambda. Zero parts are
-            ignored and non-zero parts are sorted in descending order before
-            transposition.
+        partition (Sequence[int]): Input integer partition lambda. Zero parts
+            are ignored and non-zero parts are sorted in descending order
+            before transposition.
 
     Returns:
         list[int]: The transpose partition lambda^T in non-increasing order.
+
+    Raises:
+        TypeError: If `partition` is not a sequence of non-boolean integers.
+        ValueError: If any part in `partition` is negative (`< 0`).
     """
-    p = sorted([x for x in partition if x > 0], reverse=True)
+    if isinstance(partition, (str, bytes)) or not isinstance(
+        partition, Sequence
+    ):
+        raise TypeError(
+            "partition must be a sequence of non-negative integers, "
+            f"got {type(partition).__name__}."
+        )
+    cleaned: list[int] = []
+    for x in partition:
+        if isinstance(x, bool) or not isinstance(x, (int, np.integer)):
+            raise TypeError(
+                "partition elements must be integers, "
+                f"got {type(x).__name__}: {x!r}."
+            )
+        xi = int(x)
+        if xi < 0:
+            raise ValueError(
+                f"partition elements must be non-negative (>= 0), got {xi}."
+            )
+        if xi > 0:
+            cleaned.append(xi)
+    p = sorted(cleaned, reverse=True)
     if not p:
         return []
     return [sum(1 for x in p if x >= i) for i in range(1, p[0] + 1)]
@@ -573,7 +598,7 @@ def _format_quiver_repr(quiver: Any) -> str:
     try:
         from . import physics
 
-        dim_c = quiver.dim_cb()
+        dim_c = int(quiver.dim_cb)
         dim_h = physics.dim_hb(quiver, warn=False)
         balance = quiver.classify_quiver()
         return (
@@ -801,7 +826,7 @@ def _format_quiver_str(quiver: Any) -> str:
     try:
         from . import physics
 
-        dim_c = quiver.dim_cb()
+        dim_c = int(quiver.dim_cb)
         dim_h = physics.dim_hb(quiver, warn=False)
         dim_h_str = "N/A" if dim_h is None else str(dim_h)
         bal = quiver.classify_quiver()
@@ -813,6 +838,240 @@ def _format_quiver_str(quiver: Any) -> str:
         meta = f"excess: {{{exc_str}}}"
 
     return f"{diagram_line}\n{meta}"
+
+
+def _format_node_inline_latex(node: Any, self_loop: Any = 0) -> str:
+    r"""Format a single `QuiverNode` and optional self-loop as inline LaTeX.
+
+    Args:
+        node (Any): `QuiverNode` instance.
+        self_loop (Any, optional): Self-loop weight on `node`. Defaults to `0`.
+
+    Returns:
+        str: Inline LaTeX token for `node` and its self-loop channels.
+    """
+    base = node.latex
+    if not self_loop:
+        return base
+    from .physics import _unpack_self_loop_channels
+
+    rep_tex_map = {
+        "fundamental": r"\text{fund}",
+        "antifundamental": r"\overline{\text{fund}}",
+        "adjoint": r"\text{adj}",
+        "antisymmetric": r"\Lambda^2",
+        "symmetric": r"\mathrm{Sym}^2",
+        "determinant": r"\det",
+    }
+    channels = [
+        c
+        for c in _unpack_self_loop_channels(
+            self_loop, getattr(node, "algebra", None)
+        )
+        if c[0] > 0
+    ]
+    if not channels:
+        return base
+    if len(channels) == 1 and channels[0][2] is None and not channels[0][3]:
+        m0, q0, _, _ = channels[0]
+        if q0 == 1:
+            return rf"{base}\text{{@}}" if m0 == 1 else rf"{base}\text{{@{m0}}}"
+    parts: list[str] = []
+    for m_c, q_c, r_c, tr_c in channels:
+        if r_c is None and not tr_c:
+            tok = (
+                str(m_c)
+                if q_c == 1
+                else (f"{m_c}\\,(q={q_c})" if m_c > 1 else f"q={q_c}")
+            )
+        else:
+            rt = rep_tex_map.get(r_c or "adjoint", r_c or "adj")
+            if tr_c:
+                rt = rf"{rt}_{{0}}"
+            if q_c != 1:
+                rt = rf"{rt}(q={q_c})"
+            tok = f"{m_c}\\,{rt}" if m_c > 1 else rt
+        parts.append(tok)
+    return rf"{base}^{{[{'+'.join(parts)}]}}"
+
+
+def _format_edge_inline_latex(channels: list[tuple[int, int, int]]) -> str:
+    r"""Format unpacked 2-node edge channels as an inline LaTeX connector.
+
+    Args:
+        channels (list[tuple[int, int, int]]): Unpacked `(mult, q_u, q_v)`
+            channel tuples.
+
+    Returns:
+        str: Inline LaTeX edge connector string.
+    """
+    active = [c for c in channels if c[0] > 0]
+    if not active:
+        return " - "
+    if len(active) == 1:
+        mult, q0, q1 = active[0]
+        if (q0, q1) == (1, 1):
+            if mult == 1:
+                return " - "
+            if mult == 2:
+                return " = "
+            return rf" \stackrel{{{mult}}}{{-}} "
+        lbl = f"({q0},{q1})" if mult == 1 else rf"{mult}\times({q0},{q1})"
+        return rf" \stackrel{{{lbl}}}{{\sim}} "
+    lbl_multi = "+".join(
+        f"({q0},{q1})" if m == 1 else rf"{m}\times({q0},{q1})"
+        for m, q0, q1 in active
+    )
+    return rf" \stackrel{{{lbl_multi}}}{{-}} "
+
+
+def _format_quiver_inline_latex(quiver: Any) -> str:
+    r"""Format a `Quiver` as an inline LaTeX math string.
+
+    Encodes actual 2-node edges, self-loops, multi-node hyperedges, `\sqcup`
+    separators between disconnected components, and decoupled `free_hypers`.
+
+    Args:
+        quiver (Any): `Quiver` instance.
+
+    Returns:
+        str: Inline LaTeX representation of `quiver`.
+    """
+    from . import physics
+
+    fh = int(getattr(quiver, "free_hypers", 0))
+    if quiver.n == 0:
+        if fh > 0:
+            noun = "free hyper" if fh == 1 else "free hypers"
+            return rf"{fh}\text{{ {noun}}}"
+        return r"\emptyset"
+
+    self_loops = {
+        u: data.get("weight", 1)
+        for u, v, data in quiver.graph.edges(data=True)
+        if u == v
+    }
+    simple_g = quiver.graph.copy()
+    for u in list(self_loops):
+        simple_g.remove_edge(u, u)
+
+    hyperedges = physics._get_quiver_hyperedges(quiver)
+    aux_g = simple_g.copy()
+    for he in hyperedges:
+        he_nodes = list(he.get("nodes", ()))
+        for idx_h in range(len(he_nodes) - 1):
+            aux_g.add_edge(he_nodes[idx_h], he_nodes[idx_h + 1])
+
+    comps = sorted(
+        (sorted(c) for c in nx.connected_components(aux_g)),
+        key=lambda c: c[0],
+    )
+    comp_strs: list[str] = []
+    for comp in comps:
+        comp_set = set(comp)
+        comp_hes = [
+            he
+            for he in hyperedges
+            if all(u in comp_set for u in he.get("nodes", ()))
+        ]
+        sub_g = simple_g.subgraph(comp)
+        degs = dict(sub_g.degree())
+        is_comp_path = not comp_hes and (
+            len(comp) == 1
+            or (
+                sub_g.number_of_edges() == len(comp) - 1
+                and all(d <= 2 for d in degs.values())
+                and sum(1 for d in degs.values() if d == 1) == 2
+            )
+        )
+        if is_comp_path:
+            if len(comp) == 1:
+                order = comp
+            else:
+                ends = [n for n in comp if degs[n] == 1]
+                order = [ends[0]]
+                prev = None
+                curr = ends[0]
+                while len(order) < len(comp):
+                    nbrs = [
+                        nb for nb in sorted(sub_g.neighbors(curr)) if nb != prev
+                    ]
+                    if not nbrs:
+                        break
+                    prev, curr = curr, nbrs[0]
+                    order.append(curr)
+            parts: list[str] = []
+            for idx_p, nid in enumerate(order):
+                nd = quiver.graph.nodes[nid]["data"]
+                parts.append(
+                    _format_node_inline_latex(nd, self_loops.get(nid, 0))
+                )
+                if idx_p + 1 < len(order):
+                    nxt = order[idx_p + 1]
+                    w = sub_g.edges[nid, nxt].get("weight", 1)
+                    nd_nxt = quiver.graph.nodes[nxt]["data"]
+                    chans = physics._unpack_edge_channels(
+                        w, nid, nxt, nd.is_flavor, nd_nxt.is_flavor
+                    )
+                    parts.append(_format_edge_inline_latex(chans))
+            comp_strs.append("".join(parts))
+        else:
+            tokens: list[str] = []
+            shown_loops: set[int] = set()
+            for u, v, data in sorted(
+                sub_g.edges(data=True),
+                key=lambda e: (min(e[0], e[1]), max(e[0], e[1])),
+            ):
+                u_lo, v_hi = (u, v) if u < v else (v, u)
+                nd_u = quiver.graph.nodes[u_lo]["data"]
+                nd_v = quiver.graph.nodes[v_hi]["data"]
+                lu = (
+                    self_loops.get(u_lo, 0)
+                    if u_lo not in shown_loops
+                    else 0
+                )
+                lv = (
+                    self_loops.get(v_hi, 0)
+                    if v_hi not in shown_loops
+                    else 0
+                )
+                shown_loops.update((u_lo, v_hi))
+                chans = physics._unpack_edge_channels(
+                    data.get("weight", 1),
+                    u_lo,
+                    v_hi,
+                    nd_u.is_flavor,
+                    nd_v.is_flavor,
+                )
+                conn_tex = _format_edge_inline_latex(chans)
+                u_tex = _format_node_inline_latex(nd_u, lu)
+                v_tex = _format_node_inline_latex(nd_v, lv)
+                tokens.append(f"{u_lo}:{u_tex}{conn_tex}{v_hi}:{v_tex}")
+            for nid in comp:
+                if nid in self_loops and nid not in shown_loops:
+                    nd = quiver.graph.nodes[nid]["data"]
+                    n_tex = _format_node_inline_latex(nd, self_loops[nid])
+                    tokens.append(f"{nid}:{n_tex}")
+                    shown_loops.add(nid)
+            for he in comp_hes:
+                legs_tex = ", ".join(
+                    f"{u}:{quiver.graph.nodes[u]['data'].latex}"
+                    for u in he["nodes"]
+                )
+                m_he = int(he["multiplicity"])
+                tag_tex = (
+                    rf"{m_he}\times\text{{{he['matter']}}}"
+                    if m_he > 1
+                    else rf"\text{{{he['matter']}}}"
+                )
+                tokens.append(rf"\mathrm{{HE}}_{{{tag_tex}}}({legs_tex})")
+            comp_strs.append(", ".join(tokens))
+
+    body = r" \sqcup ".join(comp_strs)
+    if fh > 0:
+        noun = "free hyper" if fh == 1 else "free hypers"
+        body = rf"{body} + {fh}\text{{ {noun}}}"
+    return body
 
 
 def _format_quiver_html(quiver: Any) -> str:
@@ -887,7 +1146,7 @@ def _format_quiver_html(quiver: Any) -> str:
     try:
         from . import physics
 
-        dim_c = quiver.dim_cb()
+        dim_c = int(quiver.dim_cb)
         dim_h = physics.dim_hb(quiver, warn=False)
         dim_h_str = "N/A" if dim_h is None else str(dim_h)
         bal = quiver.classify_quiver()
@@ -943,6 +1202,10 @@ def _compute_tikz_positions(
         i for i in node_ids if quiver.graph.nodes[i]["data"].is_flavor
     ]
 
+    from . import physics
+
+    hyperedges = physics._get_quiver_hyperedges(quiver)
+
     pos: dict[int, tuple[float, float]] = {}
     if not gauge_ids:
         for idx, fid in enumerate(flavor_ids):
@@ -955,10 +1218,13 @@ def _compute_tikz_positions(
             g_sub.remove_edge(u, u)
 
     degs = dict(g_sub.degree())
-    is_linear_gauge = len(gauge_ids) == 1 or (
-        g_sub.number_of_edges() == len(gauge_ids) - 1
-        and all(d <= 2 for d in degs.values())
-        and sum(1 for d in degs.values() if d == 1) == 2
+    is_linear_gauge = not hyperedges and (
+        len(gauge_ids) == 1
+        or (
+            g_sub.number_of_edges() == len(gauge_ids) - 1
+            and all(d <= 2 for d in degs.values())
+            and sum(1 for d in degs.values() if d == 1) == 2
+        )
     )
 
     if is_linear_gauge:
@@ -980,8 +1246,17 @@ def _compute_tikz_positions(
         for idx, gid in enumerate(g_order):
             pos[gid] = (round(idx * scale, 3), 0.0)
     else:
-        raw_pos = nx.kamada_kawai_layout(g_sub, weight=None)
-        for gid, (x, y) in raw_pos.items():
+        g_layout = g_sub.copy()
+        for he_idx, he in enumerate(hyperedges):
+            he_g_nodes = [u for u in he.get("nodes", ()) if u in g_sub]
+            if len(he_g_nodes) >= 2:
+                hub_key = ("he", he_idx)
+                g_layout.add_node(hub_key)
+                for u_g in he_g_nodes:
+                    g_layout.add_edge(hub_key, u_g)
+        raw_pos = nx.kamada_kawai_layout(g_layout, weight=None)
+        for gid in gauge_ids:
+            x, y = raw_pos[gid]
             pos[gid] = (
                 round(float(x) * scale * 2, 3),
                 round(float(y) * scale * 2, 3),
@@ -990,7 +1265,11 @@ def _compute_tikz_positions(
     # Place flavor nodes above (or offset around) their adjacent gauge nodes
     flavor_counts_at_gauge: dict[int, int] = {}
     for fid in flavor_ids:
-        g_nbrs = [nb for nb in sorted(quiver.graph.neighbors(fid)) if nb in pos]
+        nbr_set = {nb for nb in quiver.graph.neighbors(fid) if nb in pos}
+        for he in hyperedges:
+            if fid in he.get("nodes", ()):
+                nbr_set.update(u for u in he.get("nodes", ()) if u in pos)
+        g_nbrs = sorted(nbr_set)
         if len(g_nbrs) == 1:
             gid = g_nbrs[0]
             k = flavor_counts_at_gauge.get(gid, 0)
@@ -1494,13 +1773,20 @@ _COLOR_MAP_KEY_ALIASES: dict[str, str] = {
     "u/su": "U/SU",
     "u_su": "U/SU",
     "so": "SO",
-    "o": "SO",
-    "o+": "SO",
-    "o-": "SO",
-    "spin": "SO",
-    "pin": "SO",
-    "pin+": "SO",
-    "pin-": "SO",
+    "o": "O",
+    "o+": "O+",
+    "o-": "O-",
+    "spin": "Spin",
+    "pin": "Pin",
+    "pin+": "Pin+",
+    "pin-": "Pin-",
+    "so_o": "SO_O",
+    "so_o+": "SO_O+",
+    "so_o-": "SO_O-",
+    "so_spin": "SO_Spin",
+    "so_pin": "SO_Pin",
+    "so_pin+": "SO_Pin+",
+    "so_pin-": "SO_Pin-",
     "usp": "USp",
     "sp": "USp",
     "g2": "G2",
@@ -1509,8 +1795,13 @@ _COLOR_MAP_KEY_ALIASES: dict[str, str] = {
     "f_4": "F4",
     "e6": "E6",
     "e_6": "E6",
+    "e6_ad": "E6_Ad",
+    "e_6_ad": "E6_Ad",
     "e7": "E7",
     "e_7": "E7",
+    "e7_ad": "E7_Ad",
+    "e_7_ad": "E7_Ad",
+    "ad": "Ad",
     "e8": "E8",
     "e_8": "E8",
     "gauge": "gauge",
@@ -1598,7 +1889,16 @@ def _resolve_node_color_overrides(
         for nid in graph_nodes:
             nd = quiver.graph.nodes[nid]["data"]
             role_key = "flavor" if nd.is_flavor else "gauge"
-            candidates: list[int | str] = [nid, nd.algebra]
+            candidates: list[int | str] = [nid]
+            gf_nd = getattr(nd, "global_form", None)
+            if gf_nd is not None:
+                candidates.append(f"{nd.algebra}_{gf_nd}")
+                candidates.append(gf_nd)
+                if gf_nd in ("O+", "O-"):
+                    candidates.append("O")
+                elif gf_nd in ("Pin+", "Pin-"):
+                    candidates.append("Pin")
+            candidates.append(nd.algebra)
             if nd.algebra in ("U", "SU"):
                 candidates.append("U/SU")
             candidates.extend([role_key, "default"])
@@ -1703,13 +2003,11 @@ def _export_quiver_tikz(
         shape = "sqnode" if nd.is_flavor else "node"
         lbl_dir = "right" if abs(y) > 1e-6 else "below"
         gf_nd = getattr(nd, "global_form", None)
-        if nd.algebra in ("G2", "F4", "E6", "E7", "E8") or gf_nd in (
-            "Spin",
-            "O",
-            "O+",
-            "O-",
-            "Pin+",
-            "Pin-",
+        dt_nd = getattr(nd, "discrete_theta", None)
+        if (
+            nd.algebra in ("SU", "G2", "F4", "E6", "E7", "E8")
+            or dt_nd is not None
+            or gf_nd in ("Spin", "O", "O+", "O-", "Pin+", "Pin-")
         ):
             base_lbl = nd.latex.strip("[]")
         else:
@@ -1851,6 +2149,35 @@ def _export_quiver_tikz(
                     f"    \\draw (n{u}) -- node[midway, above] "
                     f"{{$\\scriptstyle {lbl}$}} (n{v});"
                 )
+
+    for he_idx, he in enumerate(physics._get_quiver_hyperedges(quiver)):
+        he_nodes = [u for u in he.get("nodes", ()) if u in pos]
+        if len(he_nodes) < 2:
+            continue
+        cx = sum(pos[u][0] for u in he_nodes) / len(he_nodes)
+        cy = sum(pos[u][1] for u in he_nodes) / len(he_nodes)
+        if he_idx > 0:
+            cx += 0.12 * scale * ((he_idx % 3) - 1)
+            cy += 0.12 * scale * (((he_idx // 3) % 3) - 1)
+        if any(
+            abs(cx - px) < 0.08 * scale and abs(cy - py) < 0.08 * scale
+            for px, py in pos.values()
+        ):
+            cy += 0.35 * scale
+        cx_r, cy_r = round(cx, 3), round(cy, 3)
+        mult_he = int(he.get("multiplicity", 1))
+        hub_lbl = (
+            f", label=above:{{$\\scriptstyle {mult_he}$}}"
+            if mult_he > 1
+            else ""
+        )
+        lines.append(
+            f"    \\node[circle, fill=black, inner sep=1.2pt{hub_lbl}] "
+            f"(he{he_idx}) at ({cx_r}, {cy_r}) {{}};"
+        )
+        draw_opt = "[dashed]" if he.get("matter") == "half" else ""
+        for u_leg in he_nodes:
+            lines.append(f"    \\draw{draw_opt} (he{he_idx}) -- (n{u_leg});")
 
     fh = int(getattr(quiver, "free_hypers", 0))
     if fh > 0:

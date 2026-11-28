@@ -8,6 +8,7 @@ and Slansky conventions.
 
 import contextlib
 import math
+import numbers
 import re
 from typing import Any
 
@@ -29,17 +30,39 @@ __all__ = [
 ]
 
 
+def _require_int(value: Any, name: str) -> int:
+    """Validate that `value` is an integer (rejecting `bool` and `float`).
+
+    Args:
+        value (Any): Candidate integer value.
+        name (str): Parameter name for error diagnostics.
+
+    Returns:
+        int: Coerced Python `int`.
+
+    Raises:
+        TypeError: If `value` is a `bool` or non-integral object.
+    """
+    if isinstance(value, bool) or not isinstance(value, numbers.Integral):
+        raise TypeError(
+            f"{name} must be an integer, got {type(value).__name__}: {value!r}."
+        )
+    return int(value)
+
+
 def canonicalize_algebra(algebra: str | Any) -> str:
     r"""Normalizes Lie algebra or physics group identifiers to Cartan strings.
 
     Accepts Cartan labels (case-insensitive, with optional underscores such as
     `"a2"` or `"e_6"`), physics group strings (`"SU(N)"`, `"SL(N)"`,
-    `"U(1)"`, `"U(N)"`, `"SO(M)"`, `"USp(2N)"`, `"Sp(2N)"`), or a
-    `RootSpace` instance. Semisimple and reductive direct sums separated by
-    `"+"` or `"\oplus"` are canonicalized component-wise.
+    `"U(1)"`, `"U(N)"`, `"SO(M)"`, `"USp(2N)"`, `"Sp(2N)"`), a `RootSpace`
+    instance, or a sequence (`list` or `tuple`) of component labels. Semisimple
+    and reductive direct sums separated by `"+"` or `"\oplus"` are
+    canonicalized component-wise.
 
     Args:
-        algebra (str | Any): Algebra identifier string or `RootSpace` object.
+        algebra (str | Any): Algebra identifier string, `RootSpace` object, or
+            sequence of component algebra labels.
 
     Returns:
         str: Canonical Cartan string (e.g., `"A2"`, `"C2"`, `"A2 + U1"`).
@@ -472,7 +495,20 @@ def find_lie_algebras_by_dimension(
     Returns:
         list[str]: Formatted semisimple/reductive Lie algebra strings matching
         `target_dim` and the specified rank and factor constraints.
+
+    Raises:
+        TypeError: If any integer bound (`target_dim`, `target_rank`,
+            `max_rank`, `max_u1`, `max_factors`) is a `bool` or `float`.
     """
+    target_dim = _require_int(target_dim, "target_dim")
+    if target_rank is not None:
+        target_rank = _require_int(target_rank, "target_rank")
+    if max_rank is not None:
+        max_rank = _require_int(max_rank, "max_rank")
+    if max_u1 is not None:
+        max_u1 = _require_int(max_u1, "max_u1")
+    if max_factors is not None:
+        max_factors = _require_int(max_factors, "max_factors")
     if target_dim <= 0:
         return []
 
@@ -718,10 +754,13 @@ def _normalize_simple_for_marks(
         boolean, and validated twist order `ell`.
 
     Raises:
+        TypeError: If `twist` is not an integer when supplied.
         ValueError: If `algebra` is composite, abelian (`"U1"`), `"D2"`, or if
             `twist` conflicts with an affine suffix or is unsupported for the
             simple Cartan family.
     """
+    if twist is not None:
+        twist = _require_int(twist, "twist")
     use_slansky = (
         bool(getattr(algebra, "slansky", False))
         if slansky is None

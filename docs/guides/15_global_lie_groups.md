@@ -174,7 +174,7 @@ PSO(10)  | lands_in_G=True  | H^2=Z2 | class=(0,) | anomaly_free=True
 
 ### 3.2 Torsion Homomorphisms & Affine Diagram Subgroup Pullbacks
 
-[`GlobalLieGroup.torsion_homomorphisms`](../reference/lie_algebras.md#mqtools.GlobalLieGroup.torsion_homomorphisms) classifies $G$-conjugacy classes of homomorphisms $\mathbb{Z}_m \to G$ (`lands_in_group == True`), while passing an affine diagram symmetry subgroup $H \subseteq \mathrm{Aut}(\hat{D}_{\mathfrak{g}})$ to [`mq.lifting_obstruction`](../reference/lie_algebras.md#mqtools.lifting_obstruction) restricts to $H_{\text{inn}} = H \cap \Omega(\mathfrak{g})$ and inspects each cyclic element via `.cyclic_obstructions`.
+[`GlobalLieGroup.torsion_homomorphisms`](../reference/lie_algebras.md#mqtools.GlobalLieGroup.torsion_homomorphisms) classifies $G$-conjugacy classes of homomorphisms $\mathbb{Z}_m \to G$ (`lands_in_group == True`) of exact order $m$ in $G$ (pass `adjoint_faithful=True` to restrict to classes of exact order $m$ in $G_{\text{ad}}$), while passing an affine diagram symmetry subgroup $H \subseteq \mathrm{Aut}(\hat{D}_{\mathfrak{g}})$ to [`mq.lifting_obstruction`](../reference/lie_algebras.md#mqtools.lifting_obstruction) restricts to $H_{\text{inn}} = H \cap \Omega(\mathfrak{g})$ and inspects each cyclic element via `.cyclic_obstructions`.
 
 ```python
 import mqtools as mq
@@ -201,7 +201,7 @@ print(
 ```
 
 ```text
-SO(8) order-2 homomorphisms: [((1, 1, 0, 0, 0), 'A3 + U1'), ((0, 0, 1, 0, 0), 'A1 + A1 + A1 + A1'), ((0, 0, 0, 1, 1), 'A3 + U1')]
+SO(8) order-2 homomorphisms: [((1, 1, 0, 0, 0), 'A3 + U1'), ((0, 0, 1, 0, 0), 'A1 + A1 + A1 + A1'), ((0, 0, 0, 2, 0), 'D4'), ((0, 0, 0, 1, 1), 'A3 + U1')]
 Omega(D4) -> SO(8): inner_order=4, anomaly_free=None
 Cyclic element classes: [((1, 0), (1,)), ((1, 1), None), ((0, 1), None)]
 ```

@@ -6,12 +6,14 @@ common gauge and flavor nodes across shared junctions.
 
 import copy
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any
 
+from ..core import _NODE_INDEXED_HS_DICT_KEYS, _remap_hs_kwargs
 from ..quiver import Quiver, QuiverNode
 from .t_rho_sigma import (
     OrthoGlobalFormSpec,
+    _expand_ortho_gf_schedule,
     t_so_even,
     t_so_odd,
     t_su,
@@ -20,13 +22,21 @@ from .t_rho_sigma import (
 )
 
 
-def _normalize_central_node_type(central_node_type: str) -> str:
+def _normalize_central_node_type(
+    central_node_type: str,
+    *,
+    hint_n: int | None = None,
+) -> str:
     """Normalize central node algebra aliases to canonical merger keys.
 
     Args:
         central_node_type (str): Raw central gauge group type string (e.g.,
             `'u'`, `'su'`, `'so_even'`, `'so_odd'`, `'usp'`,
             `'usp_prime'`, `'O+(5)'`, `'Spin(8)'`).
+        hint_n (int | None, optional): Optional defining dimension `N` used to
+            disambiguate parity-neutral orthogonal tokens (`'SO'`, `'Spin'`,
+            `'O'`, `'O+'`, `'O-'`, `'Pin'`, `'Pin+'`, `'Pin-'`) between
+            `'SO_even'` and `'SO_odd'`. Defaults to `None`.
 
     Returns:
         str: Canonical central node type key (`'U'`, `'SO_even'`,
@@ -45,18 +55,14 @@ def _normalize_central_node_type(central_node_type: str) -> str:
         or re.match(r"^(?:U|SU|SL)\(\d+\)$", compact)
     ):
         return "U"
+    if compact in ("SO", "O", "O+", "O-", "SPIN", "PIN", "PIN+", "PIN-"):
+        if hint_n is not None and hint_n % 2 == 1:
+            return "SO_odd"
+        return "SO_even"
     if compact in (
         "SO_EVEN",
-        "SO",
         "D",
         "SO(2N)",
-        "O",
-        "O+",
-        "O-",
-        "SPIN",
-        "PIN",
-        "PIN+",
-        "PIN-",
         "O_EVEN",
         "O+_EVEN",
         "O-_EVEN",
@@ -117,6 +123,10 @@ def _parse_central_node_metadata(
     Returns:
         tuple[str | None, int | None]: `(inferred_global_form, explicit_N)`
         where either entry is `None` when not encoded in `raw_type`.
+
+    Raises:
+        ValueError: If an explicit Cartan rank or defining dimension in
+            `raw_type` violates family rank or parity constraints.
     """
     compact = re.sub(r"\s+", "", raw_type.strip().upper())
     gf_map = {
@@ -152,15 +162,129 @@ def _parse_central_node_metadata(
         m_c = re.match(r"^C_?(\d+)$", compact)
         m_d = re.match(r"^D_?(\d+)$", compact)
         if m_a:
-            explicit_n = int(m_a.group(1)) + 1
+            rk_a = int(m_a.group(1))
+            if rk_a < 1:
+                raise ValueError(
+                    f"Cartan rank in central_node_type={raw_type!r} "
+                    "must be >= 1."
+                )
+            explicit_n = rk_a + 1
         elif m_b:
-            explicit_n = 2 * int(m_b.group(1)) + 1
+            rk_b = int(m_b.group(1))
+            if rk_b < 1:
+                raise ValueError(
+                    f"Cartan rank in central_node_type={raw_type!r} "
+                    "must be >= 1."
+                )
+            explicit_n = 2 * rk_b + 1
         elif m_c:
-            explicit_n = 2 * int(m_c.group(1))
+            rk_c = int(m_c.group(1))
+            if rk_c < 1:
+                raise ValueError(
+                    f"Cartan rank in central_node_type={raw_type!r} "
+                    "must be >= 1."
+                )
+            explicit_n = 2 * rk_c
         elif m_d:
-            explicit_n = 2 * int(m_d.group(1))
+            rk_d = int(m_d.group(1))
+            if rk_d < 1:
+                raise ValueError(
+                    f"Cartan rank in central_node_type={raw_type!r} "
+                    "must be >= 1."
+                )
+            explicit_n = 2 * rk_d
 
     return inferred_gf, explicit_n
+
+
+def _parse_central_hub_spec(
+    raw_type: str,
+    *,
+    hint_n: int | None = None,
+) -> tuple[str, str | None, int | None]:
+    """Parse and cross-validate central hub family, global form, and dimension.
+
+    Args:
+        raw_type (str): Raw `central_node_type` specification.
+        hint_n (int | None, optional): Expected central defining dimension `N`
+            (from `StarQuiverDatabase` or partition sum). Defaults to `None`.
+
+    Returns:
+        tuple[str, str | None, int | None]: `(central_key, inferred_gf,
+        explicit_n)`.
+
+    Raises:
+        ValueError: If `raw_type` is unrecognized, carries a non-positive or
+            parity-invalid explicit dimension, or conflicts with `hint_n`.
+    """
+    central_key = _normalize_central_node_type(raw_type, hint_n=hint_n)
+    inferred_gf, explicit_n = _parse_central_node_metadata(raw_type)
+    if explicit_n is not None:
+        if explicit_n < 1:
+            raise ValueError(
+                f"Explicit central dimension in central_node_type={raw_type!r} "
+                f"must be >= 1, got {explicit_n}."
+            )
+        if (
+            central_key in ("SO_even", "USp", "USp_prime")
+            and explicit_n % 2 != 0
+        ):
+            raise ValueError(
+                f"Explicit central dimension in central_node_type={raw_type!r} "
+                f"must be even for {central_key!r}, got {explicit_n}."
+            )
+        if central_key == "SO_odd" and explicit_n % 2 != 1:
+            raise ValueError(
+                f"Explicit central dimension in central_node_type={raw_type!r} "
+                f"must be odd for 'SO_odd', got {explicit_n}."
+            )
+        if hint_n is not None and explicit_n != hint_n:
+            raise ValueError(
+                f"Explicit dimension {explicit_n} in "
+                f"central_node_type={raw_type!r} conflicts with N={hint_n}."
+            )
+    return central_key, inferred_gf, explicit_n
+
+
+def _merge_remapped_hs_kwargs(
+    acc: dict[str, Any],
+    incoming: Mapping[str, Any],
+) -> None:
+    """Merge a leg's remapped `hs_kwargs` into `acc`, rejecting conflicts.
+
+    Args:
+        acc (dict[str, Any]): Mutable accumulator dictionary for merged
+            `hs_kwargs`.
+        incoming (Mapping[str, Any]): Remapped `hs_kwargs` from a single leg.
+
+    Raises:
+        ValueError: If two legs specify conflicting values for the same global
+            option or the same remapped vertex index.
+    """
+    for k, v in incoming.items():
+        if k not in acc:
+            acc[k] = copy.deepcopy(v)
+            continue
+        prev = acc[k]
+        if (
+            k in _NODE_INDEXED_HS_DICT_KEYS
+            and isinstance(prev, Mapping)
+            and isinstance(v, Mapping)
+        ):
+            merged_sub = dict(prev)
+            for nk, nv in v.items():
+                if nk in merged_sub and merged_sub[nk] != nv:
+                    raise ValueError(
+                        f"Conflicting hs_kwargs[{k!r}][{nk!r}] across merged "
+                        f"Quiver legs: {merged_sub[nk]!r} vs {nv!r}."
+                    )
+                merged_sub[nk] = copy.deepcopy(nv)
+            acc[k] = merged_sub
+        elif prev != v:
+            raise ValueError(
+                f"Conflicting hs_kwargs[{k!r}] across merged Quiver legs: "
+                f"{prev!r} vs {v!r}."
+            )
 
 
 class TRhoSigmaMerger:
@@ -229,13 +353,19 @@ class TRhoSigmaMerger:
                 ]
             return q_copy
 
+        if isinstance(partitions, (str, bytes)) or not isinstance(
+            partitions, Sequence
+        ):
+            raise TypeError(
+                "partitions must be a sequence of partitions or Quiver "
+                f"instances, got {type(partitions).__name__}."
+            )
         if not partitions:
             raise ValueError("partitions cannot be empty")
 
         raw_central = algebra if algebra is not None else central_node_type
-        central_key = _normalize_central_node_type(raw_central)
-        inferred_central_gf, explicit_flavor_n = _parse_central_node_metadata(
-            raw_central
+        central_key, inferred_central_gf, explicit_flavor_n = (
+            _parse_central_hub_spec(raw_central)
         )
         eff_central_gf = (
             central_global_form
@@ -260,14 +390,35 @@ class TRhoSigmaMerger:
         flavor_alg = flavor_alg_map[central_key]
         tail_func = tail_func_map[central_key]
 
-        part_items: list[tuple[int, Sequence[int]]] = [
-            (idx, item)
-            for idx, item in enumerate(partitions)
-            if not isinstance(item, Quiver)
-        ]
-        quiver_items: list[Quiver] = [
-            item for item in partitions if isinstance(item, Quiver)
-        ]
+        part_items: list[tuple[int, list[int]]] = []
+        quiver_items: list[Quiver] = []
+        for idx, item in enumerate(partitions):
+            if isinstance(item, Quiver):
+                quiver_items.append(item)
+            else:
+                if isinstance(item, (str, bytes)) or not isinstance(
+                    item, Sequence
+                ):
+                    raise TypeError(
+                        f"partitions[{idx}] must be an integer partition "
+                        f"sequence or Quiver, got {type(item).__name__}."
+                    )
+                if len(item) == 0:
+                    raise ValueError(f"partitions[{idx}] cannot be empty.")
+                clean_part: list[int] = []
+                for x in item:
+                    if isinstance(x, bool) or not isinstance(x, int):
+                        raise TypeError(
+                            f"partitions[{idx}] elements must be integers, "
+                            f"got {type(x).__name__}: {x!r}."
+                        )
+                    if x < 0:
+                        raise ValueError(
+                            f"partitions[{idx}] elements must be non-negative, "
+                            f"got {x}."
+                        )
+                    clean_part.append(int(x))
+                part_items.append((idx, clean_part))
 
         if part_items:
             n_val = sum(part_items[0][1])
@@ -283,6 +434,15 @@ class TRhoSigmaMerger:
                 flavor_n_val = n_val + 1
             else:
                 flavor_n_val = n_val
+            if (
+                explicit_flavor_n is not None
+                and explicit_flavor_n != flavor_n_val
+            ):
+                raise ValueError(
+                    f"Explicit central dimension {explicit_flavor_n} in "
+                    f"central_node_type={raw_central!r} conflicts with "
+                    f"partition flavor dimension {flavor_n_val}."
+                )
         elif explicit_flavor_n is not None:
             flavor_n_val = explicit_flavor_n
         else:
@@ -310,9 +470,7 @@ class TRhoSigmaMerger:
             flavor_n_val = max(common_dims)
 
         if central_key == "U":
-            if (
-                ortho_global_form is not None or flavor_global_form is not None
-            ) and part_items:
+            if ortho_global_form is not None or flavor_global_form is not None:
                 raise ValueError(
                     "ortho_global_form and flavor_global_form are only "
                     "supported for orthosymplectic star quivers, not 'U'."
@@ -324,43 +482,62 @@ class TRhoSigmaMerger:
                 global_form=eff_central_gf,
                 discrete_theta=central_discrete_theta,
             )
-        elif central_key == "SO_even":
-            central_node = QuiverNode(
-                rank=flavor_n_val // 2,
-                is_flavor=False,
-                algebra="SO",
-                epsilon=0,
-                global_form=eff_central_gf,
-                discrete_theta=central_discrete_theta,
-            )
-        elif central_key == "SO_odd":
-            central_node = QuiverNode(
-                rank=flavor_n_val // 2,
-                is_flavor=False,
-                algebra="SO",
-                epsilon=1,
-                global_form=eff_central_gf,
-                discrete_theta=central_discrete_theta,
-            )
         else:
-            central_node = QuiverNode(
-                rank=flavor_n_val // 2,
-                is_flavor=False,
-                algebra="USp",
-                global_form=eff_central_gf,
-                discrete_theta=central_discrete_theta,
-            )
+            if (
+                ortho_global_form is not None
+                and not part_items
+                and isinstance(ortho_global_form, str)
+            ):
+                _expand_ortho_gf_schedule(
+                    ortho_global_form, [], "ortho_global_form"
+                )
+            if (
+                flavor_global_form is not None
+                and not part_items
+                and isinstance(flavor_global_form, str)
+            ):
+                _expand_ortho_gf_schedule(
+                    flavor_global_form, [], "flavor_global_form"
+                )
+            if central_key == "SO_even":
+                central_node = QuiverNode(
+                    rank=flavor_n_val // 2,
+                    is_flavor=False,
+                    algebra="SO",
+                    epsilon=0,
+                    global_form=eff_central_gf,
+                    discrete_theta=central_discrete_theta,
+                )
+            elif central_key == "SO_odd":
+                central_node = QuiverNode(
+                    rank=flavor_n_val // 2,
+                    is_flavor=False,
+                    algebra="SO",
+                    epsilon=1,
+                    global_form=eff_central_gf,
+                    discrete_theta=central_discrete_theta,
+                )
+            else:
+                central_node = QuiverNode(
+                    rank=flavor_n_val // 2,
+                    is_flavor=False,
+                    algebra="USp",
+                    global_form=eff_central_gf,
+                    discrete_theta=central_discrete_theta,
+                )
 
         merged_nodes = [central_node]
         merged_edges: list[Any] = []
         merged_hyperedges: list[dict[str, Any]] = []
         merged_free_hypers = 0
+        merged_hs_kwargs: dict[str, Any] = {}
         extra_edge_attrs: list[tuple[tuple[int, int], dict[str, Any]]] = []
         has_os_subquiver = False
         central_idx = 0
 
         for item in partitions:
-            if isinstance(item, Quiver):
+            is_prebuilt_q = isinstance(item, Quiver)
+            if is_prebuilt_q:
                 sub_q = item
             elif central_key == "U":
                 sub_q = t_su(item)
@@ -386,7 +563,7 @@ class TRhoSigmaMerger:
             if not flavor_node_ids:
                 tail_desc = (
                     "Quiver tail"
-                    if isinstance(item, Quiver)
+                    if is_prebuilt_q
                     else f"{tail_func.__name__}({item})"
                 )
                 raise ValueError(
@@ -397,16 +574,83 @@ class TRhoSigmaMerger:
 
             flavor_idx = flavor_node_ids[-1]
 
+            q_g_sched: list[str | None] | None = None
+            q_f_sched: list[str | None] | None = None
+            if is_prebuilt_q and central_key != "U":
+                if ortho_global_form is not None:
+                    g_dims_sub = [
+                        int(sub_q.graph.nodes[nid]["data"].N)
+                        for nid in sub_node_ids
+                        if nid != flavor_idx
+                        and not sub_q.graph.nodes[nid]["data"].is_flavor
+                        and sub_q.graph.nodes[nid]["data"].algebra == "SO"
+                    ]
+                    q_g_sched = _expand_ortho_gf_schedule(
+                        ortho_global_form, g_dims_sub, "ortho_global_form"
+                    )
+                if flavor_global_form is not None:
+                    f_dims_sub = [
+                        int(sub_q.graph.nodes[nid]["data"].N)
+                        for nid in sub_node_ids
+                        if nid != flavor_idx
+                        and sub_q.graph.nodes[nid]["data"].is_flavor
+                        and sub_q.graph.nodes[nid]["data"].algebra == "SO"
+                    ]
+                    q_f_sched = _expand_ortho_gf_schedule(
+                        flavor_global_form, f_dims_sub, "flavor_global_form"
+                    )
+
+            g_sched_idx = 0
+            f_sched_idx = 0
             mapping: dict[int, int] = {}
             for nid in sub_node_ids:
                 if nid == flavor_idx:
                     continue
                 new_node = copy.deepcopy(sub_q.graph.nodes[nid]["data"])
                 new_node.excess_number = None
+                if new_node.algebra == "SO":
+                    if not new_node.is_flavor and q_g_sched is not None:
+                        target_gf = q_g_sched[g_sched_idx]
+                        g_sched_idx += 1
+                        new_node = QuiverNode(
+                            rank=new_node.rank,
+                            is_flavor=False,
+                            is_rebalancing=new_node.is_rebalancing,
+                            algebra="SO",
+                            epsilon=new_node.epsilon,
+                            global_form=target_gf,
+                            discrete_theta=(
+                                new_node.discrete_theta
+                                if target_gf == new_node.global_form
+                                else None
+                            ),
+                            cluster=new_node.cluster,
+                        )
+                    elif new_node.is_flavor and q_f_sched is not None:
+                        target_gf = q_f_sched[f_sched_idx]
+                        f_sched_idx += 1
+                        new_node = QuiverNode(
+                            rank=new_node.rank,
+                            is_flavor=True,
+                            is_rebalancing=new_node.is_rebalancing,
+                            algebra="SO",
+                            epsilon=new_node.epsilon,
+                            global_form=target_gf,
+                            discrete_theta=(
+                                new_node.discrete_theta
+                                if target_gf == new_node.global_form
+                                else None
+                            ),
+                            cluster=new_node.cluster,
+                        )
                 merged_nodes.append(new_node)
                 mapping[nid] = len(merged_nodes) - 1
 
             full_map: dict[int, int] = {**mapping, flavor_idx: central_idx}
+
+            if is_prebuilt_q and sub_q.hs_kwargs:
+                remapped_kw = _remap_hs_kwargs(sub_q.hs_kwargs, full_map)
+                _merge_remapped_hs_kwargs(merged_hs_kwargs, remapped_kw)
 
             for u, v, data in sub_q.graph.edges(data=True):
                 if u not in full_map or v not in full_map:
@@ -453,6 +697,7 @@ class TRhoSigmaMerger:
             graph_type=g_type,
             hyperedges=merged_hyperedges or None,
             free_hypers=merged_free_hypers,
+            hs_kwargs=merged_hs_kwargs or None,
         )
         for (eu, ev), extra in extra_edge_attrs:
             if q.graph.has_edge(eu, ev):

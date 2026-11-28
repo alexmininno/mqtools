@@ -51,14 +51,14 @@ for alg_label in ("D4", "E6", "B3", "C3", "F4", "G2"):
     ord_eval = 2 if alg_label in ("F4", "G2") else 1
     hs_cb = q_aff.coulomb_hs(order=ord_eval, refined=False)
     print(
-        f"{alg_label}^(1): nodes={q_aff.n}, dim_CB={q_aff.dim_cb()} "
+        f"{alg_label}^(1): nodes={q_aff.n}, dim_CB={q_aff.dim_cb} "
         f"(h^v-1={h_dual - 1}), t^1={hs_cb.coeff(1)} (dim={dim_g})"
     )
 
 print(
     f"Scaled D4^(1) k=2: {aff_so8_k2.is_scaled_affine()} | "
-    f"dim_CB(E8, F4, G2)=({aff_e8.dim_cb()}, {aff_f4.dim_cb()}, "
-    f"{aff_g2.dim_cb()})"
+    f"dim_CB(E8, F4, G2)=({aff_e8.dim_cb}, {aff_f4.dim_cb}, "
+    f"{aff_g2.dim_cb})"
 )
 aff_f4  # noqa: B018
 
@@ -87,7 +87,7 @@ q_quot_so7_os = mq.quotient_quiver("SO(7)", orthosymplectic=True)
 q_quot_g2_os = mq.quotient_quiver("G2")
 
 print(
-    f"Quotient SU(4) dim_CB={q_quot_su4.dim_cb()} | "
+    f"Quotient SU(4) dim_CB={q_quot_su4.dim_cb} | "
     f"C3 ~= USp(6): {q_quot_usp6.is_isomorphic(mq.quotient_quiver('USp(6)'))}"
 )
 print(q_quot_so7_os.summary())
@@ -234,8 +234,8 @@ hub_cases = [
 for label, q_s in hub_cases:
     t1 = q_s.coulomb_hs(order=1, refined=False).coeff(1)
     print(
-        f"{label:<20}: nodes={q_s.n:>2}, CB={q_s.dim_cb():>2}, "
-        f"HB={q_s.dim_hb()}, t^1={t1:>3}, legs={mq.get_legs_lengths(q_s)}"
+        f"{label:<20}: nodes={q_s.n:>2}, CB={q_s.dim_cb:>2}, "
+        f"HB={q_s.dim_hb}, t^1={t1:>3}, legs={mq.get_legs_lengths(q_s)}"
     )
 
 mq.plot_quivers(
@@ -489,7 +489,7 @@ discovered_quivers = parallel_tunnel_db.quiver_list()
 mq.plot_quivers(
     discovered_quivers,
     titles=[
-        f"Q{idx} (CB={q.dim_cb()}, HB={q.dim_hb()})"
+        f"Q{idx} (CB={q.dim_cb}, HB={q.dim_hb})"
         for idx, q in enumerate(discovered_quivers)
     ],
     cols=4,

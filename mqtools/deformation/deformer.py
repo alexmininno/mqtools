@@ -251,7 +251,24 @@ class QuiverDeformer(BaseDeformer):
 
         Yields:
             SubtractionMatch: Validated 5-tuple deformation match.
+
+        Raises:
+            TypeError: If `multiplicity` is not an integer.
+            ValueError: If `multiplicity` is less than `1`.
         """
+        if multiplicity is not None:
+            if isinstance(multiplicity, bool) or not isinstance(
+                multiplicity, int
+            ):
+                raise TypeError(
+                    "multiplicity must be an integer >= 1, "
+                    f"got {type(multiplicity).__name__}: {multiplicity!r}."
+                )
+            if multiplicity < 1:
+                raise ValueError(
+                    f"multiplicity must be >= 1, got {multiplicity}."
+                )
+
         if (
             check_hb
             and not allow_bad_quivers
@@ -261,6 +278,32 @@ class QuiverDeformer(BaseDeformer):
 
         eff_limit = max(10, self.quiver.n) if rank_limit is None else rank_limit
         eff_affine = False if fi_only else include_affine
+        fi_double_name = "FI_(2)==(1)"
+
+        want_fi_double = False
+        if (
+            templates is None
+            and eff_limit >= 2
+            and unit_ranks is not True
+            and any(
+                d.get("weight", 1) == 2
+                and isinstance(d.get("weight", 1), int)
+                and not isinstance(d.get("weight", 1), bool)
+                for _u, _v, d in self.quiver.graph.edges(data=True)
+            )
+        ):
+            if algebra is None:
+                want_fi_double = True
+            else:
+                alg_tokens = (
+                    [algebra] if isinstance(algebra, str) else list(algebra)
+                )
+                norm_fi_dbl = fi_double_name.replace(" ", "").lower()
+                want_fi_double = any(
+                    isinstance(tok, str)
+                    and tok.strip().replace(" ", "").lower() == norm_fi_dbl
+                    for tok in alg_tokens
+                )
 
         resolved_templates = self._get_templates(
             eff_limit,
@@ -270,20 +313,11 @@ class QuiverDeformer(BaseDeformer):
             templates=templates,
             unit_ranks=unit_ranks,
         )
-        if (
-            templates is None
-            and any(nm == "C2" for nm, _ in resolved_templates)
-            and any(
-                d.get("weight", 1) == 2
-                and isinstance(d.get("weight", 1), int)
-                and not isinstance(d.get("weight", 1), bool)
-                for _u, _v, d in self.quiver.graph.edges(data=True)
-            )
-        ):
+        if want_fi_double:
             resolved_templates = [
                 *resolved_templates,
                 (
-                    "C2",
+                    fi_double_name,
                     Quiver(
                         [QuiverNode(rank=2), QuiverNode(rank=1)],
                         [(0, 1, 2)],
@@ -342,7 +376,9 @@ class QuiverDeformer(BaseDeformer):
                 continue
 
             for name, template in cand_templates:
-                allow_excess = not name.endswith("^(1)") and name != "C2"
+                allow_excess = (
+                    not name.endswith("^(1)") and name != fi_double_name
+                )
                 for mapping in self._match_deform_subgraph(
                     sub,
                     template,
@@ -1690,6 +1726,51 @@ class QuiverDeformer(BaseDeformer):
                                     if old_i in idx_map:
                                         nxt_z[idx_map[old_i]] = z_val
                                 next_branches.append((nxt_q, nxt_z))
+                        elif r_src == r_dst and z_src < z_dst:
+                            m_step = r_src
+                            other_active = set(active) - {src, dst}
+                            forbid = {
+                                x
+                                for x in other_active
+                                if cur_q[x].rank < m_step + 1
+                            }
+                            paths = cls._iter_fi_a_paths(
+                                cur_q,
+                                src,
+                                dst,
+                                m_step,
+                                freeze_rebalancing=freeze_flag,
+                                forbidden=forbid,
+                            )
+                            for path in paths:
+                                t_an = DynkinDiagram.get_an(len(path))
+                                mp_an = {
+                                    nid: pos_i for pos_i, nid in enumerate(path)
+                                }
+                                um_orig_idx = cur_q.n
+                                step = cls._apply_raw_step_with_map(
+                                    cur_q,
+                                    t_an,
+                                    mp_an,
+                                    m_step,
+                                    freeze_rebalancing=freeze_flag,
+                                    attach_fi_loops=True,
+                                )
+                                if step is None:
+                                    continue
+                                nxt_q, idx_map = step
+                                if um_orig_idx not in idx_map:
+                                    continue
+                                nxt_z = {}
+                                for old_i, z_val in active.items():
+                                    if old_i in (src, dst):
+                                        continue
+                                    if old_i in idx_map:
+                                        nxt_z[idx_map[old_i]] = z_val
+                                nxt_z[idx_map[um_orig_idx]] = (
+                                    active[src] + active[dst]
+                                )
+                                next_branches.append((nxt_q, nxt_z))
                         elif r_src * z_src <= r_dst * z_dst and (
                             (r_src * z_src) % z_dst == 0
                         ):
@@ -1758,6 +1839,7 @@ class QuiverDeformer(BaseDeformer):
         *,
         check_hb: bool = True,
         reset_flags: bool = True,
+        freeze_rebalancing: bool = False,
         allow_bad_quivers: bool = False,
         allow_bad_leaves: bool = False,
     ) -> list[Quiver]:
@@ -1783,10 +1865,14 @@ class QuiverDeformer(BaseDeformer):
                 `>= 2` distinct unitary gauge node indices or a mapping
                 `{node_idx: zeta_i}` of non-zero integer FI parameters.
             check_hb (bool): If `True`, retains only branches whose quaternionic
-                Higgs branch dimension equals `self.quiver.dim_hb()`. Defaults
+                Higgs branch dimension equals `self.quiver.dim_hb`. Defaults
                 to `True`.
             reset_flags (bool): If `True`, clears `is_rebalancing` flags on all
                 returned branch quivers. Defaults to `True`.
+            freeze_rebalancing (bool): If `True`, preserves existing
+                `is_rebalancing=True` markers on input nodes and excludes them
+                from template matching and `U(m)` excess restoration. Defaults
+                to `False`.
             allow_bad_quivers (bool): If `False`, raises `ValueError` when the
                 parent quiver is classified as `"Bad"`. Defaults to `False`.
             allow_bad_leaves (bool): If `False`, filters out candidate leaves
@@ -1803,8 +1889,9 @@ class QuiverDeformer(BaseDeformer):
                 or rank rules, or admits no `dim_hb`-preserving deformation.
         """
         q0 = copy.deepcopy(self.quiver)
-        for nd_init in q0.nodes:
-            nd_init.is_rebalancing = False
+        if not freeze_rebalancing:
+            for nd_init in q0.nodes:
+                nd_init.is_rebalancing = False
         parent_is_bad = q0.classify_quiver() == "Bad"
         if parent_is_bad and not allow_bad_quivers:
             raise ValueError(
@@ -1834,6 +1921,11 @@ class QuiverDeformer(BaseDeformer):
             if nd.is_flavor or nd.algebra != "U":
                 raise ValueError(
                     f"FI node {idx} ({nd}) must be a unitary gauge node."
+                )
+            if freeze_rebalancing and nd.is_rebalancing:
+                raise ValueError(
+                    f"FI node {idx} ({nd}) is marked as a rebalancing node "
+                    "and cannot be deformed when freeze_rebalancing=True."
                 )
 
         if explicit_zeta is not None:
@@ -2237,6 +2329,7 @@ class QuiverDeformer(BaseDeformer):
         *,
         check_hb: bool = True,
         reset_flags: bool = True,
+        freeze_rebalancing: bool = False,
         return_all: bool = False,
         allow_bad_quivers: bool = False,
         allow_bad_leaves: bool = False,
@@ -2256,11 +2349,15 @@ class QuiverDeformer(BaseDeformer):
                 distinct unitary gauge node indices, or a mapping
                 `{node_idx: zeta_i}` satisfying `sum_i N_i * zeta_i == 0`.
             check_hb (bool): If `True`, verifies that the final quaternionic
-                Higgs branch dimension equals `self.quiver.dim_hb()`. Defaults
+                Higgs branch dimension equals `self.quiver.dim_hb`. Defaults
                 to `True`.
             reset_flags (bool): If `True`, clears `is_rebalancing` flags on the
                 returned quiver(s) once the FI move completes. Defaults to
                 `True`.
+            freeze_rebalancing (bool): If `True`, preserves existing
+                `is_rebalancing=True` markers on input nodes and excludes them
+                from template matching and `U(m)` excess restoration. Defaults
+                to `False`.
             return_all (bool): If `True`, return `list[Quiver]` containing all
                 non-isomorphic extremal branches. Defaults to `False`.
             allow_bad_quivers (bool): If `False`, raises `ValueError` when the
@@ -2282,6 +2379,7 @@ class QuiverDeformer(BaseDeformer):
             fi_nodes,
             check_hb=check_hb,
             reset_flags=reset_flags,
+            freeze_rebalancing=freeze_rebalancing,
             allow_bad_quivers=allow_bad_quivers,
             allow_bad_leaves=allow_bad_leaves,
         )
@@ -2402,10 +2500,23 @@ class QuiverDeformer(BaseDeformer):
         """
         _ = mode
         eff_warn = self.warn if warn is None else warn
+        if multiplicity is not None:
+            if isinstance(multiplicity, bool) or not isinstance(
+                multiplicity, int
+            ):
+                raise TypeError(
+                    "multiplicity must be an integer >= 1, "
+                    f"got {type(multiplicity).__name__}: {multiplicity!r}."
+                )
+            if multiplicity < 1:
+                raise ValueError(
+                    f"multiplicity must be >= 1, got {multiplicity}."
+                )
         if fi_nodes is not None:
             return self.deform_fi(
                 fi_nodes,
                 check_hb=check_hb,
+                freeze_rebalancing=freeze_rebalancing,
                 return_all=return_all,
                 allow_bad_quivers=allow_bad_quivers,
                 allow_bad_leaves=allow_bad_leaves,

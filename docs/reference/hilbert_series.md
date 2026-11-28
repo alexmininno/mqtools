@@ -27,10 +27,11 @@ class mqtools.PolySeries(
     min_free_gb: float = 0.0,
     max_terms: int = 10000000,
     fugacities: list[sp.Symbol] | None = None,
+    max_mem_gb: float = 0.0,
 ) -> None
 ```
 
-Dictionary-backed sparse multivariate Laurent polynomial power series $\sum_{n=0}^{\text{order}} c_n(\mathbf{x})\, t^n$, where each degree-$n$ coefficient $c_n(\mathbf{x})$ maps integer exponent tuples $(e_1, \dots, e_r) \in \mathbb{Z}^r$ to numerical scalars. Used by the variable-elimination Higgs-branch integrator and fast multivariate plethystic recurrences (`pe`, `pl`, `pef`, `plf`), with safety caps raising `MemoryError` whenever total monomial entries exceed `max_terms` or available system RAM falls below `min_free_gb`.
+Dictionary-backed sparse multivariate Laurent polynomial power series $\sum_{n=0}^{\text{order}} c_n(\mathbf{x})\, t^n$, where each degree-$n$ coefficient $c_n(\mathbf{x})$ maps integer exponent tuples $(e_1, \dots, e_r) \in \mathbb{Z}^r$ to numerical scalars. Used by the variable-elimination Higgs-branch integrator and fast multivariate plethystic recurrences (`pe`, `pl`, `pef`, `plf`), with safety caps raising `MemoryError` whenever total monomial entries exceed `max_terms`, series/delta memory usage exceeds `max_mem_gb`, or available system RAM falls below `min_free_gb`.
 
 #### Parameters
 
@@ -39,6 +40,7 @@ Dictionary-backed sparse multivariate Laurent polynomial power series $\sum_{n=0
 - **`min_free_gb`** (`float`, default `0.0`): Minimum free system RAM threshold in gigabytes enforced by `check_memory()` (`0.0` disables the RAM floor).
 - **`max_terms`** (`int`, default `10000000`): Maximum total monomial count across `coeffs` before raising `MemoryError`.
 - **`fugacities`** (`list[sp.Symbol] | None`, default `None`): Optional symbol list labeling the coordinates of the exponent tuples.
+- **`max_mem_gb`** (`float`, default `0.0`): Maximum process/delta memory allocation cap in gigabytes enforced by `check_memory()` (`0.0` disables the allocation cap).
 
 ```python
 import mqtools as mq
@@ -62,6 +64,7 @@ PolySeries.zero(
     order: int = 10,
     min_free_gb: float = 0.0,
     max_terms: int = 10000000,
+    max_mem_gb: float = 0.0,
 ) -> PolySeries
 
 PolySeries.from_scalar(
@@ -70,6 +73,7 @@ PolySeries.from_scalar(
     order: int = 10,
     min_free_gb: float = 0.0,
     max_terms: int = 10000000,
+    max_mem_gb: float = 0.0,
 ) -> PolySeries
 
 PolySeries.from_sympy(
@@ -80,6 +84,7 @@ PolySeries.from_sympy(
     order: int = 10,
     min_free_gb: float = 0.0,
     max_terms: int = 10000000,
+    max_mem_gb: float = 0.0,
 ) -> PolySeries
 ```
 
@@ -334,7 +339,7 @@ Unified multi-branch entry point dispatching to standard or discrete-wreathed Co
 - **`max_flux`** (`int | dict[int, int] | None`, default `None`): Uniform magnetic flux bound, per-node `{node_id: M_i}` dictionary, or `None` for lacing-scaled bounds on the Coulomb branch.
 - **`decoupling_node`** (`int | bool | None`, default `None`): Gauge node index where an overall $\mathrm{U}(1)$ factor is decoupled in unframed unitary quivers (`False` disables decoupling).
 - **`double_charge`** (`bool`, default `False`): Rescale grading exponents $t \mapsto t^2$ so half-integer conformal dimensions become integers.
-- **`max_mem_gb`**, **`dp_width_threshold`**, **`dp_state_threshold`**, **`force_dfs`**, **`max_terms`**: Memory, cutwidth, state-count, and monomial caps governing Coulomb DP/DFS routing and Higgs `PolySeries` accumulation.
+- **`max_mem_gb`**, **`dp_width_threshold`**, **`dp_state_threshold`**, **`force_dfs`**, **`max_terms`**: Maximum process/delta memory allocation cap (`max_mem_gb`, with `0.0` disabling the cap), cutwidth, state-count, and monomial bounds governing Coulomb DP/DFS routing and Higgs `PolySeries` accumulation.
 - **`num_cpus`** (`int`, default `1`): Number of in-process Numba worker threads (`numba.prange`) used for parallel Coulomb-branch evaluation (see [18. Parallel Hilbert Series Verification](../guides/18_parallel_hilbert_series.md)).
 - **`verbose`** (`bool`, default `False`): Print intermediate variable-elimination progress on the Higgs branch.
 - **`slansky`** (`bool`, default `False`): Use Slansky Dynkin label ordering on Higgs-branch flavor characters.
@@ -350,7 +355,9 @@ Unified multi-branch entry point dispatching to standard or discrete-wreathed Co
 
 #### Raises
 
-- **`ValueError`**: If `branch` is not a recognized branch selector.
+- **`TypeError`**: If `branch` is not a `str`, or `order` / `max_mem_gb` / `num_cpus` has an invalid type.
+- **`ValueError`**: If `branch` is not a recognized branch selector, or `order` / `max_mem_gb` / `num_cpus` is negative or non-finite.
+- **`MemoryError`**: If Coulomb DP/DFS or Higgs `PolySeries` state memory exceeds a positive `max_mem_gb` cap.
 
 ```python
 import mqtools as mq
@@ -737,10 +744,13 @@ mqtools.resum_hilbert_series(
     grading_var: str | sp.Symbol | None = None,
     order: int | float | None = None,
     max_denom_power: int = 50,
+    strict: bool = False,
+    *,
+    warn: bool = True,
 ) -> SeriesResult | None
 ```
 
-Reconstruct a closed rational generating function $P(t) / \prod_i (1 - t^{d_i})^{a_i}$ with palindromic (or anti-palindromic) numerator from a truncated univariate `SeriesResult`, `sp.Expr`, or coefficient sequence, supporting both integer and half-integer $t$-gradings and returning `None` if no palindromic fit exists with $\sum_i a_i \le \text{max\_denom\_power}$. For $\mathbb{C}^2 / \mathbb{Z}_3$ (`1-[3]`), resummation recovers $(1 + t^{3/2}) / ((1 - t)(1 - t^{3/2})) = (1 - t^3) / ((1 - t)(1 - t^{3/2})^2)$.
+Reconstruct a closed rational generating function $P(t) / \prod_i (1 - t^{d_i})^{a_i}$ with palindromic (or anti-palindromic) numerator from a truncated univariate `SeriesResult`, `sp.Expr`, or coefficient sequence, supporting both integer and half-integer $t$-gradings and returning `None` if no palindromic fit exists with $\sum_i a_i \le \text{max\_denom\_power}$. When fewer than two trailing zero orders above $\deg P$ confirm numerator termination, an [`MqtoolsWarning`](core.md#mqtools.MqtoolsWarning) is emitted (controlled by `warn`) and `None` is returned when `strict=True`. For $\mathbb{C}^2 / \mathbb{Z}_3$ (`1-[3]`), resummation recovers $(1 + t^{3/2}) / ((1 - t)(1 - t^{3/2})) = (1 - t^3) / ((1 - t)(1 - t^{3/2})^2)$.
 
 ```python
 import mqtools as mq
@@ -951,15 +961,16 @@ U(1)^2 broken: {0: 1, 2: 2, 4: 3, 6: 4}
 ```python
 mqtools.estimate_hs_complexity(
     quiver: Quiver,
-    max_flux: int | dict[int, int] | None = 10,
+    max_flux: int | dict[int, int] | None = None,
     force_dfs: bool = False,
     decoupling_node: int | bool | None = None,
     dp_width_threshold: int = 5,
     dp_state_threshold: int = 1000000,
+    order: int | float = 10,
 ) -> bool
 ```
 
-Inspect the active-frontier cutwidth, Weyl-box state count, and 64-bit packed key width after bottom-up degree-$1$ leaf peeling on `quiver`, returning `True` when Coulomb-branch routing selects Depth-First Search (DFS) and `False` when it selects Dynamic Programming (DP).
+Inspect the active-frontier cutwidth, Weyl-box state count, and 64-bit packed key width after bottom-up degree-$1$ leaf peeling across both standard edges and multi-node hyperedges on `quiver`, resolving `max_flux=None` via `order` and `quiver.classify_quiver()` and returning `True` when Coulomb-branch routing selects Depth-First Search (DFS) and `False` when it selects Dynamic Programming (DP).
 
 ```python
 import mqtools as mq
@@ -988,6 +999,10 @@ mqtools.find_cut_vertices(
 ```
 
 Return the set of gauge node indices that act as articulation points (cut-vertices) of the gauge subgraph of `quiver` (including multi-node hyperedge adjacency while treating flavor nodes as boundary attachments).
+
+#### Raises
+
+- **`TypeError`**: If `quiver` is not a [`Quiver`](quiver.md#mqtools.Quiver) instance.
 
 ```python
 import mqtools as mq
@@ -1019,7 +1034,11 @@ mqtools.get_best_cut_vertex(
 ) -> int | None
 ```
 
-Identify the gauge cut-vertex whose removal splits `quiver` into the maximum number of disconnected gauge branches, or return `None` when the gauge subgraph has no articulation point.
+Identify the gauge cut-vertex whose removal splits its connected gauge component in `quiver` into the maximum number of disconnected gauge branches, or return `None` when the gauge subgraph has no articulation point.
+
+#### Raises
+
+- **`TypeError`**: If `quiver` is not a [`Quiver`](quiver.md#mqtools.Quiver) instance.
 
 ```python
 import mqtools as mq
@@ -1046,7 +1065,12 @@ mqtools.decompose_branches(
 ) -> list[set[int]]
 ```
 
-Partition `quiver` around `cut_vertex`, returning a list of node-index sets in which each branch contains its gauge component, any flavor nodes attached to those gauge nodes, and the shared `cut_vertex` itself.
+Partition the connected gauge component of `cut_vertex` in `quiver` around `cut_vertex`, returning a list of node-index sets in which each branch contains its gauge component, any flavor nodes attached to those gauge nodes, and the shared `cut_vertex` itself.
+
+#### Raises
+
+- **`TypeError`**: If `quiver` is not a [`Quiver`](quiver.md#mqtools.Quiver) instance.
+- **`ValueError`**: If `cut_vertex` is missing from `quiver.graph` or is a flavor node.
 
 ```python
 import mqtools as mq
@@ -1076,7 +1100,12 @@ mqtools.group_isomorphic_branches(
 ) -> list[tuple[set[int], list[dict[int, int]]]]
 ```
 
-Group structurally identical branch sets returned by `decompose_branches` via directed charge-graph isomorphism (matching node ranks, algebras, global forms, refinement flags, and edge multiplicities), returning `(representative_branch_set, list_of_node_mappings)` pairs so identical legs are evaluated once and raised to multiplicity powers.
+Group isomorphic branch sets returned by `decompose_branches` via directed charge-graph isomorphism (matching node ranks, algebras, global forms, refinement flags, and edge multiplicities), returning `(representative_branch_set, list_of_node_mappings)` pairs so identical legs are evaluated once and raised to multiplicity powers.
+
+#### Raises
+
+- **`TypeError`**: If `quiver` is not a [`Quiver`](quiver.md#mqtools.Quiver) instance.
+- **`ValueError`**: If any branch node index or `cut_vertex` is absent from `quiver.graph`.
 
 ```python
 import mqtools as mq
@@ -1179,7 +1208,7 @@ mqtools.get_dynkin(
 ) -> list[int]
 ```
 
-Return the highest-weight Dynkin label list `[a_1, ..., a_r]` for `irrep` (`"fundamental"`, `"antifundamental"`, or `"adjoint"`) of `(algebra, rank)` in Bourbaki (`slansky=False`) or Slansky (`slansky=True`) node numbering, where `rank` denotes the defining dimension $N$ for `"U"`, the Cartan rank $r$ for two-argument `"A"`..`"G"` / `"SU"` / `"SO"` / `"USp"` calls, or the `irrep` selector when `algebra` is a complete string (`"SU(N)"`, `"SO(M)"`, `"USp(2n)"`, `"E6"`); raises `ValueError` for unsupported `(algebra, rank, irrep)` combinations.
+Return the highest-weight Dynkin label list `[a_1, ..., a_r]` for `irrep` (`"fundamental"`, `"antifundamental"`, or `"adjoint"`) of `(algebra, rank)` in Bourbaki (`slansky=False`) or Slansky (`slansky=True`) node numbering, where `rank` denotes the defining dimension $N$ for two-argument `"U"` and `"SU"` calls, the Cartan rank $r$ for two-argument `"A"`..`"G"` / `"SO"` / `"USp"` calls, or the `irrep` selector when `algebra` is a complete string (`"SU(N)"`, `"SO(M)"`, `"O+(M)"`, `"Pin+(M)"`, `"USp(2n)"`, `"E6"`); raises `ValueError` for unsupported `(algebra, rank, irrep)` combinations.
 
 ```python
 import mqtools as mq
@@ -1214,7 +1243,7 @@ mqtools.higgs_bifundamental_character(
 ) -> SeriesResult
 ```
 
-Evaluate the full hypermultiplet character $\chi_{R_u}^{\mathfrak{g}_u}(\mathbf{u})\, \chi_{\bar{R}_v}^{\mathfrak{g}_v}(\mathbf{v}) + \chi_{\bar{R}_u}^{\mathfrak{g}_u}(\mathbf{u})\, \chi_{R_v}^{\mathfrak{g}_v}(\mathbf{v})$ as a [`SeriesResult`](series_result.md#mqtools.SeriesResult), supporting the 6-argument form `(u_alg, u_hw, v_alg, v_hw, u_fugs, v_fugs)`, the 4-argument shorthand `(u_alg, v_alg, u_fugs, v_fugs)` with fundamental endpoints, and unrefined `1` specializations.
+Evaluate the full hypermultiplet character $\chi_{R_u}^{\mathfrak{g}_u}(\mathbf{u})\, \chi_{\bar{R}_v}^{\mathfrak{g}_v}(\mathbf{v}) + \chi_{\bar{R}_u}^{\mathfrak{g}_u}(\mathbf{u})\, \chi_{R_v}^{\mathfrak{g}_v}(\mathbf{v})$ as a [`SeriesResult`](series_result.md#mqtools.SeriesResult), supporting the 6-argument form `(u_alg, u_hw, v_alg, v_hw, u_fugs, v_fugs)`, the 4-argument shorthand `(u_alg, v_alg, u_fugs, v_fugs)` with fundamental endpoints, and unrefined `1` specializations; raises `ValueError` when `v_algebra` is omitted.
 
 ```python
 import mqtools as mq

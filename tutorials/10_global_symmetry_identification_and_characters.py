@@ -102,11 +102,13 @@ chi_a2_fund  # noqa: B018
 # \tag{3}
 # $$
 # `identify_algebra` tests candidate symmetries across four depths: Depth 1
-# inspects the connected Dynkin diagram of balanced gauge nodes ($e_i = 0$,
-# e.g., $\hat{D}_4 \to \mathfrak{d}_4$), while Depth 2 resolves disconnected
-# balanced subgraphs and abelian $\mathfrak{u}(1)$ factors from overbalanced
-# nodes (e.g., `1 - 2 - 3([6])` $\to \mathfrak{a}_2 \oplus \mathfrak{u}(1)$),
-# validating higher-order $t^k$ coefficients via `character_decomposition`.
+# tests single simple Lie algebras matching the spin-$1$ dimension and rank
+# (such as balanced $\hat{D}_4 \to \mathfrak{d}_4$), while Depth 2 tests
+# semisimple and reductive direct sums matching dimension and rank (such as
+# disconnected balanced subgraphs plus overbalanced $\mathfrak{u}(1)$ nodes in
+# `1 - 2 - 3([6])` $\to \mathfrak{a}_2 \oplus \mathfrak{u}(1)$, using `nodes`
+# to bound the maximal flavor rank), validating higher-order $t^k$ coefficients
+# via `character_decomposition`.
 
 # %%
 q_d4 = mqtools.affine_dynkin_quiver("D4")
@@ -141,21 +143,24 @@ mqtools.plot_quivers(
 match_comp  # noqa: B018
 
 # %% [markdown]
-# ## 4. Subalgebra Branching (Depth 3) and Blind Spin-1 Searches (Depth 4)
+# ## 4. Subalgebra Branching (Depth 3) and Unrefined Searches (Depth 4)
 #
 # When diagram folding or discrete gauging leaves fewer active fugacities than
 # $\operatorname{rank}(\mathfrak{g}_F)$, Depth 3 runs a bounded breadth-first
 # search ($\le 64$ visited subalgebra nodes, depth $\le 5$) over maximal
-# regular and special embeddings. When no quiver topology is supplied
-# (`nodes=None`), Depth 4 performs a blind scan over all reductive Lie algebras
-# matching the fugacity rank and spin-$1$ constant term (`return_all=True`).
+# regular and special embeddings. When fugacities are specialized or unrefined
+# ($k < \operatorname{rank}(\mathfrak{g}_F)$ or $k = 0$), Depth 4 searches
+# partial fugacity specializations and reductive dimension partitions
+# (`unrefinement=True`, `return_all=True`).
 
 # %%
 print("Maximal subalgebras of D4:", mqtools.get_subalgebras("D4"))
 
-blind_matches = mqtools.identify_algebra(hs_comp[1], depth=4, return_all=True)
+blind_matches = mqtools.identify_algebra(
+    hs_comp.unrefine()[1], depth=4, return_all=True, warn=False
+)
 print(
-    "Depth 4 blind matches on isolated spin-1 polynomial:",
+    "Depth 4 unrefined matches on spin-1 dimension d=9:",
     [(m.algebra, m.depth) for m in blind_matches],
 )
 top_blind = blind_matches[0]

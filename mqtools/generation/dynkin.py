@@ -99,7 +99,7 @@ def _format_catalog_summary(title: str, items: list[tuple[str, Quiver]]) -> str:
         hb_str = "N/A" if hb_val is None else str(hb_val)
         lines.append(
             f"{idx:>3}  {name:<16} {q.n:>5} "
-            f"{q.dim_cb():>6} {hb_str:>6}  {q.classify_quiver():<6}"
+            f"{q.dim_cb:>6} {hb_str:>6}  {q.classify_quiver():<6}"
         )
     return "\n".join(lines)
 
@@ -142,7 +142,7 @@ def _format_catalog_html(
             f"<td style='padding:2px 8px;text-align:right'>{idx}</td>"
             f"<td style='padding:2px 8px'><code>{esc_name}</code></td>"
             f"<td style='padding:2px 8px;text-align:right'>{q.n}</td>"
-            f"<td style='padding:2px 8px;text-align:right'>{q.dim_cb()}</td>"
+            f"<td style='padding:2px 8px;text-align:right'>{q.dim_cb}</td>"
             f"<td style='padding:2px 8px;text-align:right'>{hb_str}</td>"
             f"<td style='padding:2px 8px'>{status}</td>"
             "</tr>"
@@ -249,6 +249,162 @@ def _resolve_dynkin_spec(
     return series, rk, k
 
 
+def _validate_catalog_init_args(
+    rank_limit: int | None,
+    rank_algebra: int | None,
+    min_hb: object,
+    max_hb: int | None,
+    min_cb: int | None,
+    max_cb: int | None,
+    algebra: object,
+    *,
+    default_rank: int,
+) -> tuple[
+    int,
+    int | None,
+    int | None,
+    int | None,
+    int | None,
+    str | list[str] | None,
+]:
+    """Validate and normalize catalog constructor arguments eagerly.
+
+    Args:
+        rank_limit (int | None): Optional maximum Cartan rank.
+        rank_algebra (int | None): Legacy alias for `rank_limit`.
+        min_hb (object): Optional minimum Higgs branch dimension (or positional
+            shorthand for `algebra`).
+        max_hb (int | None): Optional maximum Higgs branch dimension.
+        min_cb (int | None): Optional minimum Coulomb branch dimension.
+        max_cb (int | None): Optional maximum Coulomb branch dimension.
+        algebra (object): Optional algebra family or label filter.
+        default_rank (int): Default `rank_limit` when omitted.
+
+    Returns:
+        tuple: Validated `(rank_limit, min_hb, max_hb, min_cb, max_cb,
+        algebra)`.
+
+    Raises:
+        TypeError: If any argument has an unsupported type.
+        ValueError: If `rank_limit < 1`, bounds are inverted (`min > max`), or
+            `algebra` contains empty strings.
+    """
+    if isinstance(min_hb, (str, list, tuple)) and algebra is None:
+        if isinstance(min_hb, str):
+            algebra = min_hb
+        else:
+            if not all(isinstance(s, str) for s in min_hb):
+                raise TypeError(
+                    "Positional algebra sequence must contain only str "
+                    f"elements, got {min_hb!r}."
+                )
+            algebra = list(min_hb)
+        min_hb = None
+
+    if rank_algebra is not None:
+        if isinstance(rank_algebra, bool) or not isinstance(rank_algebra, int):
+            raise TypeError(
+                "rank_algebra must be an integer >= 1, "
+                f"got {type(rank_algebra).__name__}: {rank_algebra!r}."
+            )
+        if rank_algebra < 1:
+            raise ValueError(
+                f"rank_algebra must be >= 1, got {rank_algebra}."
+            )
+
+    if rank_limit is not None:
+        if isinstance(rank_limit, bool) or not isinstance(rank_limit, int):
+            raise TypeError(
+                "rank_limit must be an integer >= 1, "
+                f"got {type(rank_limit).__name__}: {rank_limit!r}."
+            )
+        if rank_limit < 1:
+            raise ValueError(f"rank_limit must be >= 1, got {rank_limit}.")
+        eff_rank = rank_limit
+    else:
+        eff_rank = default_rank if rank_algebra is None else rank_algebra
+
+    def _chk_opt_int(val: object, nm: str) -> int | None:
+        """Validate an optional non-boolean integer bound.
+
+        Args:
+            val (object): Candidate integer bound or `None`.
+            nm (str): Parameter name for error diagnostics.
+
+        Returns:
+            int | None: Validated integer bound or `None`.
+
+        Raises:
+            TypeError: If `val` is a `bool` or non-integer object.
+        """
+        if val is None:
+            return None
+        if isinstance(val, bool) or not isinstance(val, int):
+            raise TypeError(
+                f"{nm} must be an integer or None, "
+                f"got {type(val).__name__}: {val!r}."
+            )
+        return val
+
+    eff_min_hb = _chk_opt_int(min_hb, "min_hb")
+    eff_max_hb = _chk_opt_int(max_hb, "max_hb")
+    eff_min_cb = _chk_opt_int(min_cb, "min_cb")
+    eff_max_cb = _chk_opt_int(max_cb, "max_cb")
+
+    if (
+        eff_min_hb is not None
+        and eff_max_hb is not None
+        and eff_min_hb > eff_max_hb
+    ):
+        raise ValueError(
+            f"min_hb ({eff_min_hb}) must be <= max_hb ({eff_max_hb})."
+        )
+    if (
+        eff_min_cb is not None
+        and eff_max_cb is not None
+        and eff_min_cb > eff_max_cb
+    ):
+        raise ValueError(
+            f"min_cb ({eff_min_cb}) must be <= max_cb ({eff_max_cb})."
+        )
+
+    eff_alg: str | list[str] | None
+    if algebra is None:
+        eff_alg = None
+    elif isinstance(algebra, str):
+        if not algebra.strip():
+            raise ValueError("algebra string cannot be empty.")
+        eff_alg = algebra
+    elif isinstance(algebra, (list, tuple, set, frozenset)):
+        alg_list: list[str] = []
+        for item in algebra:
+            if not isinstance(item, str):
+                raise TypeError(
+                    "algebra sequence elements must be strings, "
+                    f"got {type(item).__name__}: {item!r}."
+                )
+            if not item.strip():
+                raise ValueError(
+                    "algebra sequence cannot contain empty strings."
+                )
+            alg_list.append(item)
+        eff_alg = alg_list
+    else:
+        raise TypeError(
+            "algebra must be a str, sequence of str, or None, "
+            f"got {type(algebra).__name__}: {algebra!r}."
+        )
+
+    return (
+        eff_rank,
+        eff_min_hb,
+        eff_max_hb,
+        eff_min_cb,
+        eff_max_cb,
+        eff_alg,
+    )
+
+
 class AffineDynkinQuivers:
     """Database of Affine Dynkin Quivers up to a given algebra rank.
 
@@ -284,18 +440,24 @@ class AffineDynkinQuivers:
                 Weisfeiler-Lehman hashes.
             rank_algebra (int | None, optional): Alias for `rank_limit`.
         """
-        if isinstance(min_hb, (str, list)) and algebra is None:
-            algebra = min_hb
-            min_hb = None
-        if rank_limit is None:
-            rank_limit = 8 if rank_algebra is None else rank_algebra
-        self.rank_limit = rank_limit
-        self.min_hb = min_hb
-        self.max_hb = max_hb
-        self.min_cb = min_cb
-        self.max_cb = max_cb
-        self.algebra = algebra
-        self.unique = unique
+        (
+            self.rank_limit,
+            self.min_hb,
+            self.max_hb,
+            self.min_cb,
+            self.max_cb,
+            self.algebra,
+        ) = _validate_catalog_init_args(
+            rank_limit,
+            rank_algebra,
+            min_hb,
+            max_hb,
+            min_cb,
+            max_cb,
+            algebra,
+            default_rank=8,
+        )
+        self.unique = bool(unique)
 
     @property
     def rank_algebra(self) -> int:
@@ -311,11 +473,23 @@ class AffineDynkinQuivers:
         """Generate the affine Dynkin quiver of type A.
 
         Args:
-            n (int): The rank of the algebra.
+            n (int): The rank of the algebra (`n >= 1`).
 
         Returns:
             Quiver: The quiver object corresponding to A_n^(1).
+
+        Raises:
+            TypeError: If `n` is not an integer.
+            ValueError: If `n < 1`.
         """
+        if isinstance(n, bool) or not isinstance(n, int):
+            raise TypeError(
+                f"n must be an integer >= 1, got {type(n).__name__}: {n!r}."
+            )
+        if n < 1:
+            raise ValueError(
+                f"n must be >= 1 for affine A_n^(1) quiver, got {n}."
+            )
         if n == 1:
             nodes = [QuiverNode(rank=1), QuiverNode(rank=1)]
             edges = [(0, 1, 2)]
@@ -572,7 +746,7 @@ class AffineDynkinQuivers:
             if self.max_hb is not None and hb > self.max_hb:
                 return
         if self.min_cb is not None or self.max_cb is not None:
-            cb = quiver.dim_cb()
+            cb = int(quiver.dim_cb)
             if self.min_cb is not None and cb < self.min_cb:
                 return
             if self.max_cb is not None and cb > self.max_cb:
@@ -835,18 +1009,24 @@ class DynkinDiagram:
                 to every node of each finite Dynkin quiver instead of dual Kac
                 comarks. Defaults to `False`.
         """
-        if isinstance(min_hb, (str, list)) and algebra is None:
-            algebra = min_hb
-            min_hb = None
-        if rank_limit is None:
-            rank_limit = 8 if rank_algebra is None else rank_algebra
-        self.rank_limit = rank_limit
-        self.min_hb = min_hb
-        self.max_hb = max_hb
-        self.min_cb = min_cb
-        self.max_cb = max_cb
-        self.algebra = algebra
-        self.unique = unique
+        (
+            self.rank_limit,
+            self.min_hb,
+            self.max_hb,
+            self.min_cb,
+            self.max_cb,
+            self.algebra,
+        ) = _validate_catalog_init_args(
+            rank_limit,
+            rank_algebra,
+            min_hb,
+            max_hb,
+            min_cb,
+            max_cb,
+            algebra,
+            default_rank=8,
+        )
+        self.unique = bool(unique)
         self.unit_ranks = bool(unit_ranks)
 
     @property
@@ -905,14 +1085,26 @@ class DynkinDiagram:
         """Generate the finite Dynkin quiver of type A.
 
         Args:
-            n (int): The rank of the algebra.
+            n (int): The rank of the algebra (`n >= 1`).
             unit_ranks (bool, optional): Compatibility flag; type `A_n` nodes
                 always have unit comark `1`. Defaults to `False`.
 
         Returns:
             Quiver: The quiver object corresponding to A_n.
+
+        Raises:
+            TypeError: If `n` is not an integer.
+            ValueError: If `n < 1`.
         """
         _ = unit_ranks
+        if isinstance(n, bool) or not isinstance(n, int):
+            raise TypeError(
+                f"n must be an integer >= 1, got {type(n).__name__}: {n!r}."
+            )
+        if n < 1:
+            raise ValueError(
+                f"n must be >= 1 for finite A_n quiver, got {n}."
+            )
         # Finite A_n is a line of n nodes, ranks all 1
         nodes = [QuiverNode(rank=1) for _ in range(n)]
         edges = [(i, i + 1, 1) for i in range(n - 1)]
@@ -1205,7 +1397,7 @@ class DynkinDiagram:
                 if self.max_hb is not None and hb > self.max_hb:
                     continue
             if need_cb:
-                cb = q.dim_cb()
+                cb = int(q.dim_cb)
                 if self.min_cb is not None and cb < self.min_cb:
                     continue
                 if self.max_cb is not None and cb > self.max_cb:

@@ -1,6 +1,7 @@
 """Lie algebra characters, weight systems, Haar measure, and representations."""
 
 import itertools
+import math
 import random
 from collections import deque
 from typing import Any
@@ -848,11 +849,11 @@ def monomial_coefficient(expr, fugacities, exponents=None):
 def highest_weights_from(
     expr, fugacities=None, algebra="A", slansky: bool = False
 ):
-    """Identify highest weights of character polynomial for a Lie algebra.
+    """Extract highest weights of all irreducible summands in a character.
 
-    Identifies the highest weights of the character polynomial `expr` for the
-    specified `algebra`. It extracts all weight vectors and determines the
-    maximal elements under the partial ordering induced by the simple roots.
+    Decomposes the character polynomial `expr` into irreducible characters of
+    `algebra` via `character_decomposition` and returns the distinct dominant
+    highest-weight `HighestWeight` tuples appearing with non-zero multiplicity.
 
     Args:
         expr (sp.Expr | SeriesResult): Character polynomial expanded in
@@ -866,7 +867,8 @@ def highest_weights_from(
             Defaults to False.
 
     Returns:
-        list[tuple[int, ...]]: Dominant highest-weight Dynkin tuples.
+        list[HighestWeight]: Dominant highest-weight tuples of all irreducible
+        constituents in `character_decomposition(expr, ...)`.
     """
     return list(
         character_decomposition(
@@ -959,13 +961,27 @@ def character_decomposition(
         RepSum: Mapping from highest weights to multiplicities.
 
     Raises:
-        ValueError: If `expr` cannot be completely decomposed into irreducible
-            characters of `algebra`.
+        TypeError: If `max_iter` is not an integer or `None`.
+        ValueError: If `max_iter < 0` or if `expr` cannot be decomposed into
+            irreducible characters of `algebra`.
     """
+    import numbers
     import re
 
     from mqtools.hilbert_series.result import SeriesResult
     from mqtools.liealgebras.tensor_products import RepSum
+
+    if max_iter is not None:
+        if isinstance(max_iter, bool) or not isinstance(
+            max_iter, numbers.Integral
+        ):
+            raise TypeError(
+                f"max_iter must be a non-negative integer or None, got "
+                f"{max_iter!r}."
+            )
+        max_iter = int(max_iter)
+        if max_iter < 0:
+            raise ValueError(f"max_iter must be >= 0, got {max_iter}.")
 
     if isinstance(expr, (str, RootSpace)) and fugacities is not None:
         expr, fugacities = fugacities, expr
@@ -1201,6 +1217,17 @@ def character_decomposition(
         iteration += 1
 
     if poly_dict:
+        if max_iter is not None and iteration >= max_iter:
+            from mqtools.utils import _emit_user_warning
+
+            _emit_user_warning(
+                f"character_decomposition reached max_iter={max_iter} on "
+                f"'{rs.algebra}' with {len(poly_dict)} undecomposed weight "
+                "term(s) remaining; returning partial RepSum.",
+                warn=True,
+                stacklevel=2,
+            )
+            return RepSum(rs, chars)
         raise ValueError(
             f"Cannot decompose character into representations of "
             f"'{rs.algebra}': undecomposed weight remainder {poly_dict}."
@@ -1828,6 +1855,15 @@ class AlgebraMatch(dict):
         return self.get("inverse_map", {})
 
     @property
+    def source_fugacities(self) -> list:
+        """Returns the source fugacity symbols.
+
+        Returns:
+            list: Ordered source fugacity symbols.
+        """
+        return self.get("source_fugacities", [])
+
+    @property
     def target_fugacities(self) -> list:
         """Returns the target fugacity symbols.
 
@@ -1893,13 +1929,18 @@ class AlgebraMatch(dict):
                 f"the specialization map match.inverse_map is non-invertible."
             )
 
-    def rewrite(self, series: object = None) -> object:
+    def rewrite(
+        self, series: object = None, *, slansky: bool = False
+    ) -> object:
         """Rewrites `series` in terms of the identified root-space basis.
 
         Args:
             series (object, optional): Symbolic expression or `SeriesResult` to
                 rewrite in the target fugacity basis. Defaults to the bound
                 series when obtained from `SeriesResult.identify_algebra`.
+            slansky (bool, optional): If `True`, permutes target simple-root
+                fugacities from Bourbaki into Slansky Dynkin node order for
+                `self.manifest_algebra`. Defaults to `False`.
 
         Returns:
             object: Rewritten `SeriesResult` or symbolic expression.
@@ -1909,7 +1950,9 @@ class AlgebraMatch(dict):
                 or if `self` is a non-invertible partial specialization or
                 orthosymplectic Z_2 match.
         """
+        from mqtools.hilbert_series.result import SeriesResult
         from mqtools.hilbert_series.utils.utils import rewrite_in_fugacities
+        from mqtools.liealgebras.properties import get_slansky_permutation
 
         self._require_invertible_torus_map()
         tgt = self._series if series is None else series
@@ -1917,7 +1960,25 @@ class AlgebraMatch(dict):
             raise ValueError(
                 "Please pass 'series' to AlgebraMatch.rewrite(series)."
             )
-        return rewrite_in_fugacities(tgt, self)
+        rew = rewrite_in_fugacities(tgt, self)
+        if not slansky:
+            return rew
+        t_fugs = list(self.target_fugacities)
+        perm = get_slansky_permutation(self.manifest_algebra)
+        if len(t_fugs) != len(perm):
+            return rew
+        perm_sub = {t_fugs[perm[i]]: t_fugs[i] for i in range(len(perm))}
+        if isinstance(rew, SeriesResult):
+            return rew._clone(rew.expr.xreplace(perm_sub), slansky=True)
+        if isinstance(rew, list):
+            return [
+                e.xreplace(perm_sub) if hasattr(e, "xreplace") else e
+                for e in rew
+            ]
+        return rew.xreplace(perm_sub) if hasattr(rew, "xreplace") else rew
+
+    rewrite_series = rewrite
+    rewrite_in_fugacities = rewrite
 
     def decompose(self, series: object = None, **kwargs: object) -> object:
         """Rewrites `series` in the identified basis and decomposes characters.
@@ -1927,13 +1988,23 @@ class AlgebraMatch(dict):
                 rewrite and decompose into irreducible representations of
                 `self.manifest_algebra`. Defaults to the bound series.
             **kwargs (object): Optional keyword arguments forwarded to
-                `SeriesResult.decompose`.
+                `SeriesResult.decompose` (or `character_decomposition`).
 
         Returns:
-            object: Decomposed `SeriesResult` or list of representation sums.
+            object: Decomposed `SeriesResult`, `RepSum`, or list of
+            representation sums.
         """
-        rewritten = self.rewrite(series)
-        return rewritten.decompose(self.manifest_algebra, **kwargs)
+        use_sl = bool(kwargs.get("slansky", False))
+        rewritten = self.rewrite(series, slansky=use_sl)
+        if hasattr(rewritten, "decompose"):
+            return rewritten.decompose(self.manifest_algebra, **kwargs)
+        return character_decomposition(
+            rewritten,
+            fugacities=list(self.target_fugacities),
+            algebra=self.manifest_algebra,
+            slansky=use_sl,
+            max_iter=kwargs.get("max_iter"),  # type-checked inside
+        )
 
     character_decomposition = decompose
     decompose_characters = decompose
@@ -1951,7 +2022,8 @@ class AlgebraMatch(dict):
         Returns:
             object: Highest Weight Generating `SeriesResult`.
         """
-        rewritten = self.rewrite(series)
+        use_sl = bool(kwargs.get("slansky", False))
+        rewritten = self.rewrite(series, slansky=use_sl)
         return rewritten.to_hwg(self.manifest_algebra, **kwargs)
 
     def _repr_latex_(self) -> str:
@@ -2514,6 +2586,9 @@ def _is_orthosymplectic_quiver(nodes: Any) -> bool:
     return False
 
 
+_OSP_NOT_APPLICABLE = object()
+
+
 def _identify_algebra_orthosymplectic(
     expr: sp.Expr,
     vars_source_found: list[sp.Symbol],
@@ -2543,45 +2618,46 @@ def _identify_algebra_orthosymplectic(
             Defaults to `False`.
 
     Returns:
-        AlgebraMatch | list[AlgebraMatch] | str | None: Primary `AlgebraMatch`
-        (with `.candidates` populated), list of `AlgebraMatch` instances if
-        `return_all=True`, `"No match found"` (or `[]`) if no decomposition
-        exists, or `None` if `expr` is not a Z_2-graded linear polynomial.
+        AlgebraMatch | list[AlgebraMatch] | object | None: Primary
+        `AlgebraMatch` (with `.candidates` populated), list of `AlgebraMatch`
+        instances if `return_all=True`, `None` (or `[]`) if no Z_2-graded
+        decomposition exists, or `_OSP_NOT_APPLICABLE` if `expr` is not a
+        Z_2-graded linear polynomial.
     """
     import math
 
     from mqtools.hilbert_series.utils.utils import omega_z2_replace
 
     if len(vars_source_found) > 1:
-        return None
+        return _OSP_NOT_APPLICABLE
 
     w_sym = vars_source_found[0] if vars_source_found else sp.Symbol("w")
     z2_res = omega_z2_replace(expr, w_sym)
     reduced = sp.expand(z2_res.expr if hasattr(z2_res, "expr") else z2_res)
     other_syms = getattr(reduced, "free_symbols", set()) - {w_sym}
     if other_syms:
-        return None
+        return _OSP_NOT_APPLICABLE
 
     c0_expr = reduced.subs(w_sym, 0)
     c1_expr = sp.expand(reduced - c0_expr).coeff(w_sym, 1)
     if sp.expand(c0_expr + c1_expr * w_sym - reduced) != 0:
-        return None
+        return _OSP_NOT_APPLICABLE
 
     try:
         d_plus = int(round(float(c0_expr)))
         d_minus = int(round(float(c1_expr)))
     except (TypeError, ValueError):
-        return None
+        return _OSP_NOT_APPLICABLE
 
     if (
         abs(float(c0_expr) - d_plus) > 1e-9
         or abs(float(c1_expr) - d_minus) > 1e-9
     ):
-        return None
+        return _OSP_NOT_APPLICABLE
 
     d = d_plus + d_minus
     if d <= 0 or d_plus <= 0 or d_minus < 0:
-        return [] if return_all else "No match found"
+        return [] if return_all else None
 
     prefer_simply_laced = True
     has_u1_nodes = True
@@ -2697,7 +2773,7 @@ def _identify_algebra_orthosymplectic(
     _backtrack(0, 0, 0, 0, [])
 
     if not matches:
-        return [] if return_all else "No match found"
+        return [] if return_all else None
 
     ranked: list[
         tuple[
@@ -2915,10 +2991,11 @@ def identify_algebra(
             character validation. Defaults to `True`.
 
     Returns:
-        dict or list[dict] or str: Match dictionary containing algebra
-        classification, target coordinate mapping, and branching metadata,
-        or a list of such dictionaries if `return_all=True`. Returns
-        `"No match found"` (or empty list) if unmatched.
+        AlgebraMatch | list[AlgebraMatch] | None: `AlgebraMatch` dictionary
+        containing algebra classification, target coordinate mapping, and
+        branching metadata, or a list of `AlgebraMatch` dictionaries if
+        `return_all=True`. Returns `None` (or `[]` when `return_all=True`) if
+        unmatched.
 
     Raises:
         TypeError: If `expr` is a dictionary, sequence, or unsupported type.
@@ -3034,11 +3111,8 @@ def identify_algebra(
             return_all=return_all,
             verbose=verbose,
         )
-        if osp_res is not None:
+        if osp_res is not _OSP_NOT_APPLICABLE:
             return osp_res
-
-    if k == 0:
-        return [] if return_all else "No match found"
 
     if (
         k == 1
@@ -3059,7 +3133,7 @@ def identify_algebra(
             return_all=return_all,
             verbose=verbose,
         )
-        if osp_res is not None:
+        if osp_res is not _OSP_NOT_APPLICABLE:
             return osp_res
 
     # Dimension evaluation: d = chi(1, ..., 1)
@@ -3077,7 +3151,7 @@ def identify_algebra(
     if d <= 0:
         if verbose:
             print(f"Error: Evaluated dimension is non-positive (d={d}).")
-        return [] if return_all else "No match found"
+        return [] if return_all else None
 
     if verbose:
         print(f"Input Source Rank (found): {k} | Dimension: {d}")
@@ -3097,6 +3171,85 @@ def identify_algebra(
     else:
         max_rank = max(k + 4, 8)
         max_u1 = 4
+
+    if k == 0:
+        if depth < 4:
+            return [] if return_all else None
+        unrefined_cands = find_lie_algebras_by_dimension(
+            d,
+            include_u1=True,
+            allow_combinations=True,
+            max_rank=max_rank,
+            max_u1=max_u1,
+        )
+        if not unrefined_cands:
+            return [] if return_all else None
+
+        def _unrefined_sort_key(alg_s: str) -> tuple[int, int, int, str]:
+            """Sort unrefined `k == 0` candidates by minimal factor count.
+
+            Args:
+                alg_s (str): Candidate reductive Lie algebra string.
+
+            Returns:
+                tuple[int, int, int, str]: `(n_factors, u1_count, -rank, alg)`.
+            """
+            parts = [p.strip() for p in alg_s.split("+") if p.strip()]
+            return (
+                len(parts),
+                parts.count("U1"),
+                -rank_of(alg_s),
+                alg_s,
+            )
+
+        unrefined_cands.sort(key=_unrefined_sort_key)
+        cand_summaries_k0 = [
+            {"algebra": c_s, "manifest_algebra": c_s, "dimension": d}
+            for c_s in unrefined_cands
+        ]
+        k0_matches: list[AlgebraMatch] = []
+        for c_s in unrefined_cands:
+            r_tot = rank_of(c_s)
+            if target_fugacities and len(target_fugacities) >= r_tot:
+                t_vars_k0 = [
+                    sp.Symbol(v) if isinstance(v, str) else v
+                    for v in target_fugacities[:r_tot]
+                ]
+            else:
+                t_vars_k0 = [sp.Symbol(f"y{i + 1}") for i in range(r_tot)]
+            spec_k0 = dict.fromkeys(t_vars_k0, sp.Integer(1))
+            k0_matches.append(
+                AlgebraMatch(
+                    {
+                        "config": c_s,
+                        "subalgebra": c_s,
+                        "manifest_algebra": c_s,
+                        "parent": c_s,
+                        "mapping": {},
+                        "inverse_map": spec_k0,
+                        "specialization_map": spec_k0,
+                        "non_invertible_specialization": True,
+                        "depth": 4,
+                        "unrefinement": True,
+                        "candidates": cand_summaries_k0,
+                    },
+                    source_fugacities=[],
+                    target_fugacities=t_vars_k0,
+                )
+            )
+            if not return_all:
+                break
+        from mqtools.utils import _emit_user_warning
+
+        _emit_user_warning(
+            f"identify_algebra Depth 4 matched unrefined dimension d={d} "
+            f"(`unrefinement=True`) across {len(unrefined_cands)} candidate "
+            "algebra(s); pass refined Cartan fugacities or return_all=True "
+            "to disambiguate.",
+            warn=warn,
+            stacklevel=2,
+        )
+        return k0_matches if return_all else k0_matches[0]
 
     # Target variable normalization
     if target_fugacities is None or (
@@ -3783,7 +3936,10 @@ def identify_algebra(
                     if f_num is not None and n_poly is not None:
                         num_vals = [it[1] for it in p_items]
                         try:
-                            if abs(f_num(*num_vals) - n_poly) > 1e-4:
+                            f_val = float(f_num(*num_vals))
+                            if math.isfinite(f_val) and not math.isclose(
+                                f_val, n_poly, rel_tol=1e-9, abs_tol=1e-4
+                            ):
                                 continue
                         except (
                             TypeError,
@@ -3927,4 +4083,4 @@ def identify_algebra(
             )
         return successful_matches if return_all else successful_matches[0]
 
-    return [] if return_all else "No match found"
+    return [] if return_all else None

@@ -162,7 +162,7 @@ twist=2, s=(0, 0, 0, 0, 1) | fixed=C4      | grading=(36, 42)
 
 ### 3.2 Direct Kac Coordinates & $\mathrm{Aut}(\mathfrak{g})$ vs. $\mathrm{Inn}(\mathfrak{g})$ Conjugacy
 
-[`mq.kac_automorphism`](../reference/lie_algebras.md#mqtools.kac_automorphism) constructs a single [`KacAutomorphism`](../reference/lie_algebras.md#mqtools.KacAutomorphism) from its Kac label tuple. By default, `kac_automorphisms(..., conjugacy="aut")` folds Kac tuples by full symmetries of $\mathrm{Aut}(\mathfrak{g}^{(\ell)})$, whereas `conjugacy="inn"` folds only by inner minuscule shifts $\Omega(\mathfrak{g})$, separating outer-conjugate spinor and cospinor involutions in $D_4$.
+[`mq.kac_automorphism`](../reference/lie_algebras.md#mqtools.kac_automorphism) constructs a single [`KacAutomorphism`](../reference/lie_algebras.md#mqtools.KacAutomorphism) from its Kac label tuple. By default, `kac_automorphisms(..., conjugacy="aut")` folds Kac tuples by full symmetries of $\mathrm{Aut}(\mathfrak{g}^{(\ell)})$, whereas `conjugacy="inn"` folds untwisted ($\ell = 1$) tuples only by inner minuscule shifts $\Omega(\mathfrak{g})$ (separating all four inner order-$2$ classes in $D_4$, while for $\ell > 1$ it classifies classes within the canonical pinned outer coset $D_4^{(2)}$ rather than enumerating all three $\mathrm{Out}(D_4) \cong S_3$ involution cosets).
 
 ```python
 import mqtools as mq
@@ -225,7 +225,7 @@ order=24 | inner=False | fixed_dim= 8 | fixed_alg=A2
 
 ### 4.2 Matching Wreathed Coulomb Branch Currents to $\mathfrak{g}^\Gamma$
 
-Passing `quiver=q` to [`hom.fixed_point_subalgebra(subgroup, quiver=q)`](../reference/lie_algebras.md#mqtools.AffineDiagramHomomorphism.fixed_point_subalgebra) aligns the quiver node indices with the affine diagram (and accounts for rank-$k$ symmetric product modes on permuted legs), matching the $\mathcal{O}(t^1)$ spin-$1$ current count in the wreathed Coulomb branch [`SeriesResult`](../reference/series_result.md#mqtools.SeriesResult) across $D_4 \to B_3 \to G_2 \to A_2$.
+Passing `quiver=q` to [`hom.fixed_point_subalgebra(subgroup, quiver=q)`](../reference/lie_algebras.md#mqtools.AffineDiagramHomomorphism.fixed_point_subalgebra) aligns the quiver node indices with the affine diagram so that `(4)` matches the $\mathcal{O}(t^1)$ spin-$1$ current count of unframed minimal ($k = 1$) ADE affine Dynkin quivers $\mathfrak{g}^{(1)} \rtimes \Gamma$ across $D_4 \to B_3 \to G_2 \to A_2$.
 
 ```python
 import mqtools as mq

@@ -137,6 +137,26 @@ def _canonicalize_algebra_token(
     return s
 
 
+def _require_int_not_bool(value: Any, name: str) -> int:
+    """Validate that `value` is an integer and not a boolean.
+
+    Args:
+        value (Any): Candidate integer parameter.
+        name (str): Parameter name for error reporting.
+
+    Returns:
+        int: Coerced Python `int`.
+
+    Raises:
+        TypeError: If `value` is a `bool` or not an integer.
+    """
+    if isinstance(value, bool) or not isinstance(value, (int, np.integer)):
+        raise TypeError(
+            f"{name} must be an integer, got {type(value).__name__}: {value!r}"
+        )
+    return int(value)
+
+
 def _resolve_algebra_rank_n(
     algebra: str,
     rank: int | None,
@@ -168,9 +188,17 @@ def _resolve_algebra_rank_n(
         `(algebra, rank, epsilon, global_form, discrete_theta)`.
 
     Raises:
+        TypeError: If `rank`, `N`, or `epsilon` is a `bool` or non-integer.
         ValueError: If the algebra or global form is unsupported or parameters
             conflict.
     """
+    if rank is not None:
+        rank = _require_int_not_bool(rank, "rank")
+    if N is not None:
+        N = _require_int_not_bool(N, "N")
+    if epsilon is not None:
+        epsilon = _require_int_not_bool(epsilon, "epsilon")
+
     norm_theta = _normalize_discrete_theta(discrete_theta)
     algebra = _canonicalize_algebra_token(algebra, rank, N)
     if algebra not in _ALLOWED_ALGEBRAS:
@@ -200,6 +228,12 @@ def _resolve_algebra_rank_n(
             resolved_gf = algebra
         algebra = "SO"
 
+    if norm_theta is not None and algebra != "SO":
+        raise ValueError(
+            f"discrete_theta={discrete_theta!r} is only supported on "
+            f"orthogonal ('SO'/'O'/'Pin') nodes, got algebra={algebra!r}."
+        )
+
     if resolved_gf is not None:
         if algebra == "SO":
             if resolved_gf not in _ALL_ORTHO_GLOBAL_FORMS:
@@ -211,18 +245,27 @@ def _resolve_algebra_rank_n(
                 resolved_gf = None
             elif resolved_gf == "Pin":
                 resolved_gf = "Pin-" if norm_theta == "-" else "Pin+"
-            elif resolved_gf in ("O", "O+") and norm_theta == "-":
-                resolved_gf = "O-"
+            elif resolved_gf == "O":
+                if norm_theta == "-":
+                    resolved_gf = "O-"
+                elif norm_theta == "+":
+                    resolved_gf = "O+"
+            elif resolved_gf == "O+" and norm_theta == "-":
+                raise ValueError(
+                    "Conflicting global_form='O+' and discrete_theta='-'."
+                )
             elif resolved_gf == "O-" and norm_theta == "+":
                 raise ValueError(
                     "Conflicting global_form='O-' and discrete_theta='+'."
+                )
+            elif resolved_gf == "Pin+" and norm_theta == "-":
+                raise ValueError(
+                    "Conflicting global_form='Pin+' and discrete_theta='-'."
                 )
             elif resolved_gf == "Pin-" and norm_theta == "+":
                 raise ValueError(
                     "Conflicting global_form='Pin-' and discrete_theta='+'."
                 )
-            elif resolved_gf == "Pin+" and norm_theta == "-":
-                resolved_gf = "Pin-"
         elif algebra in ("E6", "E7"):
             if resolved_gf not in ("Ad",):
                 raise ValueError(
@@ -386,7 +429,7 @@ class QuiverNode:
         is_rebalancing: bool = False,
         excess_number: int | float | None = None,
         cluster: str | None = None,
-        algebra: str = "U",
+        algebra: str | None = None,
         epsilon: int | None = None,
         *,
         N: int | None = None,
@@ -408,9 +451,10 @@ class QuiverNode:
             excess_number (int | float | None): Precomputed excess number.
                 Defaults to None.
             cluster (str | None): Cluster label. Defaults to None.
-            algebra (str): Lie algebra family (`"U"`, `"SU"`, `"SO"`, `"Spin"`,
-                `"O"`, `"O+"`, `"O-"`, `"Pin"`, `"Pin+"`, `"Pin-"`, `"USp"`,
-                `"G2"`, `"F4"`, `"E6"`, `"E7"`, `"E8"`). Defaults to `"U"`.
+            algebra (str | None): Lie algebra family (`"U"`, `"SU"`, `"SO"`,
+                `"Spin"`, `"O"`, `"O+"`, `"O-"`, `"Pin"`, `"Pin+"`, `"Pin-"`,
+                `"USp"`, `"G2"`, `"F4"`, `"E6"`, `"E7"`, `"E8"`). Defaults to
+                `None` (resolved to `"U"` when `rank` is not a string).
             epsilon (int | None): Parity/zero-weight indicator. Defaults to
                 None (inferred from `N` or `algebra`).
             N (int | None): Defining representation dimension N. If given
@@ -425,13 +469,104 @@ class QuiverNode:
             label (str | None, optional): Ignored display label accepted for
                 JSON dictionary deserialization compatibility. Defaults to
                 `None`.
+
+        Raises:
+            TypeError: If `rank`, `N`, or `epsilon` is a `bool` or non-integer.
+            ValueError: If explicit `algebra`, `N`, `epsilon`, `global_form`,
+                or `discrete_theta` arguments conflict with a string `rank`
+                token or with one another.
         """
         del label
         if isinstance(rank, str):
             parsed = self.from_str(rank)
-            eff_gf = parsed.global_form if global_form is None else global_form
+            if N is not None:
+                n_chk = _require_int_not_bool(N, "N")
+                if n_chk != parsed.N:
+                    raise ValueError(
+                        f"Explicit N={N} conflicts with string specification "
+                        f"{rank!r} (N={parsed.N})."
+                    )
+            if epsilon is not None:
+                eps_chk = _require_int_not_bool(epsilon, "epsilon")
+                if eps_chk != parsed.epsilon:
+                    raise ValueError(
+                        f"Explicit epsilon={epsilon} conflicts with string "
+                        f"specification {rank!r} (epsilon={parsed.epsilon})."
+                    )
+            parsed_gf = (
+                "Pin"
+                if (parsed.global_form == "Pin+" and "+" not in rank)
+                else parsed.global_form
+            )
+            eff_gf = parsed_gf
+            if global_form is not None:
+                _, _, _, cand_gf, _ = _resolve_algebra_rank_n(
+                    algebra=parsed.algebra,
+                    rank=parsed.rank,
+                    N=parsed.N,
+                    epsilon=parsed.epsilon,
+                    global_form=global_form,
+                    discrete_theta=None,
+                )
+                if (
+                    parsed_gf is not None
+                    and cand_gf != parsed_gf
+                    and not (
+                        parsed_gf == "O" and cand_gf in ("O+", "O-")
+                    )
+                    and not (
+                        parsed_gf == "Pin" and cand_gf in ("Pin+", "Pin-")
+                    )
+                ):
+                    raise ValueError(
+                        f"Explicit global_form={global_form!r} conflicts with "
+                        f"string specification {rank!r} "
+                        f"(global_form={parsed.global_form!r})."
+                    )
+                eff_gf = cand_gf
+            if algebra is not None:
+                cand_tok = _canonicalize_algebra_token(
+                    algebra, parsed.rank, parsed.N
+                )
+                if cand_tok not in _ALLOWED_ALGEBRAS:
+                    raise ValueError(
+                        f"Unsupported algebra {algebra!r}. Allowed algebras "
+                        f"are {_ALLOWED_ALGEBRAS}."
+                    )
+                if cand_tok in (
+                    "Spin",
+                    "O",
+                    "O+",
+                    "O-",
+                    "Pin",
+                    "Pin+",
+                    "Pin-",
+                ):
+                    cand_alg = "SO"
+                    cand_alg_gf: str | None = cand_tok
+                else:
+                    cand_alg = cand_tok
+                    cand_alg_gf = None
+                if cand_alg != parsed.algebra or (
+                    cand_alg_gf is not None
+                    and parsed_gf is not None
+                    and cand_alg_gf != parsed_gf
+                    and not (
+                        parsed_gf == "O" and cand_alg_gf in ("O", "O+", "O-")
+                    )
+                    and not (
+                        parsed_gf == "Pin"
+                        and cand_alg_gf in ("Pin", "Pin+", "Pin-")
+                    )
+                ):
+                    raise ValueError(
+                        f"Explicit algebra={algebra!r} conflicts with string "
+                        f"specification {rank!r} (algebra={parsed.algebra!r})."
+                    )
+                if eff_gf is None and cand_alg_gf is not None:
+                    eff_gf = cand_alg_gf
             eff_theta = (
-                parsed.discrete_theta
+                (None if parsed_gf == "Pin" else parsed.discrete_theta)
                 if discrete_theta is None
                 else discrete_theta
             )
@@ -456,9 +591,10 @@ class QuiverNode:
             self.discrete_theta = resolved_theta
             return
 
+        eff_algebra = "U" if algebra is None else algebra
         alg, resolved_rank, eps, resolved_gf, resolved_theta = (
             _resolve_algebra_rank_n(
-                algebra=algebra,
+                algebra=eff_algebra,
                 rank=rank,
                 N=N,
                 epsilon=epsilon,
@@ -879,6 +1015,210 @@ def _restore_hs_kwargs(raw: Mapping[str, Any] | None) -> dict[str, Any]:
     return out
 
 
+def _remap_int_mapping(
+    mapping: Mapping[Any, Any], node_map: Mapping[int, int]
+) -> dict[Any, Any]:
+    """Remap integer node keys of `mapping` through `node_map`.
+
+    Args:
+        mapping (Mapping[Any, Any]): Node-indexed dictionary.
+        node_map (Mapping[int, int]): Old-to-new vertex index mapping.
+
+    Returns:
+        dict[Any, Any]: Dictionary retaining only surviving integer node keys
+        (mapped to their new indices) alongside any non-integer keys.
+    """
+    out: dict[Any, Any] = {}
+    for k, v in mapping.items():
+        if isinstance(k, (int, np.integer)) and not isinstance(k, bool):
+            k_int = int(k)
+            if k_int not in node_map:
+                continue
+            new_k: Any = node_map[k_int]
+        else:
+            new_k = k
+        if isinstance(v, Mapping) and v and all(
+            isinstance(ik, (int, np.integer)) and not isinstance(ik, bool)
+            for ik in v
+        ):
+            sub_v = _remap_int_mapping(v, node_map)
+            if sub_v:
+                out[new_k] = sub_v
+        else:
+            out[new_k] = copy.deepcopy(v)
+    return out
+
+
+def _remap_nested_hs_entry(
+    entry: Any, node_map: Mapping[int, int]
+) -> Any:
+    """Remap nested `discrete_gauging` or `lattice_constraints` specs.
+
+    Args:
+        entry (Any): Nested specification dictionary or sequence.
+        node_map (Mapping[int, int]): Old-to-new vertex index mapping.
+
+    Returns:
+        Any: Remapped specification, or `None` if its target node(s) are absent
+        from `node_map`.
+    """
+    if isinstance(entry, Mapping):
+        if entry and all(
+            isinstance(ik, (int, np.integer)) and not isinstance(ik, bool)
+            for ik in entry
+        ):
+            rem_all = _remap_int_mapping(entry, node_map)
+            return rem_all if rem_all else None
+        remapped: dict[Any, Any] = {}
+        for sk, sv in entry.items():
+            if (
+                sk == "node"
+                and isinstance(sv, (int, np.integer))
+                and not isinstance(sv, bool)
+            ):
+                if int(sv) not in node_map:
+                    return None
+                remapped[sk] = node_map[int(sv)]
+            elif sk == "nodes" and isinstance(
+                sv, (list, tuple, set, frozenset)
+            ):
+                mapped_nodes = [
+                    node_map[int(u)]
+                    for u in sv
+                    if isinstance(u, (int, np.integer))
+                    and not isinstance(u, bool)
+                    and int(u) in node_map
+                ]
+                if sv and not mapped_nodes:
+                    return None
+                remapped[sk] = (
+                    type(sv)(mapped_nodes)
+                    if isinstance(sv, (tuple, set, frozenset))
+                    else mapped_nodes
+                )
+            elif sk == "terms" and isinstance(sv, (list, tuple)):
+                mapped_terms = [
+                    rt
+                    for item in sv
+                    if (rt := _remap_nested_hs_entry(item, node_map))
+                    is not None
+                ]
+                if sv and not mapped_terms:
+                    return None
+                remapped[sk] = (
+                    tuple(mapped_terms)
+                    if isinstance(sv, tuple)
+                    else mapped_terms
+                )
+            elif isinstance(sv, Mapping) and (
+                sk in _NODE_INDEXED_HS_DICT_KEYS
+                or (
+                    sv
+                    and all(
+                        isinstance(ik, (int, np.integer))
+                        and not isinstance(ik, bool)
+                        for ik in sv
+                    )
+                )
+            ):
+                rem_sub = _remap_int_mapping(sv, node_map)
+                if sv and not rem_sub:
+                    return None
+                remapped[sk] = rem_sub
+            elif isinstance(sv, (list, tuple)):
+                mapped_seq = [
+                    ri
+                    for item in sv
+                    if (ri := _remap_nested_hs_entry(item, node_map))
+                    is not None
+                ]
+                remapped[sk] = (
+                    tuple(mapped_seq) if isinstance(sv, tuple) else mapped_seq
+                )
+            else:
+                remapped[sk] = copy.deepcopy(sv)
+        return remapped
+    if isinstance(entry, (list, tuple)):
+        items = [
+            ri
+            for item in entry
+            if (ri := _remap_nested_hs_entry(item, node_map)) is not None
+        ]
+        return tuple(items) if isinstance(entry, tuple) else items
+    return copy.deepcopy(entry)
+
+
+def _remap_hs_kwargs(
+    hs_kwargs: Mapping[str, Any] | None,
+    node_map: Mapping[int, int],
+) -> dict[str, Any]:
+    """Remap node-indexed `hs_kwargs` entries under a vertex relabeling.
+
+    Preserves global options (`refined=True`, `double_charge`, `slansky`,
+    `order`, etc.) while filtering and remapping integer node indices in
+    `max_flux`, `fugacities`, `half_integer`, `parity`, `discrete_theta`,
+    `flavor_reflection`, `decoupling_node`, `unrefine_nodes`, sequence/set
+    `refined`, `discrete_gauging`, and `lattice_constraints`.
+
+    Args:
+        hs_kwargs (Mapping[str, Any] | None): Source `hs_kwargs` dictionary.
+        node_map (Mapping[int, int]): Mapping `{old_node_idx: new_node_idx}`
+            for surviving vertices.
+
+    Returns:
+        dict[str, Any]: Remapped `hs_kwargs` dictionary.
+    """
+    if not hs_kwargs:
+        return {}
+    norm_kw = _restore_hs_kwargs(hs_kwargs)
+    out: dict[str, Any] = {}
+    for k, v in norm_kw.items():
+        if k in _NODE_INDEXED_HS_DICT_KEYS and isinstance(v, Mapping):
+            rem_d = _remap_int_mapping(v, node_map)
+            if rem_d:
+                out[k] = rem_d
+        elif k in ("decoupling_node", "unrefine_nodes"):
+            if isinstance(v, bool) or v is None:
+                out[k] = v
+            elif isinstance(v, (int, np.integer)):
+                if int(v) in node_map:
+                    out[k] = node_map[int(v)]
+            elif isinstance(v, (list, tuple, set, frozenset)):
+                rem_seq = [
+                    node_map[int(u)]
+                    for u in v
+                    if isinstance(u, (int, np.integer))
+                    and not isinstance(u, bool)
+                    and int(u) in node_map
+                ]
+                if rem_seq:
+                    out[k] = (
+                        type(v)(rem_seq)
+                        if isinstance(v, (tuple, set, frozenset))
+                        else rem_seq
+                    )
+        elif k == "refined" and isinstance(v, (list, tuple, set, frozenset)):
+            rem_ref = [
+                node_map[int(u)]
+                for u in v
+                if isinstance(u, (int, np.integer))
+                and not isinstance(u, bool)
+                and int(u) in node_map
+            ]
+            out[k] = (
+                type(v)(rem_ref)
+                if isinstance(v, (tuple, set, frozenset))
+                else rem_ref
+            )
+        elif k in ("discrete_gauging", "lattice_constraints"):
+            rem_nested = _remap_nested_hs_entry(v, node_map)
+            if rem_nested:
+                out[k] = rem_nested
+        else:
+            out[k] = copy.deepcopy(v)
+    return out
+
+
 def _canonicalize_hyperedge_rep(rep: str | None) -> str:
     """Normalize a hyperedge leg representation token to canonical form.
 
@@ -1223,10 +1563,18 @@ class CoreQuiver:
                 unchanged. Defaults to 0.
 
         Raises:
-            TypeError: If an element of `node_list` cannot be coerced into a
-                `QuiverNode`.
-            ValueError: If `free_hypers` is negative.
+            TypeError: If `node_list` is a `str` or `bytes`, or if an element
+                of `node_list` or edge endpoint cannot be coerced as expected.
+            ValueError: If `free_hypers` is negative or an edge specification
+                is malformed.
+            KeyError: If an edge, self-loop, or hyperedge references a node
+                index absent from `self.graph`.
         """
+        if isinstance(node_list, (str, bytes)):
+            raise TypeError(
+                "CoreQuiver node_list must be a sequence of node "
+                "specifications or a dictionary, not a string or bytes."
+            )
         if isinstance(node_list, dict):
             if "quiver" in node_list and isinstance(node_list["quiver"], dict):
                 node_list = node_list["quiver"]
@@ -1265,7 +1613,9 @@ class CoreQuiver:
         for i, node in enumerate(node_list):
             if isinstance(node, QuiverNode):
                 qnode = copy.copy(node)
-            elif isinstance(node, (int, np.integer)):
+            elif isinstance(node, (int, np.integer)) and not isinstance(
+                node, bool
+            ):
                 qnode = QuiverNode(rank=int(node))
             elif isinstance(node, str):
                 qnode = QuiverNode.from_str(node)
@@ -1290,6 +1640,12 @@ class CoreQuiver:
         Args:
             edge (Any): 2-node edge tuple `(u, v[, weight])`, self-loop, or
                 multi-node hyperedge specification.
+
+        Raises:
+            ValueError: If `edge` is not a 2- or 3-element sequence (or valid
+                hyperedge specification).
+            TypeError: If edge endpoints are booleans or non-integers.
+            KeyError: If `u` or `v` is not a node index in `self.graph`.
         """
         from .physics import _unpack_edge_channels
 
@@ -1302,11 +1658,34 @@ class CoreQuiver:
             self._append_hyperedge_spec(edge)
             return
 
+        if (
+            not isinstance(edge, Sequence)
+            or isinstance(edge, (str, bytes))
+            or len(edge) not in (2, 3)
+        ):
+            raise ValueError(
+                "2-node edge specification must be a 2- or 3-element sequence "
+                f"(u, v[, weight]), got {edge!r}."
+            )
+        if (
+            isinstance(edge[0], bool)
+            or not isinstance(edge[0], (int, np.integer))
+            or isinstance(edge[1], bool)
+            or not isinstance(edge[1], (int, np.integer))
+        ):
+            raise TypeError(
+                f"Edge endpoints must be integer node indices, got {edge!r}."
+            )
         u, v = int(edge[0]), int(edge[1])
         weight = _normalize_json_edge_weight(edge[2]) if len(edge) > 2 else 1
         if u == v:
             self._add_or_merge_self_loop(u, weight)
             return
+        if u not in self.graph or v not in self.graph:
+            missing = u if u not in self.graph else v
+            raise KeyError(
+                f"Edge ({u}, {v}) references unknown node index {missing}."
+            )
 
         is_multi_edge = (
             isinstance(weight, (tuple, list))
@@ -2204,7 +2583,12 @@ class CoreQuiver:
             for new_idx, old_idx in enumerate(sorted(target.graph.nodes()))
         }
         old_hyperedges = list(target.graph.graph.get("hyperedges", []))
+        old_hs_kw = target.graph.graph.get("hs_kwargs")
         target.graph = nx.relabel_nodes(target.graph, mapping)
+        if old_hs_kw:
+            target.graph.graph["hs_kwargs"] = _remap_hs_kwargs(
+                old_hs_kw, mapping
+            )
         new_hyperedges: list[dict[str, Any]] = []
         for he in old_hyperedges:
             if all(u in mapping for u in he["nodes"]):

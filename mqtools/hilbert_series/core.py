@@ -9,9 +9,10 @@ directly callable while preserving submodule access.
 
 from __future__ import annotations
 
+import inspect
 import types
 from collections.abc import Sequence
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from .branches.coulomb.core import (
     hilbert_series_coulomb_branch,
@@ -22,7 +23,7 @@ from .branches.higgs.core import (
     hilbert_series_higgs_branch_wreathed,
 )
 from .result import SeriesResult
-from .utils.utils import _with_quiver_hs_kwargs
+from .utils.utils import _validate_hs_order, _with_quiver_hs_kwargs
 
 
 if TYPE_CHECKING:
@@ -171,11 +172,18 @@ def hilbert_series(
         `(hs_coulomb, hs_higgs)` when `branch` is `"both"` or `"all"`.
 
     Raises:
-        ValueError: If `branch` is not a recognized branch selector.
+        TypeError: If `branch` is not a `str` or `order` is not a real number.
+        ValueError: If `branch` is not a recognized branch selector or `order`
+            is negative or non-finite.
     """
+    order = _validate_hs_order(order)
     if refined is None:
         refined = False
 
+    if not isinstance(branch, str):
+        raise TypeError(
+            f"branch must be a string selector, got {type(branch).__name__}."
+        )
     b = branch.strip().lower()
     valid_branches = (
         "coulomb",
@@ -294,7 +302,7 @@ def hilbert_series(
         ):
             return hs_cb
 
-    higgs_order = 10 if order is None else int(order)
+    higgs_order = int(order)
     hb_kwargs = {
         k: v
         for k, v in kwargs.items()
@@ -351,12 +359,15 @@ def hilbert_series(
 class _CallableHilbertSeriesModule(types.ModuleType):
     """Callable module wrapper for `mqtools.hilbert_series(q, ...)`."""
 
-    def __call__(self, *args, **kwargs):
+    __signature__ = inspect.signature(hilbert_series)
+    __doc__ = hilbert_series.__doc__
+
+    def __call__(self, *args: Any, **kwargs: Any) -> Any:
         """Forward direct module calls to `hilbert_series`.
 
         Args:
-            *args: Positional arguments forwarded to `hilbert_series`.
-            **kwargs: Keyword arguments forwarded to `hilbert_series`.
+            *args (Any): Positional arguments forwarded to `hilbert_series`.
+            **kwargs (Any): Keyword arguments forwarded to `hilbert_series`.
 
         Returns:
             list | sp.Expr | tuple: Output of `hilbert_series`.

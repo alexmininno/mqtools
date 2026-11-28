@@ -4,28 +4,41 @@ Identifies articulation points in gauge graphs to factorize high-rank Hilbert
 series computations into independent lower-rank subquiver evaluations.
 """
 
+from collections.abc import Iterable
 from typing import Any
 
 import networkx as nx
 
+from mqtools.core import CoreQuiver
 from mqtools.quiver import Quiver
 
 
-def find_cut_vertices(quiver: Quiver) -> set[int]:
-    """Find all cut vertices (articulation points) in the gauge graph.
-
-    Only considers gauge nodes, as flavor nodes are essentially boundary
-    conditions.
+def _validate_quiver_instance(quiver: Any) -> None:
+    """Validate that `quiver` is an `mqtools` `CoreQuiver` / `Quiver` instance.
 
     Args:
-        quiver (Quiver): The quiver graph to inspect.
+        quiver (Any): Candidate quiver object.
+
+    Raises:
+        TypeError: If `quiver` is not an instance of `CoreQuiver`.
+    """
+    if not isinstance(quiver, CoreQuiver):
+        raise TypeError(
+            f"Expected a Quiver instance, got {type(quiver).__name__}."
+        )
+
+
+def _find_cut_vertices_graph(quiver: Any) -> set[int]:
+    """Find articulation gauge nodes on a quiver or subgraph namespace.
+
+    Args:
+        quiver (Any): Quiver or internal subgraph namespace with `.graph`.
 
     Returns:
-        set[int]: Set of gauge node indices that act as articulation points.
+        set[int]: Gauge node indices acting as articulation points.
     """
     from mqtools.physics import _get_quiver_hyperedges
 
-    # Create an induced subgraph of only gauge nodes
     gauge_nodes = [
         n
         for n, d in quiver.graph.nodes(data=True)
@@ -39,34 +52,65 @@ def find_cut_vertices(quiver: Quiver) -> set[int]:
             for i_b in range(i_a + 1, len(he_g)):
                 g_gauge.add_edge(he_g[i_a], he_g[i_b])
 
-    # Using networkx to find articulation points
-    cut_vertices = set(nx.articulation_points(g_gauge))
-    return cut_vertices
+    return set(nx.articulation_points(g_gauge))
 
 
-def decompose_branches(quiver: Quiver, cut_vertex: int) -> list[set[int]]:
-    """Remove the cut vertex and find components of the remaining graph.
+def find_cut_vertices(quiver: Quiver) -> set[int]:
+    """Find all cut vertices (articulation points) in the gauge graph.
 
-    Returns a list of sets, where each set contains the nodes of a branch
-    (tail) including flavor nodes attached to the branch gauge nodes, plus
-    `cut_vertex`.
+    Only considers gauge nodes, as flavor nodes are essentially boundary
+    conditions.
 
     Args:
-        quiver (Quiver): The parent quiver graph.
-        cut_vertex (int): Articulation gauge node index.
+        quiver (Quiver): The quiver graph to inspect.
+
+    Returns:
+        set[int]: Set of gauge node indices that act as articulation points.
+
+    Raises:
+        TypeError: If `quiver` is not a `Quiver` instance.
+    """
+    _validate_quiver_instance(quiver)
+    return _find_cut_vertices_graph(quiver)
+
+
+def _decompose_branches_graph(quiver: Any, cut_vertex: int) -> list[set[int]]:
+    """Decompose `cut_vertex`'s connected gauge component into branches.
+
+    Args:
+        quiver (Any): Quiver or internal subgraph namespace with `.graph`.
+        cut_vertex (int): Gauge node index to remove within its component.
 
     Returns:
         list[set[int]]: Node index sets for each branch sharing `cut_vertex`.
+
+    Raises:
+        TypeError: If `cut_vertex` is not an integer.
+        ValueError: If `cut_vertex` is missing from `quiver` or is a flavor
+            node.
     """
     from mqtools.physics import _get_quiver_hyperedges
+
+    if isinstance(cut_vertex, bool) or not isinstance(cut_vertex, int):
+        raise TypeError(
+            f"cut_vertex must be an int, got {type(cut_vertex).__name__}."
+        )
+    if cut_vertex not in quiver.graph:
+        raise ValueError(f"Node {cut_vertex} is not in the quiver.")
 
     gauge_nodes = [
         n
         for n, d in quiver.graph.nodes(data=True)
         if not getattr(d.get("data"), "is_flavor", False)
     ]
-    g_gauge = quiver.graph.subgraph(gauge_nodes).copy()
     gauge_set = set(gauge_nodes)
+    if cut_vertex not in gauge_set:
+        raise ValueError(
+            f"Node {cut_vertex} is a flavor node; cut_vertex must be a gauge "
+            "node."
+        )
+
+    g_gauge = quiver.graph.subgraph(gauge_nodes).copy()
     hyperedges = _get_quiver_hyperedges(quiver)
     for he in hyperedges:
         he_g = [u for u in he["nodes"] if u in gauge_set]
@@ -74,10 +118,12 @@ def decompose_branches(quiver: Quiver, cut_vertex: int) -> list[set[int]]:
             for i_b in range(i_a + 1, len(he_g)):
                 g_gauge.add_edge(he_g[i_a], he_g[i_b])
 
-    g_gauge.remove_node(cut_vertex)
+    comp_u = nx.node_connected_component(g_gauge, cut_vertex)
+    g_comp = g_gauge.subgraph(comp_u).copy()
+    g_comp.remove_node(cut_vertex)
 
-    branches = []
-    for comp in nx.connected_components(g_gauge):
+    branches: list[set[int]] = []
+    for comp in nx.connected_components(g_comp):
         branch = set(comp)
         for u_g in comp:
             for nb in quiver.graph.neighbors(u_g):
@@ -96,6 +142,31 @@ def decompose_branches(quiver: Quiver, cut_vertex: int) -> list[set[int]]:
         branches.append(branch)
 
     return branches
+
+
+def decompose_branches(quiver: Quiver, cut_vertex: int) -> list[set[int]]:
+    """Remove the cut vertex and find components of its gauge component.
+
+    Returns a list of sets, where each set contains the nodes of a branch
+    (tail) including flavor nodes attached to the branch gauge nodes, plus
+    `cut_vertex`. Disconnected gauge components that do not contain
+    `cut_vertex` are excluded.
+
+    Args:
+        quiver (Quiver): The parent quiver graph.
+        cut_vertex (int): Articulation gauge node index.
+
+    Returns:
+        list[set[int]]: Node index sets for each branch sharing `cut_vertex`.
+
+    Raises:
+        TypeError: If `quiver` is not a `Quiver` instance or `cut_vertex` is
+            not an `int`.
+        ValueError: If `cut_vertex` is missing from `quiver` or is a flavor
+            node.
+    """
+    _validate_quiver_instance(quiver)
+    return _decompose_branches_graph(quiver, cut_vertex)
 
 
 def _make_branch_subgraph(
@@ -150,38 +221,68 @@ def _make_branch_subgraph(
     return sg
 
 
-def group_isomorphic_branches(
-    quiver: Quiver,
+def _group_isomorphic_branches_graph(
+    quiver: Any,
     branches: list[set[int]],
     cut_vertex: int | None = None,
 ) -> list[tuple[set[int], list[dict[int, int]]]]:
-    """Group branches that are structurally identical (isomorphic).
-
-    Returns a list of tuples `(branch_nodes, list_of_mappings)`. Each
-    mapping in `list_of_mappings` maps a node in the isomorphic branch to
-    the corresponding node in the representative branch.
+    """Group isomorphic branches on a quiver or internal subgraph namespace.
 
     Args:
-        quiver (Quiver): The parent quiver graph.
-        branches (list[set[int]]): Branch node sets returned by
-            `decompose_branches`.
-        cut_vertex (int | None, optional): Shared cut-vertex anchoring all
-            branches. When omitted, shared vertices are inferred from the
-            intersection of `branches` (when `len(branches) >= 2`) and any
-            `_is_cut_vertex` node attributes. Defaults to `None`.
+        quiver (Any): Quiver or internal subgraph namespace with `.graph`.
+        branches (list[set[int]]): Branch node sets.
+        cut_vertex (int | None, optional): Optional shared cut-vertex anchor.
 
     Returns:
-        list[tuple[set[int], list[dict[int, int]]]]: List of
-        `(rep_branch, mappings)` pairs for each isomorphism class.
+        list[tuple[set[int], list[dict[int, int]]]]: Equivalence classes of
+        branches with node isomorphism mappings.
+
+    Raises:
+        TypeError: If `branches` or `cut_vertex` has an invalid type.
+        ValueError: If `cut_vertex` or any branch node is missing from
+            `quiver`.
     """
     from mqtools.analysis import _to_directed_charge_graph
 
+    if isinstance(branches, (str, bytes)) or not isinstance(branches, Iterable):
+        raise TypeError(
+            "branches must be an iterable of node-index sets, "
+            f"got {type(branches).__name__}."
+        )
+    norm_branches: list[set[int]] = []
+    for b in branches:
+        if isinstance(b, (str, bytes)) or not isinstance(b, Iterable):
+            raise TypeError(
+                "Each branch must be a collection of node indices, "
+                f"got {type(b).__name__}."
+            )
+        b_set: set[int] = set()
+        for u in b:
+            if isinstance(u, bool) or not isinstance(u, int):
+                raise TypeError(
+                    f"Branch node index must be an int, got {type(u).__name__}."
+                )
+            if u not in quiver.graph:
+                raise ValueError(
+                    f"Branch references unknown node {u} not in the quiver."
+                )
+            b_set.add(u)
+        norm_branches.append(b_set)
+
+    if cut_vertex is not None:
+        if isinstance(cut_vertex, bool) or not isinstance(cut_vertex, int):
+            raise TypeError(
+                f"cut_vertex must be an int, got {type(cut_vertex).__name__}."
+            )
+        if cut_vertex not in quiver.graph:
+            raise ValueError(f"Node {cut_vertex} is not in the quiver.")
+
     inferred_cvs: set[int] = (
-        {int(cut_vertex)}
+        {cut_vertex}
         if cut_vertex is not None
         else (
-            set.intersection(*(set(b) for b in branches))
-            if len(branches) >= 2
+            set.intersection(*norm_branches)
+            if len(norm_branches) >= 2
             else set()
         )
     )
@@ -196,7 +297,7 @@ def group_isomorphic_branches(
         _to_directed_charge_graph(
             _make_branch_subgraph(quiver, b, cut_nodes=shared_cvs)
         )
-        for b in branches
+        for b in norm_branches
     ]
 
     # We define a node matching function that checks rank, algebra, and flavor
@@ -271,7 +372,7 @@ def group_isomorphic_branches(
                 b_sg, rep_sg, node_match=node_match, edge_match=edge_match
             )
             if matcher.is_isomorphic():
-                eq_class["branches"].append(branches[i])
+                eq_class["branches"].append(norm_branches[i])
                 eq_class["mappings"].append(
                     {
                         k: v
@@ -286,8 +387,8 @@ def group_isomorphic_branches(
             equivalence_classes.append(
                 {
                     "rep_index": i,
-                    "branches": [branches[i]],
-                    "mappings": [{n: n for n in branches[i]}],
+                    "branches": [norm_branches[i]],
+                    "mappings": [{n: n for n in norm_branches[i]}],
                 }
             )
 
@@ -301,11 +402,70 @@ def group_isomorphic_branches(
     return grouped
 
 
+def group_isomorphic_branches(
+    quiver: Quiver,
+    branches: list[set[int]],
+    cut_vertex: int | None = None,
+) -> list[tuple[set[int], list[dict[int, int]]]]:
+    """Group branches that are structurally identical (isomorphic).
+
+    Returns a list of tuples `(branch_nodes, list_of_mappings)`. Each
+    mapping in `list_of_mappings` maps a node in the isomorphic branch to
+    the corresponding node in the representative branch.
+
+    Args:
+        quiver (Quiver): The parent quiver graph.
+        branches (list[set[int]]): Branch node sets returned by
+            `decompose_branches`.
+        cut_vertex (int | None, optional): Shared cut-vertex anchoring all
+            branches. When omitted, shared vertices are inferred from the
+            intersection of `branches` (when `len(branches) >= 2`) and any
+            `_is_cut_vertex` node attributes. Defaults to `None`.
+
+    Returns:
+        list[tuple[set[int], list[dict[int, int]]]]: List of
+        `(rep_branch, mappings)` pairs for each isomorphism class.
+
+    Raises:
+        TypeError: If `quiver` is not a `Quiver` instance, `branches` is not a
+            collection of integer sets, or `cut_vertex` is not an `int`.
+        ValueError: If `cut_vertex` or any branch node index is missing from
+            `quiver`.
+    """
+    _validate_quiver_instance(quiver)
+    return _group_isomorphic_branches_graph(
+        quiver, branches, cut_vertex=cut_vertex
+    )
+
+
+def _get_best_cut_vertex_graph(quiver: Any) -> int | None:
+    """Identify the optimal gauge articulation point on `quiver` or subgraph.
+
+    Args:
+        quiver (Any): Quiver or internal subgraph namespace with `.graph`.
+
+    Returns:
+        int | None: Articulation gauge node maximizing branch count, or `None`.
+    """
+    cut_vertices = sorted(_find_cut_vertices_graph(quiver))
+    if not cut_vertices:
+        return None
+    best_cv: int | None = None
+    max_components = 1
+    for u in cut_vertices:
+        branches = _decompose_branches_graph(quiver, u)
+        if len(branches) > max_components:
+            max_components = len(branches)
+            best_cv = u
+    return best_cv
+
+
 def get_best_cut_vertex(quiver: Quiver) -> int | None:
     """Identify the optimal gauge node to factorize the quiver graph.
 
-    Iterates through the gauge nodes to find the cut-vertex that maximizes
-    the number of disconnected sub-quiver branches when removed.
+    Iterates over true gauge-graph articulation points to find the cut-vertex
+    that maximizes the number of disconnected sub-quiver branches within its
+    connected component when removed.
 
     Args:
         quiver (Quiver): The Quiver object to analyze.
@@ -313,17 +473,9 @@ def get_best_cut_vertex(quiver: Quiver) -> int | None:
     Returns:
         int | None: Optimal cut-vertex node index, or None if no valid
         articulation point exists.
+
+    Raises:
+        TypeError: If `quiver` is not a `Quiver` instance.
     """
-    gauge_nodes = [
-        n
-        for n, d in quiver.graph.nodes(data=True)
-        if not getattr(d.get("data"), "is_flavor", False)
-    ]
-    best_cv = None
-    max_components = 0
-    for u in gauge_nodes:
-        branches = decompose_branches(quiver, u)
-        if len(branches) > max_components:
-            max_components = len(branches)
-            best_cv = u
-    return best_cv if max_components > 1 else None
+    _validate_quiver_instance(quiver)
+    return _get_best_cut_vertex_graph(quiver)

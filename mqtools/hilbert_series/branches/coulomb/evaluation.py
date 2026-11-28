@@ -12,9 +12,6 @@ from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 
 import networkx as nx
-
-# Numba imports
-import numba
 import numpy as np
 import sympy as sp
 
@@ -28,6 +25,7 @@ from mqtools.physics import (
 )
 from mqtools.utils import _emit_user_warning
 
+from ...utils.factorization import _get_best_cut_vertex_graph
 from .numba_compute import (
     _compute_edge_potentials_numba,
     _compute_peeled_bounds_numba,
@@ -1736,7 +1734,7 @@ def _evaluate_hs_coulomb(
         nx.is_connected(gauge_conn_check) if len(gauge_nodes) > 1 else True
     )
     best_cv_early = (
-        get_best_cut_vertex(quiver)
+        _get_best_cut_vertex_graph(quiver)
         if (len(gauge_nodes) > 1 and not is_branch_eval and is_gauge_connected)
         else None
     )
@@ -2167,14 +2165,14 @@ def _evaluate_hs_coulomb(
 
     if len(gauge_nodes) > 1 and not is_branch_eval and not force_py_edges:
         from mqtools.hilbert_series.utils.factorization import (
+            _decompose_branches_graph,
+            _group_isomorphic_branches_graph,
             _make_branch_subgraph,
-            decompose_branches,
-            group_isomorphic_branches,
         )
 
         cv = best_cv_early
         if cv is not None:
-            branches = decompose_branches(quiver, cv)
+            branches = _decompose_branches_graph(quiver, cv)
 
             # Temporarily mark the gauge_fixed nodes and refinement state so
             # isomorphic branch grouping respects selective refinement
@@ -2210,7 +2208,7 @@ def _evaluate_hs_coulomb(
             for i_g, u_g in enumerate(gauge_nodes):
                 quiver.graph.nodes[u_g]["_num_fluxes"] = int(num_fluxes[i_g])
 
-            grouped_branches_list = group_isomorphic_branches(
+            grouped_branches_list = _group_isomorphic_branches_graph(
                 quiver, branches, cut_vertex=cv
             )
 
@@ -3074,8 +3072,6 @@ def _evaluate_hs_coulomb(
             except _DPSoftMemoryLimitError:
                 use_dfs = True
         if eff_cpus > 1:
-            if numba.get_num_threads() != eff_cpus:
-                numba.set_num_threads(eff_cpus)
             return compute_dfs_parallel_numba_branch(
                 num_nodes,
                 order_2x,
@@ -3096,6 +3092,7 @@ def _evaluate_hs_coulomb(
                 cv_shifts=cv_shifts,
                 pot_hi=pot_hi,
                 pot_lo=pot_lo,
+                max_mem_gb=max_mem_gb,
             )
         return compute_dfs_numba_branch(
             num_nodes,
@@ -3116,6 +3113,7 @@ def _evaluate_hs_coulomb(
             cv_shifts=cv_shifts,
             pot_hi=pot_hi,
             pot_lo=pot_lo,
+            max_mem_gb=max_mem_gb,
         )
 
     if not is_refined:
@@ -3212,8 +3210,6 @@ def _evaluate_hs_coulomb(
                     use_dfs = True
             if use_dfs:
                 if eff_cpus > 1:
-                    if numba.get_num_threads() != eff_cpus:
-                        numba.set_num_threads(eff_cpus)
                     total_res = compute_dfs_parallel_numba(
                         num_nodes,
                         order_2x,
@@ -3231,6 +3227,7 @@ def _evaluate_hs_coulomb(
                         num_cpus=eff_cpus,
                         pot_hi=pot_hi,
                         pot_lo=pot_lo,
+                        max_mem_gb=max_mem_gb,
                     )
                 else:
                     total_res = compute_dfs_numba(
@@ -3249,6 +3246,7 @@ def _evaluate_hs_coulomb(
                         is_doubled,
                         pot_hi=pot_hi,
                         pot_lo=pot_lo,
+                        max_mem_gb=max_mem_gb,
                     )
 
     if is_refined:
@@ -3304,8 +3302,6 @@ def _evaluate_hs_coulomb(
             )
         elif is_branch_eval:
             if eff_cpus > 1:
-                if numba.get_num_threads() != eff_cpus:
-                    numba.set_num_threads(eff_cpus)
                 res_dict = compute_dfs_parallel_refined_numba_branch(
                     num_nodes,
                     order_2x,
@@ -3328,6 +3324,7 @@ def _evaluate_hs_coulomb(
                     cv_shifts=cv_shifts,
                     pot_hi=pot_hi,
                     pot_lo=pot_lo,
+                    max_mem_gb=max_mem_gb,
                 )
             else:
                 res_dict = compute_dfs_refined_numba_branch(
@@ -3351,11 +3348,10 @@ def _evaluate_hs_coulomb(
                     cv_shifts=cv_shifts,
                     pot_hi=pot_hi,
                     pot_lo=pot_lo,
+                    max_mem_gb=max_mem_gb,
                 )
         else:
             if eff_cpus > 1:
-                if numba.get_num_threads() != eff_cpus:
-                    numba.set_num_threads(eff_cpus)
                 res_dict = compute_dfs_parallel_refined_numba(
                     num_nodes,
                     order_2x,
@@ -3375,6 +3371,7 @@ def _evaluate_hs_coulomb(
                     num_cpus=eff_cpus,
                     pot_hi=pot_hi,
                     pot_lo=pot_lo,
+                    max_mem_gb=max_mem_gb,
                 )
             else:
                 res_dict = compute_dfs_refined_numba(
@@ -3395,6 +3392,7 @@ def _evaluate_hs_coulomb(
                     is_doubled,
                     pot_hi=pot_hi,
                     pot_lo=pot_lo,
+                    max_mem_gb=max_mem_gb,
                 )
 
         all_nodes = sorted(quiver.graph.nodes())
@@ -6004,12 +6002,9 @@ def _evaluate_hs_twisted_element(
                     coeff_arr[i, f_idx, e2] = c
 
     if num_cycles == 0:
-        if is_refined:
-            return sp.Integer(1)
-        else:
-            res = [0] * (order_2x + 1)
-            res[0] = 1
-            return res
+        if not is_refined and as_list:
+            return [1] + [0] * order_2x
+        return sp.Integer(1)
 
     bits_arr, _ = _compute_dp_bits_and_frontier(
         num_cycles,
@@ -6113,8 +6108,6 @@ def _evaluate_hs_twisted_element(
                         use_dfs = True
                 if use_dfs:
                     if eff_cpus > 1:
-                        if numba.get_num_threads() != eff_cpus:
-                            numba.set_num_threads(eff_cpus)
                         valid_keys, valid_arrays = (
                             compute_dfs_parallel_numba_branch(
                                 num_cycles,
@@ -6136,6 +6129,7 @@ def _evaluate_hs_twisted_element(
                                 cv_shifts=cv_shifts,
                                 pot_hi=pot_hi,
                                 pot_lo=pot_lo,
+                                max_mem_gb=max_mem_gb,
                             )
                         )
                     else:
@@ -6158,6 +6152,7 @@ def _evaluate_hs_twisted_element(
                             cv_shifts=cv_shifts,
                             pot_hi=pot_hi,
                             pot_lo=pot_lo,
+                            max_mem_gb=max_mem_gb,
                         )
             fl_keep = flux_lists[keep_idx]
             valid_keys_tuples = [tuple(fl_keep[k]) for k in valid_keys]
@@ -6247,8 +6242,6 @@ def _evaluate_hs_twisted_element(
                     use_dfs = True
             if use_dfs:
                 if eff_cpus > 1:
-                    if numba.get_num_threads() != eff_cpus:
-                        numba.set_num_threads(eff_cpus)
                     total_res = compute_dfs_parallel_numba(
                         num_cycles,
                         order_2x,
@@ -6266,6 +6259,7 @@ def _evaluate_hs_twisted_element(
                         num_cpus=eff_cpus,
                         pot_hi=pot_hi,
                         pot_lo=pot_lo,
+                        max_mem_gb=max_mem_gb,
                     )
                 else:
                     total_res = compute_dfs_numba(
@@ -6284,6 +6278,7 @@ def _evaluate_hs_twisted_element(
                         is_doubled,
                         pot_hi=pot_hi,
                         pot_lo=pot_lo,
+                        max_mem_gb=max_mem_gb,
                     )
 
     if is_refined:
@@ -6350,8 +6345,6 @@ def _evaluate_hs_twisted_element(
                 edge_q_lo=edge_q_lo_tw if force_py_tw else None,
             )
         elif eff_cpus > 1:
-            if numba.get_num_threads() != eff_cpus:
-                numba.set_num_threads(eff_cpus)
             if is_branch_eval:
                 res_dict = compute_dfs_parallel_refined_numba_branch(
                     num_cycles,
@@ -6375,6 +6368,7 @@ def _evaluate_hs_twisted_element(
                     cv_shifts=cv_shifts,
                     pot_hi=pot_hi,
                     pot_lo=pot_lo,
+                    max_mem_gb=max_mem_gb,
                 )
             else:
                 res_dict = compute_dfs_parallel_refined_numba(
@@ -6396,6 +6390,7 @@ def _evaluate_hs_twisted_element(
                     num_cpus=eff_cpus,
                     pot_hi=pot_hi,
                     pot_lo=pot_lo,
+                    max_mem_gb=max_mem_gb,
                 )
         else:
             if is_branch_eval:
@@ -6420,6 +6415,7 @@ def _evaluate_hs_twisted_element(
                     cv_shifts=cv_shifts,
                     pot_hi=pot_hi,
                     pot_lo=pot_lo,
+                    max_mem_gb=max_mem_gb,
                 )
             else:
                 res_dict = compute_dfs_refined_numba(
@@ -6440,6 +6436,7 @@ def _evaluate_hs_twisted_element(
                     is_doubled,
                     pot_hi=pot_hi,
                     pot_lo=pot_lo,
+                    max_mem_gb=max_mem_gb,
                 )
 
         if is_branch_eval:
@@ -6689,8 +6686,21 @@ def _normalize_lattice_constraints(
             )
         if "terms" in item and item["terms"] is not None:
             terms_raw = list(item["terms"])
-            nodes = [t["node"] for t in terms_raw]
-            coeffs: list[Any] | None = [t.get("coeff", 1) for t in terms_raw]
+            nodes = []
+            coeffs_list: list[Any] = []
+            for t in terms_raw:
+                if (
+                    not isinstance(t, dict)
+                    or "node" not in t
+                    or t["node"] is None
+                ):
+                    raise ValueError(
+                        "Each entry in lattice constraint 'terms' must be a "
+                        "dict containing 'node'."
+                    )
+                nodes.append(t["node"])
+                coeffs_list.append(t.get("coeff", 1))
+            coeffs: list[Any] | None = coeffs_list
         else:
             nodes = list(item.get("nodes", ()))
             coeffs = item.get("coefficients")
@@ -6789,6 +6799,11 @@ def _normalize_discrete_gauging(
             dtype == "O1-charge-conjugation"
             or "o1-charge-conjugation" in act_low
         ):
+            if "node" not in spec or spec["node"] is None:
+                raise ValueError(
+                    "O1-charge-conjugation discrete_gauging spec must "
+                    "include 'node'."
+                )
             u_node = int(spec["node"])
             if u_node not in work_q.graph:
                 raise ValueError(

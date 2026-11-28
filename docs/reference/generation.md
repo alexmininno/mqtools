@@ -376,7 +376,7 @@ TRhoSigmaMerger.merge(
 ) -> Quiver
 ```
 
-Gauge the common flavor node across a sequence of partitions $\rho^{(1)}, \dots, \rho^{(k)}$ or pre-built tail [`Quiver`](quiver.md#mqtools.Quiver) instances across unitary (`"U"`) and orthosymplectic (`"SO_even"`, `"SO_odd"`, `"USp"`, `"USp_prime"`, or explicit global-form tokens such as `"Spin(8)"` / `"O+(6)"`) central nodes, preserving all [`QuiverNode`](core.md#mqtools.QuiverNode) global forms, discrete theta angles, self-loops, `hyperedges`, and `free_hypers`.
+Gauge the common flavor node across a sequence of partitions $\rho^{(1)}, \dots, \rho^{(k)}$ or pre-built tail [`Quiver`](quiver.md#mqtools.Quiver) instances across unitary (`"U"`) and orthosymplectic (`"SO_even"`, `"SO_odd"`, `"USp"`, `"USp_prime"`, or explicit global-form tokens such as `"Spin(8)"` / `"O+(6)"`, whose defining dimension is validated against the partition flavor dimension) central nodes, preserving [`QuiverNode`](core.md#mqtools.QuiverNode) global forms, discrete theta angles, self-loops, `hyperedges`, `free_hypers`, and compatible `hs_kwargs` dictionaries across pre-built `Quiver` legs.
 
 ```python
 import mqtools as mq
@@ -561,6 +561,9 @@ class mqtools.StarQuiverDatabase(
     *,
     good_only: bool = True,
     unique: bool = True,
+    ortho_global_form: OrthoGlobalFormSpec = None,
+    central_global_form: str | None = None,
+    central_discrete_theta: str | int | bool | None = None,
 )
 ```
 
@@ -570,13 +573,16 @@ Exposes `.count()`, `.iter_quivers()`, `.iter_partitions()`, `.to_quivers()`, `.
 
 #### Parameters
 
-- **`N`** (`int`): Defining partition sum parameter ($N$ for `"U"`), setting the central gauge rank.
+- **`N`** (`int`): Defining dimension of the central gauge node ($N$ for `"U"`, $2n$ for `"SO_even"` / `"USp"` / `"USp_prime"`, $2n + 1$ for `"SO_odd"`).
 - **`k`** (`int`): Number of non-trivial $T_\rho[G]$ tails ($k \ge 1$).
 - **`min_hb`**, **`max_hb`**, **`min_cb`**, **`max_cb`** (`int | None`, default `None`): Optional Higgs and Coulomb branch dimension filters.
-- **`central_node_type`** (`str`, default `"U"`): Central gauge family (`"U"`, `"SO_even"`, `"SO_odd"`, `"USp"`, `"USp_prime"`).
+- **`central_node_type`** (`str`, default `"U"`): Central gauge family (`"U"`, `"SO_even"`, `"SO_odd"`, `"USp"`, `"USp_prime"`, or explicit group tokens such as `"Spin(8)"` or `"O+(5)"`, validated against `N`).
 - **`as_quivers`** (`bool`, default `True`): Yield merged [`Quiver`](quiver.md#mqtools.Quiver) objects (`True`) or raw partition tuples `list[list[int]]` (`False`).
 - **`good_only`** (`bool`, default `True`): Retain only `"Good"` star quivers (excluding scaled affine diagrams).
 - **`unique`** (`bool`, default `True`): Deduplicate leg permutations.
+- **`ortho_global_form`** (`OrthoGlobalFormSpec`, default `None`): Global group form forwarded to orthogonal gauge nodes of generated tails.
+- **`central_global_form`** (`str | None`, default `None`): Global group form for the central gauge node (overrides any form inferred from `central_node_type`).
+- **`central_discrete_theta`** (`str | int | bool | None`, default `None`): Discrete theta angle (`"+"`, `"-"`, or `None`) for the central gauge node.
 
 ```python
 import mqtools as mq
@@ -607,6 +613,9 @@ mqtools.star_quiver_database(
     *,
     good_only: bool = True,
     unique: bool = True,
+    ortho_global_form: OrthoGlobalFormSpec = None,
+    central_global_form: str | None = None,
+    central_discrete_theta: str | int | bool | None = None,
 ) -> StarQuiverDatabase
 ```
 
@@ -614,7 +623,7 @@ Functional constructor returning a [`StarQuiverDatabase`](#mqtools.StarQuiverDat
 
 #### Parameters
 
-- **`N`**, **`k`**, **`min_hb`**, **`max_hb`**, **`min_cb`**, **`max_cb`**, **`central_node_type`**, **`as_quivers`**, **`good_only`**, **`unique`**: Forwarded to [`StarQuiverDatabase`](#mqtools.StarQuiverDatabase).
+- **`N`**, **`k`**, **`min_hb`**, **`max_hb`**, **`min_cb`**, **`max_cb`**, **`central_node_type`**, **`as_quivers`**, **`good_only`**, **`unique`**, **`ortho_global_form`**, **`central_global_form`**, **`central_discrete_theta`**: Forwarded to [`StarQuiverDatabase`](#mqtools.StarQuiverDatabase).
 
 #### Returns
 
@@ -648,15 +657,18 @@ class mqtools.E7QuiverDatabase(
     *,
     good_only: bool = True,
     unique: bool = True,
+    ortho_global_form: OrthoGlobalFormSpec = None,
+    central_global_form: str | None = None,
+    central_discrete_theta: str | int | bool | None = None,
 )
 ```
 
-Specialized 3-tail star quiver database enumerating $E_7$-family magnetic quivers whose three $T_\rho[G]$ legs have lengths bounded by $(3, 3, 1)$ (generalizing the affine $E_7^{(1)}$ leg pattern $(1, 2, 3, 4, 3, 2, 1; 2)$ at higher rank `N`).
+Specialized 3-tail star quiver database enumerating $E_7$-family magnetic quivers whose three $T_\rho[G]$ legs generalize the affine $E_7^{(1)}$ leg pattern at higher rank `N`.
 
 #### Parameters
 
-- **`N`** (`int`): Defining partition sum parameter.
-- **`min_hb`**, **`max_hb`**, **`min_cb`**, **`max_cb`**, **`central_node_type`**, **`as_quivers`**, **`good_only`**, **`unique`**: Same filtering controls as [`StarQuiverDatabase`](#mqtools.StarQuiverDatabase).
+- **`N`** (`int`): Defining central dimension parameter.
+- **`min_hb`**, **`max_hb`**, **`min_cb`**, **`max_cb`**, **`central_node_type`**, **`as_quivers`**, **`good_only`**, **`unique`**, **`ortho_global_form`**, **`central_global_form`**, **`central_discrete_theta`**: Same filtering and global-form controls as [`StarQuiverDatabase`](#mqtools.StarQuiverDatabase).
 
 ```python
 import mqtools as mq
@@ -686,6 +698,9 @@ mqtools.e7_quiver_database(
     *,
     good_only: bool = True,
     unique: bool = True,
+    ortho_global_form: OrthoGlobalFormSpec = None,
+    central_global_form: str | None = None,
+    central_discrete_theta: str | int | bool | None = None,
 ) -> E7QuiverDatabase
 ```
 
@@ -693,7 +708,7 @@ Functional constructor returning an [`E7QuiverDatabase`](#mqtools.E7QuiverDataba
 
 #### Parameters
 
-- **`N`**, **`min_hb`**, **`max_hb`**, **`min_cb`**, **`max_cb`**, **`central_node_type`**, **`as_quivers`**, **`good_only`**, **`unique`**: Forwarded to [`E7QuiverDatabase`](#mqtools.E7QuiverDatabase).
+- **`N`**, **`min_hb`**, **`max_hb`**, **`min_cb`**, **`max_cb`**, **`central_node_type`**, **`as_quivers`**, **`good_only`**, **`unique`**, **`ortho_global_form`**, **`central_global_form`**, **`central_discrete_theta`**: Forwarded to [`E7QuiverDatabase`](#mqtools.E7QuiverDatabase).
 
 #### Returns
 
@@ -727,15 +742,18 @@ class mqtools.E8QuiverDatabase(
     *,
     good_only: bool = True,
     unique: bool = True,
+    ortho_global_form: OrthoGlobalFormSpec = None,
+    central_global_form: str | None = None,
+    central_discrete_theta: str | int | bool | None = None,
 )
 ```
 
-Specialized 3-tail star quiver database enumerating $E_8$-family magnetic quivers whose three $T_\rho[G]$ legs have lengths bounded by $(5, 2, 1)$ (generalizing the affine $E_8^{(1)}$ leg pattern at higher rank `N`).
+Specialized 3-tail star quiver database enumerating $E_8$-family magnetic quivers whose three $T_\rho[G]$ legs generalize the affine $E_8^{(1)}$ leg pattern at higher rank `N`.
 
 #### Parameters
 
-- **`N`** (`int`): Defining partition sum parameter.
-- **`min_hb`**, **`max_hb`**, **`min_cb`**, **`max_cb`**, **`central_node_type`**, **`as_quivers`**, **`good_only`**, **`unique`**: Same filtering controls as [`StarQuiverDatabase`](#mqtools.StarQuiverDatabase).
+- **`N`** (`int`): Defining central dimension parameter.
+- **`min_hb`**, **`max_hb`**, **`min_cb`**, **`max_cb`**, **`central_node_type`**, **`as_quivers`**, **`good_only`**, **`unique`**, **`ortho_global_form`**, **`central_global_form`**, **`central_discrete_theta`**: Same filtering and global-form controls as [`StarQuiverDatabase`](#mqtools.StarQuiverDatabase).
 
 ```python
 import mqtools as mq
@@ -765,6 +783,9 @@ mqtools.e8_quiver_database(
     *,
     good_only: bool = True,
     unique: bool = True,
+    ortho_global_form: OrthoGlobalFormSpec = None,
+    central_global_form: str | None = None,
+    central_discrete_theta: str | int | bool | None = None,
 ) -> E8QuiverDatabase
 ```
 
@@ -772,7 +793,7 @@ Functional constructor returning an [`E8QuiverDatabase`](#mqtools.E8QuiverDataba
 
 #### Parameters
 
-- **`N`**, **`min_hb`**, **`max_hb`**, **`min_cb`**, **`max_cb`**, **`central_node_type`**, **`as_quivers`**, **`good_only`**, **`unique`**: Forwarded to [`E8QuiverDatabase`](#mqtools.E8QuiverDatabase).
+- **`N`**, **`min_hb`**, **`max_hb`**, **`min_cb`**, **`max_cb`**, **`central_node_type`**, **`as_quivers`**, **`good_only`**, **`unique`**, **`ortho_global_form`**, **`central_global_form`**, **`central_discrete_theta`**: Forwarded to [`E8QuiverDatabase`](#mqtools.E8QuiverDatabase).
 
 #### Returns
 
@@ -1029,7 +1050,7 @@ print(status.strip(), "|", loaded)
 ```
 
 ```text
-HB=1: Processed 2 items. Saved to ./dataquiver_hb1.json. | DatabaseGraph(quivers=2, transitions=1)
+HB=1: Processed 2 items. Saved to ./dataquiver_hb1.json. | DatabaseGraph(quivers=2, transitions=3)
 ```
 
 ---
@@ -1070,7 +1091,7 @@ print([(r["type"], r["edge_info"], r["res_q"].dim_cb) for r in records])
 ```
 
 ```text
-[('star', ('A3', 3), 11)]
+[('star', ('A3', 3), 11), ('star', ('A4', 2), 11), ('star', ('A7', 1), 11)]
 ```
 
 ---
@@ -1125,7 +1146,7 @@ print(g, "CB dims:", [q.dim_cb for q in g.quiver_list()])
 ```
 
 ```text
-DatabaseGraph(quivers=2, transitions=1) CB dims: [17, 11]
+DatabaseGraph(quivers=2, transitions=3) CB dims: [17, 11]
 ```
 
 ---

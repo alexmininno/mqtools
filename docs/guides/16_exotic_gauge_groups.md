@@ -120,23 +120,23 @@ On the Higgs branch, `Quiver.higgs_hs` integrates the plethystic integrand again
 ```python
 import mqtools as mq
 
-q_g2_u2 = mq.Quiver("[U(2)]-G2")
-hb_unr = q_g2_u2.higgs_hs(order=3, refined=False)
-hb_ref = q_g2_u2.higgs_hs(order=2, refined=True)
+q_g2_u3 = mq.Quiver("[U(3)]-G2")
+hb_unr = q_g2_u3.higgs_hs(order=3, refined=False)
+hb_ref = q_g2_u3.higgs_hs(order=2, refined=True)
 cb_g2_z2 = mq.Quiver("G2 - [USp(10)] - G2").wreathed_hs(
     "Z2", branch="coulomb", order=4
 )
-print("[U(2)]-G2 HB (unrefined):", hb_unr)
+print("[U(3)]-G2 HB (unrefined):", hb_unr)
 print(
-    "[U(2)]-G2 HB unrefines  :",
-    hb_ref.unrefine() == q_g2_u2.higgs_hs(order=2, refined=False),
+    "[U(3)]-G2 HB unrefines  :",
+    hb_ref.unrefine() == q_g2_u3.higgs_hs(order=2, refined=False),
 )
 print("G2-[USp(10)]-G2 / Z2 CB :", cb_g2_z2)
 ```
 
 ```text
-[U(2)]-G2 HB (unrefined): 1 + 10*t + 4*t**(3/2) + 50*t**2 + 20*t**(5/2) + 170*t**3
-[U(2)]-G2 HB unrefines  : True
+[U(3)]-G2 HB (unrefined): 1 + 21*t + 20*t**(3/2) + 231*t**2 + 350*t**(5/2) + 1855*t**3
+[U(3)]-G2 HB unrefines  : True
 G2-[USp(10)]-G2 / Z2 CB : 1 + t**2 + 3*t**4
 ```
 

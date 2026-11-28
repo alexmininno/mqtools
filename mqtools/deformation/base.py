@@ -37,7 +37,12 @@ def pack_disjoint_quivers(branches: Sequence[Quiver]) -> Quiver:
     Returns:
         Quiver: Single `Quiver` when `len(branches) == 1`, or disjoint union of
         all branches when `len(branches) > 1`.
+
+    Raises:
+        ValueError: If `branches` is empty.
     """
+    if not branches:
+        raise ValueError("branches must be non-empty.")
     if len(branches) == 1:
         return branches[0]
     nodes: list[Any] = []
@@ -421,7 +426,7 @@ class SubtractionMatch(tuple):
     def delta_cb(self) -> int | float | None:
         """Return the Coulomb branch dimension drop across this transition.
 
-        Evaluates `parent.dim_cb() - branch.dim_cb()` (using the first cone
+        Evaluates `parent.dim_cb - branch.dim_cb` (using the first cone
         branch for multi-cone quotient unions).
 
         Returns:
@@ -437,14 +442,14 @@ class SubtractionMatch(tuple):
             res = self.result
         if res is None:
             return None
-        diff = self._deformer.quiver.dim_cb() - res.dim_cb()
+        diff = self._deformer.quiver.dim_cb - res.dim_cb
         return int(diff) if diff == int(diff) else diff
 
     @property
     def delta_hb(self) -> int | float | None:
         """Return the Higgs branch dimension drop across this transition.
 
-        Evaluates `parent.dim_hb() - branch.dim_hb()` (using the first cone
+        Evaluates `parent.dim_hb - branch.dim_hb` (using the first cone
         branch for multi-cone quotient unions).
 
         Returns:
@@ -485,8 +490,8 @@ class SubtractionMatch(tuple):
                 r_hb_str = "N/A" if r_hb is None else str(r_hb)
                 return (
                     f"{self.name}{mult_str} [{self.mode}] on nodes "
-                    f"{self.nodes}: dim_cb {int(p.dim_cb())} -> "
-                    f"{int(res.dim_cb())}, dim_hb {p_hb_str} -> "
+                    f"{self.nodes}: dim_cb {int(p.dim_cb)} -> "
+                    f"{int(res.dim_cb)}, dim_hb {p_hb_str} -> "
                     f"{r_hb_str}"
                 )
         return f"{self.name}{mult_str} [{self.mode}] on nodes {self.nodes}"

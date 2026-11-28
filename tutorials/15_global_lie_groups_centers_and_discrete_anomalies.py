@@ -183,26 +183,30 @@ diag_grp  # noqa: B018
 # \Omega_G = \bigl\{\omega \in \Omega(\mathfrak{g}) :
 # z_\omega \in Z_{\text{quot}}\bigr\} \, . \tag{4}
 # $$
-# Across $\mathrm{Spin}(8)$, $\mathrm{SO}(8)$, and $\mathrm{PSO}(8)$, faithful
-# $\mathbb{Z}_2$ homomorphisms grow from $1$ class to $3$ and $4$ classes.
+# Across $\mathrm{Spin}(8)$, $\mathrm{SO}(8)$, and $\mathrm{PSO}(8)$, each
+# global form carries $4$ conjugacy classes of exact order-$2$ elements in $G$
+# ($3$, $1$, and $0$ central involutions plus $1$, $3$, and $4$
+# adjoint-faithful involutions selected via `adjoint_faithful=True`).
 
 # %%
 for g_name in ("Spin(8)", "SO(8)", "PSO(8)"):
     g_obj = mq.lie_group(g_name)
     t_homs = g_obj.torsion_homomorphisms(2)
+    adj_homs = g_obj.torsion_homomorphisms(2, adjoint_faithful=True)
     kac_match = t_homs == mq.kac_automorphisms("D4", 2, conjugacy=g_obj)
     print(
-        f"Hom(Z2, {g_name:7s})/Ad : {len(t_homs)} classes "
-        f"(kac parity={kac_match}) -> {[h.kac_labels for h in t_homs]}"
+        f"Hom(Z2, {g_name:7s})/Ad : {len(t_homs)} exact "
+        f"({len(adj_homs)} adj-faithful, kac parity={kac_match}) -> "
+        f"{[h.kac_labels for h in t_homs]}"
     )
 
 so8_homs = mq.lie_group("SO(8)").torsion_homomorphisms(2)
 mq.plot_dynkins(
-    {f"SO(8) Z2 -> {h.fixed_subalgebra}": h for h in so8_homs},
-    cols=3,
+    {f"{h.kac_labels} -> {h.fixed_subalgebra}": h for h in so8_homs},
+    cols=2,
     show_indices=True,
     highlight_nonzero=True,
-    title="Adjoint Conjugacy Classes in Hom(Z_2, SO(8)) / Ad",
+    title="Order-2 Conjugacy Classes in Hom(Z_2, SO(8)) / Ad",
 )
 mq.lie_group("PSO(8)")  # noqa: B018
 

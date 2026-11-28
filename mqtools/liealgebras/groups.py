@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import itertools
 import math
+import numbers
 import re
 from collections.abc import Iterable, Sequence
 from fractions import Fraction
@@ -452,8 +453,16 @@ class LieGroupCenter:
         Returns:
             tuple[int, ...]: Scaled element `(scalar * z)` modulo
             `self.invariant_factors`.
+
+        Raises:
+            TypeError: If `scalar` or an entry of `z` is a `bool` or `float`.
         """
         vz = self._validate_element(z)
+        if isinstance(scalar, bool) or not isinstance(scalar, numbers.Integral):
+            raise TypeError(
+                f"scalar must be an integer, got {type(scalar).__name__}: "
+                f"{scalar!r}."
+            )
         k = int(scalar)
         return tuple(
             (k * a) % f for a, f in zip(vz, self.invariant_factors, strict=True)
@@ -487,8 +496,19 @@ class LieGroupCenter:
             tuple[int, ...]: Reduced canonical center element tuple.
 
         Raises:
+            TypeError: If an entry of `z` is a `bool` or non-integral value.
             ValueError: If `len(z)` mismatches `len(self.invariant_factors)`.
         """
+        if isinstance(z, (str, bytes)) or not isinstance(z, Sequence):
+            raise TypeError(
+                f"Center element must be a sequence of integers, got {z!r}."
+            )
+        for x in z:
+            if isinstance(x, bool) or not isinstance(x, numbers.Integral):
+                raise TypeError(
+                    f"Center element coordinates must be integers, got "
+                    f"{type(x).__name__}: {x!r}."
+                )
         tup = tuple(int(x) for x in z)
         if len(tup) != len(self.invariant_factors):
             raise ValueError(
@@ -510,8 +530,21 @@ class LieGroupCenter:
             tuple[int, ...]: Canonical image `[c]` in `self.elements`.
 
         Raises:
+            TypeError: If an entry of `coweight` is a `bool` or `float`.
             ValueError: If `len(coweight)` does not equal `self.rank`.
         """
+        if isinstance(coweight, (str, bytes)) or not isinstance(
+            coweight, Sequence
+        ):
+            raise TypeError(
+                f"Coweight must be a sequence of integers, got {coweight!r}."
+            )
+        for x in coweight:
+            if isinstance(x, bool) or not isinstance(x, numbers.Integral):
+                raise TypeError(
+                    f"Coweight entries must be integers, got "
+                    f"{type(x).__name__}: {x!r}."
+                )
         c_vec = np.array([int(x) for x in coweight], dtype=int)
         if c_vec.shape != (self.rank,):
             raise ValueError(
@@ -602,25 +635,51 @@ class LieGroupCenter:
             trivial central action.
 
         Raises:
-            ValueError: If `weight` length does not match `self.rank`.
+            TypeError: If weight coordinates contain booleans or floats.
+            ValueError: If `weight` has a mismatched bound algebra or length
+                differing from `self.rank`.
         """
         target = self._validate_element(element)
         if isinstance(weight, Representation):
+            w_alg, _, _ = _normalize_semisimple_components(weight.algebra)
+            if w_alg != self.algebra:
+                raise ValueError(
+                    f"Representation algebra {weight.algebra!r} does not "
+                    f"match LieGroupCenter algebra {self.algebra!r}."
+                )
             w_sl = weight.root_space.slansky
             w_tup = tuple(int(x) for x in weight.highest_weight)
         elif isinstance(weight, HighestWeight):
-            w_sl = (
-                bool(
+            if weight.algebra:
+                w_alg, _, _ = _normalize_semisimple_components(weight.algebra)
+                if w_alg != self.algebra:
+                    raise ValueError(
+                        f"HighestWeight algebra {weight.algebra!r} does not "
+                        f"match LieGroupCenter algebra {self.algebra!r}."
+                    )
+                w_sl = bool(
                     getattr(
                         weight,
                         "slansky",
                         getattr(weight, "_slansky", self.slansky),
                     )
                 )
-                if slansky is None
-                else bool(slansky)
-            )
+            else:
+                w_sl = self.slansky if slansky is None else bool(slansky)
             w_tup = tuple(int(x) for x in weight)
+        elif getattr(weight, "root_space", None) is not None:
+            w_alg, _, _ = _normalize_semisimple_components(
+                weight.root_space.algebra
+            )
+            if w_alg != self.algebra:
+                raise ValueError(
+                    f"RepSum algebra {weight.root_space.algebra!r} does not "
+                    f"match LieGroupCenter algebra {self.algebra!r}."
+                )
+            raise TypeError(
+                "character_phase expects a single irreducible representation "
+                "or weight tuple, not a RepSum."
+            )
         else:
             w_sl = self.slansky if slansky is None else bool(slansky)
             raw_seq = list(weight)
@@ -647,6 +706,14 @@ class LieGroupCenter:
                             f"sequence of Dynkin integers, got {seg_raw!r}."
                         )
                     r_c = rank_of(comp)
+                    for x in seg_raw:
+                        if isinstance(x, bool) or not isinstance(
+                            x, numbers.Integral
+                        ):
+                            raise TypeError(
+                                f"Weight coordinates must be integers, got "
+                                f"{type(x).__name__}: {x!r}."
+                            )
                     seg_ints = [int(x) for x in seg_raw]
                     if len(seg_ints) != r_c:
                         raise ValueError(
@@ -656,6 +723,14 @@ class LieGroupCenter:
                     flat_w.extend(seg_ints)
                 w_tup = tuple(flat_w)
             else:
+                for x in raw_seq:
+                    if isinstance(x, bool) or not isinstance(
+                        x, numbers.Integral
+                    ):
+                        raise TypeError(
+                            f"Weight coordinates must be integers, got "
+                            f"{type(x).__name__}: {x!r}."
+                        )
                 w_tup = tuple(int(x) for x in raw_seq)
 
         if len(w_tup) != self.rank:
@@ -1195,9 +1270,49 @@ class GlobalLieGroup:
             ValueError: If `quotient` is invalid for `algebra_or_name`.
         """
         if isinstance(algebra_or_name, GlobalLieGroup):
-            self.universal_cover_center = algebra_or_name.universal_cover_center
-            self.quotient_subgroup = algebra_or_name.quotient_subgroup
-            inferred_name = algebra_or_name.name
+            target_sl = (
+                algebra_or_name.slansky if slansky is None else bool(slansky)
+            )
+            if quotient is not None:
+                cnt = LieGroupCenter(algebra_or_name.algebra, slansky=target_sl)
+                self.universal_cover_center = cnt
+                if isinstance(quotient, str):
+                    q_key = quotient.strip().lower().replace("-", "_")
+                    if q_key in ("1", "trivial", "sc", "simply_connected"):
+                        self.quotient_subgroup = (cnt.identity,)
+                    elif q_key in ("ad", "adj", "adjoint", "full", "center"):
+                        self.quotient_subgroup = cnt.elements
+                    else:
+                        raise ValueError(
+                            f"Unrecognized quotient mode {quotient!r}; "
+                            "expected 'simply_connected', 'adjoint', or "
+                            "center generators."
+                        )
+                else:
+                    self.quotient_subgroup = cnt.generate_subgroup(quotient)
+                inferred_name = None
+            elif target_sl != algebra_or_name.slansky:
+                cnt = LieGroupCenter(algebra_or_name.algebra, slansky=target_sl)
+                self.universal_cover_center = cnt
+                src_cnt = algebra_or_name.universal_cover_center
+                conv_gens = [
+                    cnt.project_coweight(
+                        algebra_or_name._convert_coweight_slansky(
+                            src_cnt.coweight_representative(z_el),
+                            from_slansky=algebra_or_name.slansky,
+                            to_slansky=target_sl,
+                        )
+                    )
+                    for z_el in algebra_or_name.quotient_subgroup
+                ]
+                self.quotient_subgroup = cnt.generate_subgroup(conv_gens)
+                inferred_name = algebra_or_name.name
+            else:
+                self.universal_cover_center = (
+                    algebra_or_name.universal_cover_center
+                )
+                self.quotient_subgroup = algebra_or_name.quotient_subgroup
+                inferred_name = algebra_or_name.name
         elif quotient is None and isinstance(algebra_or_name, str):
             cnt, quot, parsed_name = _parse_global_group_string(
                 algebra_or_name, slansky=slansky
@@ -1334,10 +1449,24 @@ class GlobalLieGroup:
 
         Returns:
             bool: True if `Z_quot` lies in the kernel of `rep`, else False.
+
+        Raises:
+            ValueError: If `rep` carries a bound Lie algebra differing from
+                `self.algebra`.
         """
         from .tensor_products import RepSum
 
         if isinstance(rep, RepSum):
+            active_items = [(hw, mult) for hw, mult in rep.items() if mult != 0]
+            if active_items and rep.root_space is not None:
+                rs_alg, _, _ = _normalize_semisimple_components(
+                    rep.root_space.algebra
+                )
+                if rs_alg != self.algebra:
+                    raise ValueError(
+                        f"RepSum algebra {rep.root_space.algebra!r} does not "
+                        f"match GlobalLieGroup algebra {self.algebra!r}."
+                    )
             rs_sl = (
                 getattr(rep.root_space, "slansky", None)
                 if slansky is None
@@ -1345,10 +1474,9 @@ class GlobalLieGroup:
             )
             return all(
                 self.admits_representation(hw, slansky=rs_sl)
-                for hw, mult in rep.items()
-                if mult != 0
+                for hw, _ in active_items
             )
-        if isinstance(rep, (str, int)):
+        if isinstance(rep, (str, int)) and not isinstance(rep, bool):
             use_sl = self.slansky if slansky is None else bool(slansky)
             target_w: Any = Representation(self.algebra, rep, slansky=use_sl)
             phase_sl: bool | None = None
@@ -1383,6 +1511,10 @@ class GlobalLieGroup:
 
         Returns:
             bool: True if `Z_quot` lies in the kernel of `rep`, else False.
+
+        Raises:
+            ValueError: If `rep` carries a bound Lie algebra differing from
+                `self.algebra`.
         """
         return self.admits_representation(rep, slansky=slansky)
 
@@ -1432,6 +1564,7 @@ class GlobalLieGroup:
         order: int,
         *,
         faithful_only: bool = True,
+        adjoint_faithful: bool = False,
         slansky: bool | None = None,
     ) -> list[KacAutomorphism]:
         """Classify `G`-conjugacy classes of homomorphisms `Z_N -> G`.
@@ -1444,10 +1577,13 @@ class GlobalLieGroup:
         Args:
             order (int): Cyclic group order `N >= 1`.
             faithful_only (bool, optional): If True, retain only homomorphisms
-                whose image in `G` has exact order `N`? Note: faithfulness is
-                evaluated in `G_ad = Aut^0(g)` (`gcd(s) == 1`) unless central
-                elements of `G` are included; here `faithful_only=True`
-                requires exact order `N` inside `G` itself. Defaults to True.
+                whose image in `G = G_sc / Z_quot` has exact order `N`
+                (including central and non-adjoint elements of order `N` in
+                `G`). Defaults to True.
+            adjoint_faithful (bool, optional): If True, require exact order `N`
+                in the adjoint quotient `G_ad = Aut^0(g)` (`gcd(s) == 1`),
+                excluding elements whose `G_ad` projection has order `< N`.
+                Defaults to False.
             slansky (bool | None, optional): Node convention for returned Kac
                 labels. Defaults to None (`self.slansky`).
 
@@ -1456,10 +1592,17 @@ class GlobalLieGroup:
             homomorphisms `Z_N -> G`.
 
         Raises:
-            ValueError: If `self.algebra` is not a simple Lie algebra.
+            TypeError: If `order` is a boolean or non-integral value.
+            ValueError: If `self.algebra` is not a simple Lie algebra or
+                `order < 1`.
         """
         from .automorphisms import kac_automorphisms
 
+        if isinstance(order, bool) or not isinstance(order, numbers.Integral):
+            raise TypeError(
+                f"order must be an integer, got {type(order).__name__}: "
+                f"{order!r}."
+            )
         if len(self.universal_cover_center.components) != 1:
             raise ValueError(
                 "GlobalLieGroup.torsion_homomorphisms currently requires a "
@@ -1468,9 +1611,10 @@ class GlobalLieGroup:
         use_sl = self.slansky if slansky is None else bool(slansky)
         return kac_automorphisms(
             self.algebra,
-            order,
+            int(order),
             twist=1,
             faithful_only=faithful_only,
+            adjoint_faithful=adjoint_faithful,
             include_outer=False,
             conjugacy=self,
             slansky=use_sl,

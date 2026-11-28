@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import functools
 import math
+import numbers
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -51,6 +52,51 @@ __all__ = [
     "kac_automorphisms",
     "outer_automorphism_group",
 ]
+
+
+def _require_int(value: Any, name: str) -> int:
+    """Validate that `value` is an integer (rejecting `bool` and `float`).
+
+    Args:
+        value (Any): Candidate integer value.
+        name (str): Parameter name for error diagnostics.
+
+    Returns:
+        int: Coerced Python `int`.
+
+    Raises:
+        TypeError: If `value` is a `bool` or non-integral object.
+    """
+    if isinstance(value, bool) or not isinstance(value, numbers.Integral):
+        raise TypeError(
+            f"{name} must be an integer, got {type(value).__name__}: {value!r}."
+        )
+    return int(value)
+
+
+def _prime_divisors(num: int) -> list[int]:
+    """Return distinct prime divisors of a positive integer `num`.
+
+    Args:
+        num (int): Positive integer `>= 1`.
+
+    Returns:
+        list[int]: Sorted distinct prime factors dividing `num`.
+    """
+    out: list[int] = []
+    rem = int(num)
+    if rem <= 1:
+        return out
+    d = 2
+    while d * d <= rem:
+        if rem % d == 0:
+            out.append(d)
+            while rem % d == 0:
+                rem //= d
+        d += 1 if d == 2 else 2
+    if rem > 1:
+        out.append(rem)
+    return out
 
 
 def _perm_dict_to_cycles(
@@ -518,6 +564,76 @@ class KacAutomorphism:
     kac_labels: tuple[int, ...]
     slansky: bool = False
 
+    def __post_init__(self) -> None:
+        """Canonicalize `algebra` and validate Kac diagram invariants.
+
+        Raises:
+            TypeError: If integer parameters or Kac label entries are booleans
+                or non-integral objects, or if `kac_labels` is not a sequence.
+            ValueError: If `algebra` is non-simple, `twist` is unsupported, or
+                `order`/`effective_order` mismatch `kac_labels` and Kac marks.
+        """
+        tw = _require_int(self.twist, "twist")
+        ord_v = _require_int(self.order, "order")
+        eff_v = _require_int(self.effective_order, "effective_order")
+        use_sl = bool(self.slansky)
+
+        alg_c, _, _ = _split_twisted_simple_spec(self.algebra, tw, use_sl)
+        allowed = valid_affine_twists(alg_c)
+        if tw not in allowed:
+            raise ValueError(
+                f"Twist {tw} is invalid for {alg_c}; valid twists are "
+                f"{allowed}."
+            )
+        if isinstance(self.kac_labels, (str, bytes)) or not isinstance(
+            self.kac_labels, Sequence
+        ):
+            raise TypeError(
+                f"kac_labels must be a sequence of integers, got "
+                f"{self.kac_labels!r}."
+            )
+        s_tup = tuple(
+            _require_int(x, "kac_labels entry") for x in self.kac_labels
+        )
+        marks = kac_marks(
+            alg_c,
+            twist=tw,
+            dual=False,
+            include_affine=True,
+            slansky=use_sl,
+        )
+        if len(s_tup) != len(marks):
+            raise ValueError(
+                f"Kac label tuple {s_tup!r} must have length {len(marks)} for "
+                f"{alg_c}^({tw}), got {len(s_tup)}."
+            )
+        if any(x < 0 for x in s_tup):
+            raise ValueError(
+                f"Kac labels must be non-negative integers, got {s_tup!r}."
+            )
+        weighted = sum(a_i * s_i for a_i, s_i in zip(marks, s_tup, strict=True))
+        if weighted < 1:
+            raise ValueError("Kac labels cannot be identically zero.")
+        expected_ord = tw * weighted
+        if ord_v != expected_ord:
+            raise ValueError(
+                f"KacAutomorphism order={ord_v} does not match "
+                f"twist * sum(a_i * s_i) = {expected_ord}."
+            )
+        expected_eff = expected_ord // math.gcd(*s_tup)
+        if eff_v != expected_eff:
+            raise ValueError(
+                f"KacAutomorphism effective_order={eff_v} does not match "
+                f"order // gcd(kac_labels) = {expected_eff}."
+            )
+
+        object.__setattr__(self, "algebra", alg_c)
+        object.__setattr__(self, "order", ord_v)
+        object.__setattr__(self, "effective_order", eff_v)
+        object.__setattr__(self, "twist", tw)
+        object.__setattr__(self, "kac_labels", s_tup)
+        object.__setattr__(self, "slansky", use_sl)
+
     @property
     def is_inner(self) -> bool:
         """Check whether the automorphism lies in `Inn(g)` (`twist == 1`).
@@ -968,10 +1084,12 @@ def affine_diagram_automorphisms(
             raw_alg = m_tw.group(1).strip()
             parsed_twist = int(m_tw.group(2))
 
+    if twist is not None:
+        twist = _require_int(twist, "twist")
     if (
         twist is not None
         and parsed_twist is not None
-        and int(twist) != parsed_twist
+        and twist != parsed_twist
     ):
         raise ValueError(
             f"Conflicting twist={twist} and suffix '^({parsed_twist})' in "
@@ -1131,6 +1249,8 @@ def _split_twisted_simple_spec(
         ValueError: If `algebra` is non-simple or if an inline `^(ell)` suffix
             conflicts with `twist`.
     """
+    if twist is not None:
+        twist = _require_int(twist, "twist")
     inline_tw: int | None = None
     raw_alg: str | RootSpace = algebra
     if isinstance(algebra, str):
@@ -1138,12 +1258,12 @@ def _split_twisted_simple_spec(
         if m_tw:
             raw_alg = m_tw.group(1).strip()
             inline_tw = int(m_tw.group(2))
-            if twist is not None and int(twist) != inline_tw:
+            if twist is not None and twist != inline_tw:
                 raise ValueError(
                     f"Inline twist ^({inline_tw}) in {algebra!r} conflicts "
                     f"with explicit twist={twist}."
                 )
-    eff_tw = inline_tw if twist is None else int(twist)
+    eff_tw = inline_tw if twist is None else twist
     use_slansky = (
         bool(getattr(raw_alg, "slansky", False))
         if slansky is None
@@ -1208,7 +1328,13 @@ def kac_automorphism(
         include_affine=True,
         slansky=use_slansky,
     )
-    s_tup = tuple(int(x) for x in kac_labels)
+    if isinstance(kac_labels, (str, bytes)) or not isinstance(
+        kac_labels, Sequence
+    ):
+        raise TypeError(
+            f"kac_labels must be a sequence of integers, got {kac_labels!r}."
+        )
+    s_tup = tuple(_require_int(x, "kac_labels entry") for x in kac_labels)
     if len(s_tup) != len(marks):
         raise ValueError(
             f"Kac label tuple {s_tup!r} must have length {len(marks)} for "
@@ -1239,6 +1365,7 @@ def kac_automorphisms(
     *,
     twist: int | None = None,
     faithful_only: bool = True,
+    adjoint_faithful: bool = False,
     include_outer: bool = True,
     conjugacy: str | GlobalLieGroup = "aut",
     slansky: bool | None = None,
@@ -1254,7 +1381,8 @@ def kac_automorphisms(
       (orbits of `s` under `Aut(X_r^(ell))`).
     - `"inn"`: Conjugacy classes in `Inn(g) = G_adj` (orbits of `s` under the
       inner diagram subgroup `Omega(g) ~= Z(G_sc)` for `ell = 1`, and under
-      `Aut(X_r^(ell))` within the Kac outer coset for `ell > 1`).
+      `Aut(X_r^(ell))` within the canonical pinned Kac outer coset for
+      `ell > 1`).
     - `"none"`: All raw Kac label tuples without diagram-symmetry quotienting.
     - `GlobalLieGroup` (or global group string such as `"SO(10)"`, `"PSU(3)"`,
       `"SU(3)"`): Inner homomorphisms `Z_order -> G = G_sc / Z_quot` up to
@@ -1270,10 +1398,17 @@ def kac_automorphisms(
             `include_outer=True`) all valid outer twists `ell > 1` dividing
             `order` (unless an inline `"^(ell)"` suffix is present on
             `algebra`). Defaults to None.
-        faithful_only (bool, optional): If True, retain only tuples whose
-            adjoint image in `Aut(g)` has exact order `order`
-            (`gcd(s_0, ..., s_m) == 1`). If False, include all homomorphisms
-            `Z_order -> Aut(g)` (or `Z_order -> G`). Defaults to True.
+        faithful_only (bool, optional): When `conjugacy` is `"aut"`, `"inn"`,
+            or `"none"`, retains tuples whose image in `Aut(g)` has exact order
+            `order` (`gcd(s_0, ..., s_m) == 1`). When `conjugacy` is a
+            `GlobalLieGroup`, retains homomorphisms `Z_order -> G` whose image
+            in `G = G_sc / Z_quot` has exact order `order` (including central
+            and non-adjoint elements of order `order` in `G`). If False,
+            includes all homomorphisms `Z_order -> Aut(g)` (or `Z_order -> G`).
+            Defaults to True.
+        adjoint_faithful (bool, optional): If True, enforces exact order
+            `order` in the adjoint group `Aut(g)` (`gcd(s_0, ..., s_m) == 1`)
+            even when `conjugacy` is a `GlobalLieGroup`. Defaults to False.
         include_outer (bool, optional): Whether outer twists `ell in {2, 3}`
             are included when `twist is None`. Ignored when `conjugacy` is a
             connected `GlobalLieGroup`. Defaults to True.
@@ -1287,10 +1422,11 @@ def kac_automorphisms(
         list[KacAutomorphism]: Canonical `KacAutomorphism` representatives.
 
     Raises:
+        TypeError: If `order` or `twist` is a boolean or non-integral value.
         ValueError: If `order < 1`, `algebra` is not simple, `twist` is invalid
             for `algebra`, or `conjugacy` does not match `algebra`.
     """
-    n_ord = int(order)
+    n_ord = _require_int(order, "order")
     if n_ord < 1:
         raise ValueError(f"Automorphism order must be >= 1, got {order!r}.")
 
@@ -1320,16 +1456,11 @@ def kac_automorphisms(
                 f"{global_grp.algebra!r}) does not match {alg!r}."
             )
         if global_grp.slansky != use_slansky:
-            global_grp = GlobalLieGroup(
-                alg,
-                quotient=global_grp.quotient_subgroup,
-                name=global_grp.name,
-                slansky=use_slansky,
-            )
+            global_grp = GlobalLieGroup(global_grp, slansky=use_slansky)
 
     allowed_twists = valid_affine_twists(alg)
     if twist is not None:
-        tw = int(twist)
+        tw = _require_int(twist, "twist")
         if tw not in allowed_twists:
             raise ValueError(
                 f"Twist {tw} is invalid for {alg}; valid twists are "
@@ -1358,29 +1489,32 @@ def kac_automorphisms(
         )
         raw_tuples = _solve_weighted_sum(marks, m_sum)
 
-        filtered: list[tuple[int, ...]] = []
-        for s_tup in raw_tuples:
-            g_div = math.gcd(*s_tup)
-            eff_ord = n_ord // g_div
-            if faithful_only and eff_ord != n_ord:
-                continue
-            filtered.append(s_tup)
-
-        if not filtered:
-            continue
-
         nodes_aff = list(range(len(marks)))
-        if conj_mode == "none":
-            reps = list(filtered)
-        elif conj_mode == "group":
+        if conj_mode == "group":
             assert global_grp is not None
             cnt = global_grp.universal_cover_center
             q_set = set(global_grp.quotient_subgroup)
-            adm_tuples = [
-                s_tup
-                for s_tup in filtered
-                if cnt.project_coweight(s_tup[1:]) in q_set
-            ]
+            adm_tuples: list[tuple[int, ...]] = []
+            for s_tup in raw_tuples:
+                if cnt.project_coweight(s_tup[1:]) not in q_set:
+                    continue
+                g_div = math.gcd(*s_tup)
+                if adjoint_faithful:
+                    if g_div != 1:
+                        continue
+                elif faithful_only and g_div > 1:
+                    drops_order = any(
+                        cnt.project_coweight(
+                            tuple(val // p for val in s_tup[1:])
+                        )
+                        in q_set
+                        for p in _prime_divisors(g_div)
+                    )
+                    if drops_order:
+                        continue
+                adm_tuples.append(s_tup)
+            if not adm_tuples:
+                continue
             omega_dicts = _simple_inner_diagram_dicts(alg, slansky=use_slansky)
             omega_g: list[dict[int, int]] = []
             for d in omega_dicts:
@@ -1395,15 +1529,28 @@ def kac_automorphisms(
                 if z_omega in q_set:
                     omega_g.append(d)
             reps = _quotient_kac_orbits(adm_tuples, omega_g, nodes_aff)
-        elif conj_mode == "inn" and ell == 1:
-            omega_dicts = _simple_inner_diagram_dicts(alg, slansky=use_slansky)
-            reps = _quotient_kac_orbits(filtered, omega_dicts, nodes_aff)
         else:
-            sym_grp = affine_diagram_automorphisms(
-                alg, twist=ell, inner_only=False, slansky=use_slansky
-            )
-            sym_dicts = sym_grp.to_dicts(nodes_aff)
-            reps = _quotient_kac_orbits(filtered, sym_dicts, nodes_aff)
+            req_adj = faithful_only or adjoint_faithful
+            filtered = [
+                s_tup
+                for s_tup in raw_tuples
+                if not req_adj or (n_ord // math.gcd(*s_tup)) == n_ord
+            ]
+            if not filtered:
+                continue
+            if conj_mode == "none":
+                reps = list(filtered)
+            elif conj_mode == "inn" and ell == 1:
+                omega_dicts = _simple_inner_diagram_dicts(
+                    alg, slansky=use_slansky
+                )
+                reps = _quotient_kac_orbits(filtered, omega_dicts, nodes_aff)
+            else:
+                sym_grp = affine_diagram_automorphisms(
+                    alg, twist=ell, inner_only=False, slansky=use_slansky
+                )
+                sym_dicts = sym_grp.to_dicts(nodes_aff)
+                reps = _quotient_kac_orbits(filtered, sym_dicts, nodes_aff)
 
         # Order canonically: decreasing s_0, then decreasing s_1..s_m
         reps.sort(reverse=True)
@@ -2156,6 +2303,25 @@ class AffineDiagramHomomorphism:
                 "align_quiver requires an unframed affine Dynkin quiver "
                 "without flavor nodes."
             )
+        if int(getattr(quiver, "free_hypers", 0) or 0) != 0:
+            raise ValueError(
+                "align_quiver requires an affine Dynkin quiver without "
+                "decoupled free_hypers."
+            )
+        if len(getattr(quiver, "hyperedges", ()) or ()) > 0:
+            raise ValueError(
+                "align_quiver requires a standard affine Dynkin quiver "
+                "without multi-node hyperedges."
+            )
+        for nd_obj in getattr(quiver, "nodes", ()):
+            if getattr(nd_obj, "is_flavor", False):
+                continue
+            nd_alg = getattr(nd_obj, "algebra", "U")
+            if nd_alg != "U":
+                raise ValueError(
+                    "align_quiver requires unitary U(N) gauge nodes on "
+                    f"affine Dynkin quivers, got {nd_alg!r}."
+                )
         n_dict = dict(quiver.N_dict)
         q_nodes = sorted(n_dict.keys())
         if len(q_nodes) != len(self.nodes):
@@ -2591,6 +2757,13 @@ class AffineDiagramHomomorphism:
             )
 
         ell = self.outer_order(p_dict)
+        if conj == "inn" and (ell > 1 or cyc_key not in self._inner_keys):
+            raise ValueError(
+                f"to_kac_automorphism(..., conjugacy='inn') requires an "
+                f"inner diagram automorphism in Omega({alg}) (twist == 1), "
+                f"got outer element {list(cyc_key)!r} (twist={ell}); pass "
+                "conjugacy='aut' instead."
+            )
         # On even D_{2m}, the three involutions of Omega(D_{2m}) = Z_2 x Z_2
         # map 0 -> target in {1, 2m-1, 2m} with Kac tuple s_0 = s_target = 1.
         if (

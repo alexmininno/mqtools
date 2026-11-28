@@ -113,6 +113,16 @@ class RepSum(dict):
             (getattr(self, "root_space", None), dict(self)),
         )
 
+    @property
+    def slansky(self) -> bool:
+        """Return whether `self.root_space` uses Slansky root numbering.
+
+        Returns:
+            bool: `True` if bound to a Slansky `RootSpace`, else `False`.
+        """
+        rs = getattr(self, "root_space", None)
+        return bool(rs.slansky) if rs is not None else False
+
     def _components_and_ranks(self) -> tuple[list[str], list[int]]:
         """Returns canonical component names and their ranks.
 
@@ -1310,6 +1320,20 @@ def decompose_product(
         use_slansky = bool(slansky)
     elif isinstance(algebra_or_irrep1, RootSpace):
         use_slansky = algebra_or_irrep1.slansky
+    elif _is_bound_rep_like(irrep2_or_spec1) or _is_bound_rep_like(
+        spec2_or_slansky
+    ):
+        sl_a = (
+            _extract_algebra_and_slansky(irrep2_or_spec1)[1]
+            if _is_bound_rep_like(irrep2_or_spec1)
+            else False
+        )
+        sl_b = (
+            _extract_algebra_and_slansky(spec2_or_slansky)[1]
+            if _is_bound_rep_like(spec2_or_slansky)
+            else False
+        )
+        use_slansky = sl_a or sl_b
     else:
         use_slansky = False
 
@@ -1356,8 +1380,9 @@ def decompose_product(
         if isinstance(spec2_or_slansky, Representation)
         else getattr(spec2_or_slansky, "_slansky", use_slansky)
     )
-    irrep1 = Representation(rs_b, irrep2_or_spec1, slansky=s1_in)
-    irrep2 = Representation(rs_b, spec2_or_slansky, slansky=s2_in)
+    irrep1 = Representation(alg_canon, irrep2_or_spec1, slansky=s1_in)
+    irrep2_in = Representation(alg_canon, spec2_or_slansky, slansky=s2_in)
+    irrep2 = Representation(rs_b, irrep2_in, slansky=False)
 
     if irrep1.root_space.algebra != irrep2.root_space.algebra:
         raise ValueError("Representations must belong to the same root space.")

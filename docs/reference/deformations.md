@@ -336,6 +336,7 @@ QuiverDeformer.deform_fi(
     *,
     check_hb: bool = True,
     reset_flags: bool = True,
+    freeze_rebalancing: bool = False,
     return_all: bool = False,
     allow_bad_quivers: bool = False,
     allow_bad_leaves: bool = False,
@@ -346,6 +347,7 @@ QuiverDeformer.deform_fi_branches(
     *,
     check_hb: bool = True,
     reset_flags: bool = True,
+    freeze_rebalancing: bool = False,
     allow_bad_quivers: bool = False,
     allow_bad_leaves: bool = False,
 ) -> list[Quiver]

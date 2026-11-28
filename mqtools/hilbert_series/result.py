@@ -2293,6 +2293,9 @@ class SeriesResult:
         grading_var: str | sp.Symbol | None = None,
         order: int | float | None = None,
         max_denom_power: int = 50,
+        strict: bool = False,
+        *,
+        warn: bool = True,
     ) -> SeriesResult | None:
         """Reconstruct the closed rational generating function.
 
@@ -2303,11 +2306,16 @@ class SeriesResult:
                 `self.order`.
             max_denom_power (int, optional): Upper bound on denominator exponent
                 sum. Defaults to `50`.
+            strict (bool, optional): If `True`, require at least two trailing
+                zero numerator coefficients to verify termination, returning
+                `None` otherwise. Defaults to `False`.
+            warn (bool, optional): If `True`, emit an `MqtoolsWarning` when a
+                low-order reconstruction is unverified. Defaults to `True`.
 
         Returns:
             SeriesResult | None: Closed rational function wrapped in
-            `SeriesResult`, or `None` if no palindromic rational form is
-            found.
+            `SeriesResult`, or `None` if no verified palindromic rational form
+            is found.
         """
         from .utils.utils import resum_hilbert_series
 
@@ -2322,6 +2330,8 @@ class SeriesResult:
             grading_var=g_var,
             order=eff_order,
             max_denom_power=max_denom_power,
+            strict=strict,
+            warn=warn,
         )
 
     def rewrite_in_fugacities(
@@ -2788,7 +2798,9 @@ class SeriesResult:
                 returning a Depth 4 unrefined match. Defaults to `True`.
 
         Returns:
-            dict | list[dict] | str: Identified algebra match dictionary.
+            AlgebraMatch | list[AlgebraMatch] | None: Identified algebra match
+            dictionary (or list of matches when `return_all=True`, or `None`
+            when unmatched).
         """
         from mqtools.liealgebras.characters import (
             _cartan_constant_term,
@@ -2897,7 +2909,7 @@ class SeriesResult:
             else:
                 series_for_orth = work_self
 
-            if use_pl and work_self[0] != 0 and deg not in (1, 2):
+            if use_pl and work_self[0] == 1:
                 pl_tmp = work_self.pl(order=max(int(sp.ceiling(deg)), 2))
                 if is_osp:
                     pl_tmp = omega_z2_replace(pl_tmp)
@@ -2945,7 +2957,7 @@ class SeriesResult:
             _full_series=full_tuple,
             warn=warn,
         )
-        if (res == "No match found" or res == []) and source_fugacities is None:
+        if (res is None or res == []) and source_fugacities is None:
             adj_fugs = _resolve_symbol_list(target_expr, None, self.grading_var)
             if adj_fugs and len(adj_fugs) < len(src_fugs):
                 res = identify_algebra(
