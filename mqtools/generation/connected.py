@@ -30,7 +30,7 @@ def _find_non_cut_mask_nb(adj: np.ndarray, k: int) -> np.ndarray:
     """Identify non-articulation vertices of a connected graph on `k` nodes.
 
     Args:
-        adj (np.ndarray): Symmetric `(k, k)` `uint8` edge-weight matrix.
+        adj (np.ndarray): Symmetric `(k, k)` `int32` edge-weight matrix.
         k (int): Number of vertices (`k >= 1`).
 
     Returns:
@@ -97,7 +97,7 @@ def _refine_colors_nb(
     """Run deterministic lexicographic 1-WL color refinement on `(adj, colors)`.
 
     Args:
-        adj (np.ndarray): Symmetric `(k, k)` `uint8` edge-weight matrix.
+        adj (np.ndarray): Symmetric `(k, k)` `int32` edge-weight matrix.
         colors_in (np.ndarray): Initial integer vertex colors of length `k`.
         k (int): Number of vertices.
 
@@ -105,17 +105,17 @@ def _refine_colors_nb(
         tuple[np.ndarray, int]: Canonical refined `int32` color array in
         `0 .. num_colors - 1` and the total number of distinct colors.
     """
-    colors = np.empty(k, dtype=np.int32)
+    colors_init = np.empty(k, dtype=np.int64)
     for i in range(k):
-        colors[i] = colors_in[i]
+        colors_init[i] = colors_in[i]
 
     # Compress initial colors into contiguous 0 .. c - 1 deterministically
     order = np.arange(k, dtype=np.int32)
     for i in range(1, k):
         v = order[i]
-        cv = colors[v]
+        cv = colors_init[v]
         j = i - 1
-        while j >= 0 and colors[order[j]] > cv:
+        while j >= 0 and colors_init[order[j]] > cv:
             order[j + 1] = order[j]
             j -= 1
         order[j + 1] = v
@@ -124,7 +124,7 @@ def _refine_colors_nb(
     num_colors = 0
     for idx in range(k):
         u = order[idx]
-        if idx > 0 and colors[u] != colors[order[idx - 1]]:
+        if idx > 0 and colors_init[u] != colors_init[order[idx - 1]]:
             num_colors += 1
         new_c[u] = num_colors
     num_colors += 1
@@ -203,13 +203,13 @@ def _wl1_uncolored_nb(adj: np.ndarray, k: int) -> tuple[np.ndarray, int]:
     """Compute canonical 1-WL colors starting from degree/weight invariants.
 
     Args:
-        adj (np.ndarray): Symmetric `(k, k)` `uint8` edge-weight matrix.
+        adj (np.ndarray): Symmetric `(k, k)` `int32` edge-weight matrix.
         k (int): Number of vertices.
 
     Returns:
         tuple[np.ndarray, int]: Canonical 1-WL color array and distinct count.
     """
-    init = np.empty(k, dtype=np.int32)
+    init = np.empty(k, dtype=np.int64)
     for u in range(k):
         deg = 0
         wdeg = 0
@@ -218,7 +218,7 @@ def _wl1_uncolored_nb(adj: np.ndarray, k: int) -> tuple[np.ndarray, int]:
             if w > 0:
                 deg += 1
                 wdeg += w
-        init[u] = (deg << 12) | wdeg
+        init[u] = (np.int64(deg) << 32) | np.int64(wdeg)
     return _refine_colors_nb(adj, init, k)
 
 
@@ -234,7 +234,7 @@ def _compare_canon_perm_nb(
     """Compare two discrete leaf orderings lexicographically on `(col, adj)`.
 
     Args:
-        adj (np.ndarray): Symmetric `(k, k)` `uint8` edge-weight matrix.
+        adj (np.ndarray): Symmetric `(k, k)` `int32` edge-weight matrix.
         perm_a (np.ndarray): First canonical-to-original vertex map.
         col_a (np.ndarray): Vertex base colors ordered by `perm_a`.
         perm_b (np.ndarray): Second canonical-to-original vertex map.
@@ -269,7 +269,7 @@ def _canonicalize_and_aut_colored_nb(
     `k!`.
 
     Args:
-        adj (np.ndarray): Symmetric `(k, k)` `uint8` edge-weight matrix.
+        adj (np.ndarray): Symmetric `(k, k)` `int32` edge-weight matrix.
         base_colors (np.ndarray): Initial integer vertex colors of length `k`.
         k (int): Number of vertices.
 
@@ -476,7 +476,7 @@ def _compute_twin_prev_nb(adj: np.ndarray, k: int) -> np.ndarray:
     automorphism of `adj` regardless of `adj[p, u]`.
 
     Args:
-        adj (np.ndarray): Symmetric `(k, k)` `uint8` edge-weight matrix.
+        adj (np.ndarray): Symmetric `(k, k)` `int32` edge-weight matrix.
         k (int): Number of vertices.
 
     Returns:
@@ -583,7 +583,7 @@ def _is_in_canonical_orbit_nb(
     """Test whether vertex `k - 1` belongs to the canonical removable orbit.
 
     Args:
-        adj (np.ndarray): Symmetric `(k, k)` `uint8` edge-weight matrix of a
+        adj (np.ndarray): Symmetric `(k, k)` `int32` edge-weight matrix of a
             connected multigraph whose first `k - 1` vertices also induce a
             connected subgraph.
         k (int): Number of vertices (`k >= 2`).
@@ -668,7 +668,7 @@ def _expand_single_parent_nb(
     """Expand one `(k_prev)`-vertex connected multigraph to `k_prev + 1` nodes.
 
     Args:
-        parent_adj (np.ndarray): Parent `(k_prev, k_prev)` `uint8` matrix.
+        parent_adj (np.ndarray): Parent `(k_prev, k_prev)` `int32` matrix.
         parent_gens (np.ndarray): Automorphism generators of `parent_adj`.
         parent_n_gens (int): Generator count for `parent_adj`.
         k_prev (int): Number of vertices in `parent_adj`.
@@ -744,12 +744,12 @@ def _expand_single_parent_nb(
                         seen_certs.append(cert)
 
                 if is_canon_w:
-                    child_adj = np.zeros((k_new, k_new), dtype=np.uint8)
+                    child_adj = np.zeros((k_new, k_new), dtype=np.int32)
                     for i_a in range(k_prev):
                         for j_a in range(k_prev):
                             child_adj[i_a, j_a] = parent_adj[i_a, j_a]
                     for i_a in range(k_prev):
-                        wv = np.uint8(w_vec[i_a])
+                        wv = np.int32(w_vec[i_a])
                         child_adj[i_a, k_prev] = wv
                         child_adj[k_prev, i_a] = wv
 
@@ -817,7 +817,7 @@ def _check_collective_ugly_unitary_nb(
     for symmetric integer-weighted `U(N)` quivers without self-loops.
 
     Args:
-        adj (np.ndarray): Symmetric `(n, n)` `uint8` edge-weight matrix.
+        adj (np.ndarray): Symmetric `(n, n)` `int32` edge-weight matrix.
         ranks (np.ndarray): Positive integer ranks `r_i` of length `n`.
         flavors (np.ndarray): `uint8` flavor flags (`0` gauge, `1` flavor).
         n (int): Number of vertices.
@@ -1000,7 +1000,7 @@ def _enumerate_configs_for_topology_nb(
     `dim_hb_code` encodes `None` (incomplete Higgsing `n_H - n_V < 0`) as `-1`.
 
     Args:
-        adj (np.ndarray): Symmetric `(n, n)` `uint8` edge-weight matrix.
+        adj (np.ndarray): Symmetric `(n, n)` `int32` edge-weight matrix.
         gens (np.ndarray): Automorphism generators of `adj`.
         n_gens (int): Generator count for `adj`.
         n (int): Number of vertices.
@@ -1453,7 +1453,7 @@ def _generate_multigraph_states(
     if max_total_edges is not None and max_total_edges < n_nodes - 1:
         return []
 
-    adj1 = np.zeros((1, 1), dtype=np.uint8)
+    adj1 = np.zeros((1, 1), dtype=np.int32)
     gens1 = np.empty((1, 1), dtype=np.int32)
     if n_nodes == 1:
         return [(adj1, gens1, 0)]
@@ -1519,7 +1519,7 @@ def generate_connected_multigraphs(
             `sum_{i < j} A_ij`. Defaults to `None` (unbounded).
         as_networkx (bool, optional): If `True`, returns `networkx.Graph`
             instances with `weight` edge attributes; if `False`, returns
-            symmetric `(n_nodes, n_nodes)` `uint8` NumPy adjacency matrices.
+            symmetric `(n_nodes, n_nodes)` `int32` NumPy adjacency matrices.
             Defaults to `False`.
 
     Returns:

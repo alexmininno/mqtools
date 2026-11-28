@@ -204,7 +204,7 @@ def r_o_even(a: int) -> int: Computes the rank shift for even orthogonal algebra
 def r_o_odd(a: int) -> int: Computes the rank shift for odd orthogonal algebras.
 def r_usp(a: int) -> int: Computes the rank shift for unitary symplectic algebras.
 def rank_of(algebra: str | typing.Any) -> int: Return the rank of a Lie algebra or direct sum of Lie algebras.
-def read_csv(path: 'str | Path') -> 'QuiverDatabase': Read a CSV file exported by `QuiverDatabase.to_csv` into a database.
+def read_csv(path: 'str | Path') -> 'QuiverDatabase': Read a CSV file into a `QuiverDatabase`.
 def read_json(path: 'str | Path', *, keep_benchmark_info: 'bool' = False) -> 'Any': Read a JSON file and hydrate embedded `mqtools` objects.
 def read_mqdb(path: 'str | Path', *, keep_benchmark_info: 'bool' = False) -> 'Any': Read a native `.mqdb` container file and hydrate all `mqtools` objects.
 def read_pickle(path: 'str | Path') -> 'Any': Read a Python pickle file (plain `.pkl` or gzip-compressed `.pkl.gz`).
@@ -968,11 +968,11 @@ def weyl_dimension(root_space: mqtools.liealgebras.root_space.RootSpace | str | 
   QuiverDatabase.quivers() -> list[Quiver]: Return the list of hydrated `Quiver` objects for all records.
   QuiverDatabase.save(path: 'str | Path', format: 'str | None' = None, compact: 'bool' = True, **kwargs: 'Any') -> Path: Save the database to disk in `.mqdb`, `.json`, `.csv`, or `.pkl`.
   QuiverDatabase.summary(max_rows: 'int' = 25) -> str: Format a concise ASCII summary table of the database.
-  QuiverDatabase.to_csv(path: 'str | Path | None' = None) -> str | Path: Export the database to a flat CSV table (lossless round-trip).
+  QuiverDatabase.to_csv(path: 'str | Path | None' = None) -> str | Path: Export the database to a CSV table with lossless record payloads.
   QuiverDatabase.to_dataframe() -> Any: Convert the database to a `pandas.DataFrame`.
   QuiverDatabase.to_dict(compact: 'bool' = True) -> dict[str, Any]: Return a JSON-serializable dictionary representation of the database.
   QuiverDatabase.to_json(path: 'str | Path | None' = None, compact: 'bool' = True, indent: 'int | None' = 2) -> str | Path: Serialize the database to JSON, writing to `path` if provided.
   QuiverDatabase.to_mqdb(path: 'str | Path', compact: 'bool' = True) -> Path: Write the database to a compressed `.mqdb` container file.
   QuiverDatabase.to_pickle(path: 'str | Path', compress: 'bool' = False) -> Path: Serialize the database to a Python pickle file.
   QuiverDatabase.to_records(compact: 'bool' = True) -> list[dict[str, Any]]: Return the list of serialized record dictionaries.
-  QuiverDatabase.unique(by: 'str' = 'quiver') -> QuiverDatabase: Deduplicate records by quiver structure or Hilbert series.
+  QuiverDatabase.unique(by: 'str' = 'quiver') -> QuiverDatabase: Deduplicate records by quiver isomorphism or Hilbert series.

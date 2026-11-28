@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import copy
 import re
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -758,6 +758,127 @@ def _normalize_json_edge_weight(w: Any) -> Any:
     return w
 
 
+_NODE_INDEXED_HS_DICT_KEYS = frozenset(
+    {
+        "max_flux",
+        "fugacities",
+        "half_integer",
+        "parity",
+        "discrete_theta",
+        "flavor_reflection",
+        "flavour_reflection",
+        "phases",
+        "weights",
+        "charges",
+        "coefficients",
+    }
+)
+
+
+def _is_ascii_int_key(key: Any) -> bool:
+    """Return True if `key` is an ASCII decimal integer string.
+
+    Args:
+        key (Any): Dictionary key candidate.
+
+    Returns:
+        bool: True when `key` is a string of optional leading `'-'` followed by
+        ASCII digits.
+    """
+    if not isinstance(key, str) or not key.isascii():
+        return False
+    return key.isdigit() or (key.startswith("-") and key[1:].isdigit())
+
+
+def _restore_int_keyed_mapping(mapping: Mapping[Any, Any]) -> dict[Any, Any]:
+    """Coerce ASCII integer string keys of `mapping` back to `int`.
+
+    Args:
+        mapping (Mapping[Any, Any]): Node-indexed dictionary whose keys may
+            have been stringified by JSON serialization.
+
+    Returns:
+        dict[Any, Any]: Dictionary with integer keys restored.
+    """
+    out: dict[Any, Any] = {}
+    for k, v in mapping.items():
+        new_k = int(k) if _is_ascii_int_key(k) else k
+        if isinstance(v, Mapping):
+            out[new_k] = _restore_int_keyed_mapping(v)
+        else:
+            out[new_k] = v
+    return out
+
+
+def _restore_nested_spec_entry(entry: Any) -> Any:
+    """Restore node-indexed dictionaries inside `discrete_gauging` or specs.
+
+    Args:
+        entry (Any): Nested specification dictionary or sequence.
+
+    Returns:
+        Any: Specification with integer keys restored inside node-indexed
+        sub-mappings.
+    """
+    if isinstance(entry, Mapping):
+        if entry and all(_is_ascii_int_key(k) for k in entry):
+            return _restore_int_keyed_mapping(entry)
+        restored: dict[Any, Any] = {}
+        for sk, sv in entry.items():
+            eff_sk = int(sk) if _is_ascii_int_key(sk) else sk
+            if isinstance(sv, Mapping) and (
+                sk in _NODE_INDEXED_HS_DICT_KEYS
+                or (sv and all(_is_ascii_int_key(ik) for ik in sv))
+            ):
+                restored[eff_sk] = _restore_int_keyed_mapping(sv)
+            elif isinstance(sv, list):
+                restored[eff_sk] = [
+                    _restore_nested_spec_entry(item) for item in sv
+                ]
+            elif isinstance(sv, tuple):
+                restored[eff_sk] = tuple(
+                    _restore_nested_spec_entry(item) for item in sv
+                )
+            else:
+                restored[eff_sk] = sv
+        return restored
+    if isinstance(entry, list):
+        return [_restore_nested_spec_entry(item) for item in entry]
+    if isinstance(entry, tuple):
+        return tuple(_restore_nested_spec_entry(item) for item in entry)
+    return entry
+
+
+def _restore_hs_kwargs(raw: Mapping[str, Any] | None) -> dict[str, Any]:
+    """Restore integer node-index keys in deserialized `hs_kwargs` mappings.
+
+    JSON serialization coerces integer dictionary keys (`{0: ...}`) to strings
+    (`{"0": ...}`). This helper restores integer keys inside node-indexed
+    `hs_kwargs` options (`max_flux`, `fugacities`, `half_integer`, `parity`,
+    `discrete_theta`, `flavor_reflection`) as well as nested node-keyed
+    dictionaries inside `discrete_gauging` and `lattice_constraints`.
+
+    Args:
+        raw (Mapping[str, Any] | None): Raw or JSON-loaded `hs_kwargs` mapping.
+
+    Returns:
+        dict[str, Any]: Normalized `hs_kwargs` dictionary with integer node
+        keys restored.
+    """
+    if not raw or not isinstance(raw, Mapping):
+        return {}
+    out: dict[str, Any] = {}
+    for k, v in raw.items():
+        key_str = str(k)
+        if key_str in _NODE_INDEXED_HS_DICT_KEYS and isinstance(v, Mapping):
+            out[key_str] = _restore_int_keyed_mapping(v)
+        elif key_str in ("discrete_gauging", "lattice_constraints"):
+            out[key_str] = _restore_nested_spec_entry(v)
+        else:
+            out[key_str] = v
+    return out
+
+
 def _canonicalize_hyperedge_rep(rep: str | None) -> str:
     """Normalize a hyperedge leg representation token to canonical form.
 
@@ -1136,7 +1257,9 @@ class CoreQuiver:
         self.graph_type = graph_type
         self.graph = nx.Graph()
         self.graph.graph["hyperedges"] = []
-        self.graph.graph["hs_kwargs"] = dict(hs_kwargs) if hs_kwargs else {}
+        self.graph.graph["hs_kwargs"] = (
+            _restore_hs_kwargs(hs_kwargs) if hs_kwargs else {}
+        )
         self.graph.graph["free_hypers"] = fh_int
 
         for i, node in enumerate(node_list):
@@ -1814,7 +1937,9 @@ class CoreQuiver:
             value (dict[str, Any] | None): Dictionary of evaluation keyword
                 arguments or `None` to clear.
         """
-        self.graph.graph["hs_kwargs"] = dict(value) if value else {}
+        self.graph.graph["hs_kwargs"] = (
+            _restore_hs_kwargs(value) if value else {}
+        )
 
     @property
     def free_hypers(self) -> int:

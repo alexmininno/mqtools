@@ -406,6 +406,8 @@ class StarQuiverDatabase:
             else:
                 nv_center = self.N * (self.N + 1) // 2
             hb_val = total_hb_contrib - nv_center
+            if hb_val < 0:
+                return False
 
             if self.min_hb is not None and hb_val < self.min_hb:
                 return False

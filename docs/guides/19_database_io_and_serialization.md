@@ -197,7 +197,7 @@ Unique by quiver+kw   : ['tsu3', 'so4_int', 'so4_spin']
 
 ### 3.3 Lossless Format Conversion Across `.mqdb`, `.json`, `.csv` & `.pkl`
 
-[`convert_database`](../reference/core.md#mqtools.convert_database) and [`read_csv`](../reference/core.md#mqtools.read_csv) convert a [`QuiverDatabase`](../reference/core.md#mqtools.QuiverDatabase) across `.mqdb`, `.json`, `.csv`, and `.pkl` formats while preserving embedded [`Quiver`](../reference/quiver.md#mqtools.Quiver) topologies and [`SeriesResult`](../reference/series_result.md#mqtools.SeriesResult) expansions.
+[`convert_database`](../reference/core.md#mqtools.convert_database) and [`read_csv`](../reference/core.md#mqtools.read_csv) convert a [`QuiverDatabase`](../reference/core.md#mqtools.QuiverDatabase) across `.mqdb`, `.json`, `.csv`, and `.pkl` formats, pairing human-readable flat CSV summary columns with `record_json` and `db_metadata_json` columns so [`Quiver`](../reference/quiver.md#mqtools.Quiver) topologies, multi-branch [`SeriesResult`](../reference/series_result.md#mqtools.SeriesResult) expansions, diagrams, and catalog metadata round-trip without loss.
 
 ```python
 import mqtools as mq
@@ -222,7 +222,7 @@ Hydrated Coulomb HS   : 1 + 8*t + 35*t**2 + 111*t**3
 
 ## 4. Ingesting Batch Pipeline Schemas (`scripts/generate_*_db.py`)
 
-`QuiverDatabase.from_dict` and [`load`](../reference/core.md#mqtools.load) recognize record schemas emitted by the batch generation pipelines (`scripts/generate_quiver_db.py`, `scripts/generate_{A,B,C,D}_star_wreathed_db.py`, and `scripts/generate_star_db.py`) without manual conversion glue.
+`QuiverDatabase.from_dict`, `QuiverDatabase.load`, and [`load`](../reference/core.md#mqtools.load) ingest record-list outputs from `scripts/generate_quiver_db.py` and `scripts/generate_{A,B,C,D}_star_wreathed_db.py` (as well as unwreathed `"partitions"` star records), while `DatabaseGraph` node-link JSON files emitted by `scripts/generate_star_db.py` load as [`DatabaseGraph`](../reference/generation.md#mqtools.DatabaseGraph) instances via `load` and convert into `QuiverDatabase` catalogs via `QuiverDatabase.from_dict` or `QuiverDatabase.load`.
 
 ### 4.1 Hydrating Connected Unitary Catalog Records (`generate_quiver_db.py`)
 

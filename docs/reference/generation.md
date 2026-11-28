@@ -415,15 +415,15 @@ mqtools.generate_connected_multigraphs(
 ) -> list[np.ndarray] | list[nx.Graph]
 ```
 
-Enumerate all non-isomorphic connected undirected multigraphs on `n_nodes` unlabeled vertices with pair edge multiplicity bounded by `max_edges`, optional self-loop multiplicity `max_loops`, and optional total edge budget `max_total_edges`.
+Enumerate all non-isomorphic connected loop-free undirected multigraphs on `n_nodes` unlabeled vertices with pair edge multiplicity bounded by `max_edges`, optional cycle-rank bound `max_loops`, and optional total edge-multiplicity budget `max_total_edges`.
 
 #### Parameters
 
 - **`n_nodes`** (`int`): Number of vertices ($n \ge 1$).
 - **`max_edges`** (`int`, default `1`): Maximum edge multiplicity between any distinct vertex pair $(u, v)$.
-- **`max_loops`** (`int | None`, default `None`): Maximum self-loop count per vertex (`0` when `None`).
-- **`max_total_edges`** (`int | None`, default `None`): Optional upper bound on total edge count (including self-loops).
-- **`as_networkx`** (`bool`, default `False`): If `True`, return `networkx.Graph` objects; if `False`, return symmetric `int` adjacency matrices (`np.ndarray`).
+- **`max_loops`** (`int | None`, default `None`): Maximum cycle rank (first Betti number) $b_1 = |E_{\text{simple}}| - \texttt{n\_nodes} + 1$ on loop-free multigraphs (`0` restricts to trees; `None` allows unbounded cycle rank).
+- **`max_total_edges`** (`int | None`, default `None`): Optional upper bound on total edge multiplicity $\sum_{u < v} A_{uv}$.
+- **`as_networkx`** (`bool`, default `False`): If `True`, return `networkx.Graph` objects; if `False`, return symmetric `int32` adjacency matrices (`np.ndarray`).
 
 #### Returns
 
@@ -465,20 +465,21 @@ class mqtools.ConnectedQuiverDatabase(
 ) -> None
 ```
 
-Systematic search database enumerating non-isomorphic connected 3d $\mathcal{N}=4$ unitary magnetic quivers on `n_nodes` gauge vertices with gauge ranks $1 \le N_i \le \text{max\_rank}$, filtered by balance status (`"Good"` by default, plus `"Ugly"` when `include_ugly=True`), optional flavor framing, and Coulomb/Higgs dimension windows.
+Search database enumerating non-isomorphic connected loop-free 3d $\mathcal{N}=4$ unitary magnetic quivers on `n_nodes` total vertices (gauge nodes only when `with_flavors=False`, or gauge plus flavor vertices when `with_flavors=True`) with node ranks $1 \le N_i \le \text{max\_rank}$, filtered by balance status (`"Good"` by default, plus `"Ugly"` when `include_ugly=True`), optional flavor framing, cycle-rank bounds, and Coulomb/Higgs dimension windows.
 
 Exposes `.count()`, `.iter_quivers()`, `.iter_specs()`, `.to_quivers()`, `.to_specs()`, `.to_list()`, `.generate(as_quivers=None)`, `.summary(max_rows=25)`, and `.save(path, format=None)`.
 
 #### Parameters
 
-- **`n_nodes`** (`int`): Number of unitary gauge nodes.
-- **`max_rank`** (`int`): Maximum rank $\max_i N_i$ assigned to any gauge node.
-- **`max_edges`** (`int`, default `1`): Maximum bifundamental edge multiplicity between distinct gauge nodes.
-- **`with_flavors`** (`bool`, default `False`): Enumerate admissible fundamental flavor attachments with no adjacent flavor nodes and connected gauge subgraphs.
-- **`canonical_flavors`** (`bool`, default `True`): Restrict every flavor node to a degree-$1$, unit-weight leaf with at most one $\mathrm{U}(F_i)$ flavor node per gauge vertex when `with_flavors=True` (`False` also admits bridging flavor vertices of degree $\ge 2$ while still unifying degree-$1$ flavor leaves and twin flavor vertices).
-- **`include_ugly`** (`bool`, default `False`): Retain `"Ugly"` quivers alongside `"Good"` quivers.
+- **`n_nodes`** (`int`): Total number of vertices in each connected quiver (all gauge vertices when `with_flavors=False`, or gauge plus flavor vertices when `with_flavors=True`).
+- **`max_rank`** (`int`): Maximum rank $\max_i N_i$ assigned to any gauge or flavor vertex.
+- **`max_edges`** (`int`, default `1`): Maximum bifundamental edge multiplicity between distinct vertices.
+- **`with_flavors`** (`bool`, default `False`): Enumerate mixed gauge and flavor node assignments with no adjacent flavor nodes and connected gauge subgraphs.
+- **`canonical_flavors`** (`bool`, default `True`): When `with_flavors=True`, restrict every flavor vertex to a degree-$1$, unit-weight leaf of rank $\le \text{max\_rank}$ with at most one $\mathrm{U}(F_i)$ flavor leaf attached to each gauge node (`False` also admits bridging flavor vertices of degree $\ge 2$ while unifying degree-$1$ flavor leaves and twin flavor vertices).
+- **`include_ugly`** (`bool`, default `False`): Retain `"Ugly"` quivers together with `"Good"` quivers.
 - **`exclude_scaled_affine`** (`bool`, default `True`): Exclude rank-scaled affine Dynkin quivers ($k \ge 2$).
-- **`max_loops`**, **`max_total_edges`** (`int | None`, default `None`): Optional adjoint self-loop and total-edge bounds.
+- **`max_loops`** (`int | None`, default `None`): Maximum cycle rank (first Betti number) $b_1 = |E_{\text{simple}}| - \texttt{n\_nodes} + 1$ on the loop-free multigraph (`0` for trees; `None` for unbounded cycle rank).
+- **`max_total_edges`** (`int | None`, default `None`): Optional upper bound on total edge multiplicity $\sum_{u < v} A_{uv}$.
 - **`min_hb`**, **`max_hb`**, **`min_cb`**, **`max_cb`** (`int | None`, default `None`): Branch dimension filters.
 - **`as_quivers`** (`bool`, default `True`): Default output mode for iteration and `.to_list()`.
 

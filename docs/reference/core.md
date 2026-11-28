@@ -1170,7 +1170,7 @@ class mqtools.QuiverDatabase(
 )
 ```
 
-Indexed collection of [`QuiverRecord`](#mqtools.QuiverRecord) entries supporting integer, slice, and string `id` lookup (`db[0]`, `db[:5]`, `db["sqed_2"]`), `add(...)`, predicate and metadata filtering (`db.filter(predicate=..., arxiv=..., category=..., algebra=..., has_flavor=...)`), deduplication (`db.unique(by="quiver" | "hs")`), `summary(max_rows=25)`, and multi-format export (`save`, `load`, `to_mqdb`, `to_json`, `to_csv`, `to_pickle`, `to_dataframe`).
+Indexed collection of [`QuiverRecord`](#mqtools.QuiverRecord) entries supporting integer, slice, and string `id` lookup (`db[0]`, `db[:5]`, `db["sqed_2"]`), `add(...)`, predicate and metadata filtering (`db.filter(predicate=..., arxiv=..., category=..., algebra=..., has_flavor=...)`), deduplication (`db.unique(by="quiver" | "coefficients" | "hs")`), `summary(max_rows=25)`, and multi-format export (`save`, `load`, `to_mqdb`, `to_json`, `to_csv`, `to_pickle`, `to_dataframe`).
 
 ```python
 import mqtools as mq
@@ -1337,7 +1337,7 @@ Quiver 3 3
 mqtools.read_csv(path: str | Path) -> QuiverDatabase
 ```
 
-Reconstruct a `QuiverDatabase` from a flat CSV table written by `QuiverDatabase.to_csv`, restoring full `Quiver` graphs and multi-branch `SeriesResult` fields.
+Reconstruct a `QuiverDatabase` from a CSV table written by `QuiverDatabase.to_csv` (hydrating full `QuiverRecord` payloads and database metadata from `record_json` and `db_metadata_json`, or falling back to flat tabular columns on external CSV files).
 
 ```python
 import mqtools as mq

@@ -31,6 +31,8 @@ from typing import TYPE_CHECKING, Any
 
 import sympy as sp
 
+from .core import _restore_hs_kwargs
+
 
 if TYPE_CHECKING:
     from .hilbert_series.result import SeriesResult
@@ -73,6 +75,20 @@ def _utc_now_iso() -> str:
         .isoformat()
         .replace("+00:00", "Z")
     )
+
+
+def _mqtools_version() -> str:
+    """Return the active `mqtools` package version string.
+
+    Returns:
+        str: Installed or fallback package version string.
+    """
+    from importlib.metadata import PackageNotFoundError, version
+
+    try:
+        return version("mqtools")
+    except PackageNotFoundError:
+        return "0.8.0"
 
 
 def _json_safe_hs_value(val: Any) -> Any:
@@ -299,14 +315,19 @@ def _coerce_series_field(
         return value
     if isinstance(value, Mapping):
         d = dict(value)
-        d.pop("__mqtools_type__", None)
         if default_branch and "branch" not in d:
             d["branch"] = default_branch
         if default_order is not None and "order" not in d:
             d["order"] = default_order
         if double_charge and "double_charge" not in d:
             d["double_charge"] = True
-        return SeriesResult.from_dict(d)
+        d["__mqtools_type__"] = "SeriesResult"
+        decoded = _decode_mqtools_value(d)
+        return (
+            decoded
+            if isinstance(decoded, SeriesResult)
+            else SeriesResult.from_dict(d)
+        )
     if isinstance(value, Sequence) and not isinstance(value, (str, bytes)):
         coeffs = [int(x) for x in value]
         if not coeffs:
@@ -522,7 +543,7 @@ class QuiverRecord:
             self._quiver_obj = quiver
             if hs_kwargs:
                 merged_kw = dict(quiver.hs_kwargs)
-                merged_kw.update(_clean_hs_kwargs(hs_kwargs))
+                merged_kw.update(_restore_hs_kwargs(_clean_hs_kwargs(hs_kwargs)))
                 self._quiver_obj.hs_kwargs = merged_kw
         elif isinstance(quiver, Mapping):
             q_copy = dict(quiver)
@@ -542,14 +563,54 @@ class QuiverRecord:
                 "hs_kwargs": _clean_hs_kwargs(hs_kwargs),
             }
 
-        eff_hs = (
-            hilbert_series
-            if hilbert_series is not None
-            else (
-                coulomb_hs
-                if coulomb_hs is not None
-                else (wreathed_hs if wreathed_hs is not None else higgs_hs)
+        self._primary_branch: str = "coulomb"
+        if hilbert_series is not None:
+            eff_hs = hilbert_series
+            hs_b = (
+                hilbert_series.branch
+                if isinstance(hilbert_series, SeriesResult)
+                else (
+                    hilbert_series.get("branch")
+                    if isinstance(hilbert_series, Mapping)
+                    else None
+                )
             )
+            if hs_b == "higgs" or (
+                hs_b is None
+                and coulomb_hs is None
+                and higgs_hs is not None
+                and wreathed_hs is None
+            ):
+                self._primary_branch = "higgs"
+            elif (isinstance(hs_b, str) and hs_b.startswith("wreathed")) or (
+                coulomb_hs is None
+                and (wreathed_hs is not None or self._has_wreathed_hs_kwargs())
+            ):
+                self._primary_branch = "wreathed"
+            elif (
+                hs_b is None
+                and coulomb_hs is None
+                and str(self.hs_kwargs.get("branch", "")) == "higgs"
+            ):
+                self._primary_branch = "higgs"
+        elif coulomb_hs is not None:
+            eff_hs = coulomb_hs
+            self._primary_branch = "coulomb"
+        elif wreathed_hs is not None:
+            eff_hs = wreathed_hs
+            self._primary_branch = "wreathed"
+        elif higgs_hs is not None:
+            eff_hs = higgs_hs
+            self._primary_branch = "higgs"
+        else:
+            eff_hs = None
+            self._primary_branch = "coulomb"
+
+        dc_flag = bool(self.hs_kwargs.get("double_charge", False))
+        eff_default_branch = (
+            "wreathed_coulomb"
+            if self._primary_branch == "wreathed"
+            else self._primary_branch
         )
 
         self._hs_obj: SeriesResult | None = None
@@ -577,12 +638,17 @@ class QuiverRecord:
         ):
             self._coeffs = [int(x) for x in eff_hs]
             if order is None and self._coeffs:
-                order = (len(self._coeffs) - 1) // 2
+                order = (
+                    len(self._coeffs) - 1
+                    if dc_flag
+                    else (len(self._coeffs) - 1) // 2
+                )
         elif isinstance(eff_hs, (str, sp.Basic)) and eff_hs != "":
             self._hs_obj = _coerce_series_field(
                 eff_hs,
+                default_branch=eff_default_branch,
                 default_order=order,
-                double_charge=bool(self.hs_kwargs.get("double_charge", False)),
+                double_charge=dc_flag,
             )
             if (
                 order is None
@@ -594,19 +660,22 @@ class QuiverRecord:
         self.order: int | float = (
             order
             if order is not None
-            else ((len(self._coeffs) - 1) // 2 if self._coeffs else 0)
+            else (
+                (
+                    len(self._coeffs) - 1
+                    if dc_flag
+                    else (len(self._coeffs) - 1) // 2
+                )
+                if self._coeffs
+                else 0
+            )
         )
 
-        dc_flag = bool(self.hs_kwargs.get("double_charge", False))
-        self._coulomb_hs: SeriesResult | None = (
-            _coerce_series_field(
-                coulomb_hs,
-                default_branch="coulomb",
-                default_order=self.order or None,
-                double_charge=dc_flag,
-            )
-            if coulomb_hs is not None and hilbert_series is not None
-            else None
+        self._coulomb_hs: SeriesResult | None = _coerce_series_field(
+            coulomb_hs,
+            default_branch="coulomb",
+            default_order=self.order or None,
+            double_charge=dc_flag,
         )
         self._higgs_hs: SeriesResult | None = _coerce_series_field(
             higgs_hs,
@@ -750,8 +819,24 @@ class QuiverRecord:
         if self._quiver_obj is not None:
             return self._quiver_obj.hs_kwargs
         if self._quiver_dict is not None:
-            return dict(self._quiver_dict.get("hs_kwargs", {}))
+            return _restore_hs_kwargs(self._quiver_dict.get("hs_kwargs", {}))
         return {}
+
+    def _has_wreathed_hs_kwargs(self) -> bool:
+        """Return True if bound `hs_kwargs` specify discrete wreathing.
+
+        Returns:
+            bool: True when `wreathed`, `group`, `subgroup`, `generators`, or
+            a `"wreathed*"` `branch` is configured on `self.hs_kwargs`.
+        """
+        kw = self.hs_kwargs
+        return bool(
+            kw.get("wreathed")
+            or kw.get("group") not in (None, False)
+            or kw.get("subgroup") not in (None, False)
+            or kw.get("generators") is not None
+            or str(kw.get("branch", "")).startswith("wreathed")
+        )
 
     @property
     def coefficients(self) -> list[int]:
@@ -785,28 +870,32 @@ class QuiverRecord:
             SeriesResult | None: Hydrated `SeriesResult`, or `None` if no
             Hilbert series is stored.
         """
-        from .hilbert_series.result import SeriesResult
-
         if self._hs_obj is not None:
             return self._hs_obj
+        dc_flag = bool(self.hs_kwargs.get("double_charge", False))
+        eff_branch = (
+            "wreathed_coulomb"
+            if self._primary_branch == "wreathed"
+            else self._primary_branch
+        )
         if self._hs_dict is not None and (
-            "expr" in self._hs_dict or "coefficients" in self._hs_dict
+            "expr" in self._hs_dict
+            or "coefficients" in self._hs_dict
+            or "srepr" in self._hs_dict
         ):
-            self._hs_obj = SeriesResult.from_dict(self._hs_dict)
+            self._hs_obj = _coerce_series_field(
+                self._hs_dict,
+                default_branch=eff_branch,
+                default_order=self.order or None,
+                double_charge=dc_flag,
+            )
             return self._hs_obj
         if self._coeffs is not None:
-            t_sym = sp.Symbol("t", positive=True)
-            expr = sp.Integer(0)
-            for idx_2x, c_val in enumerate(self._coeffs):
-                if c_val != 0:
-                    expr += sp.Integer(c_val) * (
-                        t_sym ** sp.Rational(idx_2x, 2)
-                    )
-            self._hs_obj = SeriesResult(
-                expr=expr,
-                grading_var=t_sym,
-                order=self.order,
-                branch="coulomb",
+            self._hs_obj = _coerce_series_field(
+                self._coeffs,
+                default_branch=eff_branch,
+                default_order=self.order,
+                double_charge=dc_flag,
             )
             return self._hs_obj
         return None
@@ -832,8 +921,21 @@ class QuiverRecord:
             self._hs_obj = value
             if value.order is not None:
                 self.order = value.order
+            if value.branch == "higgs":
+                self._primary_branch = "higgs"
+            elif str(value.branch or "").startswith("wreathed"):
+                self._primary_branch = "wreathed"
+            else:
+                self._primary_branch = "coulomb"
         elif isinstance(value, Mapping):
             self._hs_dict = dict(value)
+            b_val = self._hs_dict.get("branch")
+            if b_val == "higgs":
+                self._primary_branch = "higgs"
+            elif str(b_val or "").startswith("wreathed"):
+                self._primary_branch = "wreathed"
+            else:
+                self._primary_branch = "coulomb"
             raw_c = self._hs_dict.get("coefficients")
             if isinstance(raw_c, Sequence) and not isinstance(
                 raw_c, (str, bytes)
@@ -846,7 +948,9 @@ class QuiverRecord:
             value, (str, bytes)
         ):
             self._coeffs = [int(x) for x in value]
+            self._primary_branch = "coulomb"
         elif isinstance(value, (str, sp.Basic)) and value != "":
+            self._primary_branch = "coulomb"
             self._hs_obj = _coerce_series_field(
                 value,
                 default_order=self.order or None,
@@ -868,11 +972,21 @@ class QuiverRecord:
 
         Returns:
             SeriesResult | None: Explicit `coulomb_hs` if set, otherwise
-            `self.hilbert_series`.
+            `self.hilbert_series` when it represents an unwreathed
+            Coulomb-branch series, or `None`.
         """
         if self._coulomb_hs is not None:
             return self._coulomb_hs
-        return self.hilbert_series
+        if (
+            self._primary_branch != "coulomb"
+            or self._wreathed_hs is not None
+            or self._has_wreathed_hs_kwargs()
+        ):
+            return None
+        hs_main = self.hilbert_series
+        if hs_main is not None and hs_main.branch in (None, "coulomb"):
+            return hs_main
+        return None
 
     @coulomb_hs.setter
     def coulomb_hs(self, value: Any) -> None:
@@ -929,9 +1043,7 @@ class QuiverRecord:
         """
         if self._wreathed_hs is not None:
             return self._wreathed_hs
-        if self.hs_kwargs.get("wreathed") or str(
-            self.hs_kwargs.get("branch", "")
-        ).startswith("wreathed"):
+        if self._primary_branch == "wreathed" or self._has_wreathed_hs_kwargs():
             return self.hilbert_series
         return None
 
@@ -1179,6 +1291,23 @@ class QuiverRecord:
         }
 
         coeffs = self.coefficients
+        eff_branch_out = (
+            "wreathed_coulomb"
+            if self._primary_branch == "wreathed"
+            and (
+                self._hs_obj is None
+                or not str(self._hs_obj.branch or "").startswith("wreathed")
+            )
+            else (
+                self._hs_obj.branch
+                if self._hs_obj is not None and self._hs_obj.branch
+                else (
+                    self._hs_dict.get("branch", self._primary_branch)
+                    if self._hs_dict is not None
+                    else self._primary_branch
+                )
+            )
+        )
         if (
             coeffs
             and (self._hs_obj is None or not self._hs_obj.fugacities)
@@ -1186,41 +1315,63 @@ class QuiverRecord:
                 self._hs_obj is None
                 or not getattr(self._hs_obj, "double_charge", False)
             )
+            and (
+                self._hs_obj is None
+                or (
+                    self._hs_obj.decompositions is None
+                    and self._hs_obj.algebra is None
+                    and not getattr(self._hs_obj, "slansky", False)
+                )
+            )
+            and (
+                self._hs_dict is None
+                or (
+                    "decompositions" not in self._hs_dict
+                    and "algebra" not in self._hs_dict
+                    and "srepr" not in self._hs_dict
+                    and not self._hs_dict.get("slansky", False)
+                    and not self._hs_dict.get("double_charge", False)
+                )
+            )
         ):
             out["hilbert_series"] = {
-                "branch": (
-                    self._hs_obj.branch
-                    if self._hs_obj is not None and self._hs_obj.branch
-                    else (
-                        self._hs_dict.get("branch", "coulomb")
-                        if self._hs_dict is not None
-                        else "coulomb"
-                    )
-                ),
+                "branch": eff_branch_out,
                 "order": self.order,
                 "coefficients": coeffs,
             }
         elif self._hs_obj is not None:
-            out["hilbert_series"] = self._hs_obj.to_dict()
+            out["hilbert_series"] = _encode_mqtools_value(
+                self._hs_obj, compact=compact
+            )
         elif self._hs_dict is not None:
             out["hilbert_series"] = dict(self._hs_dict)
 
         if self._coulomb_hs is not None:
-            out["coulomb_hs"] = self._coulomb_hs.to_dict()
+            out["coulomb_hs"] = _encode_mqtools_value(
+                self._coulomb_hs, compact=compact
+            )
         if self._higgs_hs is not None:
-            out["higgs_hs"] = self._higgs_hs.to_dict()
+            out["higgs_hs"] = _encode_mqtools_value(
+                self._higgs_hs, compact=compact
+            )
         if self._wreathed_hs is not None:
-            out["wreathed_hs"] = self._wreathed_hs.to_dict()
+            out["wreathed_hs"] = _encode_mqtools_value(
+                self._wreathed_hs, compact=compact
+            )
         if self._hs_refined is not None:
-            out["hs_refined"] = self._hs_refined.to_dict()
+            out["hs_refined"] = _encode_mqtools_value(
+                self._hs_refined, compact=compact
+            )
         if self._pl is not None:
-            out["pl"] = self._pl.to_dict()
+            out["pl"] = _encode_mqtools_value(self._pl, compact=compact)
         if self._pl_refined is not None:
-            out["pl_refined"] = self._pl_refined.to_dict()
+            out["pl_refined"] = _encode_mqtools_value(
+                self._pl_refined, compact=compact
+            )
         if self._hwg is not None:
-            out["hwg"] = self._hwg.to_dict()
+            out["hwg"] = _encode_mqtools_value(self._hwg, compact=compact)
         if self._pl_hwg is not None:
-            out["pl_hwg"] = self._pl_hwg.to_dict()
+            out["pl_hwg"] = _encode_mqtools_value(self._pl_hwg, compact=compact)
         if self.hasse_diagram is not None:
             out["hasse_diagram"] = _encode_mqtools_value(
                 self.hasse_diagram, compact=compact
@@ -1356,79 +1507,154 @@ class QuiverRecord:
                 metadata=meta_qdb if meta_qdb else None,
             )
 
-        # 2. Detect `generate_{A,B,C,D}_star_wreathed_db.py` schema
-        if (
-            "partitions" in data
-            and "wreathing_group" in data
-            and "quiver" not in data
-        ):
+        # 2. Detect star-partition (`generate_*_star*_db.py`) schema
+        if "partitions" in data and "quiver" not in data:
             parts = data["partitions"]
             q_star = _reconstruct_star_quiver_from_partitions(
                 parts,
-                dim_cb=data.get("dim_CB"),
-                dim_hb=data.get("dim_HB"),
+                dim_cb=data.get("dim_CB", data.get("dim_cb")),
+                dim_hb=data.get("dim_HB", data.get("dim_hb")),
                 central_node_type=data.get("central_node_type"),
             )
-            w_group = data["wreathing_group"]
-            q_star.hs_kwargs = {
-                "branch": "wreathed_coulomb",
-                "wreathed": True,
-                "group": _json_safe_hs_value(w_group),
-                "double_charge": True,
-            }
-            rec_id = str(
-                data.get("id")
-                or f"star_{parts}_order_{data.get('wreathing_group_order', 1)}"
+            if "wreathing_group" in data:
+                w_group = data["wreathing_group"]
+                q_star.hs_kwargs = {
+                    "branch": "wreathed_coulomb",
+                    "wreathed": True,
+                    "group": _json_safe_hs_value(w_group),
+                    "double_charge": True,
+                }
+                rec_id = str(
+                    data.get("id")
+                    or (
+                        f"star_{parts}_order_"
+                        f"{data.get('wreathing_group_order', 1)}"
+                    )
+                )
+                meta_star: dict[str, Any] = {
+                    "partitions": parts,
+                    "wreathing_group_order": data.get(
+                        "wreathing_group_order", 1
+                    ),
+                    "wreathing_group": w_group,
+                }
+                for k_dim in ("dim_CB", "dim_HB"):
+                    if k_dim in data:
+                        meta_star[k_dim] = data[k_dim]
+                return cls(
+                    id=rec_id,
+                    quiver=q_star,
+                    hilbert_series=_coerce_series_field(
+                        data.get("hs"),
+                        default_branch="wreathed_coulomb",
+                        double_charge=True,
+                    ),
+                    wreathed_hs=_coerce_series_field(
+                        data.get("hs"),
+                        default_branch="coulomb",
+                        double_charge=True,
+                    ),
+                    hs_refined=_coerce_series_field(
+                        data.get("hs_refined"),
+                        default_branch="coulomb",
+                        double_charge=True,
+                    ),
+                    pl=_coerce_series_field(
+                        data.get("pl"),
+                        default_branch="coulomb",
+                        double_charge=True,
+                    ),
+                    pl_refined=_coerce_series_field(
+                        data.get("pl_refined"),
+                        default_branch="coulomb",
+                        double_charge=True,
+                    ),
+                    hwg=_coerce_series_field(
+                        data.get("hwg"),
+                        default_branch="coulomb",
+                        double_charge=True,
+                    ),
+                    pl_hwg=_coerce_series_field(
+                        data.get("pl_hwg"),
+                        default_branch="coulomb",
+                        double_charge=True,
+                    ),
+                    algebra=data.get("algebra"),
+                    manifest_algebra=data.get("manifest_algebra"),
+                    metadata=meta_star,
+                )
+
+            raw_star_kw = data.get("hs_kwargs")
+            if isinstance(raw_star_kw, Mapping):
+                q_star.hs_kwargs = _restore_hs_kwargs(
+                    _clean_hs_kwargs(raw_star_kw)
+                )
+            dc_star = bool(
+                data.get(
+                    "double_charge",
+                    q_star.hs_kwargs.get("double_charge", False),
+                )
             )
-            meta_star: dict[str, Any] = {
-                "partitions": parts,
-                "wreathing_group_order": data.get("wreathing_group_order", 1),
-                "wreathing_group": w_group,
-            }
-            for k_dim in ("dim_CB", "dim_HB"):
+            rec_id_unw = str(data.get("id") or f"star_{parts}")
+            meta_unw: dict[str, Any] = {"partitions": parts}
+            for k_dim in ("dim_CB", "dim_HB", "dim_cb", "dim_hb"):
                 if k_dim in data:
-                    meta_star[k_dim] = data[k_dim]
+                    meta_unw[k_dim] = data[k_dim]
+            hs_star_raw = (
+                data.get("hilbert_series")
+                if "hilbert_series" in data
+                else (
+                    data.get("hs") if "hs" in data else data.get("coulomb_hs")
+                )
+            )
             return cls(
-                id=rec_id,
+                id=rec_id_unw,
                 quiver=q_star,
+                label=str(data.get("label") or ""),
+                order=data.get("order"),
                 hilbert_series=_coerce_series_field(
-                    data.get("hs"),
+                    hs_star_raw,
                     default_branch="coulomb",
-                    double_charge=True,
+                    double_charge=dc_star,
                 ),
-                wreathed_hs=_coerce_series_field(
-                    data.get("hs"),
+                coulomb_hs=_coerce_series_field(
+                    data.get("coulomb_hs", hs_star_raw),
                     default_branch="coulomb",
-                    double_charge=True,
+                    double_charge=dc_star,
+                ),
+                higgs_hs=_coerce_series_field(
+                    data.get("higgs_hs"),
+                    default_branch="higgs",
+                    double_charge=dc_star,
                 ),
                 hs_refined=_coerce_series_field(
                     data.get("hs_refined"),
                     default_branch="coulomb",
-                    double_charge=True,
+                    double_charge=dc_star,
                 ),
                 pl=_coerce_series_field(
                     data.get("pl"),
                     default_branch="coulomb",
-                    double_charge=True,
+                    double_charge=dc_star,
                 ),
                 pl_refined=_coerce_series_field(
                     data.get("pl_refined"),
                     default_branch="coulomb",
-                    double_charge=True,
+                    double_charge=dc_star,
                 ),
                 hwg=_coerce_series_field(
                     data.get("hwg"),
                     default_branch="coulomb",
-                    double_charge=True,
+                    double_charge=dc_star,
                 ),
                 pl_hwg=_coerce_series_field(
                     data.get("pl_hwg"),
                     default_branch="coulomb",
-                    double_charge=True,
+                    double_charge=dc_star,
                 ),
                 algebra=data.get("algebra"),
                 manifest_algebra=data.get("manifest_algebra"),
-                metadata=meta_star,
+                metadata=meta_unw,
             )
 
         rec_id = str(data.get("id") or data.get("case_id") or "")
@@ -1439,8 +1665,8 @@ class QuiverRecord:
             or (q_raw.get("summary") if isinstance(q_raw, Mapping) else "")
             or ""
         )
-        if (
-            is_legacy_entry
+        if is_legacy_entry and (
+            "label" not in data
             or len(raw_label) > 60
             or raw_label == rec_id
             or raw_label == rec_id.replace("__", " \u00b7 ").replace("_", "=")
@@ -1584,6 +1810,10 @@ class QuiverRecord:
             if (
                 "coefficients" in hs_raw
                 and "expr" not in hs_raw
+                and "srepr" not in hs_raw
+                and "decompositions" not in hs_raw
+                and "algebra" not in hs_raw
+                and not hs_raw.get("slansky", False)
                 and not hs_raw.get("double_charge", False)
             ):
                 hs_clean = {
@@ -1605,9 +1835,7 @@ class QuiverRecord:
             label=label,
             order=order,
             hs_kwargs=hs_kwargs_in if hs_kwargs_in else None,
-            coulomb_hs=(
-                data.get("coulomb_hs") if "hilbert_series" in data else hs_clean
-            ),
+            coulomb_hs=data.get("coulomb_hs"),
             higgs_hs=data.get("higgs_hs"),
             wreathed_hs=data.get("wreathed_hs"),
             hs_refined=data.get("hs_refined"),
@@ -2162,39 +2390,71 @@ class QuiverDatabase:
         return QuiverDatabase(matched, metadata=dict(self.metadata))
 
     def unique(self, *, by: str = "quiver") -> QuiverDatabase:
-        """Deduplicate records by quiver structure or Hilbert series.
+        """Deduplicate records by quiver isomorphism or Hilbert series.
 
-        When `by="quiver"`, records sharing identical serialized quiver
-        structure (`nodes`, `edges`, `foldings`, `hs_kwargs`) are collapsed to
-        the highest-order representative, and all source case IDs and papers
-        are recorded in `record.metadata["occurrences"]`.
+        When `by="quiver"`, records whose quivers are graph-isomorphic
+        (including rebalancing flags and `free_hypers`) and share identical
+        normalized `hs_kwargs` are collapsed to the highest-order
+        representative, recording source IDs in `record.metadata`.
 
         Args:
-            by (str, optional): Deduplication key (`"quiver"` or
-                `"coefficients"`). Defaults to `"quiver"`.
+            by (str, optional): Deduplication key (`"quiver"`,
+                `"coefficients"`, or `"hs"`). Defaults to `"quiver"`.
 
         Returns:
             QuiverDatabase: Deduplicated `QuiverDatabase`.
 
         Raises:
-            ValueError: If `by` is not `"quiver"` or `"coefficients"`.
+            ValueError: If `by` is not `"quiver"`, `"coefficients"`, or `"hs"`.
         """
-        groups: dict[str, list[QuiverRecord]] = {}
-        for rec in self.records:
-            if by == "quiver":
-                q_d = rec.to_dict(compact=True)["quiver"]
-                key = json.dumps(q_d, sort_keys=True)
-            elif by == "coefficients":
-                key = json.dumps(rec.coefficients)
-            else:
-                raise ValueError(
-                    f"Unsupported deduplication key by={by!r}. "
-                    "Expected 'quiver' or 'coefficients'."
+        from .analysis import are_isomorphic
+
+        if by not in ("quiver", "coefficients", "hs"):
+            raise ValueError(
+                f"Unsupported deduplication key by={by!r}. "
+                "Expected 'quiver', 'coefficients', or 'hs'."
+            )
+
+        ordered_groups: list[list[QuiverRecord]] = []
+        if by == "quiver":
+            wl_buckets: dict[tuple[str, str], list[list[QuiverRecord]]] = {}
+            for rec in self.records:
+                wl_hash = rec.quiver.get_wl_hash(
+                    include_rebalancing=True, include_free_hypers=True
                 )
-            groups.setdefault(key, []).append(rec)
+                kw_key = json.dumps(
+                    _clean_hs_kwargs(rec.hs_kwargs), sort_keys=True
+                )
+                buckets = wl_buckets.setdefault((wl_hash, kw_key), [])
+                matched_bucket: list[QuiverRecord] | None = None
+                for b_list in buckets:
+                    if are_isomorphic(
+                        rec.quiver,
+                        b_list[0].quiver,
+                        include_rebalancing=True,
+                        include_free_hypers=True,
+                    ):
+                        matched_bucket = b_list
+                        break
+                if matched_bucket is not None:
+                    matched_bucket.append(rec)
+                else:
+                    new_bucket = [rec]
+                    buckets.append(new_bucket)
+                    ordered_groups.append(new_bucket)
+        else:
+            coeff_groups: dict[str, list[QuiverRecord]] = {}
+            for rec in self.records:
+                key = json.dumps(rec.coefficients)
+                if key not in coeff_groups:
+                    new_grp = [rec]
+                    coeff_groups[key] = new_grp
+                    ordered_groups.append(new_grp)
+                else:
+                    coeff_groups[key].append(rec)
 
         deduped: list[QuiverRecord] = []
-        for recs in groups.values():
+        for recs in ordered_groups:
             best = max(
                 recs, key=lambda r: (float(r.order), len(r.coefficients))
             )
@@ -2304,9 +2564,11 @@ class QuiverDatabase:
         Returns:
             dict[str, Any]: Top-level database envelope dictionary.
         """
+        ver = _mqtools_version()
         meta = dict(self.metadata)
         meta.setdefault("schema", MQDB_SCHEMA)
         meta.setdefault("format_version", MQDB_FORMAT_VERSION)
+        meta.setdefault("mqtools_version", ver)
         meta["total_records"] = len(self.records)
         if "generated_at_utc" not in meta:
             meta["generated_at_utc"] = _utc_now_iso()
@@ -2314,6 +2576,7 @@ class QuiverDatabase:
             "__mqtools_type__": "QuiverDatabase",
             "schema": MQDB_SCHEMA,
             "format_version": MQDB_FORMAT_VERSION,
+            "mqtools_version": ver,
             "metadata": meta,
             "records": [r.to_dict(compact=compact) for r in self.records],
         }
@@ -2567,12 +2830,13 @@ class QuiverDatabase:
         return out_path
 
     def to_csv(self, path: str | Path | None = None) -> str | Path:
-        """Export the database to a flat CSV table (lossless round-trip).
+        """Export the database to a CSV table with lossless record payloads.
 
         Columns written: `id`, `label`, `arxiv`, `title`, `year`, `category`,
-        `order`, `status`, `elapsed_seconds`, `nodes_json`, `edges_json`,
-        `foldings_json`, `hs_kwargs_json`, `coefficients_json`,
-        `parameters_json`, `paper_json`.
+        `order`, `status`, `elapsed_seconds`, `graph_type`, `free_hypers`,
+        `double_charge`, `nodes_json`, `edges_json`, `foldings_json`,
+        `hs_kwargs_json`, `coefficients_json`, `parameters_json`, `paper_json`,
+        `record_json`, `db_metadata_json`.
 
         Args:
             path (str | Path | None, optional): Output CSV file path, or `None`
@@ -2592,6 +2856,9 @@ class QuiverDatabase:
             "order",
             "status",
             "elapsed_seconds",
+            "graph_type",
+            "free_hypers",
+            "double_charge",
             "nodes_json",
             "edges_json",
             "foldings_json",
@@ -2599,12 +2866,25 @@ class QuiverDatabase:
             "coefficients_json",
             "parameters_json",
             "paper_json",
+            "record_json",
+            "db_metadata_json",
         ]
         buf = _io.StringIO()
         writer = csv.DictWriter(buf, fieldnames=fieldnames)
         writer.writeheader()
-        for rec in self.records:
+        db_meta_json = (
+            json.dumps(_encode_mqtools_value(self.metadata, compact=True))
+            if self.metadata
+            else ""
+        )
+        for idx, rec in enumerate(self.records):
             q_d = rec.to_dict(compact=True)["quiver"]
+            hs_main = rec.hilbert_series
+            dc_val = (
+                bool(hs_main.double_charge)
+                if hs_main is not None
+                else bool(rec.hs_kwargs.get("double_charge", False))
+            )
             writer.writerow(
                 {
                     "id": rec.id,
@@ -2620,6 +2900,9 @@ class QuiverDatabase:
                         if rec.elapsed_seconds is not None
                         else ""
                     ),
+                    "graph_type": q_d.get("graph_type", "A"),
+                    "free_hypers": int(q_d.get("free_hypers", 0)),
+                    "double_charge": dc_val,
                     "nodes_json": json.dumps(q_d.get("nodes", [])),
                     "edges_json": json.dumps(q_d.get("edges", [])),
                     "foldings_json": json.dumps(q_d.get("foldings", [])),
@@ -2627,6 +2910,10 @@ class QuiverDatabase:
                     "coefficients_json": json.dumps(rec.coefficients),
                     "parameters_json": json.dumps(rec.parameters),
                     "paper_json": json.dumps(rec.paper),
+                    "record_json": json.dumps(
+                        _encode_mqtools_value(rec, compact=True)
+                    ),
+                    "db_metadata_json": db_meta_json if idx == 0 else "",
                 }
             )
         csv_text = buf.getvalue()
@@ -2762,10 +3049,10 @@ def _encode_mqtools_value(obj: Any, *, compact: bool = True) -> Any:
     if isinstance(obj, Quiver):
         d = obj.to_dict(compact=compact)
         d["__mqtools_type__"] = "Quiver"
-        try:
-            gp = getattr(obj, "generating_partitions", None)
-        except ValueError:
-            gp = None
+        gp = obj.__dict__.get(
+            "_generating_partitions",
+            obj.__dict__.get("generating_partitions"),
+        )
         if gp is not None:
             d["generating_partitions"] = gp
         return d
@@ -3224,7 +3511,11 @@ def _decode_mqtools_value(
             and all(isinstance(x, dict) for x in data)
             and any(
                 ("adjacency_matrix" in x and "ranks" in x)
-                or ("partitions" in x and "wreathing_group" in x)
+                or (
+                    "__mqtools_type__" not in x
+                    and "partitions" in x
+                    and "quiver" not in x
+                )
                 for x in data
             )
         ):
@@ -3401,22 +3692,27 @@ def _decode_mqtools_value(
             ]
         )
     if mtype == "SeriesResult" or (
-        ("expr" in data or "coefficients" in data)
+        ("expr" in data or "coefficients" in data or "srepr" in data)
         and ("grading_var" in data or "order" in data or "branch" in data)
         and "quiver" not in data
     ):
+        raw_dec = data.get("decompositions")
+        has_tagged_dec = (
+            isinstance(raw_dec, dict) and "__mqtools_type__" in raw_dec
+        ) or isinstance(raw_dec, list)
         sr_data = {
             k: v
             for k, v in data.items()
-            if k not in ("__mqtools_type__", "decompositions", "algebra")
+            if k != "__mqtools_type__"
+            and not (has_tagged_dec and k == "decompositions")
         }
         sr = SeriesResult.from_dict(sr_data)
-        if "decompositions" in data:
+        if has_tagged_dec:
             sr._decompositions = _decode_mqtools_value(
-                data["decompositions"],
+                raw_dec,
                 keep_benchmark_info=keep_benchmark_info,
             )
-        if "algebra" in data:
+        if "algebra" in data and data["algebra"] is not None:
             sr.algebra = data["algebra"]
         return sr
     if mtype == "PolySeries":
@@ -3870,6 +4166,7 @@ def save(
             envelope = {
                 "__mqtools_type__": "envelope",
                 "format_version": MQDB_FORMAT_VERSION,
+                "mqtools_version": _mqtools_version(),
                 "created_at_utc": _utc_now_iso(),
                 "payload": _encode_mqtools_value(obj, compact=compact),
             }
@@ -3886,6 +4183,12 @@ def save(
             return out_path
         if isinstance(obj, Quiver):
             payload = obj.to_dict(compact=compact)
+            gp = obj.__dict__.get(
+                "_generating_partitions",
+                obj.__dict__.get("generating_partitions"),
+            )
+            if gp is not None:
+                payload["generating_partitions"] = gp
         elif isinstance(obj, QuiverRecord):
             payload = obj.to_dict(compact=compact)
             payload["__mqtools_type__"] = "QuiverRecord"
@@ -3983,7 +4286,13 @@ def read_json(path: str | Path, *, keep_benchmark_info: bool = False) -> Any:
 
 
 def read_csv(path: str | Path) -> QuiverDatabase:
-    """Read a CSV file exported by `QuiverDatabase.to_csv` into a database.
+    """Read a CSV file into a `QuiverDatabase`.
+
+    Hydrates full `QuiverRecord` payloads from `record_json` (and database
+    metadata from `db_metadata_json`) when exported by `QuiverDatabase.to_csv`,
+    while falling back to flat tabular columns (`nodes_json`, `edges_json`,
+    `hs_kwargs_json`, `coefficients_json`, `graph_type`, `free_hypers`,
+    `double_charge`) for external flat CSV files.
 
     Args:
         path (str | Path): Path to the `.csv` file.
@@ -3993,13 +4302,32 @@ def read_csv(path: str | Path) -> QuiverDatabase:
     """
     in_path = Path(path)
     records: list[QuiverRecord] = []
+    restored_db_meta: dict[str, Any] | None = None
     with in_path.open("r", encoding="utf-8", newline="") as f:
         reader = csv.DictReader(f)
         for idx, row in enumerate(reader):
+            raw_db_meta = row.get("db_metadata_json")
+            if restored_db_meta is None and raw_db_meta:
+                dec_meta = _decode_mqtools_value(json.loads(raw_db_meta))
+                if isinstance(dec_meta, Mapping):
+                    restored_db_meta = dict(dec_meta)
+
+            raw_rec_json = row.get("record_json")
+            if raw_rec_json:
+                dec_rec = _decode_mqtools_value(json.loads(raw_rec_json))
+                if isinstance(dec_rec, QuiverRecord):
+                    records.append(dec_rec)
+                    continue
+                if isinstance(dec_rec, Mapping):
+                    records.append(QuiverRecord.from_dict(dec_rec))
+                    continue
+
             nodes = json.loads(row.get("nodes_json") or "[]")
             edges = json.loads(row.get("edges_json") or "[]")
             foldings = json.loads(row.get("foldings_json") or "[]")
-            hs_kwargs = json.loads(row.get("hs_kwargs_json") or "{}")
+            hs_kwargs = _restore_hs_kwargs(
+                json.loads(row.get("hs_kwargs_json") or "{}")
+            )
             coeffs = json.loads(row.get("coefficients_json") or "[]")
             params = json.loads(row.get("parameters_json") or "{}")
             paper_str = row.get("paper_json")
@@ -4029,17 +4357,70 @@ def read_csv(path: str | Path) -> QuiverDatabase:
             raw_el = row.get("elapsed_seconds", "")
             elapsed_val = float(raw_el) if raw_el not in ("", None) else None
 
-            q_dict: dict[str, Any] = {"nodes": nodes, "edges": edges}
+            raw_fh = row.get("free_hypers", "")
+            free_hypers_val = (
+                int(raw_fh) if raw_fh not in ("", None) else 0
+            )
+            raw_gt = row.get("graph_type", "")
+            if raw_gt:
+                graph_type_val = str(raw_gt)
+            else:
+                has_os_node = any(
+                    (
+                        any(
+                            tok in str(nd).upper()
+                            for tok in (
+                                "SO(",
+                                "USP(",
+                                "SPIN(",
+                                "PIN",
+                                "O+",
+                                "O-",
+                            )
+                        )
+                        if isinstance(nd, str)
+                        else (
+                            isinstance(nd, Mapping)
+                            and str(nd.get("algebra", "")) in ("SO", "USp")
+                        )
+                    )
+                    for nd in nodes
+                )
+                graph_type_val = "OS" if has_os_node else "A"
+
+            raw_dc = row.get("double_charge", "")
+            if raw_dc not in ("", None):
+                dc_bool = str(raw_dc).strip().lower() in ("true", "1", "yes")
+            else:
+                dc_bool = bool(hs_kwargs.get("double_charge", False))
+
+            q_dict: dict[str, Any] = {
+                "nodes": nodes,
+                "edges": edges,
+                "graph_type": graph_type_val,
+                "free_hypers": free_hypers_val,
+            }
             if foldings:
                 q_dict["foldings"] = foldings
             if hs_kwargs:
                 q_dict["hs_kwargs"] = hs_kwargs
 
+            flat_hs = (
+                _coerce_series_field(
+                    coeffs,
+                    default_branch=str(hs_kwargs.get("branch", "coulomb")),
+                    default_order=order_val,
+                    double_charge=dc_bool,
+                )
+                if coeffs
+                else None
+            )
+
             records.append(
                 QuiverRecord(
                     id=row.get("id") or f"record_{idx}",
                     quiver=q_dict,
-                    hilbert_series=coeffs if coeffs else None,
+                    hilbert_series=flat_hs,
                     label=row.get("label") or "",
                     order=order_val,
                     paper=paper,
@@ -4049,14 +4430,16 @@ def read_csv(path: str | Path) -> QuiverDatabase:
                     elapsed_seconds=elapsed_val,
                 )
             )
-    return QuiverDatabase(
-        records,
-        metadata={
+    eff_meta = (
+        restored_db_meta
+        if restored_db_meta is not None
+        else {
             "schema": MQDB_SCHEMA,
             "format_version": MQDB_FORMAT_VERSION,
             "source_file": in_path.name,
-        },
+        }
     )
+    return QuiverDatabase(records, metadata=eff_meta)
 
 
 def to_pickle(obj: Any, path: str | Path, *, compress: bool = False) -> Path:

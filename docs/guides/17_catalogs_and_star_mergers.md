@@ -1,6 +1,6 @@
 # 17. Catalogs, Star Mergers & Parallel Pipelines
 
-Large-scale classification of $3\text{d}\ \mathcal{N}=4$ magnetic [`Quiver`](../reference/quiver.md#mqtools.Quiver) families, including balanced Dynkin and affine Dynkin templates, star-shaped Class $\mathcal{S}$ fixtures obtained by gluing $T_\rho[G]$ puncture legs, arbitrary-$n$ connected unitary multigraphs, and multi-worker breadth-first deformation networks, is provided by `mqtools.generation` and `mqtools.generation_worker` (see [API Reference: Catalogs, Star Mergers & Parallel Pipelines](../reference/generation.md)).
+Large-scale classification of $3\text{d}\ \mathcal{N}=4$ magnetic [`Quiver`](../reference/quiver.md#mqtools.Quiver) families, including comark-weighted finite Dynkin and balanced affine Dynkin templates, star-shaped Class $\mathcal{S}$ fixtures obtained by gluing $T_\rho[G]$ puncture legs, arbitrary-$n$ connected unitary multigraphs, and multi-worker breadth-first deformation networks, is provided by `mqtools.generation` and `mqtools.generation_worker` (see [API Reference: Catalogs, Star Mergers & Parallel Pipelines](../reference/generation.md)).
 
 ---
 
@@ -12,9 +12,9 @@ $$
 \dim_{\mathbb{H}} \mathcal{C}(Q) = \sum_{v \in V_{\text{gauge}}} r_v - \delta_{\text{unframed}} \, . \tag{1}
 $$
 
-### 1.1 Balanced Finite Dynkin Catalogs (`DynkinDiagram` & `dynkin_quivers`)
+### 1.1 Comark-Weighted Finite Dynkin Catalogs (`DynkinDiagram` & `dynkin_quivers`)
 
-[`DynkinDiagram`](../reference/generation.md#mqtools.DynkinDiagram) and [`dynkin_quivers`](../reference/generation.md#mqtools.dynkin_quivers) enumerate finite Dynkin quivers ($A_n \dots G_2$) filtered by `algebra`, `rank_limit`, `min_cb`, `max_cb`, `min_hb`, and `max_hb`, while [`dynkin_quiver`](../reference/core.md#mqtools.dynkin_quiver) constructs individual balanced or `unit_ranks=True` templates.
+[`DynkinDiagram`](../reference/generation.md#mqtools.DynkinDiagram) and [`dynkin_quivers`](../reference/generation.md#mqtools.dynkin_quivers) enumerate finite Dynkin quivers ($A_n \dots G_2$) carrying the dual Kac comarks $a_i^\vee$ obtained by deleting the affine root $\alpha_0$ from balanced $\mathfrak{g}^{(1)}$, filtered by `algebra`, `rank_limit`, `min_cb`, `max_cb`, `min_hb`, and `max_hb`, while [`dynkin_quiver`](../reference/core.md#mqtools.dynkin_quiver) constructs individual comark-weighted or `unit_ranks=True` templates.
 
 ```python
 import mqtools as mq
@@ -22,19 +22,22 @@ import mqtools as mq
 fin_a = mq.dynkin_quivers(algebra="A", rank_limit=4, min_cb=2, max_cb=6)
 fin_unit = mq.dynkin_quiver("D4", unit_ranks=True)
 print(
-    "Balanced A-type (2<=CB<=6):",
+    "Comark-weighted A-type (2<=CB<=6):",
     fin_a.names,
     "-> dim_CB =",
     [q.dim_cb for q in fin_a],
 )
 print(
-    "Unit-rank D4 template     :", fin_unit.ranks, "| dim_CB =", fin_unit.dim_cb
+    "Unit-rank D4 template            :",
+    fin_unit.ranks,
+    "| dim_CB =",
+    fin_unit.dim_cb,
 )
 ```
 
 ```text
-Balanced A-type (2<=CB<=6): ['A3', 'A4'] -> dim_CB = [2, 3]
-Unit-rank D4 template     : {0: 1, 1: 1, 2: 1, 3: 1} | dim_CB = 3
+Comark-weighted A-type (2<=CB<=6): ['A3', 'A4'] -> dim_CB = [2, 3]
+Unit-rank D4 template            : {0: 1, 1: 1, 2: 1, 3: 1} | dim_CB = 3
 ```
 
 ### 1.2 Affine Dynkin & Hyperkähler Quotient Catalogs (`affine_dynkin_quivers` & `quotient_quivers`)

@@ -10,8 +10,19 @@ import os
 import pickle
 import shutil
 import tempfile
+import weakref
 from pathlib import Path
 from typing import Any
+
+
+def _cleanup_temp_dir(directory: str) -> None:
+    """Remove a self-managed temporary queue directory if it still exists.
+
+    Args:
+        directory (str): Filesystem path to the temporary directory.
+    """
+    if os.path.isdir(directory):
+        shutil.rmtree(directory, ignore_errors=True)
 
 
 class DiskQueue:
@@ -70,19 +81,28 @@ class DiskQueue:
         self._write_buf: list[Any] = []
         self._read_offset: int = 0
         self._has_current: bool = False
+        self._owner_pid: int = os.getpid()
         Path(self.next_file_path).write_bytes(b"")
 
         self.current_count = 0
         self.next_count = 0
+        self._finalizer: weakref.finalize[..., Any] | None = (
+            weakref.finalize(self, _cleanup_temp_dir, self.directory)
+            if self._owns_temp_dir
+            else None
+        )
 
     def _flush_next(self) -> None:
         """Flush buffered `next`-layer items to `self.next_file_path`."""
         if not self._write_buf:
             return
+        payload = b"".join(
+            pickle.dumps(obj, protocol=pickle.HIGHEST_PROTOCOL)
+            for obj in self._write_buf
+        )
         os.makedirs(self.directory, exist_ok=True)
         with Path(self.next_file_path).open("ab") as fh:
-            for obj in self._write_buf:
-                pickle.dump(obj, fh)
+            fh.write(payload)
         self._write_buf.clear()
 
     @property
@@ -180,6 +200,10 @@ class DiskQueue:
         When the queue allocated a self-managed temporary directory
         (`directory=None`), the temporary directory itself is also removed.
         """
+        if self._finalizer is not None:
+            self._finalizer.detach()
+            self._finalizer = None
+
         self._write_buf.clear()
         self._has_current = False
         self._read_offset = 0
@@ -193,6 +217,34 @@ class DiskQueue:
             os.remove(self.next_file_path)
         if self._owns_temp_dir and os.path.isdir(self.directory):
             shutil.rmtree(self.directory, ignore_errors=True)
+
+    def __getstate__(self) -> dict[str, Any]:
+        """Return picklable queue state after flushing buffered items.
+
+        Returns:
+            dict[str, Any]: Picklable instance attribute dictionary.
+        """
+        self._flush_next()
+        state = dict(self.__dict__)
+        state.pop("_finalizer", None)
+        return state
+
+    def __setstate__(self, state: dict[str, Any]) -> None:
+        """Restore queue state and re-register temp-directory finalizer.
+
+        Args:
+            state (dict[str, Any]): Unpickled instance attribute dictionary.
+        """
+        self.__dict__.update(state)
+        owner_pid = self.__dict__.get("_owner_pid", os.getpid())
+        if self._owns_temp_dir and os.getpid() == owner_pid:
+            if not os.path.isdir(self.directory):
+                os.makedirs(self.directory, exist_ok=True)
+            self._finalizer = weakref.finalize(
+                self, _cleanup_temp_dir, self.directory
+            )
+        else:
+            self._finalizer = None
 
     def __len__(self) -> int:
         """Return total items pending across `current` and `next` layers.
