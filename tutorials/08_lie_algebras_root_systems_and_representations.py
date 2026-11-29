@@ -14,10 +14,11 @@
 # A_{ij} = \frac{2(\alpha_i, \alpha_j)}{(\alpha_j, \alpha_j)} \, , \qquad
 # \omega_i = \sum_{j=1}^r (A^{-1})_{ij}\,\alpha_j \, , \qquad
 # G_{ij} = (\omega_i, \omega_j)
-# = \sum_{k=1}^r (A^{-1})_{ik}\,\frac{(\alpha_k, \alpha_k)}{2}\delta_{kj} \, ,
+# = (A^{-1})_{ij}\,\frac{(\alpha_j, \alpha_j)}{2} \, ,
 # \tag{1}
 # $$
-# where $A_{ii} = 2$ and $A_{ij} \in \{0, -1, -2, -3\}$ for $i \neq j$.
+# where $A_{ii} = 2$, $A_{ij} \in \{0, -1, -2, -3\}$ for $i \neq j$, and short
+# roots satisfy $(\alpha_{\text{short}}, \alpha_{\text{short}}) = 2$.
 #
 # ## 1. Cartan--Killing Canonicalization and Dimension Queries
 #
@@ -93,7 +94,7 @@ print(
     f"-> round-trip {w_roundtrip} (perm={perm_e6})"
 )
 
-w_comp_b = ((1, 0, 0, 0, 0, 0), (1,), (2,))
+w_comp_b = ((0, 1, 0, 0, 0, 0), (1,), (2,))
 w_comp_s = mqtools.dynkin_bourbaki_to_slansky("E6 + A1 + U1", w_comp_b)
 w_comp_rt = mqtools.dynkin_slansky_to_bourbaki("E6 + A1 + U1", w_comp_s)
 print(f"E6 + A1 + U1 : {w_comp_b} -> {w_comp_s} -> {w_comp_rt}")
@@ -136,10 +137,11 @@ mqtools.plot_dynkins(
 #
 # Expanding the highest root $\theta \in \Delta^+$ in the simple-root basis
 # defines the integer Kac marks $(a_1, \dots, a_r)$. Adjoining the affine root
-# $\alpha_0 = -\theta$ with $a_0 = a_0^\vee = 1$ builds the $(r + 1) \times
-# (r + 1)$ untwisted affine Cartan matrix $\tilde{A}$ of $\mathfrak{g}^{(1)}$,
-# whose left and right nullvectors are the Kac marks $a_i$ and dual Kac comarks
-# $a_i^\vee$, satisfying
+# $\alpha_0 = \delta - \theta$ (with imaginary null root $\delta$ and
+# $a_0 = a_0^\vee = 1$) builds the $(r + 1) \times (r + 1)$ untwisted affine
+# Cartan matrix $\tilde{A}$ of $\mathfrak{g}^{(1)}$, whose left and right
+# nullvectors are the Kac marks $a_i$ and dual Kac comarks $a_i^\vee$,
+# satisfying
 # $$
 # \theta = \sum_{i=1}^r a_i\,\alpha_i \, , \qquad
 # \sum_{i=0}^r a_i\,\tilde{A}_{ij} = 0 \, , \qquad
@@ -428,14 +430,22 @@ su3_3 = mqtools.irrep("SU(3)", "3")
 prod_3_3bar = su3_3 * su3_3.conjugate
 prod_3_cubed = su3_3 * su3_3 * su3_3
 print(
-    f"SU(3) 3 x 3bar  (dim {prod_3_3bar.dimension:2d}): {prod_3_3bar.names}\n"
-    f"SU(3) 3 x 3 x 3 (dim {prod_3_cubed.dimension:2d}): {prod_3_cubed.names}"
+    f"SU(3) 3 x 3bar  (dim {prod_3_3bar.dimension:2d}): "
+    f"{prod_3_3bar.format('names')}\n"
+    f"SU(3) 3 x 3 x 3 (dim {prod_3_cubed.dimension:2d}): "
+    f"{prod_3_cubed.format('names')}"
 )
 
 prod_27_27 = mqtools.decompose_product(rep_27, rep_27)
-print(f"E6 27 x 27      (dim {prod_27_27.dimension}): {prod_27_27.names}")
+print(
+    f"E6 27 x 27      (dim {prod_27_27.dimension}): "
+    f"{prod_27_27.format('names')}"
+)
 
 q_doublet = mqtools.irrep("SU(3) + SU(2) + U(1)", ((1, 0), (1,), (1,)))
 sm_prod = q_doublet * q_doublet.conjugate
-print(f"SM (3,2)_+1 x (3bar,2)_-1 (dim {sm_prod.dimension}): {sm_prod.names}")
+print(
+    f"SM (3,2)_+1 x (3bar,2)_-1 (dim {sm_prod.dimension}): "
+    f"{sm_prod.format('names')}"
+)
 prod_27_27  # noqa: B018

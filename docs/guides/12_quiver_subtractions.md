@@ -3,7 +3,7 @@
 Graph-theoretic rank subtractions on a magnetic [`Quiver`](../reference/quiver.md#mqtools.Quiver) $Q$ implement two distinct physical and geometric families of operations that must not be conflated:
 
 - **Class I --- Moduli-Space Stratification & Hyperkähler Quotients of a Fixed Theory** (Sections 2 and 4):
-    1. **Kraft--Procesi (KP) Affine Quiver Subtraction** ([`QuiverSubtraction`](../reference/deformations.md#mqtools.QuiverSubtraction), [`mq.subtract_quiver`](../reference/deformations.md#mqtools.subtract_quiver), [`mq.available_subtractions`](../reference/deformations.md#mqtools.available_subtractions)): Subtracts minimal untwisted affine Dynkin slices ($A_n^{(1)} \dots G_2^{(1)}$) and two-node Kleinian slices $A_{k-1}$, rebalancing the surviving subquiver with a single $\mathfrak{u}(1)$ (or $\mathfrak{usp}(2)$) node (`arXiv:1803.11205`, `arXiv:1908.04245`) to stratify the symplectic leaves $\mathcal{L} \subset \mathcal{M}_C(Q)$ of a *fixed* theory at fixed Lagrangian parameters. Moving to a lower leaf reduces $\dim_{\mathbb{H}}\mathcal{M}_C(Q)$ while altering $\dim_{\mathbb{H}}\mathcal{M}_H(Q)$ in general.
+    1. **Kraft--Procesi (KP) Affine Quiver Subtraction** ([`QuiverSubtraction`](../reference/deformations.md#mqtools.QuiverSubtraction), [`mq.subtract_quiver`](../reference/deformations.md#mqtools.subtract_quiver), [`mq.available_subtractions`](../reference/deformations.md#mqtools.available_subtractions)): Every subtracted subquiver $S$ must be a `"Good"` magnetic quiver whose Coulomb branch $\mathcal{M}_C(S)$ is an elementary conical symplectic slice, namely either an untwisted affine Dynkin quiver $\mathfrak{g}^{(1)}$ ($e_i = 0$) or a two-node multi-edge Kleinian surface quiver $\mathfrak{u}(1) \stackrel{k}{=} \mathfrak{u}(1)$ ($k \ge 3$, $e = k - 2 \ge 1 > 0$, labeled $A_{k-1}$ after $\mathbb{C}^2 / \mathbb{Z}_k$ rather than the finite $A_{k-1}$ Dynkin quiver). Rebalancing the surviving subquiver with a single $\mathfrak{u}(1)$ (or $\mathfrak{usp}(2)$) node (`arXiv:1803.11205`, `arXiv:1908.04245`) stratifies the symplectic leaves $\mathcal{L} \subset \mathcal{M}_C(Q)$ of a *fixed* theory at fixed Lagrangian parameters, reducing $\dim_{\mathbb{H}}\mathcal{M}_C(Q)$ while altering $\dim_{\mathbb{H}}\mathcal{M}_H(Q)$ in general.
     2. **Hyperkähler Quotient Subtractions** ([`UnitaryQuotientSubtraction`](../reference/deformations.md#mqtools.UnitaryQuotientSubtraction), [`ClassicalQuotientSubtraction`](../reference/deformations.md#mqtools.ClassicalQuotientSubtraction), [`OrthosymplecticQuotientSubtraction`](../reference/deformations.md#mqtools.OrthosymplecticQuotientSubtraction), [`mq.quotient_subtract`](../reference/deformations.md#mqtools.quotient_subtract), [`mq.available_quotients`](../reference/deformations.md#mqtools.available_quotients)): Subtracts external leg templates (`arXiv:2308.05853`, `arXiv:2409.15419`, `arXiv:2503.19954`, `arXiv:2603.08774`) subject to the diagrammatic External Leg, Junction, and Union Rules to realize the hyperkähler quotient $\mathcal{M}_C(Q \sslash G_F) = \mathcal{M}_C(Q) \sslash G_F$ with $\Delta \dim_{\mathbb{H}} \mathcal{M}_C = \dim G_F$.
 - **Class II --- Relevant Operator (Mass / FI) Deformations Between Distinct SCFTs** (Section 3):
     3. **Mass / Fayet--Iliopoulos (FI) Deformations** ([`QuiverDeformer`](../reference/deformations.md#mqtools.QuiverDeformer), [`mq.deform_quiver`](../reference/deformations.md#mqtools.deform_quiver), [`mq.available_deformations`](../reference/deformations.md#mqtools.available_deformations)): Turns on relevant magnetic FI parameters $\sum_{i \in \mathcal{A}} \zeta_i N_i = 0$ (dual under 3d mirror symmetry to electric mass or Coulomb-branch deformations) to Higgs part of $\mathcal{M}_H(Q)$ and trigger an RG flow $Q \to Q_{\text{IR}}$ between *distinct* SCFTs while conserving $\Delta \dim_{\mathbb{H}} \mathcal{M}_H(Q) = 0$. Supports unitary node-targeted FI rules (`fi_nodes=...`, `arXiv:2110.02872`, `arXiv:2302.03698`, `arXiv:2411.03425`) together with combinatorial single-step searches subtracting multiplicity-$m$ finite or affine templates $m \cdot T$ rebalanced with $\mathfrak{u}(m)$.
@@ -72,13 +72,17 @@ Framed unitary quivers are unframed via Crawley--Boevey's $\mathrm{U}(1)$ rule p
 ```python
 import mqtools as mq
 
-framed_a2 = mq.Quiver("[1]-(2)-(2)-[1]")
+framed_a2 = mq.Quiver("(1)-(2)([1])-(2)([1])-(1)")
 subs = mq.available_subtractions(framed_a2)
 m = subs[0]
-print(f"Framed [1]-(2)-(2)-[1] slices: {subs.transitions}")
+q_after = m.apply()
+print(
+    f"Framed parent (status={framed_a2.status}, CB={framed_a2.dim_cb}) "
+    f"slices: {subs.transitions}"
+)
 print(
     f"  slice={m.transition}, delta_cb={m.delta_cb}, "
-    f"result={str(m.apply()).splitlines()[0]}"
+    f"daughter_cb={q_after.dim_cb}, status={q_after.status}"
 )
 e6_aff = mq.affine_dynkin_quiver("E6")
 e6_subs = e6_aff.available_subtractions()
@@ -88,16 +92,16 @@ print(
 ```
 
 ```text
-Framed [1]-(2)-(2)-[1] slices: ['A2^(1)']
-  slice=A2^(1), delta_cb=3, result=(1) - (1)
+Framed parent (status=Good, CB=6) slices: ['A2^(1)']
+  slice=A2^(1), delta_cb=2, daughter_cb=4, status=Good
 Unframed E6^(1) -> ['E6^(1)'], delta_cb=11
 ```
 
-![Kraft-Procesi A2^(1) Quiver Subtraction](../assets/images/quiver_subtraction_and_quotients.png)
+![Kraft--Procesi A2^(1) Quiver Subtraction and E6^(1) Quotient](../assets/images/quiver_subtraction_and_quotients.png)
 
 ### 2.2 Non-Simply-Laced & Kleinian $A_{k-1}$ Slices
 
-[`QuiverSubtraction`](../reference/deformations.md#mqtools.QuiverSubtraction) matches non-simply-laced untwisted affine templates ($B_n^{(1)}, C_n^{(1)}, F_4^{(1)}, G_2^{(1)}$) out of the box, whereas two-node multi-edge Kleinian surface slices $A_{k-1} = \mathfrak{u}(1) \stackrel{k}{=} \mathfrak{u}(1)$ ($\mathbb{C}^2 / \mathbb{Z}_k$, $\Delta\dim_{\mathbb{H}}\mathcal{M}_C = 1$) are enabled on demand by passing `include_kleinian=True`.
+[`QuiverSubtraction`](../reference/deformations.md#mqtools.QuiverSubtraction) matches non-simply-laced untwisted affine templates ($B_n^{(1)}, C_n^{(1)}, F_4^{(1)}, G_2^{(1)}$) out of the box, whereas two-node multi-edge Kleinian surface slices $A_{k-1} = \mathfrak{u}(1) \stackrel{k}{=} \mathfrak{u}(1)$ ($k \ge 3$, $e = k - 2 \ge 1 > 0$, `"Good"` quiver realizing $\mathbb{C}^2 / \mathbb{Z}_k$ with $\Delta\dim_{\mathbb{H}}\mathcal{M}_C = 1$, distinct from the finite $A_{k-1}$ Dynkin quiver) are enabled on demand by passing `include_kleinian=True`.
 
 ```python
 import mqtools as mq
@@ -140,7 +144,7 @@ $$
 \sum_{i \in \mathcal{A}} \zeta_i N_i = 0 \, , \qquad N_i' = N_i - m\,t_i \, , \qquad w_{i,\mathfrak{u}(m)} = \frac{e_i(Q) - e_i(Q \setminus m T)}{m} \in \mathbb{Z}_{\ge 0} \, , \qquad \Delta\dim_{\mathbb{H}}\mathcal{M}_H(Q) = 0 \, . \tag{2}
 $$
 
-Unlike KP affine slices, the subtracted template $T$ encoding the hypermultiplet VEVs is in general a non-good finite Dynkin quiver ($A_\ell, D_\ell, E_{6,7,8}$) scaled by an integer multiplicity $m \ge 1$ and rebalanced with a $\mathfrak{u}(m)$ gauge node (`arXiv:2110.02872`, `arXiv:2302.03698`, `arXiv:2411.03425`). [`QuiverDeformer`](../reference/deformations.md#mqtools.QuiverDeformer) provides two complementary modes:
+Unlike Kraft--Procesi slices (which must be `"Good"` affine $\mathfrak{g}^{(1)}$ or multi-edge Kleinian $\mathfrak{u}(1)\stackrel{k}{=}\mathfrak{u}(1)$ quivers), turning on $\sum_{i \in \mathcal{A}} \zeta_i N_i = 0$ permits subtracting non-good finite quiver templates $m \cdot T$ (such as finite $A_2 = (1)-(1)$, $A_3$, $D_\ell$, or $E_{6,7,8}$) scaled by an integer multiplicity $m \ge 1$ and rebalanced with a $\mathfrak{u}(m)$ gauge node while conserving $\dim_{\mathbb{H}}\mathcal{M}_H$ (`arXiv:2110.02872`, `arXiv:2302.03698`, `arXiv:2411.03425`). [`QuiverDeformer`](../reference/deformations.md#mqtools.QuiverDeformer) provides two complementary modes:
 
 1. **Mode 1 --- Node-Targeted Unitary FI Rules (`deform_fi`, `deform_quiver(..., fi_nodes=[...])`)**: When passed $\lvert \mathcal{A} \rvert \ge 2$ active unitary node indices (or `{node: zeta}` weights) in `fi_nodes`, `QuiverDeformer.deform_fi` executes the unitary magnetic quiver FI rules:
     - *2-node equal ranks $(m, m)$ and adjacent ranks $(m, 2m)$*: Subtracts $m \cdot A_\ell$ along a chordless chain of rank $\ge m$, or walks along a spine of rank $\ge 2m$ to a fork with two neighbors of rank $\ge m$ to subtract $m \cdot D_\ell$, rebalancing with $\mathfrak{u}(m)$ (supplemented by the extremal quadratic-form solver for arbitrary 2-node ranks $(N_u, N_v)$).
@@ -210,6 +214,7 @@ Rank-2 E6^(1) matches: 20 across templates ['A1', 'A3', 'A5', 'D4', 'D5', 'E6']
 > - **Single-step search vs. multi-step FI cascades (`unit_ranks`)**: `available_deformations` and `DeformerDiagram` search *single-step* scaled template subtractions $m \cdot T$ (requiring non-`"Bad"` parents and leaves by default unless `allow_bad_quivers=True` / `allow_bad_leaves=True`, supporting `unit_ranks=False | True | "both"` for unit-rank finite $D_\ell/E_\ell$ templates, and enforcing divisibility $(e_i(Q) - e_i(Q \setminus m T)) \bmod m = 0$). Multi-step cascades (adjacent and non-adjacent 3-node and 4-node rules, $\lvert \mathcal{A} \rvert \ge 5$ partition flows, and weighted `{node: zeta}` flows) are executed via `deform_quiver(..., fi_nodes=..., return_all=...)` / `QuiverDeformer.deform_fi`.
 > - **General 2-node extremal solver, multi-edge `free_hypers` & full Higgsing**: For any 2-node unitary FI deformation `(u, v)` of arbitrary ranks $(N_u, N_v)$ or finite multi-edge template match, `QuiverDeformer` evaluates $\ell_c(\mathbf{s}) = 1 - \mathcal{S}(\mathbf{s})$. For $m \ge 2$, $\ell_c$ attaches as adjoint self-loops on $\mathfrak{u}(m)$; for abelian $m = 1$ (or when a parent $\mathfrak{u}(N \ge 2)$ node with adjoint loops shrinks to $\mathfrak{u}(1)$), neutral singlet hypermultiplets are recorded in `q.free_hypers` (`q.interacting_quiver()` strips them, and full abelian Higgsing returns `Quiver([], free_hypers=h)` with `status == "Good"`). Both `deform_quiver(..., fi_nodes=..., return_all=True)` and `quotient_subtract(..., return_all=True)` return `list[Quiver]` of individual cones instead of disjoint-union packing. Orthosymplectic FI deformations are not yet supported.
 > - **Non-divisible rebalancing excess warning**: Every automated search (`available_deformations`) and `deform_fi` cascade requires $(e_i(Q) - e_i(Q \setminus m T)) \bmod m = 0$ (including the $N \ge 2 \to N = 1$ adjoint self-loop excess shift and non-simply-laced long-root charges $(w, 1, k_i)$). Calling `QuiverDeformer.apply_subtraction` with an explicit mapping and `strict_divisibility=False` emits an [`MqtoolsWarning`](../reference/core.md#mqtools.MqtoolsWarning) on non-divisible remainders (and passing a classical quotient group string such as `"SU(2)"` to `deform()` emits an `MqtoolsWarning` pointing to `quotient()`).
+> - **Search-complexity cutoffs & truncation warnings**: To keep interactive explorations responsive on cycle-rich or high-rank quivers, `QuiverDeformer` bounds chordless spine enumeration at `max_paths = 64`, 2-node extremal branch-and-bound expansions at `max_visits = 60_000`, and memoized `(WL_hash, active_zeta)` cascade states at `max_states = 256`, emitting an `MqtoolsWarning` whenever any limit truncates the search space; automatic $\pm 1$ subset-partition searches on sequence `fi_nodes` inputs are capped at $\lvert \mathcal{A} \rvert \le 10$ ($2^{\lvert \mathcal{A} \rvert - 1} \le 512$ subsets), raising `ValueError` for $\lvert \mathcal{A} \rvert > 10$ unless an explicit `{node: zeta}` dictionary is provided.
 > - **Combinatorial Higgs branch dimension filter (`check_hb=True`, `dim_hb`)**: Conservation of $\dim_{\mathbb{H}}\mathcal{M}_H$ is checked via the full-Higgsing formula `dim_hb` ($n_H - n_V + \delta_{\text{decouple}} + h_{\text{free}}$), which is a fast combinatorial filter rather than an algebraic verification of complete Higgsing. When `dim_hb` is evaluated on an unframed subquiver with $n_H - n_V < 0$, it returns `None` and emits an `MqtoolsWarning` (muted during automated diagram builds, or via `warn=False` and [`mq.mute_warnings()`](../reference/core.md#mqtools.mute_warnings)).
 
 ---

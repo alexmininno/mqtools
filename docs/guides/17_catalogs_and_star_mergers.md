@@ -75,7 +75,7 @@ $$
 e_{\text{center}} = \sum_{a=1}^{k} \bigl(N - \rho_1^{(a)}\bigr) - 2N \, . \tag{2}
 $$
 
-![StarQuiverDatabase and Minimal E6^(1) Quivers](../assets/images/star_catalogs_and_bfs_pipeline.png)
+![Balanced Star Quiver Mergers E6^(1) and E7^(1)](../assets/images/star_catalogs_and_bfs_pipeline.png)
 
 ### 2.1 Gluing $T_\rho[G]$ Legs via `star_quiver` & `TRhoSigmaMerger`
 
@@ -177,14 +177,16 @@ $$
 [`DiskQueue`](../reference/generation.md#mqtools.DiskQueue) ([`disk_queue`](../reference/generation.md#mqtools.disk_queue)) maintains two on-disk queue layers (`current` and `next`) so breadth-first quiver explorations can append frontier records via `enqueue`, rotate layers via `swap_layers`, and stream fixed-size worker chunks via `fetch_batch` with bounded RAM usage.
 
 ```python
+import tempfile
 import mqtools as mq
 
-dq = mq.disk_queue(".", N=3, hb=1)
-seed = mq.affine_dynkin_quiver("E6", k=1)
-dq.enqueue((seed, 0, None, ""))
-swapped = dq.swap_layers()
-batch = dq.fetch_batch(batch_size=8)
-dq.cleanup()
+with tempfile.TemporaryDirectory() as tmpdir:
+    dq = mq.disk_queue(tmpdir, N=3, hb=1)
+    seed = mq.affine_dynkin_quiver("E6", k=1)
+    dq.enqueue((seed, 0, None, ""))
+    swapped = dq.swap_layers()
+    batch = dq.fetch_batch(batch_size=8)
+    dq.cleanup()
 print(
     f"Swapped={swapped} | fetched={len(batch)} | seed dim_CB={batch[0][0].dim_cb}"
 )
@@ -226,15 +228,19 @@ Recorded edges: [('D4', 3), ('A3->A2', 1), ('A3->A3', 1)]
 The [`DatabaseGraph`](../reference/generation.md#mqtools.DatabaseGraph) returned by [`run_bfs_pipeline`](../reference/generation.md#mqtools.run_bfs_pipeline) formats Weisfeiler--Lehman quiver IDs, moduli-space dimensions, and transition multiplicities via `.summary()`, and round-trips to node-link JSON via [`save_database_graph`](../reference/generation.md#mqtools.save_database_graph), [`load_database_graph`](../reference/generation.md#mqtools.load_database_graph), and [`load_visited_ids`](../reference/generation.md#mqtools.load_visited_ids).
 
 ```python
+from pathlib import Path
+import tempfile
 import mqtools as mq
 
 seeds = [mq.affine_dynkin_quiver("E6", k=2)]
-db_1 = mq.run_bfs_pipeline(
-    seeds, workers=1, directory=".", rank_limit=4, max_tunnel_depth=1
-)
-mq.save_database_graph(db_1, "e6_bfs.json")
-reloaded = mq.load_database_graph("e6_bfs.json")
-visited = mq.load_visited_ids("e6_bfs.json")
+with tempfile.TemporaryDirectory() as tmpdir:
+    bfs_json = Path(tmpdir) / "e6_bfs.json"
+    db_1 = mq.run_bfs_pipeline(
+        seeds, workers=1, directory=tmpdir, rank_limit=4, max_tunnel_depth=1
+    )
+    mq.save_database_graph(db_1, str(bfs_json))
+    reloaded = mq.load_database_graph(bfs_json)
+    visited = mq.load_visited_ids(str(bfs_json))
 print(reloaded.summary())
 print("Visited star IDs:", len(visited))
 ```

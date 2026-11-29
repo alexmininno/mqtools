@@ -811,7 +811,7 @@ Z2 x Z2 4 ['id', '(0 1)(3 4)', '(0 3)(1 4)', '(0 4)(1 3)']
 
 ```python
 mqtools.plot_quiver(
-    quiver: Quiver | str,
+    quiver: Quiver | str | Mapping[str, Any],
     ax: Any = None,
     layout: str | dict[int, tuple[float, float]] = "auto",
     label: str = "N",
@@ -836,7 +836,7 @@ mqtools.plot_quiver(
 ) -> Figure | None
 ```
 
-Plot a single `Quiver` (or linear quiver string) with NetworkX and Matplotlib. Supports `"auto"`, `"linear"`, `"kamada_kawai"`, `"spring"`, `"spectral"`, `"circular"`, or coordinate-dict layouts; `"N"`, `"rank"`, `"algebra"`, `"index"`, `"excess"`, `"excess_number"`, `"cluster"`, or `"count"` node labels; and `xcolor`, HTML hex, or RGB `node_color` specifications. Multi-node `hyperedges` are drawn with a central black hub dot connected to each incident vertex by solid spokes (`-`) for `matter="full"` and dashed spokes (`--`) for `matter="half"` (annotating `multiplicity` beside the hub when `multiplicity > 1`). Non-simply-laced 2-node edges are drawn as undirected segments labeled `(q_u, q_v)` ordered by ascending vertex index $u < v$; use `label="index"` or `label="count"` when a layout places vertex $u$ to the right of $v$.
+Plot a single `Quiver` (or linear quiver string or serialized quiver dictionary) with NetworkX and Matplotlib. Supports `"auto"`, `"linear"`, `"kamada_kawai"`, `"spring"`, `"spectral"`, `"circular"`, or coordinate-dict layouts; `"N"`, `"rank"`, `"algebra"`, `"index"`, `"excess"`, `"excess_number"`, `"cluster"`, or `"count"` node labels; and `xcolor`, HTML hex, or RGB `node_color` specifications. Multi-node `hyperedges` are drawn with a central black hub dot connected to each incident vertex by solid spokes (`-`) for `matter="full"` and dashed spokes (`--`) for `matter="half"` (annotating `multiplicity` beside the hub when `multiplicity > 1`). Non-simply-laced 2-node edges are drawn as undirected segments labeled `(q_u, q_v)` ordered by ascending vertex index $u < v$; use `label="index"` or `label="count"` when a layout places vertex $u$ to the right of $v$.
 
 ```python
 import matplotlib.pyplot as plt
@@ -861,7 +861,7 @@ Figure 1
 
 ```python
 mqtools.plot_quivers(
-    quivers: Iterable[Quiver | str] | Mapping[str, Quiver | str],
+    quivers: Iterable[Quiver | str | Mapping[str, Any]] | Mapping[str, Quiver | str | Mapping[str, Any]],
     titles: Sequence[str | None] | None = None,
     cols: int | None = None,
     layout: str | dict[int, tuple[float, float]] | Sequence[str | dict[int, tuple[float, float]]] = "auto",

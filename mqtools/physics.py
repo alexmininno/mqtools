@@ -1650,13 +1650,14 @@ def dim_hb(quiver: Quiver, *, warn: bool = True) -> int | None:
     nodes are `U(N)`, no flavor nodes are present, and a cycle-consistent 1D
     abelian gauge subgroup decouples. If a non-simply-laced edge attaches
     non-unit charge to a non-abelian node or `n_H - n_V < 0` (incomplete
-    Higgsing), emits a `UserWarning` (when `warn=True`) and returns `None`.
+    Higgsing), emits an `MqtoolsWarning` (`UserWarning`) when `warn=True` and
+    returns `None`.
 
     Args:
         quiver (Quiver): The quiver object.
-        warn (bool, optional): If `True`, emit a `UserWarning` explaining why
-            the Higgs branch dimension is undefined when returning `None`.
-            Defaults to `True`.
+        warn (bool, optional): If `True`, emit an `MqtoolsWarning`
+            (`UserWarning`) explaining why the Higgs branch dimension is
+            undefined when returning `None`. Defaults to `True`.
 
     Returns:
         int | None: Quaternionic dimension of the Higgs branch, or `None` when

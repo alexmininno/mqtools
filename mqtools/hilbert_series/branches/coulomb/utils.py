@@ -1,7 +1,10 @@
-"""Topological graph utilities for Coulomb branch Hilbert series evaluation.
+"""Monopole-formula primitives and flux utilities for Coulomb branch evaluation.
 
-Provides cut-vertex detection, branch decomposition of gauge graphs, and
-fugacity coordinate mappings across disconnected subquivers.
+Provides exceptional root/weight tables, Casimir dressing factors (`prefactor`,
+`prefactor_series_2x`), conformal dimension primitives (`delta_contribution`,
+`local_monopole_dim_2x`, `mixing_dim_2x`), Weyl-chamber flux generators,
+per-node lacing flux bounds, DP/DFS routing complexity estimation, and
+half-integer magnetic coset resolution.
 """
 
 from __future__ import annotations

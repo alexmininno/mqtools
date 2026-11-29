@@ -236,11 +236,11 @@ match_star_ugly  # noqa: B018
 # ## 6. Root-Space Rewriting, Character Series, and HWG Inversion on $D_4$
 #
 # Once `identify_algebra` determines $\mathbf{z} \mapsto \mathbf{y}$,
-# `match.rewrite()` transforms $\mathcal{H}(t; \mathbf{z})$ into the simple-root
-# basis $\mathbf{y}$, `match.decompose()` expands each $t^k$ coefficient into
-# $\mathfrak{g}_F$ characters, and `match.to_hwg()` packages the highest-weight
-# multiplicities into a Highest Weight Generating function over fugacities
-# $\boldsymbol{\mu} = (\mu_1, \dots, \mu_r)$:
+# `match.rewrite()` transforms $\mathcal{H}(t; \mathbf{z})$ into the
+# fundamental-weight basis $\mathbf{y}$, `match.decompose()` expands each
+# $t^k$ coefficient into $\mathfrak{g}_F$ characters, and `match.to_hwg()`
+# packages the highest-weight multiplicities into a Highest Weight Generating
+# function over fugacities $\boldsymbol{\mu} = (\mu_1, \dots, \mu_r)$:
 # $$
 # \mathcal{H}(t; \mathbf{y}) = \sum_{k \ge 0} \left(
 # \sum_{\Lambda} c_{k,\Lambda}\,\chi_\Lambda^{\mathfrak{g}_F}(\mathbf{y})

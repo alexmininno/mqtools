@@ -22,7 +22,7 @@ $$
 z_{\text{dec}} \longmapsto \prod_{u \neq \text{dec}} z_u^{-r_u / r_{\text{dec}}} \, , \tag{2}
 $$
 
-once at the root after all branches recombine.
+once at the root after all branches recombine, where $r_u = N_u \ell_u$ is the product of the unitary rank $N_u$ and the cleared-denominator integer lacing weight $\ell_u$.
 
 ### 1.1 Solver Routing & Thread-Pool Dispatch (`estimate_hs_complexity` & `num_cpus`)
 

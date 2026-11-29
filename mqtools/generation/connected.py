@@ -22,6 +22,10 @@ from ..core import QuiverNode
 from ..quiver import Quiver
 
 
+# Materialize exact automorphism groups up to order 4096 for fast orbit
+# pruning; above order 4096 (e.g., large stars or complete multigraphs), fall
+# back to canonical 1-WL / individualization-refinement certificates so memory
+# stays bounded rather than enumerating all |Aut(G)| permutations.
 _MAX_EXACT_GROUP_ORDER = 4096
 
 
@@ -133,7 +137,9 @@ def _refine_colors_nb(
     if num_colors == k:
         return colors, num_colors
 
-    # Signature row per vertex: [cur_color, deg, sorted (weight << 16 | nb_col)]
+    # Signature row per vertex: [cur_color, deg, sorted (weight << 32 | nb_col)]
+    # where high 32 bits store positive `int32` edge multiplicity `w` and low
+    # 32 bits store refined vertex color `colors[v]` in `0 .. k - 1`.
     sig = np.zeros((k, k + 2), dtype=np.int64)
     row_buf = np.empty(k, dtype=np.int64)
 
@@ -144,7 +150,7 @@ def _refine_colors_nb(
             for v in range(k):
                 w = int(adj[u, v])
                 if w > 0:
-                    val = (np.int64(w) << 16) | np.int64(colors[v])
+                    val = (np.int64(w) << 32) | np.int64(colors[v])
                     pos = cnt - 1
                     while pos >= 0 and row_buf[pos] > val:
                         row_buf[pos + 1] = row_buf[pos]
@@ -218,6 +224,9 @@ def _wl1_uncolored_nb(adj: np.ndarray, k: int) -> tuple[np.ndarray, int]:
             if w > 0:
                 deg += 1
                 wdeg += w
+        # Pack simple degree `deg` in high 32 bits and weighted degree `wdeg`
+        # in low 32 bits (`int64`) before `_refine_colors_nb` compresses them
+        # into `0 .. num_colors - 1`, avoiding collisions when `wdeg >= 4096`.
         init[u] = (np.int64(deg) << 32) | np.int64(wdeg)
     return _refine_colors_nb(adj, init, k)
 
@@ -279,6 +288,10 @@ def _canonicalize_and_aut_colored_nb(
         `gens[:n_gens]` holds automorphism permutations `pi` (`orig -> orig`).
     """
     colors0, num_c0 = _refine_colors_nb(adj, base_colors, k)
+    # Schreier--Sims coset bound: along a stabilizer chain of depth `d` in
+    # `0 .. k - 1`, a target cell of size `<= k - d` yields at most `k - 1 - d`
+    # non-identity coset generators, summing to `k * (k - 1) // 2` (+4 headroom,
+    # minimum 16 slots for small `k`).
     max_gens = max(16, k * (k - 1) // 2 + 4)
     gens = np.empty((max_gens, k), dtype=np.int32)
     n_gens = 0

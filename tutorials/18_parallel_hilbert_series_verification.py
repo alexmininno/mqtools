@@ -20,8 +20,10 @@
 # z^{J(m)} \, P_G(t; m) \, t^{\Delta(m)} \, , \tag{1}
 # $$
 # while unified dispatchers (`branch="coulomb"`, `"higgs"`, `"both"`, and
-# `as_list=True`) forward `num_cpus` to the monopole engine without altering
-# polynomial or dense-coefficient outputs.
+# `as_list=True`) forward `num_cpus` to the Coulomb monopole engine without
+# altering polynomial or dense-coefficient outputs (`branch="higgs"` verifies
+# unified dispatcher forwarding, since Higgs-branch Molien--Weyl residue
+# elimination runs single-threaded).
 
 # %%
 import matplotlib.pyplot as plt
@@ -32,11 +34,17 @@ import mqtools as mq
 NUM_CPUS = 4
 parallel_pairs: list[tuple[str, object, object]] = []
 section_counts: dict[str, int] = {}
+matched_counts: dict[str, int] = {}
 
 
 def _record_pair(section: str, label: str, hs_1: object, hs_4: object) -> None:
+    if hs_1 != hs_4:
+        raise ValueError(f"Parallel mismatch on {label}: {hs_1!r} != {hs_4!r}")
     parallel_pairs.append((label, hs_1, hs_4))
     section_counts[section] = section_counts.get(section, 0) + 1
+    matched_counts[section] = matched_counts.get(section, 0) + (
+        1 if hs_1 == hs_4 else 0
+    )
 
 
 sec_1 = "1. Unified Dispatchers"
@@ -76,9 +84,10 @@ hs_f4_4  # noqa: B018
 # z_{\text{dec}} \longmapsto \prod_{u \neq \text{dec}}
 # z_u^{-r_u / r_{\text{dec}}} \, , \tag{2}
 # $$
-# preserving full and partial fugacity refinements (`refined=True`,
-# `refined=[0]`, `unrefine_nodes`) for both simply-laced $A_2^{(1)}$ and
-# non-simply-laced $C_2^{(1)}$.
+# where $r_u = N_u \ell_u$ is the product of the unitary rank $N_u$ and the
+# integer non-simply-laced lacing weight $\ell_u$, preserving full and partial
+# fugacity refinements (`refined=True`, `refined=[0]`, `unrefine_nodes`) for
+# both simply-laced $A_2^{(1)}$ and non-simply-laced $C_2^{(1)}$.
 
 # %%
 sec_2 = "2. Refinement & Decoupling"
@@ -118,8 +127,12 @@ for dec in (True, 1):
     _record_pair(
         sec_2,
         f"C2^(1) dec={dec}",
-        q_c2_aff.coulomb_hs(order=3, decoupling_node=dec, num_cpus=1),
-        q_c2_aff.coulomb_hs(order=3, decoupling_node=dec, num_cpus=NUM_CPUS),
+        q_c2_aff.coulomb_hs(
+            order=3, refined=True, decoupling_node=dec, num_cpus=1
+        ),
+        q_c2_aff.coulomb_hs(
+            order=3, refined=True, decoupling_node=dec, num_cpus=NUM_CPUS
+        ),
     )
 
 print(f"[{sec_2}] {section_counts[sec_2]} refined/decoupled pairs coincided.")
@@ -522,8 +535,13 @@ hs_e8_star_4  # noqa: B018
 
 # %%
 total_verified = sum(section_counts.values())
-matched_total = sum(hs_1 == hs_4 for _, hs_1, hs_4 in parallel_pairs)
-for sec_name, cnt in section_counts.items():
+matched_total = sum(matched_counts.values())
+if matched_total != total_verified:
+    raise ValueError(
+        f"Matched count {matched_total} != total verified {total_verified}"
+    )
+for sec_name in section_counts:
+    cnt = matched_counts[sec_name]
     print(f"  {sec_name:<30s}: {cnt:2d} pairs coincided")
 print(
     f"TOTAL: {matched_total}/{total_verified} Hilbert series coincided "

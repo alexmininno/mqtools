@@ -12,7 +12,6 @@ import networkx as nx
 
 from ..deformation.deformer import QuiverDeformer
 from ..physics import dim_hb as _dim_hb
-from ..quiver import Quiver
 from .base import BaseDiagram
 
 
@@ -23,32 +22,6 @@ class DeformerDiagram(BaseDiagram):
     via scaled Dynkin subtractions. The resulting diagram maps the landscape
     of accessible Good theories with matching Higgs Branch dimensions.
     """
-
-    def _get_quiver_hash(self, quiver: Quiver) -> str:
-        """Generate a Weisfeiler--Lehman hash ignoring `is_rebalancing`.
-
-        Args:
-            quiver (Quiver): The quiver graph to hash.
-
-        Returns:
-            str: Hexadecimal Weisfeiler--Lehman graph hash.
-        """
-        return quiver.get_wl_hash(include_rebalancing=False)
-
-    def _are_isomorphic(self, quiver1: Quiver, quiver2: Quiver) -> bool:
-        """Check whether two quivers are isomorphic ignoring `is_rebalancing`.
-
-        Physically, quivers with the same rank and flavor structure are
-        identical even if the rebalancing flag differs.
-
-        Args:
-            quiver1 (Quiver): First quiver graph.
-            quiver2 (Quiver): Second quiver graph.
-
-        Returns:
-            bool: True if `quiver1` and `quiver2` are isomorphic.
-        """
-        return quiver1.is_isomorphic(quiver2, include_rebalancing=False)
 
     def build(
         self,

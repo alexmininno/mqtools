@@ -984,6 +984,8 @@ class QuiverDeformer(BaseDeformer):
         *,
         freeze_rebalancing: bool = True,
         forbidden: set[int] | None = None,
+        max_paths: int = 64,
+        warn: bool = True,
     ) -> list[list[int]]:
         """Enumerate chordless unit-charge gauge paths of rank >= `min_rank`.
 
@@ -996,6 +998,11 @@ class QuiverDeformer(BaseDeformer):
                 `is_rebalancing=True`. Defaults to `True`.
             forbidden (set[int] | None): Optional set of excluded node indices.
                 Defaults to `None`.
+            max_paths (int): Upper bound on chordless `(start, end)` paths
+                enumerated to avoid exponential blowup on cycle-rich graphs.
+                Defaults to `64`.
+            warn (bool): If `True`, emit an `MqtoolsWarning` when `max_paths`
+                truncates the BFS frontier. Defaults to `True`.
 
         Returns:
             list[list[int]]: Inclusion-minimal simple paths `[start, ..., end]`
@@ -1034,7 +1041,9 @@ class QuiverDeformer(BaseDeformer):
 
         results: list[list[int]] = []
         queue: deque[list[int]] = deque([[start]])
-        max_paths = 64
+        # Bound chordless path enumeration at 64 paths by default: tree and
+        # low-genus magnetic quivers admit only O(1) chordless spines, whereas
+        # dense cyclic multigraphs can have exponentially many induced paths.
         while queue and len(results) < max_paths:
             path = queue.popleft()
             curr = path[-1]
@@ -1048,6 +1057,14 @@ class QuiverDeformer(BaseDeformer):
                 if any(p in prior_non_adj for p in adj[nb]):
                     continue
                 queue.append([*path, nb])
+        if len(results) >= max_paths and queue:
+            _emit_user_warning(
+                f"Chordless FI path search between nodes ({start}, {end}) "
+                f"reached max_paths={max_paths}; remaining candidate paths "
+                "were truncated.",
+                warn=warn,
+                stacklevel=2,
+            )
         return results
 
     @classmethod
@@ -1060,6 +1077,7 @@ class QuiverDeformer(BaseDeformer):
         *,
         freeze_rebalancing: bool = True,
         forbidden: set[int] | None = None,
+        warn: bool = True,
     ) -> list[int] | None:
         """Find shortest unit-charge gauge path of rank >= `min_rank`.
 
@@ -1072,6 +1090,8 @@ class QuiverDeformer(BaseDeformer):
                 `is_rebalancing=True`. Defaults to `True`.
             forbidden (set[int] | None): Optional set of excluded node indices.
                 Defaults to `None`.
+            warn (bool): Whether to emit truncation warnings. Defaults to
+                `True`.
 
         Returns:
             list[int] | None: Shortest valid node path `[start, ..., end]`, or
@@ -1084,6 +1104,7 @@ class QuiverDeformer(BaseDeformer):
             min_rank,
             freeze_rebalancing=freeze_rebalancing,
             forbidden=forbidden,
+            warn=warn,
         )
         return paths[0] if paths else None
 
@@ -1123,6 +1144,7 @@ class QuiverDeformer(BaseDeformer):
         multiplicity: int,
         *,
         freeze_rebalancing: bool = True,
+        warn: bool = True,
     ) -> Generator[tuple[Quiver, dict[int, int]]]:
         """Yield `(template, mapping)` embeddings for `(m, 2m)` D-type flows.
 
@@ -1140,6 +1162,8 @@ class QuiverDeformer(BaseDeformer):
             multiplicity (int): Rank multiplier `m`.
             freeze_rebalancing (bool): If `True`, skip rebalancing nodes.
                 Defaults to `True`.
+            warn (bool): Whether to emit truncation warnings. Defaults to
+                `True`.
 
         Yields:
             tuple[Quiver, dict[int, int]]: Template quiver and parent-to-local
@@ -1174,6 +1198,7 @@ class QuiverDeformer(BaseDeformer):
             v_large,
             multiplicity,
             freeze_rebalancing=freeze_rebalancing,
+            warn=warn,
         )
         if not tail_paths:
             return
@@ -1242,6 +1267,8 @@ class QuiverDeformer(BaseDeformer):
         v: int,
         *,
         freeze_rebalancing: bool = True,
+        max_visits: int = 60_000,
+        warn: bool = True,
     ) -> tuple[int, list[dict[int, int]], bool]:
         """Solve for pointwise-minimal 2-node FI subtraction vectors `min S`.
 
@@ -1258,6 +1285,10 @@ class QuiverDeformer(BaseDeformer):
             v (int): Second active gauge node index.
             freeze_rebalancing (bool): If `True`, exclude prior rebalancing
                 nodes (`is_rebalancing=True`). Defaults to `True`.
+            max_visits (int): Upper bound on branch-and-bound DFS node visits
+                over `0 <= s_w <= N_w // m`. Defaults to `60_000`.
+            warn (bool): If `True`, emit an `MqtoolsWarning` when `max_visits`
+                truncates the branch-and-bound tree. Defaults to `True`.
 
         Returns:
             tuple[int, list[dict[int, int]], bool]: Triple `(m, min_vectors,
@@ -1299,7 +1330,12 @@ class QuiverDeformer(BaseDeformer):
         # Fast exact characterization when (a_u, a_v) == (1, 1)
         if a_u == 1 and a_v == 1:
             paths = cls._iter_fi_a_paths(
-                quiver, u, v, m, freeze_rebalancing=freeze_rebalancing
+                quiver,
+                u,
+                v,
+                m,
+                freeze_rebalancing=freeze_rebalancing,
+                warn=warn,
             )
             vecs = [dict.fromkeys(p, 1) for p in paths]
             return m, vecs, True
@@ -1411,7 +1447,9 @@ class QuiverDeformer(BaseDeformer):
         cur_s: dict[int, int] = {}
         valid_vecs: list[dict[int, int]] = []
         visits = 0
-        max_visits = 60_000
+        # Cap branch-and-bound DFS expansions at 60,000 node visits by default
+        # so large cyclic integer boxes `0 <= s_w <= N_w // m` remain sub-100ms
+        # in pure Python before falling back to structured D-type spine walks.
         exhausted = True
 
         def _node_ok(y: int) -> bool:
@@ -1490,6 +1528,13 @@ class QuiverDeformer(BaseDeformer):
                 del cur_s[node]
 
         _dfs(0)
+        if not exhausted:
+            _emit_user_warning(
+                f"2-node FI extremal solver reached max_visits={max_visits} "
+                f"on nodes ({u}, {v}); branch-and-bound search was truncated.",
+                warn=warn,
+                stacklevel=2,
+            )
 
         valid_vecs.sort(key=lambda d: (sum(d.values()), sorted(d.items())))
         minimal: list[dict[int, int]] = []
@@ -1513,6 +1558,7 @@ class QuiverDeformer(BaseDeformer):
         *,
         freeze_rebalancing: bool = True,
         forbidden: set[int] | None = None,
+        warn: bool = True,
     ) -> list[list[int]]:
         """Enumerate simple unit-charge chains traversing `pivot_id`.
 
@@ -1526,6 +1572,8 @@ class QuiverDeformer(BaseDeformer):
                 `is_rebalancing=True`. Defaults to `True`.
             forbidden (set[int] | None): Optional excluded node set. Defaults
                 to `None`.
+            warn (bool): Whether to emit truncation warnings. Defaults to
+                `True`.
 
         Returns:
             list[list[int]]: Simple gauge paths traversing `pivot_id`.
@@ -1538,6 +1586,7 @@ class QuiverDeformer(BaseDeformer):
             min_rank,
             freeze_rebalancing=freeze_rebalancing,
             forbidden=base_forbid | {right_id},
+            warn=warn,
         )
         if not p_left:
             return []
@@ -1548,6 +1597,7 @@ class QuiverDeformer(BaseDeformer):
             min_rank,
             freeze_rebalancing=freeze_rebalancing,
             forbidden=base_forbid | {left_id},
+            warn=warn,
         )
         if not p_right:
             return []
@@ -1574,6 +1624,7 @@ class QuiverDeformer(BaseDeformer):
         zeta_map: dict[int, int],
         *,
         max_states: int = 256,
+        warn: bool = True,
     ) -> list[Quiver]:
         """Execute multi-step FI cascades for weighted FI vectors.
 
@@ -1588,16 +1639,23 @@ class QuiverDeformer(BaseDeformer):
             quiver (Quiver): Starting unitary quiver.
             zeta_map (dict[int, int]): Non-zero integer FI weights keyed by
                 gauge node index (`sum_i N_i * zeta_i == 0`).
-            max_states (int): Upper bound on distinct intermediate states.
-                Defaults to 256.
+            max_states (int): Upper bound on distinct intermediate states
+                explored across alternative +/- node pairing orders. Defaults
+                to `256`.
+            warn (bool): If `True`, emit an `MqtoolsWarning` when `max_states`
+                truncates intermediate state exploration. Defaults to `True`.
 
         Returns:
             list[Quiver]: Candidate terminal quivers after exhausting FI flow.
         """
         results: list[Quiver] = []
+        # Bound memoized `(WL_hash, active_zeta)` intermediate cascade states
+        # at 256 by default to prevent factorial branching over equivalent
+        # positive/negative pairing permutations in multi-node FI cascades.
         seen_states: set[tuple[str, tuple[tuple[int, int, bool, int], ...]]] = (
             set()
         )
+        truncated_states = False
 
         def _rec(cur_q: Quiver, cur_z: dict[int, int]) -> None:
             """Recursively reduce active positive/negative FI node pairs.
@@ -1606,7 +1664,9 @@ class QuiverDeformer(BaseDeformer):
                 cur_q (Quiver): Current intermediate quiver.
                 cur_z (dict[int, int]): Active `{node_idx: zeta_i}` map.
             """
+            nonlocal truncated_states
             if len(seen_states) >= max_states:
+                truncated_states = True
                 return
 
             active = {
@@ -1652,7 +1712,11 @@ class QuiverDeformer(BaseDeformer):
                 for freeze_flag in (True, False):
                     produced = False
                     m_val, vecs, _ = cls._solve_2node_fi_extremal(
-                        cur_q, u_p, v_n, freeze_rebalancing=freeze_flag
+                        cur_q,
+                        u_p,
+                        v_n,
+                        freeze_rebalancing=freeze_flag,
+                        warn=warn,
                     )
                     for s_vec in vecs:
                         tmpl, mp = cls._build_template_from_s_vec(cur_q, s_vec)
@@ -1700,6 +1764,7 @@ class QuiverDeformer(BaseDeformer):
                                 m_step,
                                 freeze_rebalancing=freeze_flag,
                                 forbidden=forbid,
+                                warn=warn,
                             )
                             for path in paths:
                                 t_an = DynkinDiagram.get_an(len(path))
@@ -1741,6 +1806,7 @@ class QuiverDeformer(BaseDeformer):
                                 m_step,
                                 freeze_rebalancing=freeze_flag,
                                 forbidden=forbid,
+                                warn=warn,
                             )
                             for path in paths:
                                 t_an = DynkinDiagram.get_an(len(path))
@@ -1785,6 +1851,7 @@ class QuiverDeformer(BaseDeformer):
                                 src,
                                 dst,
                                 freeze_rebalancing=freeze_flag,
+                                warn=warn,
                             )
                             for s_vec in vecs:
                                 tmpl, mp = cls._build_template_from_s_vec(
@@ -1817,6 +1884,13 @@ class QuiverDeformer(BaseDeformer):
                 _rec(nxt_q, nxt_z)
 
         _rec(quiver, zeta_map)
+        if truncated_states:
+            _emit_user_warning(
+                f"Weighted FI cascade reached max_states={max_states}; "
+                "intermediate state exploration was truncated.",
+                warn=warn,
+                stacklevel=2,
+            )
         return results
 
     @staticmethod
@@ -1855,14 +1929,22 @@ class QuiverDeformer(BaseDeformer):
           and additive (`N_u + N_v = N_w`) flows.
         - 4-node adjacent or non-adjacent balanced central junctions
           (`2 * N_b = N_a + N_c + N_d`).
-        - General `k`-node (`k >= 3`, including `k >= 5`) additive/partition
-          flows (`sum_{i in A} N_i = sum_{j in B} N_j`) and explicit weighted
-          FI dictionaries `{node_idx: zeta_i}` satisfying
-          `sum_i N_i * zeta_i == 0`.
+        - General `k`-node (`3 <= k <= 10`, including `k >= 5`) automatic
+          `+/-1` partition flows (`sum_{i in A} N_i = sum_{j in B} N_j`,
+          testing at most `2^(k - 1) <= 512` sign partitions) and explicit
+          weighted FI dictionaries `{node_idx: zeta_i}` satisfying
+          `sum_i N_i * zeta_i == 0` for arbitrary `k >= 2`.
+
+        Internal complexity guards bound chordless spine searches
+        (`max_paths = 64`), 2-node extremal DFS visits (`max_visits = 60_000`),
+        and weighted FI cascade memoization (`max_states = 256`), emitting an
+        `MqtoolsWarning` (when `self.warn` is `True`) if any search limit is
+        reached.
 
         Args:
             fi_nodes (Sequence[int] | Mapping[int, int]): Either a sequence of
-                `>= 2` distinct unitary gauge node indices or a mapping
+                `>= 2` distinct unitary gauge node indices (up to `10` nodes
+                for automatic `+/-1` subset partitioning) or a mapping
                 `{node_idx: zeta_i}` of non-zero integer FI parameters.
             check_hb (bool): If `True`, retains only branches whose quaternionic
                 Higgs branch dimension equals `self.quiver.dim_hb`. Defaults
@@ -1884,9 +1966,11 @@ class QuiverDeformer(BaseDeformer):
 
         Raises:
             ValueError: If `fi_nodes` has fewer than 2 active nodes, contains
-                duplicates or non-unitary/flavor nodes, starts from a `"Bad"`
-                parent when `allow_bad_quivers=False`, violates FI neutrality
-                or rank rules, or admits no `dim_hb`-preserving deformation.
+                duplicates or non-unitary/flavor nodes, exceeds the `<= 10`
+                active-node cap for automatic `+/-1` partition enumeration on
+                sequence inputs, starts from a `"Bad"` parent when
+                `allow_bad_quivers=False`, violates FI neutrality or rank
+                rules, or admits no `dim_hb`-preserving deformation.
         """
         q0 = copy.deepcopy(self.quiver)
         if not freeze_rebalancing:
@@ -1978,7 +2062,9 @@ class QuiverDeformer(BaseDeformer):
                 branches.append(out_q)
 
         if explicit_zeta is not None and len(nodes_seq) >= 3:
-            for cand in self._iter_weighted_fi_cascades(q0, explicit_zeta):
+            for cand in self._iter_weighted_fi_cascades(
+                q0, explicit_zeta, warn=self.warn
+            ):
                 _record(cand)
             if not branches:
                 raise ValueError(
@@ -1990,7 +2076,7 @@ class QuiverDeformer(BaseDeformer):
         if len(nodes_seq) == 2:
             u, v = nodes_seq
             m_gcd, min_vecs, complete = self._solve_2node_fi_extremal(
-                q0, u, v, freeze_rebalancing=True
+                q0, u, v, freeze_rebalancing=True, warn=self.warn
             )
             for s_vec in min_vecs:
                 tmpl, mp = self._build_template_from_s_vec(q0, s_vec)
@@ -2010,7 +2096,12 @@ class QuiverDeformer(BaseDeformer):
                 u_small, v_large = (v, u) if r_u == 2 * r_v else (u, v)
                 m = q0[u_small].rank
                 for d_tmpl, d_map in self._iter_fi_d_mappings(
-                    q0, u_small, v_large, m, freeze_rebalancing=True
+                    q0,
+                    u_small,
+                    v_large,
+                    m,
+                    freeze_rebalancing=True,
+                    warn=self.warn,
                 ):
                     step_out = self._apply_raw_step_with_map(
                         q0,
@@ -2031,7 +2122,7 @@ class QuiverDeformer(BaseDeformer):
             is_bal_3 = r_u < r_b < r_w and 2 * r_b == r_u + r_w
             if is_bal_3:
                 chains_ubw = self._iter_chains_through_pivot(
-                    q0, u, b, w, r_u, freeze_rebalancing=True
+                    q0, u, b, w, r_u, freeze_rebalancing=True, warn=self.warn
                 )
                 for chain in chains_ubw:
                     t_c = DynkinDiagram.get_an(len(chain))
@@ -2055,7 +2146,11 @@ class QuiverDeformer(BaseDeformer):
                     for freeze_flag in (True, False):
                         before_cnt = len(branches)
                         m_d, vecs_d, comp_d = self._solve_2node_fi_extremal(
-                            mid, b_mid, w_mid, freeze_rebalancing=freeze_flag
+                            mid,
+                            b_mid,
+                            w_mid,
+                            freeze_rebalancing=freeze_flag,
+                            warn=self.warn,
                         )
                         for s_vec in vecs_d:
                             d_tmpl, d_map = self._build_template_from_s_vec(
@@ -2078,6 +2173,7 @@ class QuiverDeformer(BaseDeformer):
                                 w_mid,
                                 m2,
                                 freeze_rebalancing=freeze_flag,
+                                warn=self.warn,
                             ):
                                 step2 = self._apply_raw_step_with_map(
                                     mid,
@@ -2104,6 +2200,7 @@ class QuiverDeformer(BaseDeformer):
                         m1,
                         freeze_rebalancing=True,
                         forbidden=forbid,
+                        warn=self.warn,
                     )
                     for path1 in paths1:
                         t1 = DynkinDiagram.get_an(len(path1))
@@ -2130,6 +2227,7 @@ class QuiverDeformer(BaseDeformer):
                                 w_mid,
                                 m2,
                                 freeze_rebalancing=freeze_flag,
+                                warn=self.warn,
                             )
                             for path2 in paths2:
                                 t2 = DynkinDiagram.get_an(len(path2))
@@ -2186,6 +2284,7 @@ class QuiverDeformer(BaseDeformer):
                             m1,
                             freeze_rebalancing=True,
                             forbidden=forb1,
+                            warn=self.warn,
                         )
                         for ch1 in chains1:
                             t1 = DynkinDiagram.get_an(len(ch1))
@@ -2223,6 +2322,7 @@ class QuiverDeformer(BaseDeformer):
                                 m2,
                                 freeze_rebalancing=True,
                                 forbidden=forb2,
+                                warn=self.warn,
                             )
                             for ch2 in chains2:
                                 t2 = DynkinDiagram.get_an(len(ch2))
@@ -2254,6 +2354,7 @@ class QuiverDeformer(BaseDeformer):
                                         d2,
                                         m3,
                                         freeze_rebalancing=freeze_flag,
+                                        warn=self.warn,
                                     )
                                     for ch3 in chains3:
                                         t3 = DynkinDiagram.get_an(len(ch3))
@@ -2277,11 +2378,23 @@ class QuiverDeformer(BaseDeformer):
                             for cand in self._iter_weighted_fi_cascades(
                                 q0,
                                 {center_b: -2, a_id: 1, c_id: 1, d_id: 1},
+                                warn=self.warn,
                             ):
                                 _record(cand)
 
-            # General k-node (k >= 4, including k >= 5) +/-1 partition cascades
+            # General k-node (4 <= k <= 10) +/-1 partition cascades: fixing
+            # `nodes_seq[0]` to +1 bounds automatic subset enumeration at
+            # `2^(k - 1) <= 512` sign assignments; larger active sets require
+            # an explicit `{node: zeta}` dictionary.
             if not branches:
+                if len(nodes_seq) > 10 and not is_bal_4:
+                    raise ValueError(
+                        f"Automatic +/-1 FI partition search is capped at "
+                        f"<= 10 active nodes (2^(k-1) <= 512 subsets), got "
+                        f"{len(nodes_seq)} nodes ({nodes_seq}); pass an "
+                        "explicit {node: zeta} dictionary with "
+                        "sum_i N_i * zeta_i == 0."
+                    )
                 total_r = sum(q0[i].rank for i in nodes_seq)
                 if total_r % 2 == 0 and len(nodes_seq) <= 10:
                     half_r = total_r // 2
@@ -2306,7 +2419,9 @@ class QuiverDeformer(BaseDeformer):
                             "sum_i N_i * zeta_i == 0."
                         )
                     for z_cand in valid_partitions:
-                        for cand in self._iter_weighted_fi_cascades(q0, z_cand):
+                        for cand in self._iter_weighted_fi_cascades(
+                            q0, z_cand, warn=self.warn
+                        ):
                             _record(cand)
                 elif not is_bal_4:
                     raise ValueError(

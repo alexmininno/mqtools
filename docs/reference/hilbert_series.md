@@ -1449,7 +1449,7 @@ mqtools.rewrite_in_fugacities(
 ) -> Any
 ```
 
-Rewrite a `SeriesResult`, `sp.Expr`, or coefficient `list` in new fugacities given a substitution dictionary, an [`AlgebraMatch`](lie_algebras.md#mqtools.AlgebraMatch) from `identify_algebra`, or a target Lie algebra string (solving for the simple-root fugacity isomorphism from the spin-$1$ adjoint character); raises `ValueError` if no isomorphism exists and `TypeError` if `fugacity_map` is neither a mapping nor a `str`.
+Rewrite a `SeriesResult`, `sp.Expr`, or coefficient `list` in new fugacities given a substitution dictionary, an [`AlgebraMatch`](lie_algebras.md#mqtools.AlgebraMatch) from `identify_algebra`, or a target Lie algebra string (solving for the fundamental-weight fugacity isomorphism from the spin-$1$ adjoint character); raises `ValueError` if no isomorphism exists and `TypeError` if `fugacity_map` is neither a mapping nor a `str`.
 
 ```python
 import mqtools as mq

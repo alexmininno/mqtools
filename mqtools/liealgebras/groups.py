@@ -600,6 +600,9 @@ class LieGroupCenter:
             factor_choices.append(opts)
             offset += r_c
 
+        # Cap the multi-factor Cartesian search over minuscule coweight choices
+        # at 4096 tuples so high-component semisimple direct sums stay
+        # sub-millisecond before falling back to the O(R^2) Smith lift U^-1 z.
         if math.prod(len(ch) for ch in factor_choices) <= 4096:
             for combo in itertools.product(*factor_choices):
                 flat = tuple(x for part in combo for x in part)

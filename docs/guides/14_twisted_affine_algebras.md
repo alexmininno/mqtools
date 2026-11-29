@@ -74,10 +74,10 @@ Right null A^(2) @ a^v: (0, 0, 0, 0, 0)
 
 ## 2. Finite vs. Affine Diagram Automorphisms
 
-For a simple Lie algebra $\mathfrak{g}$ with universal cover $\widetilde{G}$, the automorphism group $\mathrm{Aut}(\hat{\Gamma})$ of the untwisted affine Dynkin diagram $\mathfrak{g}^{(1)}$ decomposes as the semidirect product
+For a simple Lie algebra $\mathfrak{g}$ with universal cover $\widetilde{G}$, the automorphism group $\mathrm{Aut}(\widetilde{D}(\mathfrak{g}))$ of the untwisted affine Dynkin diagram $\widetilde{D}(\mathfrak{g})$ decomposes as the semidirect product
 
 $$
-\mathrm{Aut}(\hat{\Gamma}) \cong \Omega(\mathfrak{g}) \rtimes \mathrm{Out}(\mathfrak{g}) \, , \qquad \Omega(\mathfrak{g}) \cong Z(\widetilde{G}) \, , \tag{2}
+\mathrm{Aut}\bigl(\widetilde{D}(\mathfrak{g})\bigr) \cong \Omega(\mathfrak{g}) \rtimes \mathrm{Out}(\mathfrak{g}) \, , \qquad \Omega(\mathfrak{g}) \cong Z(\widetilde{G}) \, , \tag{2}
 $$
 
 where $\mathrm{Out}(\mathfrak{g}) = \mathrm{Aut}(\mathfrak{g}) / \mathrm{Inn}(\mathfrak{g})$ fixes the affine node $0$ and $\Omega(\mathfrak{g})$ acts transitively on the minuscule nodes ($a_i = 1$).
@@ -227,7 +227,7 @@ order=24 | inner=False | fixed_dim= 8 | fixed_alg=A2
 
 ### 4.2 Matching Wreathed Coulomb Branch Currents to $\mathfrak{g}^\Gamma$
 
-Passing `quiver=q` to [`hom.fixed_point_subalgebra(subgroup, quiver=q)`](../reference/lie_algebras.md#mqtools.AffineDiagramHomomorphism.fixed_point_subalgebra) aligns the quiver node indices with the affine diagram so that `(4)` matches the $\mathcal{O}(t^1)$ spin-$1$ current count of unframed minimal ($k = 1$) ADE affine Dynkin quivers $\mathfrak{g}^{(1)} \rtimes \Gamma$ across $D_4 \to B_3 \to G_2 \to A_2$.
+Passing `quiver=q` to [`hom.fixed_point_subalgebra(subgroup, quiver=q)`](../reference/lie_algebras.md#mqtools.AffineDiagramHomomorphism.fixed_point_subalgebra) aligns the quiver node indices with the affine diagram so that `(4)` matches the $\mathcal{O}(t^1)$ spin-$1$ current count of unframed minimal ($k = 1$) ADE affine Dynkin quivers $\mathfrak{g}^{(1)} \rtimes \Gamma$ across $D_4 \to B_3 \to G_2 \to A_2$. On tree-shaped $D_n^{(1)}$ and $E_{6,7,8}^{(1)}$ quivers a central $\Gamma$-invariant node is always available for overall $\mathrm{U}(1)$ decoupling, whereas on unframed $A_n^{(1)}$ cycles matching `wreathed_hs` to $\mathfrak{g}^{\hat{\rho}(H)}$ requires decoupling the overall $\mathrm{U}(1)$ at an $H$-invariant node (`decoupling_node in sg.fixed_nodes`).
 
 ```python
 import mqtools as mq

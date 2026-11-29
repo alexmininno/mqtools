@@ -6,11 +6,13 @@ utilities for hierarchical moduli space directed graphs.
 
 from __future__ import annotations
 
+import math
 import re
 from collections.abc import Iterator
 from typing import TYPE_CHECKING, Any
 
 import matplotlib.colors as mcolors
+import matplotlib.patches as mpatches
 import matplotlib.pyplot as plt
 import networkx as nx
 
@@ -504,15 +506,19 @@ class BaseDiagram:
             layout (str): Graph layout algorithm (`"hierarchical"`,
                 `"dimension"`, `"dim_cb"`, `"dim_hb"`, `"circular"`, or
                 `"spring"`). `"dimension"` and `"dim_cb"` stratify vertically
-                by quaternionic Coulomb branch dimension `dim_cb()`, while
-                `"dim_hb"` stratifies by `dim_hb()`. Defaults to
+                by quaternionic Coulomb branch dimension `dim_cb`, while
+                `"dim_hb"` stratifies by `dim_hb`. Defaults to
                 `"hierarchical"`.
-            draw_quivers (bool): If True, draws mini quiver plots inside the
-                diagram nodes. Defaults to False.
+            draw_quivers (bool): If True, renders each poset node as a clean
+                rounded callout card containing its mini quiver plot (or an
+                empty-set symbol for the 0-node empty quiver) without drawing
+                clashing NetworkX background circles or integer digits.
+                Defaults to False.
             quiver_size (float): Relative size of the mini quivers when
                 `draw_quivers=True`. Defaults to 0.15.
-            hide_nodes (bool): If True, hides the underlying NetworkX nodes
-                when drawing quivers. Defaults to False.
+            hide_nodes (bool): If True when `draw_quivers=True`, omits the
+                compact `Q{i} (d=...)` header badge inside each callout card.
+                Defaults to False.
             title (str): Title of the plot. Defaults to `"Diagram"`.
             node_color (Any): Fill color of the NetworkX diagram vertices
                 (`xcolor` name/mix, HTML hex, RGB tuple, or per-vertex color
@@ -586,17 +592,45 @@ class BaseDiagram:
 
         created_fig = ax is None
         if created_fig:
-            fig, ax = plt.subplots(figsize=figsize or (12, 8))
+            if figsize is None and draw_quivers and pos:
+                y_levels = sorted({round(float(c[1]), 4) for c in pos.values()})
+                row_counts = [
+                    sum(
+                        1
+                        for c in pos.values()
+                        if abs(float(c[1]) - yv) < 1e-3
+                    )
+                    for yv in y_levels
+                ]
+                auto_w = max(9.5, 3.4 * max(row_counts, default=1))
+                auto_h = max(8.5, 2.05 * max(len(y_levels), 1))
+                eff_figsize: tuple[float, float] = (
+                    min(auto_w, 16.0),
+                    min(auto_h, 16.0),
+                )
+            else:
+                eff_figsize = figsize or (12, 8)
+            fig, ax = plt.subplots(figsize=eff_figsize)
         else:
             fig = ax.figure
 
-        default_font_q = (
-            quiver_font_size
-            if quiver_font_size is not None
-            else max(4, int(36 * quiver_size))
-        )
+        solid_edges = [
+            (u, v)
+            for u, v, d in self.graph.edges(data=True)
+            if d.get("style", "solid") == "solid"
+        ]
+        dashed_edges = [
+            (u, v)
+            for u, v, d in self.graph.edges(data=True)
+            if d.get("style", "solid") == "dashed"
+        ]
+        both_edges = [
+            (u, v)
+            for u, v, d in self.graph.edges(data=True)
+            if d.get("style", "solid") == "both"
+        ]
 
-        if not (draw_quivers and hide_nodes):
+        if not draw_quivers:
             diag_node_color: Any = (
                 mcolors.to_hex(
                     _parse_color_spec(node_color)[0], keep_alpha=True
@@ -616,123 +650,464 @@ class BaseDiagram:
             )
             nx.draw_networkx_labels(self.graph, pos, ax=ax)
 
-        solid_edges = [
-            (u, v)
-            for u, v, d in self.graph.edges(data=True)
-            if d.get("style", "solid") == "solid"
-        ]
-        dashed_edges = [
-            (u, v)
-            for u, v, d in self.graph.edges(data=True)
-            if d.get("style", "solid") == "dashed"
-        ]
-        both_edges = [
-            (u, v)
-            for u, v, d in self.graph.edges(data=True)
-            if d.get("style", "solid") == "both"
-        ]
+            if solid_edges:
+                nx.draw_networkx_edges(
+                    self.graph,
+                    pos,
+                    edgelist=solid_edges,
+                    arrowstyle="->",
+                    arrowsize=20,
+                    style="solid",
+                    ax=ax,
+                )
+            if dashed_edges:
+                nx.draw_networkx_edges(
+                    self.graph,
+                    pos,
+                    edgelist=dashed_edges,
+                    arrowstyle="->",
+                    arrowsize=20,
+                    style="dashed",
+                    ax=ax,
+                )
+            if both_edges:
+                nx.draw_networkx_edges(
+                    self.graph,
+                    pos,
+                    edgelist=both_edges,
+                    arrowstyle="->",
+                    arrowsize=20,
+                    style="solid",
+                    connectionstyle="arc3,rad=0.14",
+                    ax=ax,
+                )
+                nx.draw_networkx_edges(
+                    self.graph,
+                    pos,
+                    edgelist=both_edges,
+                    arrowstyle="->",
+                    arrowsize=20,
+                    style="dashed",
+                    connectionstyle="arc3,rad=-0.14",
+                    ax=ax,
+                )
+            edge_labels = {
+                (u, v): ", ".join(sort_algebra_labels(d.get("types", [])))
+                for u, v, d in self.graph.edges(data=True)
+                if d.get("style", "solid") != "both"
+            }
+            if edge_labels:
+                nx.draw_networkx_edge_labels(
+                    self.graph, pos, edge_labels=edge_labels, ax=ax
+                )
+            for u, v in both_edges:
+                d = self.graph.get_edge_data(u, v) or {}
+                kp_raw = d.get("kp_types") or d.get("types", [])
+                q_raw = d.get("quotient_types") or d.get("types", [])
+                kp_lbl = ", ".join(sort_algebra_labels(kp_raw))
+                q_lbl = ", ".join(sort_algebra_labels(q_raw))
+                xu, yu = pos[u]
+                xv, yv = pos[v]
+                dx, dy = xv - xu, yv - yu
+                mx, my = 0.5 * (xu + xv), 0.5 * (yu + yv)
+                lbl_bbox = {
+                    "boxstyle": "round,pad=0.15",
+                    "fc": "white",
+                    "ec": "none",
+                    "alpha": 0.85,
+                }
+                if kp_lbl:
+                    ax.text(
+                        mx + 0.07 * dy,
+                        my - 0.07 * dx,
+                        kp_lbl,
+                        ha="center",
+                        va="center",
+                        fontsize=10,
+                        bbox=lbl_bbox,
+                    )
+                if q_lbl:
+                    ax.text(
+                        mx - 0.07 * dy,
+                        my + 0.07 * dx,
+                        q_lbl,
+                        ha="center",
+                        va="center",
+                        fontsize=10,
+                        bbox=lbl_bbox,
+                    )
+        else:
+            ax.set_axis_off()
+            if pos:
+                xs = [float(coords[0]) for coords in pos.values()]
+                ys = [float(coords[1]) for coords in pos.values()]
+                x_min, x_max = min(xs), max(xs)
+                y_min, y_max = min(ys), max(ys)
+                pad_frac = max(0.16, 0.72 * quiver_size)
+                if x_max - x_min <= 1e-6:
+                    ax.set_xlim(x_min - 0.5, x_max + 0.5)
+                else:
+                    x_span = x_max - x_min
+                    ax.set_xlim(
+                        x_min - pad_frac * x_span, x_max + pad_frac * x_span
+                    )
+                if y_max - y_min <= 1e-6:
+                    ax.set_ylim(y_min - 0.5, y_max + 0.5)
+                else:
+                    y_span = y_max - y_min
+                    ax.set_ylim(
+                        y_min - pad_frac * y_span, y_max + pad_frac * y_span
+                    )
 
-        if solid_edges:
-            nx.draw_networkx_edges(
-                self.graph,
-                pos,
-                edgelist=solid_edges,
-                arrowstyle="->",
-                arrowsize=20,
-                style="solid",
-                ax=ax,
+            card_fc = "#f8fafc"
+            card_ec = "#94a3b8"
+            if isinstance(node_color, str) or _is_numeric_color_seq(node_color):
+                rgba_base = _parse_color_spec(node_color)[0]
+                card_fc = mcolors.to_hex(
+                    (
+                        0.90 + 0.10 * rgba_base[0],
+                        0.90 + 0.10 * rgba_base[1],
+                        0.90 + 0.10 * rgba_base[2],
+                        1.0,
+                    ),
+                    keep_alpha=False,
+                )
+                card_ec = mcolors.to_hex(
+                    (
+                        0.58 * 0.58 + 0.42 * rgba_base[0],
+                        0.64 * 0.58 + 0.42 * rgba_base[1],
+                        0.72 * 0.58 + 0.42 * rgba_base[2],
+                        1.0,
+                    ),
+                    keep_alpha=False,
+                )
+
+            raw_centers: dict[int, tuple[float, float]] = {}
+            for node_id, p in pos.items():
+                trans = ax.transData.transform(p)
+                cx_r, cy_r = ax.transAxes.inverted().transform(trans)
+                raw_centers[node_id] = (float(cx_r), float(cy_r))
+
+            ax_bbox = ax.get_window_extent()
+            aspect_w = (
+                min(1.45, max(0.85, float(ax_bbox.height / ax_bbox.width)))
+                if ax_bbox.width > 1.0 and ax_bbox.height > 1.0
+                else 1.0
             )
-        if dashed_edges:
-            nx.draw_networkx_edges(
-                self.graph,
-                pos,
-                edgelist=dashed_edges,
-                arrowstyle="->",
-                arrowsize=20,
-                style="dashed",
-                ax=ax,
+            eff_q_size = float(quiver_size)
+            pad_box = 0.006
+            center_ids = list(raw_centers.keys())
+            min_scale = 1.0
+            base_w_ref = max(eff_q_size * aspect_w, 1e-4)
+            base_h_ref = max(eff_q_size * 1.06, 1e-4)
+            for idx_a, nid_a in enumerate(center_ids):
+                xa, ya = raw_centers[nid_a]
+                for nid_b in center_ids[idx_a + 1 :]:
+                    xb, yb = raw_centers[nid_b]
+                    dx_ab = abs(xa - xb)
+                    dy_ab = abs(ya - yb)
+                    if dx_ab < 1e-5 and dy_ab < 1e-5:
+                        continue
+                    pair_scale = max(
+                        dx_ab / (1.55 * base_w_ref),
+                        dy_ab / (1.66 * base_h_ref),
+                    )
+                    if pair_scale < min_scale:
+                        min_scale = pair_scale
+            if min_scale < 1.0:
+                eff_q_size = max(0.055, eff_q_size * min_scale)
+
+            eff_q_size_w = min(float(quiver_size), eff_q_size * 1.85)
+            eff_h_sep = 1.35 * eff_q_size * 1.06
+            for idx_a, nid_a in enumerate(center_ids):
+                xa, ya = raw_centers[nid_a]
+                for nid_b in center_ids[idx_a + 1 :]:
+                    xb, yb = raw_centers[nid_b]
+                    dx_ab = abs(xa - xb)
+                    dy_ab = abs(ya - yb)
+                    if dy_ab < eff_h_sep and dx_ab > 1e-5:
+                        max_w_size = dx_ab / (1.45 * max(aspect_w, 1e-4))
+                        if max_w_size < eff_q_size_w:
+                            eff_q_size_w = max(eff_q_size, max_w_size)
+
+            eff_font_q = (
+                quiver_font_size
+                if quiver_font_size is not None
+                else max(5, int(42 * eff_q_size))
             )
-        if both_edges:
-            nx.draw_networkx_edges(
-                self.graph,
-                pos,
-                edgelist=both_edges,
-                arrowstyle="->",
-                arrowsize=20,
-                style="solid",
-                connectionstyle="arc3,rad=0.14",
-                ax=ax,
-            )
-            nx.draw_networkx_edges(
-                self.graph,
-                pos,
-                edgelist=both_edges,
-                arrowstyle="->",
-                arrowsize=20,
-                style="dashed",
-                connectionstyle="arc3,rad=-0.14",
-                ax=ax,
-            )
-        edge_labels = {
-            (u, v): ", ".join(sort_algebra_labels(d.get("types", [])))
-            for u, v, d in self.graph.edges(data=True)
-            if d.get("style", "solid") != "both"
-        }
-        if edge_labels:
-            nx.draw_networkx_edge_labels(
-                self.graph, pos, edge_labels=edge_labels, ax=ax
-            )
-        for u, v in both_edges:
-            d = self.graph.get_edge_data(u, v) or {}
-            kp_raw = d.get("kp_types") or d.get("types", [])
-            q_raw = d.get("quotient_types") or d.get("types", [])
-            kp_lbl = ", ".join(sort_algebra_labels(kp_raw))
-            q_lbl = ", ".join(sort_algebra_labels(q_raw))
-            xu, yu = pos[u]
-            xv, yv = pos[v]
-            dx, dy = xv - xu, yv - yu
-            mx, my = 0.5 * (xu + xv), 0.5 * (yu + yv)
-            lbl_bbox = {
+
+            card_geom: dict[int, tuple[float, float, float, float]] = {}
+            for node_id, (cx, cy) in raw_centers.items():
+                q = self.theory_store[node_id]
+                if q.n == 0:
+                    card_w = eff_q_size * aspect_w * 0.78
+                    card_h = eff_q_size * 0.70
+                else:
+                    card_w = eff_q_size_w * aspect_w
+                    card_h = eff_q_size * 1.06
+                card_geom[node_id] = (cx, cy, float(card_w), float(card_h))
+
+            def _edge_blocked_by_other_card(u_id: int, v_id: int) -> bool:
+                """Return True if segment `u_id -> v_id` crosses a card.
+
+                Args:
+                    u_id (int): Source diagram node identifier.
+                    v_id (int): Target diagram node identifier.
+
+                Returns:
+                    bool: True if an intermediate callout card intersects the
+                        segment between `u_id` and `v_id`.
+                """
+                ux, uy, _, _ = card_geom[u_id]
+                vx, vy, _, _ = card_geom[v_id]
+                dx = vx - ux
+                dy = vy - uy
+                seg_sq = dx * dx + dy * dy
+                if seg_sq < 1e-9:
+                    return False
+                for w_id, (wx, wy, ww, wh) in card_geom.items():
+                    if w_id in (u_id, v_id):
+                        continue
+                    t_proj = ((wx - ux) * dx + (wy - uy) * dy) / seg_sq
+                    if t_proj <= 0.08 or t_proj >= 0.92:
+                        continue
+                    px = ux + t_proj * dx
+                    py = uy + t_proj * dy
+                    if (
+                        abs(wx - px) < 0.62 * ww + pad_box
+                        and abs(wy - py) < 0.62 * wh + pad_box
+                    ):
+                        return True
+                return False
+
+            def _ray_box_endpoints(
+                u_id: int, v_id: int
+            ) -> tuple[tuple[float, float], tuple[float, float]]:
+                """Clip directed edge `(u_id, v_id)` to outer card borders.
+
+                Args:
+                    u_id (int): Source diagram node identifier.
+                    v_id (int): Target diagram node identifier.
+
+                Returns:
+                    tuple[tuple[float, float], tuple[float, float]]: Clipped
+                        `(start_xy, end_xy)` endpoints in axes coordinates.
+                """
+                ux, uy, uw, uh = card_geom[u_id]
+                vx, vy, vw, vh = card_geom[v_id]
+                dx = vx - ux
+                dy = vy - uy
+                hw_u = 0.5 * uw + pad_box
+                hh_u = 0.5 * uh + pad_box
+                hw_v = 0.5 * vw + pad_box
+                hh_v = 0.5 * vh + pad_box
+                tu_x = hw_u / abs(dx) if abs(dx) > 1e-9 else float("inf")
+                tu_y = hh_u / abs(dy) if abs(dy) > 1e-9 else float("inf")
+                tv_x = hw_v / abs(dx) if abs(dx) > 1e-9 else float("inf")
+                tv_y = hh_v / abs(dy) if abs(dy) > 1e-9 else float("inf")
+                t_u = min(tu_x, tu_y)
+                t_v = min(tv_x, tv_y)
+                if t_u + t_v >= 0.90:
+                    scale_t = 0.84 / max(t_u + t_v, 1e-9)
+                    t_u *= scale_t
+                    t_v *= scale_t
+                return (
+                    (ux + t_u * dx, uy + t_u * dy),
+                    (vx - t_v * dx, vy - t_v * dy),
+                )
+
+            lbl_font = max(6, min(9, int(56 * eff_q_size)))
+            callout_lbl_bbox = {
                 "boxstyle": "round,pad=0.15",
                 "fc": "white",
-                "ec": "none",
-                "alpha": 0.85,
+                "ec": "#cbd5e1",
+                "lw": 0.5,
+                "alpha": 0.92,
             }
-            if kp_lbl:
-                ax.text(
-                    mx + 0.07 * dy,
-                    my - 0.07 * dx,
-                    kp_lbl,
-                    ha="center",
-                    va="center",
-                    fontsize=10,
-                    bbox=lbl_bbox,
-                )
-            if q_lbl:
-                ax.text(
-                    mx - 0.07 * dy,
-                    my + 0.07 * dx,
-                    q_lbl,
-                    ha="center",
-                    va="center",
-                    fontsize=10,
-                    bbox=lbl_bbox,
-                )
 
-        if draw_quivers:
-            for node_id, p in pos.items():
+            for edgelist, lstyle in (
+                (solid_edges, "solid"),
+                (dashed_edges, "dashed"),
+            ):
+                for u, v in edgelist:
+                    if u not in card_geom or v not in card_geom:
+                        continue
+                    blocked = _edge_blocked_by_other_card(u, v)
+                    if blocked:
+                        ux, uy, uw, _ = card_geom[u]
+                        vx, vy, vw, _ = card_geom[v]
+                        sx = ux + 0.5 * uw + pad_box
+                        sy = uy
+                        tx = vx + 0.5 * vw + pad_box
+                        ty = vy
+                        conn_style = "arc3,rad=-0.26"
+                    else:
+                        (sx, sy), (tx, ty) = _ray_box_endpoints(u, v)
+                        conn_style = "arc3,rad=0.0"
+                    arrow = mpatches.FancyArrowPatch(
+                        (sx, sy),
+                        (tx, ty),
+                        arrowstyle="-|>",
+                        mutation_scale=12,
+                        shrinkA=2.0,
+                        shrinkB=2.0,
+                        linewidth=1.15,
+                        linestyle=lstyle,
+                        connectionstyle=conn_style,
+                        color="#1e293b",
+                        transform=ax.transAxes,
+                        zorder=2,
+                        clip_on=False,
+                    )
+                    ax.add_patch(arrow)
+                    e_data = self.graph.get_edge_data(u, v) or {}
+                    e_lbl = ", ".join(
+                        sort_algebra_labels(e_data.get("types", []))
+                    )
+                    if e_lbl:
+                        if blocked:
+                            dx_b, dy_b = tx - sx, ty - sy
+                            lx = 0.5 * (sx + tx) - 0.13 * dy_b
+                            ly = 0.5 * (sy + ty) + 0.13 * dx_b
+                        else:
+                            lx = 0.5 * (sx + tx)
+                            ly = 0.5 * (sy + ty)
+                        ax.text(
+                            lx,
+                            ly,
+                            e_lbl,
+                            transform=ax.transAxes,
+                            ha="center",
+                            va="center",
+                            fontsize=lbl_font,
+                            color="#0f172a",
+                            bbox=callout_lbl_bbox,
+                            zorder=5,
+                        )
+
+            for u, v in both_edges:
+                if u not in card_geom or v not in card_geom:
+                    continue
+                (sx, sy), (tx, ty) = _ray_box_endpoints(u, v)
+                for rad_val, lstyle in ((0.14, "solid"), (-0.14, "dashed")):
+                    arrow = mpatches.FancyArrowPatch(
+                        (sx, sy),
+                        (tx, ty),
+                        arrowstyle="-|>",
+                        mutation_scale=12,
+                        shrinkA=2.0,
+                        shrinkB=2.0,
+                        linewidth=1.15,
+                        linestyle=lstyle,
+                        connectionstyle=f"arc3,rad={rad_val}",
+                        color="#1e293b",
+                        transform=ax.transAxes,
+                        zorder=2,
+                        clip_on=False,
+                    )
+                    ax.add_patch(arrow)
+                d = self.graph.get_edge_data(u, v) or {}
+                kp_raw = d.get("kp_types") or d.get("types", [])
+                q_raw = d.get("quotient_types") or d.get("types", [])
+                kp_lbl = ", ".join(sort_algebra_labels(kp_raw))
+                q_lbl = ", ".join(sort_algebra_labels(q_raw))
+                dx, dy = tx - sx, ty - sy
+                seg_len = math.hypot(dx, dy)
+                nx_off = (dy / seg_len * 0.035) if seg_len > 1e-6 else 0.03
+                ny_off = (-dx / seg_len * 0.035) if seg_len > 1e-6 else 0.0
+                mx, my = 0.5 * (sx + tx), 0.5 * (sy + ty)
+                if kp_lbl:
+                    ax.text(
+                        mx + nx_off,
+                        my + ny_off,
+                        kp_lbl,
+                        transform=ax.transAxes,
+                        ha="center",
+                        va="center",
+                        fontsize=lbl_font,
+                        color="#0f172a",
+                        bbox=callout_lbl_bbox,
+                        zorder=5,
+                    )
+                if q_lbl:
+                    ax.text(
+                        mx - nx_off,
+                        my - ny_off,
+                        q_lbl,
+                        transform=ax.transAxes,
+                        ha="center",
+                        va="center",
+                        fontsize=lbl_font,
+                        color="#0f172a",
+                        bbox=callout_lbl_bbox,
+                        zorder=5,
+                    )
+
+            hdr_font = max(6, min(9, int(52 * eff_q_size)))
+            for node_id, (cx, cy, card_w, card_h) in card_geom.items():
                 q = self.theory_store[node_id]
-                trans = ax.transData.transform(p)
-                trans_axes = ax.transAxes.inverted().transform(trans)
-                size = quiver_size
-                box_ax = ax.inset_axes(
-                    [
-                        trans_axes[0] - size / 2,
-                        trans_axes[1] - size / 2,
-                        size,
-                        size,
-                    ]
+                card = mpatches.FancyBboxPatch(
+                    (cx - 0.5 * card_w, cy - 0.5 * card_h),
+                    card_w,
+                    card_h,
+                    boxstyle=f"round,pad={pad_box},rounding_size=0.016",
+                    facecolor=card_fc,
+                    edgecolor=card_ec,
+                    linewidth=0.95,
+                    transform=ax.transAxes,
+                    zorder=3,
+                    clip_on=False,
                 )
+                ax.add_patch(card)
+
+                if not hide_nodes:
+                    if layout == "dim_hb":
+                        hb_v = _dim_hb(q, warn=False)
+                        d_str = "N/A" if hb_v is None else str(hb_v)
+                    else:
+                        d_str = str(int(q.dim_cb))
+                    ax.text(
+                        cx,
+                        cy + 0.5 * card_h - 0.002,
+                        f"Q{node_id} (d={d_str})",
+                        transform=ax.transAxes,
+                        ha="center",
+                        va="top",
+                        fontsize=hdr_font,
+                        color="#334155",
+                        zorder=4,
+                    )
+
+                if q.n == 0:
+                    fh_cnt = int(getattr(q, "free_hypers", 0))
+                    empty_lbl = (
+                        r"$\varnothing$"
+                        if fh_cnt == 0
+                        else rf"$\varnothing$ (+{fh_cnt})"
+                    )
+                    body_y = cy if hide_nodes else (cy - 0.09 * card_h)
+                    ax.text(
+                        cx,
+                        body_y,
+                        empty_lbl,
+                        transform=ax.transAxes,
+                        ha="center",
+                        va="center",
+                        fontsize=max(9, int(80 * eff_q_size)),
+                        color="#334155",
+                        zorder=4,
+                    )
+                    continue
+
+                inset_h = 0.88 * card_h if hide_nodes else 0.74 * card_h
+                inset_y = (
+                    cy - 0.44 * card_h if hide_nodes else cy - 0.46 * card_h
+                )
+                box_ax = ax.inset_axes(
+                    [cx - 0.46 * card_w, inset_y, 0.92 * card_w, inset_h],
+                    zorder=4,
+                )
+                box_ax.patch.set_alpha(0.0)
                 eff_node_q = (
                     quiver_node_size
                     if quiver_node_size is not None
@@ -740,7 +1115,7 @@ class BaseDiagram:
                         18,
                         int(
                             260
-                            * quiver_size
+                            * eff_q_size
                             / max(1.0, (max(q.n, 1) / 4.0) ** 0.5)
                         ),
                     )
@@ -749,7 +1124,7 @@ class BaseDiagram:
                     ax=box_ax,
                     label=quiver_label,
                     node_size=eff_node_q,
-                    font_size=default_font_q,
+                    font_size=eff_font_q,
                     gauge_shape=gauge_shape,
                     flavor_shape=flavor_shape,
                     edge_width=0.9,
@@ -759,18 +1134,11 @@ class BaseDiagram:
                     show_legend=False,
                 )
                 box_ax.set_axis_off()
-                if hide_nodes:
-                    box_ax.set_title(f"Node {node_id}", fontsize=8, pad=0)
-                for spine in box_ax.spines.values():
-                    spine.set_visible(True)
-                    spine.set_color("gray")
-                    spine.set_linewidth(0.5)
 
         if title:
             ax.set_title(title)
         if filename:
             fig.savefig(filename, dpi=dpi, bbox_inches="tight")
-            print(f"{title} saved to {filename}")
             if created_fig:
                 plt.close(fig)
         elif created_fig and show:
@@ -919,7 +1287,6 @@ class BaseDiagram:
         plt.tight_layout()
         if filename:
             fig.savefig(filename, dpi=dpi, bbox_inches="tight")
-            print(f"Theory gallery saved to {filename}")
             plt.close(fig)
         elif show:
             _safe_plt_show(fig)

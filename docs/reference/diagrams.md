@@ -191,16 +191,27 @@ HasseDiagram.save(
 Generate Matplotlib stratification figures (`layout` in `"hierarchical"`, `"dimension"`, `"dim_cb"`, `"dim_hb"`, `"circular"`, or `"spring"`, optional `draw_quivers=True`), subplot galleries of distinct leaf theories, standalone `\begin{tikzpicture} ... \end{tikzpicture}` code (also accessible via `.to_latex(...)` and [`mqtools.to_tikz`](core.md#mqtools.to_tikz)), or `.mqdb`/`.json`/`.pkl` archives.
 
 ```python
+from pathlib import Path
+import tempfile
 import mqtools as mq
 
 hd = mq.hasse_diagram(mq.t_su(3))
-tikz = hd.to_tikz(layout="dimension")
+tikz = hd.to_tikz(layout="dim_hb")
 fig = hd.plot_theory_gallery(cols=2, show=False, return_fig=True)
-print(tikz.splitlines()[0], "Gallery axes:", len(fig.axes))
+with tempfile.TemporaryDirectory() as tmpdir:
+    saved_path = hd.save(Path(tmpdir) / "tsu3_hasse.mqdb")
+    reloaded = mq.load(saved_path)
+print(
+    tikz.splitlines()[0],
+    "Gallery axes:",
+    len(fig.axes),
+    "Reloaded:",
+    len(reloaded),
+)
 ```
 
 ```text
-\begin{tikzpicture}[baseline=0,font=\footnotesize] Gallery axes: 4
+\begin{tikzpicture}[baseline=0,font=\footnotesize] Gallery axes: 4 Reloaded: 3
 ```
 
 ---
@@ -417,20 +428,27 @@ Extract one or more maximal totally ordered transition chains (spines) from `has
 
 - **`Figure | list[Figure] | None`**: Matplotlib `Figure` (or list of `Figure` instances) when `return_fig=True`, else `None`.
 
+#### Raises
+
+- **`ValueError`**: If `spine_choice` is out of range, has an invalid type, or does not match any spine in `hasse_diagram`.
+
 ```python
-import os
+from pathlib import Path
+import tempfile
 import mqtools as mq
 
 hd = mq.hasse_diagram(mq.t_su(4))
-mq.interactive_spine_plot(hd, spine_choice=0, save_to="spine.png", show=False)
-print("Saved:", os.path.exists("spine.png"))
+with tempfile.TemporaryDirectory() as tmpdir:
+    spine_png = Path(tmpdir) / "spine.png"
+    hd_file = Path(tmpdir) / "tsu4_hd.mqdb"
+    mq.interactive_spine_plot(
+        hd, spine_choice=0, layout="dim_hb", save_to=str(spine_png), show=False
+    )
+    hd.save(hd_file)
+    restored = mq.load(hd_file)
+    print("Saved:", spine_png.is_file(), "Restored theories:", len(restored))
 ```
 
 ```text
-
-Extracting spine: Main KP Branch
-Spine extracted. Plotting to spine.png...
-Spine: Main KP Branch saved to spine.png
-Done!
-Saved: True
+Saved: True Restored theories: 5
 ```

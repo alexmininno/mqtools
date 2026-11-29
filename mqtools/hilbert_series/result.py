@@ -633,7 +633,7 @@ class SeriesResult:
             symbols. Defaults to `None`.
         double_charge (bool, optional): Whether monopole R-charge exponents are
             doubled (t -> t^2). Defaults to `False`.
-        slansky (bool, optional): Whether Dynkin labels or simple-root
+        slansky (bool, optional): Whether Dynkin labels or fundamental-weight
             fugacities follow Slansky ordering. Defaults to `False`.
     """
 
@@ -668,8 +668,9 @@ class SeriesResult:
                 decompositions per t-order.
             algebra (str | None): Canonical Lie algebra identifier associated
                 with the series.
-            slansky (bool, optional): Whether Dynkin labels or simple-root
-                fugacities follow Slansky ordering. Defaults to `False`.
+            slansky (bool, optional): Whether Dynkin labels or
+                fundamental-weight fugacities follow Slansky ordering. Defaults
+                to `False`.
 
         Raises:
             TypeError: If `expr` is an unrecognized dictionary or non-symbolic
@@ -2341,7 +2342,7 @@ class SeriesResult:
         target_fugacities: Any = None,
         slansky: bool = False,
     ) -> SeriesResult:
-        """Rewrite the series in a new fugacity map or simple-root basis.
+        """Rewrite the series in a new fugacity map or fundamental-weight basis.
 
         Args:
             fugacity_map (dict | str): Substitution dictionary mapping old
@@ -2352,11 +2353,11 @@ class SeriesResult:
                 fugacities when `fugacity_map` is an algebra string. Defaults
                 to `None` (auto-detected).
             target_fugacities (Sequence[sp.Symbol | str] | None, optional):
-                Target simple-root fugacities when `fugacity_map` is an
+                Target fundamental-weight fugacities when `fugacity_map` is an
                 algebra string. Defaults to `None`.
             slansky (bool, optional): If `True`, matches against the Slansky
-                simple-root ordering when `fugacity_map` is an algebra string.
-                Defaults to `False`.
+                fundamental-weight ordering when `fugacity_map` is an algebra
+                string. Defaults to `False`.
 
         Returns:
             SeriesResult: Rewritten series.
@@ -2486,8 +2487,8 @@ class SeriesResult:
                         "algebra; please pass 'algebra' explicitly."
                     )
         else:
-            # If topological fugacities haven't been rewritten into simple-root
-            # coordinates yet, attempt automatic fugacity mapping first
+            # If topological fugacities haven't been rewritten into
+            # fundamental-weight coordinates yet, try automatic mapping first
             already_y = bool(
                 work_sr.algebra is not None
                 or (

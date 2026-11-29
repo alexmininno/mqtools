@@ -134,9 +134,15 @@ kp_matches  # noqa: B018
 # %% [markdown]
 # ## 3. Unframing Rules and Non-Simply-Laced Kraft--Procesi Slices
 #
-# Framed unitary quivers are converted to unframed form via Crawley--Boevey's
-# $\mathrm{U}(1)$ flavor-absorption rule before subgraph matching, whereas
-# non-simply-laced quivers subtract dual comarks $a_i^\vee$ along directed bonds
+# Every subtracted slice in `QuiverSubtraction` is a `"Good"` magnetic quiver
+# realizing an elementary conical symplectic slice: either an untwisted affine
+# Dynkin quiver $\mathfrak{g}^{(1)}$ ($e_i = 0$) or a two-node multi-edge
+# Kleinian quiver $\mathfrak{u}(1) \stackrel{k}{=} \mathfrak{u}(1)$ ($k \ge 3$,
+# $e = k - 2 \ge 1 > 0$, labeled $A_{k-1}$ after $\mathbb{C}^2 / \mathbb{Z}_k$
+# rather than the finite $A_{k-1}$ Dynkin quiver). Framed unitary quivers are
+# converted to unframed form via Crawley--Boevey's $\mathrm{U}(1)$
+# flavor-absorption rule before subgraph matching, whereas non-simply-laced
+# quivers subtract dual comarks $a_i^\vee$ along directed bonds
 # (`arXiv:1908.04245`). Note that `QuiverSubtraction` implements undecorated
 # single-node rebalancing (`allow_bad_quivers=False` by default, with two-node
 # multi-edge Kleinian slices controlled by `include_kleinian=False`), rather
@@ -144,7 +150,7 @@ kp_matches  # noqa: B018
 # fission algorithm (`arXiv:2312.05304`).
 
 # %%
-framed_a2 = mq.Quiver("[1]-(2)-(2)-[1]")
+framed_a2 = mq.Quiver("(1)-(2)([1])-(2)([1])-(1)")
 f4_aff = mq.affine_dynkin_quiver("F4")
 g2_aff = mq.affine_dynkin_quiver("G2")
 
@@ -153,8 +159,8 @@ kp_f4 = f4_aff.available_subtractions()
 kp_g2 = g2_aff.available_subtractions()
 
 print(
-    f"Framed [1]-(2)-(2)-[1] (CB={int(framed_a2.dim_cb)}) "
-    f"-> {kp_framed_a2.transitions}"
+    f"Framed (1)-(2)([1])-(2)([1])-(1) (status={framed_a2.status}, "
+    f"CB={int(framed_a2.dim_cb)}) -> {kp_framed_a2.transitions}"
 )
 print(
     f"F4^(1) (CB={int(f4_aff.dim_cb)}) -> {kp_f4.transitions} | "
@@ -163,7 +169,7 @@ print(
 
 mq.plot_quivers(
     {
-        "Framed [1]-(2)-(2)-[1]": framed_a2,
+        "Framed (1)-(2)([1])-(2)([1])-(1)": framed_a2,
         "Non-Simply-Laced F4^(1)": f4_aff,
         "Non-Simply-Laced G2^(1)": g2_aff,
     },
@@ -517,19 +523,19 @@ e8_os_g2 = e8_os.quotient("G2")
 t_so8 = mq.t_so_even(8)
 t_so8_su2 = mq.quotient_subtract(t_so8, "SU(2)")
 
-os_d3 = mq.Quiver(
+os_d4 = mq.Quiver(
     [mq.QuiverNode(rank=1, algebra="USp")]
-    + [mq.QuiverNode(rank=1, algebra="SO") for _ in range(3)],
-    [(0, 1, 1), (0, 2, 1), (0, 3, 1)],
+    + [mq.QuiverNode(rank=1, algebra="SO") for _ in range(4)],
+    [(0, i, 1) for i in range(1, 5)],
     graph_type="OS",
 )
 q_usp4_star = mq.Quiver(
     [mq.QuiverNode(rank=2, algebra="USp")]
-    + [mq.QuiverNode(rank=1, algebra="SO") for _ in range(6)],
-    [(0, i, 1) for i in range(1, 7)],
+    + [mq.QuiverNode(rank=1, algebra="SO") for _ in range(8)],
+    [(0, i, 1) for i in range(1, 9)],
     graph_type="OS",
 )
-os_after_kp = mq.subtract_quiver(q_usp4_star, os_d3)
+os_after_kp = mq.subtract_quiver(q_usp4_star, os_d4)
 
 print(
     f"OS E8 star (CB={int(e8_os.dim_cb)}): quotients={os_quots.transitions}, "
@@ -538,8 +544,8 @@ print(
 )
 print(
     f"Framed T[SO(8)] /// SU(2): CB {int(t_so8.dim_cb)} -> "
-    f"{int(t_so8_su2.dim_cb)} | OS KP reb={os_after_kp.nodes[-1]} "
-    f"(status={os_after_kp.status!r})"
+    f"{int(t_so8_su2.dim_cb)} | OS d4 slice CB={int(os_d4.dim_cb)}, "
+    f"KP reb={os_after_kp.nodes[-1]} (status={os_after_kp.status!r})"
 )
 
 mq.plot_quivers(
@@ -548,8 +554,8 @@ mq.plot_quivers(
         "OS E8 /// SU(2) (CB=26)": e8_os_su2,
         "OS E8 /// G2 (ncc=2)": e8_os_g2,
         "Framed T[SO(8)] /// SU(2)": t_so8_su2,
-        "OS USp(4)-SO(2)^6 Star": q_usp4_star,
-        "After -d3_OS (+USp(2)_reb)": os_after_kp,
+        "OS USp(4)-SO(2)^8 Star": q_usp4_star,
+        "After -d4_OS (+USp(2)_reb)": os_after_kp,
     },
     node_size=230,
     font_size=7,

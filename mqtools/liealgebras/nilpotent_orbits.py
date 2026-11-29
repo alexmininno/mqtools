@@ -8,6 +8,7 @@ decompositions.
 
 import re
 from collections.abc import Sequence
+from typing import TypedDict
 
 import networkx as nx
 import numpy as np
@@ -470,11 +471,19 @@ __all__ = [
 ]
 
 
+class _ExceptionalOrbitInfo(TypedDict):
+    """Typed Bala--Carter table entry for an exceptional nilpotent orbit."""
+
+    dim: int
+    d: list[int]
+    f: str
+
+
 # Complete exceptional nilpotent orbit classifications
 # Format: {algebra: {label: {"dim": complex_dim,
 #                            "d": weighted_dynkin_bourbaki,
 #                            "f": centralizer}}}
-EXCEPTIONAL_ORBITS: dict[str, dict[str, dict[str, object]]] = {
+EXCEPTIONAL_ORBITS: dict[str, dict[str, _ExceptionalOrbitInfo]] = {
     "G2": {
         "0": {"dim": 0, "d": [0, 0], "f": "G2"},
         "A1": {"dim": 6, "d": [0, 1], "f": "A1"},
@@ -2046,7 +2055,7 @@ class NilpotentOrbitCatalog:
         """
         return {
             alg: {
-                label: int(str(info["dim"]))
+                label: info["dim"]
                 for label, info in orbits.items()
                 if label != "0"
             }
@@ -2127,13 +2136,9 @@ class NilpotentOrbitCatalog:
                     return NilpotentOrbit(
                         algebra=canon,
                         label=label,
-                        dim=int(str(info["dim"])),
-                        weighted_dynkin=[
-                            int(x)
-                            for x in info["d"]
-                            if isinstance(info["d"], (list, tuple))
-                        ],
-                        centralizer=str(info["f"]),
+                        dim=info["dim"],
+                        weighted_dynkin=list(info["d"]),
+                        centralizer=info["f"],
                     )
             raise KeyError(
                 f"Nilpotent orbit '{label_or_partition}' not found in {canon}."
@@ -2154,7 +2159,7 @@ class NilpotentOrbitCatalog:
         elif fam in ["B", "D"]:
             dim = cls.dim_so(2 * rank + 1 if fam == "B" else 2 * rank, part)
         else:
-            dim = 0
+            raise AssertionError(f"Unreachable family {fam!r}")
 
         cent = _classical_centralizer(canon, part)
         is_ve = fam == "D" and _is_very_even_d_partition(part)
@@ -2178,6 +2183,11 @@ class NilpotentOrbitCatalog:
 
         Returns:
             NilpotentOrbitList: Complete list of nilpotent orbits for `algebra`.
+
+        Raises:
+            ValueError: If `algebra` is not a supported simple Lie algebra.
+            AssertionError: If canonicalization reaches an unexpected Cartan
+                family.
         """
         canon = _canonicalize_orbit_algebra(algebra)
         fam = canon[0].upper()
@@ -2188,13 +2198,9 @@ class NilpotentOrbitCatalog:
                     NilpotentOrbit(
                         algebra=canon,
                         label=label,
-                        dim=int(str(info["dim"])),
-                        weighted_dynkin=[
-                            int(x)
-                            for x in info["d"]
-                            if isinstance(info["d"], (list, tuple))
-                        ],
-                        centralizer=str(info["f"]),
+                        dim=info["dim"],
+                        weighted_dynkin=list(info["d"]),
+                        centralizer=info["f"],
                     )
                     for label, info in orbits.items()
                 ],
@@ -2235,7 +2241,7 @@ class NilpotentOrbitCatalog:
                     res.append(cls.get_orbit(canon, p))
             return NilpotentOrbitList(res, algebra=canon)
 
-        return NilpotentOrbitList([], algebra=canon)
+        raise AssertionError(f"Unreachable family {fam!r}")
 
     @classmethod
     def weighted_dynkin_diagram(

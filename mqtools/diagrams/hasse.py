@@ -628,7 +628,8 @@ class HasseDiagram(BaseDiagram):
             if a_matches:
                 candidates = a_matches
 
-        # Stage 2: General dim-graded closure poset isomorphism (A..D, G2..E8)
+        # Stage 2: General dim-graded closure poset isomorphism
+        # (A..D, G2, F4, E6..E8)
         if not poset_mismatch and len(candidates) > 1:
             b_matches: list[NilpotentOrbit] = []
             for cand in candidates:

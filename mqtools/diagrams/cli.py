@@ -15,6 +15,7 @@ from typing import Any
 import matplotlib.pyplot as plt
 
 from ..plotting import _safe_plt_show
+from ..utils import _emit_user_warning
 from .base import _TheoryStore
 from .hasse import HasseDiagram
 
@@ -51,20 +52,25 @@ def interactive_spine_plot(
             None.
         **kwargs (Any): Additional rendering options forwarded to
             `HasseDiagram.plot` (e.g. `layout`, `title`, `draw_quivers`,
-            `quiver_size`, `figsize`, `dpi`, `show`, `return_fig`).
+            `quiver_size`, `figsize`, `dpi`, `show`, `return_fig`, `verbose`).
 
     Returns:
         Figure | list[Figure] | None: The Matplotlib `Figure` (or list of
         `Figure` objects when `spine_choice="all"` and `side_by_side=False`)
         if `return_fig=True`, else None.
+
+    Raises:
+        ValueError: If `spine_choice` is out of range, has an invalid type, or
+            does not match any spine in `hasse_diagram`.
     """
     out_fn = kwargs.pop("output_filename", None)
+    verbose = bool(kwargs.pop("verbose", False))
     if filename is None:
         filename = save_to if save_to is not None else out_fn
     hasse_diagram._ensure_built()
     spines = hasse_diagram.get_spines()
     if not spines:
-        print("No spines found in the diagram.")
+        _emit_user_warning("No spines found in the diagram.", stacklevel=2)
         return None
 
     keys = list(spines.keys())
@@ -85,14 +91,21 @@ def interactive_spine_plot(
         else:
             spine_choice = "longest"
 
+    if isinstance(spine_choice, bool):
+        raise ValueError(
+            f"Invalid spine_choice {spine_choice!r}; expected an integer "
+            f"0..{len(keys)}, 'longest', 'all', or a spine key."
+        )
     if isinstance(spine_choice, int):
         if spine_choice == 0:
             selected_names = [keys[0]]
         elif 1 <= spine_choice <= len(keys):
             selected_names = [keys[spine_choice - 1]]
         else:
-            print("Invalid choice.")
-            return None
+            raise ValueError(
+                f"Invalid spine_choice {spine_choice!r}; expected an integer "
+                f"in 0..{len(keys)}."
+            )
     elif isinstance(spine_choice, str):
         sc = spine_choice.strip()
         if sc.lower() == "all":
@@ -109,18 +122,27 @@ def interactive_spine_plot(
             elif 1 <= idx <= len(keys):
                 selected_names = [keys[idx - 1]]
             else:
-                print("Invalid choice.")
-                return None
+                raise ValueError(
+                    f"Invalid spine_choice {spine_choice!r}; expected an "
+                    f"integer in 0..{len(keys)}."
+                )
         else:
-            print("Invalid choice.")
-            return None
+            raise ValueError(
+                f"Invalid spine_choice {spine_choice!r}; expected 'longest', "
+                f"'all', an index in 0..{len(keys)}, or one of {keys}."
+            )
     else:
-        print("Invalid choice.")
-        return None
+        raise ValueError(
+            f"Invalid spine_choice {spine_choice!r}; expected int, str, or "
+            "None."
+        )
 
     roots = [n for n, d in hasse_diagram.graph.in_degree() if d == 0]
     if not roots:
-        print("Error: No root found in the diagram.")
+        _emit_user_warning(
+            "No root node (in-degree 0) found in the diagram.",
+            stacklevel=2,
+        )
         return None
     root = roots[0]
 
@@ -304,7 +326,8 @@ def interactive_spine_plot(
         target_jump_edge = (
             (int(m_jump.group(1)), int(m_jump.group(2))) if m_jump else None
         )
-        print(f"\nExtracting spine: {selected_name}")
+        if verbose:
+            print(f"\nExtracting spine: {selected_name}")
         path_nodes, path_steps = find_path(
             root, 0, [root], [], require_jump=target_jump_edge is not None
         )
@@ -314,12 +337,11 @@ def interactive_spine_plot(
             )
 
         if not path_nodes or path_steps is None:
-            print(f"Debug: expected_sequence = {expected_sequence}")
-            print(
-                f"Debug: root = {root}, out_edges = "
-                f"{list(hasse_diagram.graph.edges(root, data=True))}"
+            _emit_user_warning(
+                f"Could not reconstruct spine {selected_name!r} "
+                f"({expected_sequence}) from root Q{root}.",
+                stacklevel=2,
             )
-            print("Error: Could not reconstruct the path in the diagram.")
             continue
 
         path_edges = [(u_s, v_s) for u_s, v_s, _, _ in path_steps]
@@ -381,9 +403,11 @@ def interactive_spine_plot(
             fig.suptitle(user_title)
         plt.tight_layout()
         if filename is not None:
-            print(f"Spines extracted. Plotting to {filename}...")
+            if verbose:
+                print(f"Spines extracted. Plotting to {filename}...")
             fig.savefig(filename, dpi=dpi, bbox_inches="tight")
-            print("Done!")
+            if verbose:
+                print("Done!")
             plt.close(fig)
         elif show:
             _safe_plt_show(fig)
@@ -401,7 +425,7 @@ def interactive_spine_plot(
             stem, ext = os.path.splitext(filename)
             out_file = f"{stem}_{idx + 1}{ext or '.png'}"
 
-        if out_file is not None:
+        if out_file is not None and verbose:
             print(f"Spine extracted. Plotting to {out_file}...")
         fig = p_diag.plot(
             filename=out_file,
@@ -415,7 +439,7 @@ def interactive_spine_plot(
             return_fig=return_fig,
             **kwargs,
         )
-        if out_file is not None:
+        if out_file is not None and verbose:
             print("Done!")
         figs.append(fig)
 

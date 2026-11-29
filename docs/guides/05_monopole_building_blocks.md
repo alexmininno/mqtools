@@ -70,7 +70,7 @@ $$
 2\Delta_{\text{mix}}(\mathbf{m}_u, \mathbf{m}_v; w) = w \sum_{a, b} \lvert q_u m_{u,a} - q_v m_{v,b} \rvert \, , \tag{3}
 $$
 
-and also accepts `mixing_dim_2x(quiver, u, v, m_u, m_v)` (or `u_algebra`, `v_algebra`, `u_N`, `v_N` keywords) so `(2)` holds on orthosymplectic half-hypermultiplet and exceptional edges as well.
+and also accepts `mixing_dim_2x(quiver, u, v, m_u, m_v)` (or `u_algebra`, `v_algebra`, `u_N`, `v_N` keywords) so `(2)` holds on orthosymplectic half-hypermultiplet and exceptional 2-node edges as well, whereas multi-node hyperedges connecting three or more gauge nodes enter $2\Delta(\mathbf{m})$ through [`delta_contribution`](../reference/hilbert_series.md#mqtools.delta_contribution) rather than pairwise `mixing_dim_2x` terms.
 
 ```python
 import mqtools as mq

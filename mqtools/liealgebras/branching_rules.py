@@ -7,12 +7,14 @@ decompositions of irreducible representations (the peeling algorithm).
 
 import collections
 import json
+import math
 import os
 from collections.abc import Sequence
 from typing import Any
 
 import numpy as np
 import scipy.linalg
+import sympy as sp
 
 from .properties import (
     canonicalize_algebra,
@@ -425,36 +427,12 @@ class _ParametrizedSpecialEmbeddings:
         family = match.group(1)
         rank = int(match.group(2))
 
-        class SafeList(list):
-            """List container converting appended matrices to NumPy arrays."""
-
-            def append(self, item: tuple[str, list | np.ndarray]) -> None:
-                """Validates and appends a `(name, matrix)` pair as an array.
-
-                Args:
-                    item (tuple[str, list | np.ndarray]): Target algebra name
-                        and projection matrix.
-
-                Raises:
-                    Exception: If `item` cannot be unpacked or converted to a
-                        NumPy array.
-                """
-                try:
-                    name, mat = item
-                    _ = np.array(mat)
-                    super().append((name, np.array(mat)))
-                except Exception as e:
-                    print(f"FAILED {name}: {e}")
-                    raise
-
-        results = SafeList()
+        results: list[tuple[str, list | np.ndarray]] = []
 
         if family == "A":
             # A_{n(n+3)/2} -> A_n (symmetric) and
             # A_{(n-1)(n+2)/2} -> A_n (antisymmetric)
             # Parametrized sequence generated algebraically
-            import numpy as np
-
             for type_ in ["sym", "alt"]:
                 N = rank
                 if type_ == "sym":
@@ -1068,7 +1046,7 @@ class _ParametrizedSpecialEmbeddings:
                         mat_array = np.hstack([mat_array, right])
                     results.append((f"B{r} + B{s}", mat_array.T))
 
-        return results
+        return [(name, np.asarray(mat, dtype=int)) for name, mat in results]
 
 
 class BranchingEngine:
@@ -1556,23 +1534,36 @@ class BranchingEngine:
             proj_mat = np.dot(weyl_mat, proj_mat)
             branchings.append((final_alg_name, proj_mat))
 
+        def _levi_u1_row(drop_node_1b: int) -> np.ndarray:
+            """Solve `A * v = e_{drop}` in exact rationals and scale coprime.
+
+            Args:
+                drop_node_1b (int): 1-based deleted finite Dynkin node index.
+
+            Returns:
+                np.ndarray: Primitive integer Levi `U(1)` charge row of length
+                    `n`.
+            """
+            e_col = sp.zeros(n, 1)
+            e_col[drop_node_1b - 1, 0] = 1
+            # Solve A * v = e_{drop_idx - 1} in exact rationals via SymPy LU
+            # without floating-point inversion or denominator cutoffs.
+            u1_col = sp.Matrix(rs.cartan_matrix).LUsolve(e_col)
+            rats = [sp.Rational(u1_col[idx, 0]) for idx in range(n)]
+            lcm_den = math.lcm(*(int(r_val.q) for r_val in rats))
+            ints = [int(r_val * lcm_den) for r_val in rats]
+            gcd_val = math.gcd(*ints)
+            if gcd_val > 0:
+                ints = [val // gcd_val for val in ints]
+            return np.array(ints, dtype=int)
+
         for drop_idx in range(1, n + 1):
             keep_idxs = [i for i in range(1, n + 1) if i != drop_idx]
             if len(keep_idxs) == 0:
                 # The U(1) charge vector must be invariant under the Weyl
-                # group of the regular subalgebra.
-                # This requires A * v to be non-zero only at drop_idx.
-                inv_a = np.linalg.inv(rs.cartan_matrix)
-                u1_row = inv_a[:, drop_idx - 1]
-                # Scale to coprime integers
-                from fractions import Fraction
-
-                fracs = [Fraction(x).limit_denominator(1000) for x in u1_row]
-                lcm = np.lcm.reduce([f.denominator for f in fracs])
-                u1_int = np.array([round(x * lcm) for x in u1_row], dtype=int)
-                gcd = np.gcd.reduce(u1_int)
-                if gcd > 0:
-                    u1_int = u1_int // gcd
+                # group of the regular subalgebra (A * v proportional to
+                # e_{drop_idx - 1}).
+                u1_int = _levi_u1_row(drop_idx)
                 branchings.append(("U1", u1_int.reshape(1, n)))
                 continue
 
@@ -1614,16 +1605,7 @@ class BranchingEngine:
 
             # The U(1) charge vector must be invariant under the Weyl group
             # of the regular subalgebra.
-            inv_a = np.linalg.inv(rs.cartan_matrix)
-            u1_row = inv_a[:, drop_idx - 1]
-            from fractions import Fraction
-
-            fracs = [Fraction(x).limit_denominator(1000) for x in u1_row]
-            lcm = np.lcm.reduce([f.denominator for f in fracs])
-            u1_int = np.array([round(x * lcm) for x in u1_row], dtype=int)
-            gcd = np.gcd.reduce(u1_int)
-            if gcd > 0:
-                u1_int = u1_int // gcd
+            u1_int = _levi_u1_row(drop_idx)
 
             proj_mat = np.vstack([proj_mat, u1_int])
 

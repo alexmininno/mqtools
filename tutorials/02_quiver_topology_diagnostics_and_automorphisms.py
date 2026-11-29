@@ -170,13 +170,15 @@ q_su3_inst1  # noqa: B018
 # - n_{\text{decouple}} \,. \tag{2}
 # $$
 # Under full Higgsing on a Lagrangian quiver, the quaternionic Higgs branch
-# dimension evaluates to
+# dimension reads
 # $$
 # \dim_{\mathbb{H}}\mathcal{M}_H(\mathcal{Q})
 # = n_H(\mathcal{Q}) - n_V(\mathcal{Q})
 # + n_{\text{decouple}} + h_{\text{free}} \,, \tag{3}
 # $$
-# where `q.dim_cb` and `q.dim_hb` give `@property` integer access matching
+# where $h_{\text{free}}$ (`q.free_hypers`) counts gauge-neutral free
+# hypermultiplets that add to `q.dim_hb` while leaving `q.dim_cb` unchanged,
+# and `q.dim_cb` and `q.dim_hb` give `@property` integer access matching
 # `mq.dim_cb(q)` and `mq.dim_hb(q)`.
 
 # %%
@@ -187,6 +189,7 @@ q_e6_mixed_star = Quiver.star(
 )
 q_charge2_ab = Quiver("1 ~2~ [3]")
 q_adhm = Quiver("2@ - [4]")
+q_adhm_fh = Quiver("2@ - [4]", free_hypers=2)
 
 for label, q in (
     ("T[SU(4)] (self-mirror)", q_tsu4),
@@ -196,6 +199,7 @@ for label, q in (
     ("Mixed E6 (8-node star)", q_e6_mixed_star),
     ("Abelian charge-2 1 ~2~ [3]", q_charge2_ab),
     ("k=2 SU(4) ADHM 2@ - [4]", q_adhm),
+    ("ADHM 2@ - [4] + 2 free hypers", q_adhm_fh),
 ):
     print(
         f"{label:<31} | dim_cb={mq.dim_cb(q):2d} (prop={q.dim_cb:2d}) | "
@@ -368,44 +372,70 @@ plot_quivers(
 q_split  # noqa: B018
 
 # %% [markdown]
-# ## 9. Weisfeiler--Lehman Hashing and Graph Isomorphism
+# ## 9. Weisfeiler--Lehman Hashing, Hyperedges, and Discrete Theta Labels
 #
 # Distinct constructors often number the same physical graph in different
 # orders: `affine_dynkin_quiver("E6")` places $\mathfrak{u}(3)$ at index `2`,
 # whereas `Quiver.star(center=3, ...)` places $\mathfrak{u}(3)$ at index `0`.
 # `q1.equals(q2, up_to_isomorphism=False)` compares vertices index by index,
 # whereas `are_isomorphic(q1, q2)`, `q1.is_isomorphic(q2)`, `get_wl_hash(q)`,
-# and `get_quiver_id(q)` test permutation-invariant graph isomorphism, with
-# `include_rebalancing=True/False` controlling whether rebalancing
-# $\mathfrak{u}(1)$ nodes are distinguished from ordinary gauge nodes.
+# and `get_quiver_id(q)` test permutation-invariant graph isomorphism. Both
+# routines encode global forms, `discrete_theta` signs (such as
+# $\mathrm{O}_+(4)$ versus $\mathrm{O}_-(4)$), and multi-node `hyperedges`
+# (which also link all incident vertices inside `compute_connection`), while
+# `include_rebalancing` and `include_free_hypers` control whether rebalancing
+# flags and decoupled `free_hypers` singlets enter the equivalence check.
 
 # %%
 q_e6_star = Quiver.star(center=3, legs=[[2, 1], [2, 1], [2, 1]])
 q_e6_reb = q_e6_u.copy()
 q_e6_reb[0].is_rebalancing = True
+q_e6_fh = Quiver.affine("E6")
+q_e6_fh.free_hypers = 2
+q_op, q_om = Quiver("O+(4) - [USp(4)]"), Quiver("O-(4) - [USp(4)]")
+q_tri_he = Quiver(
+    ["SO(4)", "USp(2)", "SO(4)"],
+    hyperedges=[{"nodes": [0, 1, 2], "multiplicity": 2, "matter": "half"}],
+)
 
 print(f"q_e6_u    N_dict : {q_e6_u.N_dict}")
 print(f"q_e6_star N_dict : {q_e6_star.N_dict}")
-print(
-    f"WL hash match    : {mq.get_wl_hash(q_e6_u) == mq.get_wl_hash(q_e6_star)} "
-    f"({mq.get_quiver_id(q_e6_u)})"
-)
+wl_eq = mq.get_wl_hash(q_e6_u) == mq.get_wl_hash(q_e6_star)
+print(f"WL hash match    : {wl_eq} ({mq.get_quiver_id(q_e6_u)})")
+iso_star = mq.are_isomorphic(q_e6_u, q_e6_star)
 print(
     f"Index equality   : {q_e6_u.equals(q_e6_star, False)} | "
-    f"Isomorphic : {mq.are_isomorphic(q_e6_u, q_e6_star)}"
+    f"Isomorphic : {iso_star}"
+)
+reb_on = mq.are_isomorphic(q_e6_u, q_e6_reb, include_rebalancing=True)
+reb_off = mq.are_isomorphic(q_e6_u, q_e6_reb, include_rebalancing=False)
+print(f"Rebalancing flag : include=True -> {reb_on}, False -> {reb_off}")
+fh_diff = mq.get_wl_hash(q_e6_u) != mq.get_wl_hash(q_e6_fh)
+fh_ign = mq.get_wl_hash(
+    q_e6_u, include_free_hypers=False
+) == mq.get_wl_hash(q_e6_fh, include_free_hypers=False)
+fh_iso = (
+    mq.are_isomorphic(q_e6_u, q_e6_fh, include_free_hypers=True),
+    mq.are_isomorphic(q_e6_u, q_e6_fh, include_free_hypers=False),
+)
+print(f"Free hypers flag : diff={fh_diff}, ignore={fh_ign}, iso={fh_iso}")
+print(
+    f"Discrete theta   : O+={q_op[0].discrete_theta!r} vs "
+    f"O-={q_om[0].discrete_theta!r} | iso={mq.are_isomorphic(q_op, q_om)}"
 )
 print(
-    f"Rebalancing flag : include=True -> "
-    f"{mq.are_isomorphic(q_e6_u, q_e6_reb, include_rebalancing=True)}, "
-    f"include=False -> "
-    f"{mq.are_isomorphic(q_e6_u, q_e6_reb, include_rebalancing=False)}"
+    f"3-leg hyperedge  : 2-node edges={q_tri_he.graph.number_of_edges()} | "
+    f"compute_connection={mq.compute_connection(q_tri_he)}"
 )
-
 plot_quivers(
-    {"affine_dynkin E6 (hub #2)": q_e6_u, "Quiver.star E6 (hub #0)": q_e6_star},
+    {
+        "affine_dynkin E6 (hub #2)": q_e6_u,
+        "Quiver.star E6 (hub #0)": q_e6_star,
+        "3-Leg Hyperedge (ncc=1)": q_tri_he,
+    },
     label="index",
-    node_size=360,
-    title="Isomorphic Quivers Under Distinct Vertex Numberings",
+    node_size=340,
+    title="Isomorphic Numberings and Multi-Node Hyperedge Connectivity",
 )
 q_e6_star  # noqa: B018
 

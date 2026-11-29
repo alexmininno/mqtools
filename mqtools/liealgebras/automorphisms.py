@@ -1982,7 +1982,9 @@ def _identify_projected_subalgebra(
     )
     c_sub = np.einsum("bm,qbp->pqm", q_bas, t_bp, optimize=True)
 
-    # Abelian center z(f) = {x : ad_x == 0}
+    # Abelian center z(f) = {x : ad_x == 0}; non-zero Chevalley structure
+    # singular values are O(1), so 1e-6 isolates exact null vectors from
+    # float64 SVD roundoff (~1e-15).
     s_cent = np.linalg.svd(
         c_sub.reshape(d_sub * d_sub, d_sub), compute_uv=False
     )
@@ -2005,6 +2007,10 @@ def _identify_projected_subalgebra(
     evals = np.empty(0, dtype=complex)
     evecs = np.empty((ds, 0), dtype=complex)
 
+    # Deterministically sample irrational trigonometric directions in [f, f]
+    # without mutating global RNG state until x_reg is regular semisimple, so
+    # ker(ad_{x_reg}) (singular values < 1e-6) spans an abelian Cartan
+    # subalgebra h (|[h, h]| <= 1e-5) with non-degenerate Killing metric K_h.
     for seed in range(1, 32):
         x_reg = np.sin(np.arange(1, ds + 1, dtype=float) * (seed * 1.37 + 0.41))
         ad_x = np.einsum("q,pqm->pm", x_reg, c_ss)
@@ -2024,6 +2030,8 @@ def _identify_projected_subalgebra(
         cand_ad_h = [
             np.einsum("q,pqm->pm", h_cand[:, p], c_ss) for p in range(r_cand)
         ]
+        # Generic Cartan combination separates the r_cand zero Cartan weights
+        # (|eval| < 1e-5) from O(1) root eigenvalues (|eval| >= 1e-5).
         comb = sum((1.13 + 0.71 * p) * cand_ad_h[p] for p in range(r_cand))
         cand_evals, cand_evecs = np.linalg.eig(comb)
         if int(np.sum(np.abs(cand_evals) < 1e-5)) == r_cand:

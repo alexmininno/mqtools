@@ -11,6 +11,7 @@ from typing import Any
 
 from ..core import _NODE_INDEXED_HS_DICT_KEYS, _remap_hs_kwargs
 from ..quiver import Quiver, QuiverNode
+from ..utils import _emit_user_warning
 from .t_rho_sigma import (
     OrthoGlobalFormSpec,
     _expand_ortho_gf_schedule,
@@ -307,7 +308,15 @@ class TRhoSigmaMerger:
         Preserves all `QuiverNode` attributes (`global_form`, `discrete_theta`,
         `is_rebalancing`, `cluster`), 2-node edge charge channels, single-node
         self-loop matter, multi-node or half-hypermultiplet `hyperedges`, and
-        `free_hypers` across every merged leg.
+        `free_hypers` across every merged leg. When pre-constructed `Quiver`
+        legs share multiple common flavor dimensions without an explicit
+        dimension in `central_node_type`, the largest shared flavor dimension
+        `max(common_dims)` is gauged (pass an explicit token such as `"U(1)"`
+        in `central_node_type` to select a smaller shared flavor factor). On
+        each leg, `flavor_node_ids[-1]` selects the terminal flavor head under
+        the tail-to-head vertex ordering of `t_*` chains, emitting an
+        `MqtoolsWarning` if a pre-constructed `Quiver` leg carries multiple
+        matching flavor nodes of the target dimension.
 
         Args:
             partitions (Sequence[Sequence[int] | Quiver] | Quiver): Sequence of
@@ -322,7 +331,8 @@ class TRhoSigmaMerger:
             central_node_type (str, optional): Type of the central node.
                 Accepts `"U"` (`"SU"`, `"A"`), `"SO_even"` (`"D"`), `"USp"`
                 (`"C"`), `"SO_odd"` (`"B"`), `"USp_prime"`, or explicit group
-                tokens such as `"O+(5)"` or `"Spin(8)"`. Defaults to `"U"`.
+                tokens such as `"U(1)"`, `"O+(5)"`, or `"Spin(8)"`. Defaults to
+                `"U"`.
             algebra (str | None, optional): Alias for `central_node_type`.
             ortho_global_form (OrthoGlobalFormSpec, optional): Global group
                 form forwarded to orthogonal gauge nodes of partition-generated
@@ -343,6 +353,8 @@ class TRhoSigmaMerger:
             Quiver: A merged `Quiver` representing the star-shaped theory.
 
         Raises:
+            TypeError: If `partitions` or any partition element has an invalid
+                type.
             ValueError: If `partitions` is empty, if partition sums disagree,
                 or if any leg lacks a matching flavor node to gauge.
         """
@@ -475,6 +487,9 @@ class TRhoSigmaMerger:
                     "No common flavor node found across supplied Quiver "
                     f"tails for alg={flavor_alg}. Cannot gauge."
                 )
+            # Select the largest shared flavor symmetry across pre-built legs
+            # unless overridden by an explicit dimension in `central_node_type`
+            # (such as `"U(1)"` or `"SO(4)"`).
             flavor_n_val = max(common_dims)
 
         if central_key == "U":
@@ -588,7 +603,19 @@ class TRhoSigmaMerger:
                     "Cannot gauge."
                 )
 
+            # `t_*` constructors emit vertices from tail to head, placing the
+            # terminal flavor head last (`flavor_node_ids[-1]`). On pre-built
+            # `Quiver` legs carrying multiple matching flavor vertices of equal
+            # dimension, warn that the highest-indexed flavor node is gauged.
             flavor_idx = flavor_node_ids[-1]
+            if is_prebuilt_q and len(flavor_node_ids) > 1:
+                _emit_user_warning(
+                    f"Quiver leg has {len(flavor_node_ids)} [{flavor_alg}"
+                    f"({flavor_n_val})] flavor nodes {flavor_node_ids}; "
+                    f"gauging terminal node {flavor_idx} under the "
+                    "tail-to-head ordering convention.",
+                    stacklevel=2,
+                )
 
             q_g_sched: list[str | None] | None = None
             q_f_sched: list[str | None] | None = None

@@ -14,6 +14,7 @@ from typing import Any
 import numpy as np
 import sympy as sp
 
+from mqtools.hilbert_series.result import SeriesResult
 from mqtools.liealgebras import (
     adjoint_highest_weight,
     canonicalize_algebra,
@@ -22,6 +23,18 @@ from mqtools.liealgebras import (
     get_conjugate_weight,
 )
 from mqtools.liealgebras.characters import irrep_character
+
+
+# IEEE-754 float64 tolerances scaled above Newton--Girard plethystic exponential
+# accumulation noise (~1e-15..1e-13):
+#   _ZERO_PRUNE_TOL : prune cancelled floating-point coefficients near 0
+#   _IMAG_TOL       : strip negligible imaginary parts after root-of-unity sums
+#   _INT_ROUND_TOL  : snap near-integer Molien--Weyl residues to exact int
+#   _NEG_SYZYGY_TOL : flag genuinely negative F-term over-subtraction (< -1e-7)
+_ZERO_PRUNE_TOL: float = 1e-12
+_IMAG_TOL: float = 1e-10
+_INT_ROUND_TOL: float = 1e-9
+_NEG_SYZYGY_TOL: float = -1e-7
 
 
 def _normalize_fugacity_list(fugacities: Any) -> list[Any]:
@@ -58,13 +71,13 @@ def _normalize_fugacity_list(fugacities: Any) -> list[Any]:
     return [fugacities]
 
 
-def _clean_scalar_coeff(val: Any, tol: float = 1e-9) -> Any:
+def _clean_scalar_coeff(val: Any, tol: float = _INT_ROUND_TOL) -> Any:
     """Clean near-integer float or complex coefficients to exact integers.
 
     Args:
         val (Any): Numerical or symbolic coefficient.
         tol (float, optional): Numerical rounding tolerance. Defaults to
-            `1e-9`.
+            `_INT_ROUND_TOL` (`1e-9`).
 
     Returns:
         Any: Exact `int` when within `tol` of an integer, otherwise cleaned
@@ -556,7 +569,7 @@ class ResPoly:
 
     @property
     def actual_vars(self) -> list[Any]:
-        """Compatibility property for legacy actual_vars attribute.
+        """Alias returning self.fugacities.
 
         Returns:
             list[Any]: Coordinate symbols indexing the exponent vectors.
@@ -593,17 +606,19 @@ class ResPoly:
         expr = 0
         for k, v in self.data_dict.items():
             term: Any = v
-            if isinstance(term, complex) and abs(term.imag) < 1e-10:
+            if isinstance(term, complex) and abs(term.imag) < _IMAG_TOL:
                 term = term.real
             if isinstance(term, int):
                 term = sp.Integer(term)
             elif isinstance(term, Fraction):
                 term = sp.Rational(term.numerator, term.denominator)
             elif isinstance(term, float):
-                if abs(term - round(term)) < 1e-9:
+                if abs(term - round(term)) < _INT_ROUND_TOL:
                     term = sp.Integer(int(round(term)))
                 else:
-                    term = sp.nsimplify(term, rational=True, tolerance=1e-9)
+                    term = sp.nsimplify(
+                        term, rational=True, tolerance=_INT_ROUND_TOL
+                    )
             for i, var in enumerate(self.fugacities):
                 if k[i] != 0:
                     term *= var ** int(k[i])
@@ -616,8 +631,6 @@ class ResPoly:
         Returns:
             str: LaTeX representation of the residue polynomial.
         """
-        from mqtools.hilbert_series.result import SeriesResult
-
         return SeriesResult(
             self.to_sympy(), fugacities=self.fugacities
         ).to_latex()
@@ -697,10 +710,13 @@ def _eval_bifund_leg(
         ValueError: If `highest_weight` has invalid length, omits the `U(1)`
             charge on `U(N)`, or violates `Z_N` `N`-ality congruence.
     """
-    from mqtools.hilbert_series.result import SeriesResult
-
     if not isinstance(algebra, str) or not algebra.strip():
         raise ValueError(f"Unrecognized algebra specification {algebra!r}.")
+    if isinstance(highest_weight, bool):
+        raise ValueError(
+            f"Unsupported boolean highest_weight {highest_weight!r} for "
+            f"{algebra!r}."
+        )
     alg_clean = algebra.strip()
     norm_alg = _normalize_ortho_group_spec(alg_clean)
     is_b1 = _is_b1_ortho_spec(alg_clean)
@@ -712,7 +728,9 @@ def _eval_bifund_leg(
         elif isinstance(highest_weight, Mapping):
             raw_d = highest_weight.get("dynkin", highest_weight.get("hw", ()))
             rk = len(raw_d)
-        elif isinstance(highest_weight, (int, np.integer)):
+        elif isinstance(highest_weight, (int, np.integer)) and not isinstance(
+            highest_weight, bool
+        ):
             rk = 1
         else:
             rk = len(highest_weight)
@@ -1055,7 +1073,7 @@ def higgs_bifundamental_character(
     u_fugacities: Sequence[Any] | str | Any = None,
     v_fugacities: Sequence[Any] | str | Any = None,
     slansky: bool = False,
-) -> Any:
+) -> SeriesResult:
     """Evaluates the character polynomial for a bifundamental hypermultiplet.
 
     The character is given by `chi_U chi_{bar(V)} + chi_{bar(U)} chi_V`.

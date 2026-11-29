@@ -397,7 +397,10 @@ hom_e6  # noqa: B018
 # Aligning quiver vertex indices to extended Cartan labels via
 # `hom.align_quiver(q_aff)` confirms exact agreement between (6) and the
 # wreathed monopole formula for all subgroup classes of $E_6^{(1)}$ (`S3`)
-# and $D_5^{(1)}$ (`D4`).
+# and $D_5^{(1)}$ (`D4`); on unframed $A_n^{(1)}$ cycles, matching
+# `wreathed_hs` to $\mathfrak{g}^{\widehat{\rho}(H)}$ requires decoupling the
+# overall $\mathrm{U}(1)$ at an $H$-invariant node (`decoupling_node in
+# sg.fixed_nodes`).
 
 # %%
 last_match = None

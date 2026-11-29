@@ -14,14 +14,25 @@ import sympy as sp
 
 from mqtools.hilbert_series.result import SeriesResult
 from mqtools.hilbert_series.utils.plethystics import PolySeries
+from mqtools.liealgebras import dynkin_bourbaki_to_slansky
 from mqtools.liealgebras.characters import (
     adjoint_character,
     haar_measure,
     irrep_character,
 )
+from mqtools.physics import (
+    _unpack_edge_channels,
+    _unpack_self_loop_channels,
+)
 from mqtools.utils import _emit_user_warning
 
-from .utils import ResPoly, get_dynkin
+from .utils import (
+    _INT_ROUND_TOL,
+    _NEG_SYZYGY_TOL,
+    _ZERO_PRUNE_TOL,
+    ResPoly,
+    get_dynkin,
+)
 
 
 _DISCONNECTED_ORTHO_FORMS = frozenset({"O", "O+", "O-", "Pin+", "Pin-"})
@@ -368,8 +379,6 @@ def _node_adj_character(
         else:
             dyn_asym = [0, 1] + [0] * (c_rk - 2)
             if slansky:
-                from mqtools.liealgebras import dynkin_bourbaki_to_slansky
-
                 dyn_asym = list(
                     dynkin_bourbaki_to_slansky(f"C{c_rk}", tuple(dyn_asym))
                 )
@@ -844,7 +853,7 @@ def _divide_poly_series_exact(ps: PolySeries, denom: int) -> PolySeries:
                     )
             else:
                 nv_f = v / denom
-                if abs(nv_f) > 1e-12:
+                if abs(nv_f) > _ZERO_PRUNE_TOL:
                     d_out[k] = nv_f
         new_coeffs.append(d_out)
     out_ps = PolySeries(
@@ -905,7 +914,7 @@ def _validate_higgs_res_orders(
                 if isinstance(unref_val, complex)
                 else float(unref_val)
             )
-            if real_v < -1e-7:
+            if real_v < _NEG_SYZYGY_TOL:
                 t_deg = sp.Integer(i) if double_charge else sp.Rational(i, 2)
                 _emit_user_warning(
                     f"{prefix} contains a negative "
@@ -929,7 +938,7 @@ def _validate_higgs_res_orders(
                         if isinstance(c_val, complex)
                         else float(c_val)
                     )
-                    if c_real < -1e-7:
+                    if c_real < _NEG_SYZYGY_TOL:
                         t_deg = (
                             sp.Integer(i)
                             if double_charge
@@ -953,7 +962,7 @@ def _validate_higgs_res_orders(
 
     if hb_val_bare == 0 and order >= 1:
         for i, real_v in real_unrefs:
-            if i >= 1 and real_v > 1e-7:
+            if i >= 1 and real_v > -_NEG_SYZYGY_TOL:
                 t_deg = sp.Integer(i) if double_charge else sp.Rational(i, 2)
                 _emit_user_warning(
                     f"{prefix} has naive quaternionic Higgs dimension "
@@ -992,9 +1001,9 @@ def _scalar_to_exact_sympy(val: Any) -> int | sp.Expr:
     if isinstance(val, sp.Rational):
         return int(val) if val.q == 1 else val
     val_r = val.real if isinstance(val, complex) else float(val)
-    if abs(val_r - round(val_r)) < 1e-9:
+    if abs(val_r - round(val_r)) < _INT_ROUND_TOL:
         return int(round(val_r))
-    return sp.nsimplify(val_r, rational=True, tolerance=1e-9)
+    return sp.nsimplify(val_r, rational=True, tolerance=_INT_ROUND_TOL)
 
 
 def _compute_flipped_edge_sign_cosets(
@@ -1021,8 +1030,6 @@ def _compute_flipped_edge_sign_cosets(
         quotient subgroup `Sigma <= F_2^E / (F_2^E cap G)`, starting with
         `frozenset()`.
     """
-    from mqtools.physics import _unpack_edge_channels
-
     symp_edges: list[tuple[int, int, int, int]] = []
     for u, v, data_edge in quiver.graph.edges(data=True):
         if u == v:
@@ -1266,7 +1273,6 @@ def _node_rep_character(
         sp.Expr: Symbolic character polynomial over `na_vars` and `x_var`.
     """
     from mqtools.core import _canonicalize_hyperedge_rep
-    from mqtools.liealgebras import dynkin_bourbaki_to_slansky
 
     rep_norm = _canonicalize_hyperedge_rep(rep_kind)
     if rep_norm in ("fundamental", "antifundamental"):
@@ -1604,8 +1610,6 @@ def _is_su2_enhanced_unitary_flavor(
         bool: `True` when `idx` is a `U(F)` flavor node coupled exclusively via
         unit-charge edges to non-conjugated `SU(2)` gauge nodes.
     """
-    from mqtools.physics import _unpack_edge_channels
-
     if idx in he_node_set or quiver.graph.has_edge(idx, idx):
         return False
     data_idx = quiver.graph.nodes[idx]["data"]
@@ -1650,7 +1654,7 @@ def _validate_cc_subsets_higgs(
         bool: `True` if every subset defines a valid hypermultiplet involution,
         `False` otherwise.
     """
-    from mqtools.physics import _get_quiver_hyperedges, _unpack_edge_channels
+    from mqtools.physics import _get_quiver_hyperedges
 
     for cc_s in cc_subsets:
         if not cc_s:
@@ -1969,6 +1973,10 @@ def _eliminate_gauge_vars(
                         coupling_count += 1
                         neighbors.update(others)
                     term_count += sum(len(c) for c in f.coeffs)
+            # Greedy min-degree / min-fill elimination: unary factors (Haar or
+            # local F-terms with empty `others`) incur 0 coupling penalty so
+            # leaf/low-coupling variables are integrated before dense hubs,
+            # breaking ties by fill-in neighbor count, monomial size, and index.
             cost = (coupling_count, len(neighbors), term_count, vi)
             if best_cost is None or cost < best_cost:
                 best_cost = cost
@@ -2679,10 +2687,6 @@ def _evaluate_hs_higgs(
             rk_v = dim_v - 1 if alg_v in ("U", "SU") else rank_v
 
             raw_weight = data_edge.get("weight", 1)
-            from mqtools.physics import (
-                _unpack_edge_channels,
-                _unpack_self_loop_channels,
-            )
 
             if u == v:
                 for mult_s, q_s, rep_s, tr_s in _unpack_self_loop_channels(
@@ -2787,10 +2791,6 @@ def _evaluate_hs_higgs(
                             dyn_a = [0, 1] + [0] * (rk_u - 2)
                             dyn_ac = [0] * (rk_u - 2) + [1, 0]
                             if slansky:
-                                from mqtools.liealgebras import (
-                                    dynkin_bourbaki_to_slansky,
-                                )
-
                                 dyn_a = list(
                                     dynkin_bourbaki_to_slansky(
                                         f"A{rk_u}", tuple(dyn_a)
@@ -2815,10 +2815,6 @@ def _evaluate_hs_higgs(
                             dyn_s = [2] + [0] * (rk_u - 1)
                             dyn_sc = [0] * (rk_u - 1) + [2]
                             if slansky:
-                                from mqtools.liealgebras import (
-                                    dynkin_bourbaki_to_slansky,
-                                )
-
                                 dyn_s = list(
                                     dynkin_bourbaki_to_slansky(
                                         f"A{rk_u}", tuple(dyn_s)
@@ -2853,10 +2849,6 @@ def _evaluate_hs_higgs(
                         if rk_u >= 2:
                             dyn_asym = [0, 1] + [0] * (rk_u - 2)
                             if slansky:
-                                from mqtools.liealgebras import (
-                                    dynkin_bourbaki_to_slansky,
-                                )
-
                                 dyn_asym = list(
                                     dynkin_bourbaki_to_slansky(
                                         f"C{rk_u}", tuple(dyn_asym)
@@ -3532,7 +3524,7 @@ def _evaluate_hs_higgs(
                 else:
                     total_c = sum(c_dict.values())
                     proj_coeffs.append(
-                        {(): total_c} if abs(total_c) > 1e-12 else {}
+                        {(): total_c} if abs(total_c) > _ZERO_PRUNE_TOL else {}
                     )
             res_proj = PolySeries(
                 proj_coeffs,
@@ -4405,10 +4397,6 @@ def _evaluate_hs_higgs_twisted_element(
         rk_v = dim_v - 1 if alg_v in ("U", "SU") else rank_v
 
         raw_weight = data_edge.get("weight", 1)
-        from mqtools.physics import (
-            _unpack_edge_channels,
-            _unpack_self_loop_channels,
-        )
 
         edge_expr = sp.Integer(0)
         edge_expr_t2 = sp.Integer(0)
@@ -4526,10 +4514,6 @@ def _evaluate_hs_higgs_twisted_element(
                         dyn_a = [0, 1] + [0] * (rk_u - 2)
                         dyn_ac = [0] * (rk_u - 2) + [1, 0]
                         if slansky:
-                            from mqtools.liealgebras import (
-                                dynkin_bourbaki_to_slansky,
-                            )
-
                             dyn_a = list(
                                 dynkin_bourbaki_to_slansky(
                                     f"A{rk_u}", tuple(dyn_a)
@@ -4556,10 +4540,6 @@ def _evaluate_hs_higgs_twisted_element(
                         dyn_s = [2] + [0] * (rk_u - 1)
                         dyn_sc = [0] * (rk_u - 1) + [2]
                         if slansky:
-                            from mqtools.liealgebras import (
-                                dynkin_bourbaki_to_slansky,
-                            )
-
                             dyn_s = list(
                                 dynkin_bourbaki_to_slansky(
                                     f"A{rk_u}", tuple(dyn_s)
@@ -4600,10 +4580,6 @@ def _evaluate_hs_higgs_twisted_element(
                     if rk_u >= 2:
                         dyn_asym = [0, 1] + [0] * (rk_u - 2)
                         if slansky:
-                            from mqtools.liealgebras import (
-                                dynkin_bourbaki_to_slansky,
-                            )
-
                             dyn_asym = list(
                                 dynkin_bourbaki_to_slansky(
                                     f"C{rk_u}", tuple(dyn_asym)
@@ -5624,7 +5600,7 @@ def _evaluate_hs_higgs_twisted_element(
         else:
             total_c = sum(c_dict.values())
             proj_coeffs_list.append(
-                {(): total_c} if abs(total_c) > 1e-12 else {}
+                {(): total_c} if abs(total_c) > _ZERO_PRUNE_TOL else {}
             )
 
     res_projected = PolySeries(
@@ -5811,7 +5787,6 @@ def _average_twisted_hs_higgs(
     from mqtools.physics import (
         _diagnose_higgs_branch,
         _get_quiver_hyperedges,
-        _unpack_edge_channels,
     )
 
     ungauge_mode = (

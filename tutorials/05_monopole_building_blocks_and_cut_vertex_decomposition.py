@@ -34,6 +34,8 @@
 # $\mathrm{SO}(2r)$ ($r \ge 2$).
 
 # %%
+import sympy as sp
+
 from mqtools import (
     Quiver,
     affine_dynkin_quiver,
@@ -97,7 +99,13 @@ q_tsu3  # noqa: B018
 # \, , \tag{3}
 # $$
 # supporting integer multiplicities `w`, directed charge pairs `(q_u, q_v)`, or
-# triples `(w, q_u, q_v)`.
+# triples `(w, q_u, q_v)` on unitary 2-node gauge--gauge edges. For
+# orthosymplectic half-hypermultiplet or exceptional 2-node edges, pass the
+# quiver and endpoint indices `mixing_dim_2x(quiver, u, v, m_u, m_v)` (or the
+# `u_algebra`, `v_algebra`, `u_N`, `v_N` keywords), whereas multi-node
+# hyperedges connecting three or more gauge nodes enter $2\Delta(\mathbf{m})$
+# through `delta_contribution(quiver, m_map)` rather than pairwise
+# `mixing_dim_2x` terms.
 
 # %%
 sample_fluxes = [
@@ -440,7 +448,7 @@ factorized_total = 0
 
 for m_c in generate_fluxes(rank=2, max_flux=order_star):
     loc_c_2x = local_monopole_dim_2x(q_star, cv_star, m_c)
-    parity = sum(m_c) % 2
+    leg_order = order_star + max(0, (-loc_c_2x + 1) // 2)
     p_c = prefactor(m_c, grading_var=t, algebra="U").expand(order=order_star)
     z_rep_leg = 0
     for m_leaf in generate_fluxes(rank=1, max_flux=order_star):
@@ -449,10 +457,10 @@ for m_c in generate_fluxes(rank=2, max_flux=order_star):
         )
         if leg_2x <= 2 * order_star - loc_c_2x:
             p_leaf = prefactor(m_leaf, grading_var=t, algebra="U").expand(
-                order=order_star
+                order=leg_order
             )
             z_rep_leg += (
-                (t ** ((leg_2x - parity) // 2)) * (z0 ** sum(m_leaf)) * p_leaf
+                (t ** sp.Rational(leg_2x, 2)) * (z0 ** sum(m_leaf)) * p_leaf
             )
     if z_rep_leg == 0:
         continue
@@ -460,10 +468,10 @@ for m_c in generate_fluxes(rank=2, max_flux=order_star):
     for mp in leg_mappings_star:
         leaf_id = next(k for k, v in mp.items() if v == 0)
         prod_legs = (prod_legs * z_rep_leg.subs(z0, leaf_z[leaf_id])).expand(
-            order=order_star
+            order=leg_order
         )
     factorized_total += (
-        (t ** ((loc_c_2x // 2) + parity)) * (z1 ** sum(m_c)) * p_c * prod_legs
+        (t ** sp.Rational(loc_c_2x, 2)) * (z1 ** sum(m_c)) * p_c * prod_legs
     ).expand(order=order_star)
 
 hs_star_factorized = factorized_total.expand(order=order_star)

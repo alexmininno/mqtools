@@ -134,7 +134,7 @@ SU(3) Cartan adjoint at O(t^1): x1/x3 + x1/x2 + x2/x3 + 2 + x3/x2 + x2/x1 + x3/x
 
 On the Higgs branch, setting `refined=True` introduces fundamental Cartan fugacities on all flavor nodes, tracking both non-abelian $\mathrm{SU}(N_{f,k})$ and relative baryonic $\mathrm{U}(1)$ charges on split flavor nodes. When a unitary flavor node `[N_f]` couples only to a pseudoreal `SU(2)` gauge node, its fundamental hypermultiplets enhance to $\mathrm{SO}(2 N_f)$ half-hypermultiplets parameterized by `(yf{k}_1, ..., yf{k}_{N_f})`. On non-Lagrangian or incompletely Higgsed quivers, `higgs_hs` emits an [`MqtoolsWarning`](../reference/core.md#mqtools.MqtoolsWarning) and returns `None`; when `q.free_hypers = k_free > 0`, the $2 k_{\text{free}}$ decoupled complex half-hypermultiplets contribute the unrefined factor $(1 - t^{1/2})^{-2 k_{\text{free}}}$ (or $(1 - t)^{-2 k_{\text{free}}}$ when `double_charge=True`) even under `refined=True`, avoiding extra $\mathrm{USp}(2 k_{\text{free}})$ fugacities that would overload the flavor fugacity tuple of the interacting quiver.
 
-![Split-Flavor SQED(4) and Affine A2 Necklace](../assets/images/split_flavor_sqed4.png)
+![Split-Flavor SQED(4) and Pseudoreal SU(2) SQCD](../assets/images/split_flavor_sqed4.png)
 
 ```python
 import mqtools as mq
@@ -175,11 +175,13 @@ Ungauge node 0 (long U(1)) : 1 + 10*t + 35*t**2 + 84*t**3
 Ungauge node 1 (short U(2)): 1 + 6*t + 19*t**2 + 44*t**3
 ```
 
+On the Higgs branch, non-simply-laced edges `(mult, q_u, q_v)` with $\lvert q_u \rvert \neq \lvert q_v \rvert$ attached to a non-abelian node ($N \ge 2$, as in $C_2^{(1)}$ at $\mathrm{U}(2)_1$, $F_4^{(1)}$, or $G_2^{(1)}$) have no $3\text{d}\ \mathcal{N}=4$ Lagrangian hypermultiplet representation, so `higgs_hs` emits an [`MqtoolsWarning`](../reference/core.md#mqtools.MqtoolsWarning) and returns `None`; when both endpoints are abelian $\mathrm{U}(1)$ nodes (such as $B_2^{(1)}$ with unit Kac comarks), `(mult, q_u, q_v)` is evaluated on the Higgs branch as an abelian hypermultiplet of charge $(q_u, -q_v)$.
+
 ---
 
 ## 5. Grading Conventions, Half-Integer Charges & Orthogonal Global Forms
 
-![SQED(3) and Orthosymplectic SO(2)-USp(4)](../assets/images/half_int_and_osp_parity.png)
+![SQED(3), Shifted Coset SO(2)-USp(4), and O+(4)-USp(6)](../assets/images/half_int_and_osp_parity.png)
 
 ### 5.1 Conformal Dimension vs. Doubled $R$-Charge (`double_charge`)
 

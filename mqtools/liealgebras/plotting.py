@@ -584,6 +584,8 @@ def _choose_external_label_angle(
 
     best_rad = math.radians(candidates_deg[0])
     best_clear = -1.0
+    # 52-degree clearance cone rejects 45-degree diagonals adjacent to
+    # cardinal 0/90/180-degree bonds while accepting >= 60-degree clearances.
     threshold = math.radians(52.0)
 
     for deg in candidates_deg:
@@ -2026,15 +2028,24 @@ def _coxeter_plane_axes(
 
     w_cox = w_plus @ w_minus
 
-    if " + " not in rs.algebra and rs.algebra not in ("U1", "D2"):
+    if " + " not in rs.algebra and rs.algebra not in ("U1", "D2", "A0"):
         h_num = coxeter_number(rs.algebra)
         target_eig = complex(
             math.cos(2.0 * math.pi / h_num),
             math.sin(2.0 * math.pi / h_num),
         )
     else:
+        # On composite direct sums, w_cox is block-diagonal over simple
+        # factors; target 2*pi / h_max from the largest Coxeter number,
+        # falling back to h_max = 2 (-1 eigenvalue) on U1 / D2 / A0 blocks.
+        comps = [c.strip() for c in rs.algebra.split("+") if c.strip()]
+        h_max = max(
+            (coxeter_number(c) for c in comps if c not in ("U1", "D2", "A0")),
+            default=2,
+        )
         target_eig = complex(
-            math.cos(math.pi / max(r, 3)), math.sin(math.pi / max(r, 3))
+            math.cos(2.0 * math.pi / h_max),
+            math.sin(2.0 * math.pi / h_max),
         )
 
     eigvals, eigvecs = np.linalg.eig(w_cox)
@@ -2522,6 +2533,9 @@ def _render_roots_axes(
         max_rad = float(np.max(radii))
 
         if show_shells:
+            # 1e-4 shell-radius rounding merges Weyl-equivalent projected
+            # roots differing by eigendecomposition noise while separating
+            # distinct concentric Coxeter shells.
             unique_r = sorted(
                 {round(float(rv), 4) for rv in radii if rv > 1e-5}
             )
@@ -2888,6 +2902,8 @@ def plot_weights(
         vec_r = np.array(w_tup, dtype=float) @ w_mat
         xy = vec_r @ proj
         px, py = float(xy[0]), (0.0 if r == 1 else float(xy[1]))
+        # 1e-7 coordinate rounding buckets weights that project onto the same
+        # 2D Coxeter-plane site without merging distinct projected weights.
         key = (round(px, 7), round(py, 7))
         if key not in point_buckets:
             point_buckets[key] = {
@@ -3061,6 +3077,8 @@ def _render_weights_axes(
                     zorder=1.2,
                 )
     elif r >= 3 and show_shells:
+        # 1e-4 shell-radius rounding deduplicates Weyl-orbit shells up to
+        # floating-point Coxeter-projection rounding.
         radii = sorted(
             {
                 round(math.hypot(x, y), 4)
@@ -3106,6 +3124,9 @@ def _render_weights_axes(
         if m_val <= 1:
             continue
         px, py = bucket["xy"]
+        # Cap concentric multiplicity rings at 5 outer rings (m <= 6, still
+        # countable visually) and switch to an explicit "x{m}" badge for m > 6
+        # to avoid overlapping adjacent weight markers.
         n_rings = min(m_val - 1, 5)
         trans_pt = _point_offset_transform(ax, px, py)
         for ring_k in range(1, n_rings + 1):

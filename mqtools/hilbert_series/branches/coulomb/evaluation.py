@@ -68,7 +68,20 @@ if TYPE_CHECKING:
     from mqtools.quiver import Quiver
 
 
-_INF_DIM2: int = 1 << 58
+# Out-of-band int64 sentinel (> 2^50 threshold in Numba edge-potential kernels,
+# leaving 5 bits of signed int64 headroom) marking pruned or unreachable fluxes.
+_PRUNED_DIM2_SENTINEL: int = 1 << 58
+_INF_DIM2: int = _PRUNED_DIM2_SENTINEL
+
+# Default soft per-worker DP state-table memory ceiling (in GB) used when
+# max_mem_gb <= 0.0 so oversized unconstrained DP frontiers fall back cleanly
+# to bounded-memory DFS before exhausting host RAM.
+_DEFAULT_SOFT_DP_MEM_GB: float = 3.5
+
+# Minimum active flux-product state count (or single-node active flux count)
+# required before enabling multi-core Numba dispatch in _select_effective_cpus.
+_MIN_PARALLEL_FRONTIER_STATES: int = 512
+_MIN_PARALLEL_NODE_FLUXES: int = 32
 
 
 def _compute_flavor_ref_parities(
@@ -607,7 +620,10 @@ def _select_effective_cpus(num_cpus: int, active_nf: np.ndarray) -> int:
         if ci > max_a:
             max_a = ci
         prod_active *= max(1, ci)
-        if prod_active >= 512 or max_a >= 32:
+        if (
+            prod_active >= _MIN_PARALLEL_FRONTIER_STATES
+            or max_a >= _MIN_PARALLEL_NODE_FLUXES
+        ):
             return int(num_cpus)
     return 1
 
@@ -1123,7 +1139,7 @@ def _evaluate_multi_hyperedge_core(
             child_d2s: list[tuple[int, int]] = []
             for f_i in range(nf_i):
                 d2_i = int(dim2_work[i, f_i])
-                if d2_i >= _INF_DIM2:
+                if d2_i >= _PRUNED_DIM2_SENTINEL:
                     continue
                 row_i = flux_arr[i, f_i]
                 mix_e = 0
@@ -1148,7 +1164,7 @@ def _evaluate_multi_hyperedge_core(
                     mix_e += raw_m // div_e
                 child_d2s.append((f_i, d2_i + mix_e))
             if not child_d2s:
-                dim2_work[p, f_p] = _INF_DIM2
+                dim2_work[p, f_p] = _PRUNED_DIM2_SENTINEL
                 coeff_work[p, f_p, :] = 0
                 continue
             min_child_d2 = min(d_val for _, d_val in child_d2s)
@@ -1349,7 +1365,7 @@ def _evaluate_multi_hyperedge_core(
 
         for f_idx in range(nf):
             d2_loc = int(dim2_work[item, f_idx])
-            if d2_loc >= _INF_DIM2:
+            if d2_loc >= _PRUNED_DIM2_SENTINEL:
                 continue
             chosen_f[pos] = f_idx
             new_d2 = curr_d2 + d2_loc
@@ -1543,6 +1559,7 @@ def _evaluate_hs_coulomb(
     _charge_conj_nodes: set[int] | None = None,
     _flavor_refs: dict[int, int] | None = None,
     _cv_shifts: np.ndarray | None = None,
+    _branch_offset: int | None = None,
 ) -> list | sp.Expr | tuple:
     """Compute the Numba-optimized Coulomb branch Hilbert series.
 
@@ -1559,7 +1576,9 @@ def _evaluate_hs_coulomb(
         as_list (bool): If True, returns unrefined series coefficients as a
             list. Defaults to True.
         max_mem_gb (float): Memory limit in gigabytes for dynamic programming
-            state tables (0.0 disables the cap). Defaults to 0.0.
+            state tables and DFS workspaces (`0.0` disables the hard cap while
+            retaining a `3.5 GB` soft DP-to-DFS fallback ceiling). Defaults to
+            `0.0`.
         dp_width_threshold (int): Maximum cutwidth before switching to DFS.
             Defaults to 5.
         dp_state_threshold (int): Maximum state count before switching to DFS.
@@ -1597,6 +1616,8 @@ def _evaluate_hs_coulomb(
             flavor-reflection parity code map. Defaults to `None`.
         _cv_shifts (np.ndarray | None, optional): Precomputed cut-vertex local
             dimension shifts. Defaults to `None`.
+        _branch_offset (int | None, optional): Shared zero-degree index offset
+            for cut-vertex branch arrays. Defaults to `None`.
 
     Returns:
         list | sp.Expr | tuple: Evaluated Hilbert series coefficients, symbolic
@@ -1936,8 +1957,6 @@ def _evaluate_hs_coulomb(
             ]
         flux_lists.append(f_list)
 
-    offset = max(400, 10 * order_2x)
-
     keep_node_flux = (
         gauge_nodes.index(cut_vertex)
         if (cut_vertex is not None and cut_vertex in gauge_nodes)
@@ -1970,6 +1989,12 @@ def _evaluate_hs_coulomb(
         max_cv_shift = (
             max(0, int(np.max(cv_shifts))) if len(cv_shifts) > 0 else 0
         )
+
+    offset = (
+        int(_branch_offset)
+        if _branch_offset is not None
+        else int(max(400, 10 * order_2x, max_cv_shift + 4))
+    )
 
     eff_order_2x = order_2x + max_cv_shift
 
@@ -2020,7 +2045,7 @@ def _evaluate_hs_coulomb(
         (num_nodes, max_fluxes_per_node, max_rank), dtype=np.int32
     )
     dim2_arr = np.full(
-        (num_nodes, max_fluxes_per_node), _INF_DIM2, dtype=np.int64
+        (num_nodes, max_fluxes_per_node), _PRUNED_DIM2_SENTINEL, dtype=np.int64
     )
 
     node_ad_scale: dict[int, int] = {}
@@ -2319,6 +2344,28 @@ def _evaluate_hs_coulomb(
                     tot_b_min += np.int64(len(maps_g)) * branch_group_min[g_i]
                 has_parent_bounds = True
 
+            parent_max_cv_shift = (
+                max(0, int(np.max(-dim2_arr[cv_idx, :nf_cv])))
+                if nf_cv > 0
+                else 0
+            )
+            if has_parent_bounds and nf_cv > 0:
+                dead_cv_all = (dim2_arr[cv_idx, :nf_cv] + tot_b_min) > order_2x
+                for g_i in range(len(grouped_branches_list)):
+                    sh_g = (
+                        -dim2_arr[cv_idx, :nf_cv]
+                        - (tot_b_min - branch_group_min[g_i])
+                    ).astype(np.int64)
+                    sh_g[dead_cv_all] = np.int64(-order_2x - 1)
+                    parent_max_cv_shift = max(
+                        parent_max_cv_shift,
+                        int(np.max(sh_g)),
+                        int(np.max(-branch_group_min[g_i])),
+                    )
+            shared_branch_offset = int(
+                max(offset, parent_max_cv_shift + 4)
+            )
+
             combined_table = None
 
             for _group_idx, (branch_nodes, mappings) in enumerate(
@@ -2367,6 +2414,7 @@ def _evaluate_hs_coulomb(
                     _charge_conj_nodes=cc_set,
                     _flavor_refs=_flavor_refs,
                     _cv_shifts=branch_cv_shifts,
+                    _branch_offset=shared_branch_offset,
                 )
 
                 if is_refined:
@@ -2519,13 +2567,18 @@ def _evaluate_hs_coulomb(
                     for i in range(len(branch_keys)):
                         k = branch_keys[i]
                         vector_dim = -int(dim2_arr[cv_idx, k])
-                        max_idx = offset + order_2x + max(0, vector_dim) + 1
+                        max_idx = (
+                            shared_branch_offset
+                            + order_2x
+                            + max(0, vector_dim)
+                            + 1
+                        )
                         poly = branch_vals[i]
                         for _ in range(len(mappings) - 1):
                             poly = _convolve_branch_series(
                                 poly,
                                 branch_vals[i],
-                                offset,
+                                shared_branch_offset,
                                 arr_size,
                                 max_idx,
                             )
@@ -2541,12 +2594,15 @@ def _evaluate_hs_coulomb(
                             if k in combined_table:
                                 vector_dim = -int(dim2_arr[cv_idx, k])
                                 max_idx = (
-                                    offset + order_2x + max(0, vector_dim) + 1
+                                    shared_branch_offset
+                                    + order_2x
+                                    + max(0, vector_dim)
+                                    + 1
                                 )
                                 new_table[k] = _convolve_branch_series(
                                     combined_table[k],
                                     pow_vals[i],
-                                    offset,
+                                    shared_branch_offset,
                                     arr_size,
                                     max_idx,
                                 )
@@ -2801,7 +2857,7 @@ def _evaluate_hs_coulomb(
                         if c_int == 0:
                             continue
                         for e in range(order_2x + 1):
-                            j = e + offset - e2
+                            j = e + shared_branch_offset - e2
                             idx = j + vector_dim
                             if 0 <= j < poly_len and 0 <= idx < poly_len:
                                 val = int(poly[idx])
@@ -2977,7 +3033,7 @@ def _evaluate_hs_coulomb(
                         if e2 < coeff_size:
                             coeff_arr[i, f_idx, e2] = fref_sgn * c
 
-    soft_mem_gb = 3.5 if max_mem_gb <= 0.0 else 0.0
+    soft_mem_gb = _DEFAULT_SOFT_DP_MEM_GB if max_mem_gb <= 0.0 else 0.0
 
     if not is_refined and is_branch_eval:
         if use_py_core:
@@ -3667,7 +3723,9 @@ def _average_twisted_hs(
             decoupling the overall U(1) factor.
         as_list (bool): If True, returns unrefined series coefficients as a
             list.
-        max_mem_gb (float): Memory cap in gigabytes for DP state tables.
+        max_mem_gb (float): Memory cap in gigabytes for DP state tables and DFS
+            workspaces (`0.0` disables the hard cap while retaining a `3.5 GB`
+            soft DP-to-DFS fallback ceiling).
         dp_width_threshold (int): Maximum cutwidth before switching to DFS.
         dp_state_threshold (int): Maximum state count before switching to DFS.
         num_cpus (int): Number of parallel CPU threads for Numba DFS kernels.
@@ -3732,15 +3790,84 @@ def _average_twisted_hs(
                 break
 
         if breaks_symmetry:
-            cv = get_best_cut_vertex(quiver)
-            _emit_user_warning(
-                f"Decoupling node {decoupling_node} breaks the symmetry of "
-                "the wreathed group. Defaulting to decoupling at the pivotal "
-                f"node {cv}.",
-                warn=warn,
-                stacklevel=6,
+            moved_nodes = {
+                int(u)
+                for g_el in group
+                for cyc_el in g_el
+                if len(cyc_el) > 1
+                for u in cyc_el
+            }
+            comp_pool = (
+                [int(u) for comp in dec_comps_avg for u in sorted(comp)]
+                if dec_comps_avg
+                else [
+                    int(u)
+                    for u in sorted(quiver.graph.nodes())
+                    if not quiver.graph.nodes[u]["data"].is_flavor
+                ]
             )
-            decoupling_node = True if cv is None else cv
+            _, signed_int_lacing_w, _ = _compute_gauge_lacing_ratios(quiver)
+            prim_long_fixed = [
+                u
+                for u in comp_pool
+                if u not in moved_nodes
+                and not quiver.graph.nodes[u]["data"].is_flavor
+                and getattr(quiver.graph.nodes[u]["data"], "algebra", "U")
+                == "U"
+                and abs(signed_int_lacing_w.get(u, 1)) == 1
+            ]
+            cv = get_best_cut_vertex(quiver)
+            if prim_long_fixed:
+                fb_node = (
+                    int(cv)
+                    if cv is not None and cv in prim_long_fixed
+                    else int(
+                        max(
+                            prim_long_fixed,
+                            key=lambda u: quiver.graph.nodes[u]["data"].rank,
+                        )
+                    )
+                )
+                _emit_user_warning(
+                    f"Decoupling node {decoupling_node} breaks the symmetry of "
+                    "the wreathed group. Defaulting to decoupling at "
+                    f"symmetry-invariant node {fb_node}.",
+                    warn=warn,
+                    stacklevel=6,
+                )
+                decoupling_node = fb_node
+            elif len(dec_comps_avg) > 1:
+                _emit_user_warning(
+                    f"Decoupling node {decoupling_node} breaks the symmetry of "
+                    "the wreathed group and no symmetry-invariant long U(N) "
+                    "node exists. Defaulting to automatic per-component U(1) "
+                    "decoupling.",
+                    warn=warn,
+                    stacklevel=6,
+                )
+                decoupling_node = True
+            else:
+                fb_auto = _select_auto_decoupling_node(quiver)
+                if isinstance(fb_auto, int) and not isinstance(fb_auto, bool):
+                    _emit_user_warning(
+                        f"Decoupling node {decoupling_node} breaks the "
+                        "symmetry of the wreathed group and no "
+                        "symmetry-invariant long U(N) node exists. Defaulting "
+                        f"to automatic cycle-level U(1) decoupling at node "
+                        f"{fb_auto}.",
+                        warn=warn,
+                        stacklevel=6,
+                    )
+                else:
+                    _emit_user_warning(
+                        f"Decoupling node {decoupling_node} breaks the "
+                        "symmetry of the wreathed group. Disabling U(1) "
+                        "decoupling because no eligible U(N) gauge node is "
+                        "available.",
+                        warn=warn,
+                        stacklevel=6,
+                    )
+                decoupling_node = fb_auto
 
     # Compute global orbits and fugacity substitution up front
     nodes = sorted(quiver.graph.nodes())
@@ -4135,6 +4262,7 @@ def _evaluate_hs_twisted_element(
     _charge_conj_nodes: set[int] | None = None,
     _flavor_refs: dict[int, int] | None = None,
     _cv_shifts: np.ndarray | None = None,
+    _branch_offset: int | None = None,
 ) -> list[int] | sp.Expr | tuple[Any, ...]:
     """Evaluate the Coulomb branch monopole formula twisted by an element `g`.
 
@@ -4155,8 +4283,9 @@ def _evaluate_hs_twisted_element(
             `U(1)` factors. Defaults to `None`.
         as_list (bool): If True, returns unrefined series coefficients as a
             list. Defaults to True.
-        max_mem_gb (float): Memory cap in gigabytes for DP state tables.
-            Defaults to 0.0.
+        max_mem_gb (float): Memory cap in gigabytes for DP state tables and DFS
+            workspaces (`0.0` disables the hard cap while retaining a `3.5 GB`
+            soft DP-to-DFS fallback ceiling). Defaults to `0.0`.
         dp_width_threshold (int): Maximum cutwidth before switching to DFS.
             Defaults to 5.
         dp_state_threshold (int): Maximum state count before switching to DFS.
@@ -4186,6 +4315,8 @@ def _evaluate_hs_twisted_element(
             flavor-reflection parity code map. Defaults to `None`.
         _cv_shifts (np.ndarray | None, optional): Precomputed cut-cycle local
             dimension shifts. Defaults to `None`.
+        _branch_offset (int | None, optional): Shared zero-degree index offset
+            for cut-cycle branch arrays. Defaults to `None`.
 
     Returns:
         list[int] | sp.Expr | tuple[Any, ...]: Twisted Hilbert series
@@ -4728,13 +4859,48 @@ def _evaluate_hs_twisted_element(
                 break
     keep_node_flux = keep_idx
 
-    offset = int(max(200, 10 * order))
+    max_cv_shift = 0
+    cv_shifts: np.ndarray | None = None
+    if is_branch_eval and keep_idx != -1:
+        if _cv_shifts is not None and len(_cv_shifts) == len(
+            flux_lists[keep_idx]
+        ):
+            cv_shifts = np.asarray(_cv_shifts, dtype=np.int64)
+            if len(cv_shifts) > 0:
+                max_cv_shift = max(0, int(np.max(cv_shifts)))
+        else:
+            nf_keep = len(flux_lists[keep_idx])
+            cv_shifts = np.zeros(nf_keep, dtype=np.int64)
+            for f_k, m_cv in enumerate(flux_lists[keep_idx]):
+                d2_cv = sum(
+                    local_monopole_dim_2x(quiver, u_cv, m_cv, flavor_map)
+                    for u_cv in cycles[keep_idx]
+                )
+                if is_doubled:
+                    if d2_cv % 2 != 0:
+                        raise ValueError(
+                            f"Half-integer magnetic flux on cut cycle "
+                            f"{cycles[keep_idx]} produces quarter-integer "
+                            "local conformal dimension."
+                        )
+                    d2_cv = d2_cv // 2
+                cv_shifts[f_k] = max(0, int(-d2_cv))
+                if -d2_cv > max_cv_shift:
+                    max_cv_shift = int(-d2_cv)
+
+    offset = (
+        int(_branch_offset)
+        if _branch_offset is not None
+        else int(max(400, 10 * order_2x, max_cv_shift + 4))
+    )
+    eff_order_2x = order_2x + max_cv_shift
+
     num_fluxes = np.zeros(num_cycles, dtype=np.int32)
     flux_arr = np.zeros(
         (num_cycles, max_fluxes_per_node, max_rank), dtype=np.int32
     )
     dim2_arr = np.full(
-        (num_cycles, max_fluxes_per_node), _INF_DIM2, dtype=np.int64
+        (num_cycles, max_fluxes_per_node), _PRUNED_DIM2_SENTINEL, dtype=np.int64
     )
     cycle_lengths = np.zeros(num_cycles, dtype=np.int64)
     cut_weights = np.zeros(num_cycles, dtype=np.int64)
@@ -5289,6 +5455,28 @@ def _evaluate_hs_twisted_element(
                                                 out_inner.pop(comb_zk, None)
                         return {k: v for k, v in out_d.items() if v}
 
+                    tw_max_cv_shift = (
+                        max(0, int(np.max(-dim2_arr[best_cv_idx, :nf_cv])))
+                        if nf_cv > 0
+                        else 0
+                    )
+                    if has_parent_bounds and nf_cv > 0:
+                        dead_cv_tw = (
+                            dim2_arr[best_cv_idx, :nf_cv] + tot_b_min
+                        ) > order_2x
+                        for o_j in range(len(active_orbits)):
+                            sh_j = (
+                                -dim2_arr[best_cv_idx, :nf_cv]
+                                - (tot_b_min - orbit_min[o_j])
+                            ).astype(np.int64)
+                            sh_j[dead_cv_tw] = np.int64(-order_2x - 1)
+                            tw_max_cv_shift = max(
+                                tw_max_cv_shift,
+                                int(np.max(sh_j)),
+                                int(np.max(-orbit_min[o_j])),
+                            )
+                    shared_tw_offset = int(max(offset, tw_max_cv_shift + 4))
+
                     for o_i, (_orbit, branch_nodes) in enumerate(active_orbits):
                         import types
 
@@ -5349,6 +5537,7 @@ def _evaluate_hs_twisted_element(
                             _charge_conj_nodes=cc_set,
                             _flavor_refs=_flavor_refs,
                             _cv_shifts=branch_cv_shifts,
+                            _branch_offset=shared_tw_offset,
                         )
 
                         if is_refined:
@@ -5398,7 +5587,7 @@ def _evaluate_hs_twisted_element(
                                             dim2_arr[best_cv_idx, k_idx]
                                         )
                                         max_idx = (
-                                            offset
+                                            shared_tw_offset
                                             + order_2x
                                             + max(0, vector_dim)
                                             + 1
@@ -5406,7 +5595,7 @@ def _evaluate_hs_twisted_element(
                                         new_table[k] = _convolve_branch_series(
                                             combined_table[k],
                                             branch_vals[i_k],
-                                            offset,
+                                            shared_tw_offset,
                                             arr_size,
                                             max_idx,
                                         )
@@ -5744,7 +5933,7 @@ def _evaluate_hs_twisted_element(
                             continue
 
                         delta = int(dim2_arr[best_cv_idx, k])
-                        min_deg_p = int(nz_indices[0]) - offset
+                        min_deg_p = int(nz_indices[0]) - shared_tw_offset
                         if min_deg_p + delta > order_2x:
                             continue
 
@@ -5807,7 +5996,12 @@ def _evaluate_hs_twisted_element(
                             if c_int == 0:
                                 continue
                             for i_term in range(order_2x + 1):
-                                idx = i_term + offset - delta - e_pow
+                                idx = (
+                                    i_term
+                                    + shared_tw_offset
+                                    - delta
+                                    - e_pow
+                                )
                                 if 0 <= idx < len(poly):
                                     val = int(poly[idx])
                                     if val != 0:
@@ -5853,37 +6047,6 @@ def _evaluate_hs_twisted_element(
                                     int(final_res[e]), pin_div
                                 ) * (t**power)
                         return ans
-
-    max_cv_shift = 0
-    cv_shifts: np.ndarray | None = None
-    if is_branch_eval and keep_idx != -1:
-        if _cv_shifts is not None and len(_cv_shifts) == len(
-            flux_lists[keep_idx]
-        ):
-            cv_shifts = np.asarray(_cv_shifts, dtype=np.int64)
-            if len(cv_shifts) > 0:
-                max_cv_shift = max(0, int(np.max(cv_shifts)))
-        else:
-            nf_keep = len(flux_lists[keep_idx])
-            cv_shifts = np.zeros(nf_keep, dtype=np.int64)
-            for f_k, m_cv in enumerate(flux_lists[keep_idx]):
-                d2_cv = sum(
-                    local_monopole_dim_2x(quiver, u_cv, m_cv, flavor_map)
-                    for u_cv in cycles[keep_idx]
-                )
-                if is_doubled:
-                    if d2_cv % 2 != 0:
-                        raise ValueError(
-                            f"Half-integer magnetic flux on cut cycle "
-                            f"{cycles[keep_idx]} produces quarter-integer "
-                            "local conformal dimension."
-                        )
-                    d2_cv = d2_cv // 2
-                cv_shifts[f_k] = int(-d2_cv)
-                if -d2_cv > max_cv_shift:
-                    max_cv_shift = int(-d2_cv)
-
-    eff_order_2x = order_2x + max_cv_shift
 
     use_py_tw = bool(inter_cycle_hyperedges or force_py_tw)
     min_tot: np.ndarray | None = None
@@ -6069,7 +6232,7 @@ def _evaluate_hs_twisted_element(
         keep_node_flux=keep_idx,
         is_branch=is_branch_eval,
     )
-    soft_mem_gb = 3.5 if max_mem_gb <= 0.0 else 0.0
+    soft_mem_gb = _DEFAULT_SOFT_DP_MEM_GB if max_mem_gb <= 0.0 else 0.0
 
     if not is_refined:
         if is_branch_eval:
@@ -6988,7 +7151,7 @@ def _normalize_discrete_gauging(
                         f"discrete_gauging charge conjugation node {u} "
                         "must be a gauge node."
                     )
-                g_set.append(u) if isinstance(g_set, list) else g_set.add(u)
+                g_set.add(u)
             if g_set:
                 cc_gens.append(frozenset(g_set))
                 is_active = True

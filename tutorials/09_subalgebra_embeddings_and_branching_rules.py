@@ -42,7 +42,7 @@ import mqtools
 rep_27 = mqtools.irrep("E6", "27")
 print("All maximal subalgebras of E6 :", mqtools.get_subalgebras("E6"))
 print(
-    "Regular semisimple (type='R') :",
+    "Regular maximal (type='R')    :",
     mqtools.get_subalgebras("E6", include_types="R"),
 )
 print(

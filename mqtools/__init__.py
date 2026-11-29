@@ -1,8 +1,9 @@
 """mqtools - Magnetic Quiver Tools.
 
-This package provides a comprehensive set of tools for generating, analyzing,
-and computing the properties (such as Hilbert Series, Higgs/Coulomb branch
-dimensions) of quiver gauge theories, alongside machine learning integrations.
+This package provides tools for constructing, analyzing, and deforming 3d N=4
+magnetic quivers across classical and exceptional Lie algebras, nilpotent
+orbits, and global gauge group forms, including Coulomb and Higgs branch
+dimensions, Hilbert series, quiver subtractions, and Hasse diagrams.
 
 Modules and Classes:
     - Quiver: Core structure representing a quiver graph.

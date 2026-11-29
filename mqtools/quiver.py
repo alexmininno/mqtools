@@ -1336,9 +1336,9 @@ class Quiver(CoreQuiver):
     def higgs_dim(self) -> int | None:
         """Return the quaternionic dimension of the Higgs branch.
 
-        Emits a `UserWarning` and returns `None` if the quiver contains a
-        non-Lagrangian non-simply-laced bond or is not completely Higgsed
-        (`n_H - n_V < 0`).
+        Emits an `MqtoolsWarning` (`UserWarning`) and returns `None` if the
+        quiver contains a non-Lagrangian non-simply-laced bond or is not
+        completely Higgsed (`n_H - n_V < 0`).
 
         Returns:
             int | None: Quaternionic dimension of the Higgs branch, or `None`
@@ -2348,7 +2348,8 @@ class Quiver(CoreQuiver):
 
         Returns:
             Any: Evaluated Hilbert series (`SeriesResult`, `list`, `tuple`,
-            or `None` with a `UserWarning` when the Higgs branch is undefined).
+            or `None` with an `MqtoolsWarning` when the Higgs branch is
+            undefined).
         """
         return (branch, order, refined, warn, kwargs)
 
@@ -2406,7 +2407,7 @@ class Quiver(CoreQuiver):
 
         Returns:
             Any: Evaluated Higgs branch Hilbert series (`SeriesResult` or
-            `list`), or `None` (with a `UserWarning`) if the quiver is
+            `list`), or `None` (with an `MqtoolsWarning`) if the quiver is
             non-Lagrangian or not completely Higgsed.
         """
         return (order, refined, warn, kwargs)
@@ -2539,20 +2540,21 @@ class Quiver(CoreQuiver):
         idx_map: dict[int, int],
         *,
         mapping: dict[int, int] | None = None,
-        fi_nodes: Any = None,
+        fi_nodes: Sequence[int] | Mapping[int, int] | None = None,
         target: Any = None,
-    ) -> tuple[dict[int, int] | None, list[int] | None, Any]:
+    ) -> tuple[dict[int, int] | None, list[int] | dict[int, int] | None, Any]:
         """Remap user node indices after flavor stripping in `unframe()`.
 
         Args:
             idx_map (dict[int, int]): Mapping from original non-flavor node
                 indices to prepared quiver node indices.
             mapping (dict[int, int] | None): Optional parent-to-template map.
-            fi_nodes (Sequence[int] | None): Optional active FI node indices.
+            fi_nodes (Sequence[int] | Mapping[int, int] | None): Optional active
+                FI node indices or `{node_idx: weight}` mapping.
             target (Any): Optional subtraction/deformation target.
 
         Returns:
-            tuple[dict[int, int] | None, list[int] | None, Any]: Remapped
+            tuple[dict | None, list[int] | dict[int, int] | None, Any]: Remapped
             `(mapping, fi_nodes, target)`.
 
         Raises:

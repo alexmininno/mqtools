@@ -1938,9 +1938,9 @@ class AlgebraMatch(dict):
             series (object, optional): Symbolic expression or `SeriesResult` to
                 rewrite in the target fugacity basis. Defaults to the bound
                 series when obtained from `SeriesResult.identify_algebra`.
-            slansky (bool, optional): If `True`, permutes target simple-root
-                fugacities from Bourbaki into Slansky Dynkin node order for
-                `self.manifest_algebra`. Defaults to `False`.
+            slansky (bool, optional): If `True`, permutes target
+                fundamental-weight fugacities from Bourbaki into Slansky Dynkin
+                node order for `self.manifest_algebra`. Defaults to `False`.
 
         Returns:
             object: Rewritten `SeriesResult` or symbolic expression.
@@ -2156,7 +2156,7 @@ def _orthogonalize_u1_mapping(
     fugacity `y_u` absent from the spin-1 adjoint character is shifted by
     `y_u -> y_u * prod_j y_j**(-s_j)` so that higher-order representations
     charged under `y_u` have zero average Cartan weight under the semisimple
-    simple-root fugacities `y_j`.
+    fundamental-weight fugacities `y_j`.
 
     Args:
         series_expr (sp.Expr): Full graded Hilbert series or PL in `g_var`.
@@ -2164,8 +2164,8 @@ def _orthogonalize_u1_mapping(
         adj_deg (int | float | sp.Rational): Spin-1 degree in `g_var`.
         algebra (str): Canonical composite Lie algebra identifier.
         raw_map (dict): Forward fugacity substitution dictionary.
-        target_syms (list[sp.Symbol]): Ordered target simple-root and `u(1)`
-            fugacities.
+        target_syms (list[sp.Symbol]): Ordered target fundamental-weight and
+            `u(1)` fugacities.
 
     Returns:
         dict: Updated forward fugacity substitution dictionary.
@@ -2608,8 +2608,8 @@ def _identify_algebra_orthosymplectic(
         expr (sp.Expr): Spin-1 coefficient expression (constant or linear in
             the Z_2 fugacity `w` after reducing `w^2 |-> 1`).
         vars_source_found (list[sp.Symbol]): Extracted source fugacity symbols.
-        target_fugacities (Any, optional): Target simple-root fugacities.
-            Defaults to `None`.
+        target_fugacities (Any, optional): Target fundamental-weight
+            fugacities. Defaults to `None`.
         nodes (Any, optional): Optional `Quiver` instance used to detect odd
             orthogonal gauge nodes. Defaults to `None`.
         return_all (bool, optional): If `True`, returns all matching
@@ -2908,6 +2908,22 @@ def _identify_algebra_orthosymplectic(
     return match_objects if return_all else match_objects[0]
 
 
+# Default candidate parent rank slack (k + 4), minimum floor (8, covering E_8),
+# and abelian U(1) cap when `nodes` is omitted in `identify_algebra`.
+_IDENTIFY_RANK_SLACK: int = 4
+_IDENTIFY_MIN_MAX_RANK: int = 8
+_IDENTIFY_DEFAULT_MAX_U1: int = 4
+
+# Maximum visited `(subalgebra, projection)` states expanded per parent algebra
+# during Depth-3 branching BFS, bounding multi-factor branching blow-up while
+# covering ADE and exceptional chains up to 4 steps (`len(path) <= 5`).
+_IDENTIFY_DEPTH3_MAX_BFS_STATES: int = 64
+
+# Maximum Cartesian specialization tuples `|pool|^r_active` evaluated per
+# candidate in Depth-4 unrefinement search to keep prime pre-filtering fast.
+_IDENTIFY_DEPTH4_MAX_POOL_COMBINATIONS: int = 2_000_000
+
+
 def identify_algebra(
     expr,
     source_fugacities=None,
@@ -2928,7 +2944,8 @@ def identify_algebra(
     Identifies the Lie algebra `g` associated with a character
     polynomial `chi(z)` (or a full Hilbert series, from which the `t` or
     `t^2` adjoint coefficient is extracted) and evaluates the isomorphism
-    mapping from source fugacities `z_i` to simple-root target fugacities `y_j`.
+    mapping from source fugacities `z_i` to fundamental-weight target
+    fugacities `y_j`.
 
     The algorithm evaluates the adjoint dimension `d = chi(1, ..., 1)`
     and traverses up to four computational depths:
@@ -3170,8 +3187,8 @@ def identify_algebra(
             max_rank = max(1, int(nodes) - 1)
         max_u1 = max_rank
     else:
-        max_rank = max(k + 4, 8)
-        max_u1 = 4
+        max_rank = max(k + _IDENTIFY_RANK_SLACK, _IDENTIFY_MIN_MAX_RANK)
+        max_u1 = _IDENTIFY_DEFAULT_MAX_U1
 
     if k == 0:
         if depth < 4:
@@ -3611,7 +3628,7 @@ def identify_algebra(
             visited = set()
 
             bfs_count = 0
-            while bfs_queue and bfs_count < 64:
+            while bfs_queue and bfs_count < _IDENTIFY_DEPTH3_MAX_BFS_STATES:
                 curr_alg, p_acc, path = bfs_queue.popleft()
                 canon_rows = []
                 for row in p_acc.tolist():
@@ -3886,10 +3903,15 @@ def identify_algebra(
                 continue
 
             tested_pools = []
-            if len(pool_simple) ** r_active <= 2000000:
+            if (
+                len(pool_simple) ** r_active
+                <= _IDENTIFY_DEPTH4_MAX_POOL_COMBINATIONS
+            ):
                 tested_pools.append(pool_simple_items)
-            if len(pool_ext) ** r_active <= 2000000 and len(pool_ext) > len(
-                pool_simple
+            if (
+                len(pool_ext) ** r_active
+                <= _IDENTIFY_DEPTH4_MAX_POOL_COMBINATIONS
+                and len(pool_ext) > len(pool_simple)
             ):
                 tested_pools.append(pool_ext_items)
             if not tested_pools:

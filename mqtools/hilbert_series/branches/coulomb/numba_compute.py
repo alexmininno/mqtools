@@ -21,6 +21,31 @@ from numba.typed import Dict, List
 from ....utils import _emit_user_warning
 
 
+# MurmurHash3 64-bit fmix64 mixing constant for open-addressing DP hash tables.
+_MURMUR3_C1: int = 0xFF51AFD7ED558CCD
+
+# Out-of-band int64 infinity sentinels: _PEEL_INF_D2 (2^58) marks unreachable or
+# pruned 2*Delta states; _EDGE_POT_INF_THR (2^50) detects those sentinels before
+# potential shifts; _HELD_KARP_INF_COST (2^60) bounds subset/DFS sentinel costs.
+_PEEL_INF_D2: int = 1 << 58
+_EDGE_POT_INF_THR: int = 1 << 50
+_HELD_KARP_INF_COST: int = 1 << 60
+
+# Extra tail slots appended to branch series buffers beyond eff_order_2x +
+# offset so intermediate shifted convolutions never clip before truncation.
+_SERIES_TAIL_PAD: int = 201
+
+# Upper cap on (best_present * n_valid) candidate pairs in 1-edge CSR prefilter
+# construction before falling back to direct pairwise edge evaluation.
+_CSR_MAX_PAIRS: int = 20_000_000
+
+# Minimum work/frontier thresholds amortizing Numba prange launch and merge cost
+# in Phase-1 leaf peeling and Phase-2 flat-slab DP steps.
+_PEEL_MIN_PARALLEL_WORK: int = 1024
+_DP_MIN_PARALLEL_STATES: int = 64
+_DP_MIN_PARALLEL_WORK: int = 16_384
+
+
 class _DPSoftMemoryLimitError(RuntimeError):
     """Raised when Phase-2 DP exceeds the soft per-worker memory ceiling."""
 
@@ -118,9 +143,10 @@ def _hash_key_int64(k: np.int64, mask: np.int64) -> np.int64:
     Returns:
         np.int64: Open-addressing slot index in `[0, mask]`.
     """
+    # MurmurHash3 fmix64 avalanche stage dispersing clustered packed flux keys.
     h = np.uint64(k)
     h ^= h >> np.uint64(33)
-    h *= np.uint64(0xFF51AFD7ED558CCD)
+    h *= np.uint64(_MURMUR3_C1)
     h ^= h >> np.uint64(33)
     return np.int64(h) & mask
 
@@ -221,6 +247,12 @@ def mixing_dim_2x_numba(
     Returns:
         int: Twice the hypermultiplet mixing dimension `2*Delta(m_u, m_v)`.
     """
+    # 64-bit edge_t bitfield layout:
+    #   bits  0..3  : t_mode (0: unitary/NSL, 1: OS, 2: OS+SO(2r+1) hi zero-wt,
+    #                 3: OS+SO(2r+1) lo zero-wt, 4: OS+SO(2r+1) both zero-wts)
+    #   bits  4..31 : 28-bit unsigned |q_hi| (0 defaults to unit charge 1)
+    #   bits 32..59 : 28-bit unsigned |q_lo| (0 defaults to unit charge 1)
+    #   bit  60     : sign_flip (1 when q_hi * q_lo < 0, negating q_v)
     et = np.int64(edge_t)
     t_mode = et & np.int64(0xF)
     q_u = (et >> np.int64(4)) & np.int64(0xFFFFFFF)
@@ -334,7 +366,7 @@ def _compute_edge_potentials_numba(
         else 1
     )
     num_edges = len(edge_u)
-    inf_thr = np.int64(1) << np.int64(50)
+    inf_thr = np.int64(_EDGE_POT_INF_THR)
     shifted_dim2 = dim2_arr.astype(np.int64)
     pot_hi = np.zeros((num_edges, max_nf), dtype=np.int64)
     pot_lo = np.zeros((num_edges, max_nf), dtype=np.int64)
@@ -366,6 +398,10 @@ def _compute_edge_potentials_numba(
             q_lo = np.int64(1)
 
         if t_mode == 0:
+            # Pairwise triangle bound: |q_hi m_a - q_lo m_b| +
+            # |q_hi m_a' - q_lo m_b| >= q_hi |m_a - m_a'| (and |a - b| >=
+            # ||a| - |b||), splitting 2*Delta_e into pot_hi + pot_lo <=
+            # 2*Delta_e to cancel negative vector roots.
             if hi != skip_node:
                 denom_hi = np.int64(r_hi) << h_shift
                 scale_hi = w * np.int64(r_lo) * q_hi
@@ -532,10 +568,14 @@ def _compute_peeled_bounds_numba(
             integer).
         keep_node_flux (int): Retained cut-vertex node index in branch mode.
         is_branch (bool): Whether evaluating a cut-vertex branch.
-        max_cv_shift (int): Maximum negative conformal dimension shift at the
-            cut vertex.
-        cv_shifts (np.ndarray): Per-flux conformal dimension shifts at the cut
+        max_cv_shift (int): Maximum non-negative `2*Delta` truncation-order
+            allowance (`-min_ext_2x >= 0`) compensating for negative conformal
+            dimension contributions from complementary branches at the cut
             vertex.
+        cv_shifts (np.ndarray): Per-flux non-negative `2*Delta`
+            truncation-order allowances (`-min_ext_2x >= 0`) compensating for
+            negative conformal dimension contributions from complementary
+            branches at the cut vertex.
         pot_hi (np.ndarray): Edge potentials for higher-index endpoints.
         pot_lo (np.ndarray): Edge potentials for lower-index endpoints.
 
@@ -545,7 +585,7 @@ def _compute_peeled_bounds_numba(
     """
     max_nf = dim2_arr.shape[1] if num_nodes > 0 else 1
     num_edges = len(edge_u)
-    inf_val = np.int64(1) << np.int64(58)
+    inf_val = np.int64(_PEEL_INF_D2)
 
     is_peeled = np.zeros(num_nodes, dtype=np.int8)
     peel_parent = np.full(num_nodes, -1, dtype=np.int32)
@@ -791,6 +831,8 @@ def _pack_slab_bound(has_hi: int, tf: int, tl: int) -> np.int64:
     Returns:
         np.int64: Bit-packed active row span metadata.
     """
+    # 64-bit slab-bound layout: bit 61 = has_hi (limbs 1..3 active),
+    # bits 30..59 = 30-bit first active column tf, bits 0..29 = 30-bit (tl + 1).
     return (
         (np.int64(has_hi) << np.int64(61))
         | (np.int64(tf) << np.int64(30))
@@ -1325,6 +1367,8 @@ def _trace_lb_edge_numba(
             flux_sum[other, f_other]
         ) - np.int64(rank_other) * q_lo * np.int64(flux_sum[node_i, f_idx])
         p_sub = pot_hi[e_id, f_other] + pot_lo[e_id, f_idx]
+    # Trace triangle inequality: sum_{a,b} |q_hi m_hi[a] - q_lo m_lo[b]|
+    # >= |r_lo * q_hi * sum_a m_hi[a] - r_hi * q_lo * sum_b m_lo[b]|.
     abs_tr = -tr_diff if tr_diff < 0 else tr_diff
     lb = ((np.int64(w_e) * abs_tr) >> half_integer) - np.int64(p_sub)
     return lb if lb > 0 else np.int64(0)
@@ -1391,7 +1435,8 @@ def _build_step_csr_numba(
         tuple: `(use_csr, csr_start, csr_end, csr_iv, csr_de)`.
     """
     n_valid = len(valid_fi)
-    if n_inc < 1 or n_prev < 64 or n_valid < 8:
+    # Skip CSR setup on tiny frontiers (< 64 rows) or tiny flux lists (< 8).
+    if n_inc < 1 or n_prev < _DP_MIN_PARALLEL_STATES or n_valid < 8:
         return (
             False,
             np.empty(1, dtype=np.int32),
@@ -1432,10 +1477,13 @@ def _build_step_csr_numba(
             best_present = cnt_p
             best_k = k_e
 
+    # Require > 2x frontier row reuse per distinct neighbor flux and cap
+    # prefilter candidate work at _CSR_MAX_PAIRS (2e7 pairs).
     if (
         best_k < 0
         or n_prev <= 2 * max(1, best_present)
-        or np.int64(best_present) * np.int64(n_valid) > np.int64(20000000)
+        or np.int64(best_present) * np.int64(n_valid)
+        > np.int64(_CSR_MAX_PAIRS)
     ):
         return (
             False,
@@ -1476,10 +1524,13 @@ def _build_step_csr_numba(
     w0 = int(inc_w[0])
     t0 = np.int64(inc_t[0])
     hi0 = int(inc_i_is_hi[0])
+    # Only run O(1) trace-LB precheck when rank_i * r0 >= 4 (at least U(2)-U(2)
+    # or U(1)-U(4)); on smaller ranks direct mixing evaluation is <= 3 terms.
     use_tr_lb = (t0 & np.int64(0xF)) == 0 and rank_i * r0 >= 4
 
     csr_start = np.zeros(max(1, nf0), dtype=np.int32)
     csr_end = np.zeros(max(1, nf0), dtype=np.int32)
+    # Seed dynamic CSR buffer in [256, 65536] entries; doubles on demand below.
     cap_c = max(256, min(best_present * min(n_valid, 32), 65536))
     csr_iv = np.empty(cap_c, dtype=np.int32)
     csr_de = np.empty(cap_c, dtype=np.int64)
@@ -1645,8 +1696,12 @@ def _dp_phase2_chunk_1limb_numba(
         keep_node_flux: Retained cut-vertex node index in branch mode.
         cv_in_prev: Whether `keep_node_flux` was placed before `step_idx`.
         cv_is_cur: Whether `node_i == keep_node_flux`.
-        max_cv_shift: Maximum cut-vertex conformal dimension shift.
-        cv_shifts: Per-flux cut-vertex conformal dimension shifts.
+        max_cv_shift: Maximum non-negative `2*Delta` truncation-order allowance
+            (`-min_ext_2x >= 0`) compensating for negative conformal dimension
+            contributions from complementary branches at the cut vertex.
+        cv_shifts: Per-flux non-negative `2*Delta` truncation-order allowances
+            (`-min_ext_2x >= 0`) compensating for negative conformal dimension
+            contributions from complementary branches at the cut vertex.
         prev_flen: Number of frontier nodes in `prev_keys`.
         prev_fnodes: Node indices packed in `prev_keys`.
         prev_shifts: Bit shifts of `prev_fnodes` in `prev_keys`.
@@ -2058,8 +2113,12 @@ def _dp_phase2_chunk_4limb_numba(
         keep_node_flux: Retained cut-vertex node index in branch mode.
         cv_in_prev: Whether `keep_node_flux` was placed before `step_idx`.
         cv_is_cur: Whether `node_i == keep_node_flux`.
-        max_cv_shift: Maximum cut-vertex conformal dimension shift.
-        cv_shifts: Per-flux cut-vertex conformal dimension shifts.
+        max_cv_shift: Maximum non-negative `2*Delta` truncation-order allowance
+            (`-min_ext_2x >= 0`) compensating for negative conformal dimension
+            contributions from complementary branches at the cut vertex.
+        cv_shifts: Per-flux non-negative `2*Delta` truncation-order allowances
+            (`-min_ext_2x >= 0`) compensating for negative conformal dimension
+            contributions from complementary branches at the cut vertex.
         prev_flen: Number of frontier nodes in `prev_keys`.
         prev_fnodes: Node indices packed in `prev_keys`.
         prev_shifts: Bit shifts of `prev_fnodes` in `prev_keys`.
@@ -3043,8 +3102,12 @@ def _dp_core_engine_numba(
         bits_arr: Bit widths allocated per node in packed DP keys.
         keep_node_flux: Retained cut-vertex node index in branch mode.
         is_branch: Whether evaluating a cut-vertex branch.
-        max_cv_shift: Maximum cut-vertex conformal dimension shift.
-        cv_shifts: Per-flux cut-vertex conformal dimension shifts.
+        max_cv_shift: Maximum non-negative `2*Delta` truncation-order allowance
+            (`-min_ext_2x >= 0`) compensating for negative conformal dimension
+            contributions from complementary branches at the cut vertex.
+        cv_shifts: Per-flux non-negative `2*Delta` truncation-order allowances
+            (`-min_ext_2x >= 0`) compensating for negative conformal dimension
+            contributions from complementary branches at the cut vertex.
         pot_hi: Edge potentials for higher-index endpoints.
         pot_lo: Edge potentials for lower-index endpoints.
         core_order: Optimal Phase-2 core node permutation.
@@ -3063,7 +3126,7 @@ def _dp_core_engine_numba(
     num_edges = len(edge_u)
 
     if num_nodes == 0:
-        arr_size_0 = max(eff_order_2x + offset + 201, coeff_width)
+        arr_size_0 = max(eff_order_2x + offset + _SERIES_TAIL_PAD, coeff_width)
         if is_branch:
             out_k = np.zeros(1, dtype=np.int64)
             out_v = np.zeros((1, arr_size_0), dtype=np.int64)
@@ -3137,7 +3200,8 @@ def _dp_core_engine_numba(
         min_rem_d2[i] = min_rem_d2[i + 1] + node_min_d2[i]
 
     arr_size = max(
-        eff_order_2x + offset - int(min_rem_d2[0]) + 201, coeff_width
+        eff_order_2x + offset - int(min_rem_d2[0]) + _SERIES_TAIL_PAD,
+        coeff_width,
     )
     arr_size2 = 2 * arr_size
     arr_size3 = 3 * arr_size
@@ -4361,8 +4425,12 @@ def _dp_core_engine_parallel_numba(
         bits_arr: Bit widths allocated per node in packed DP keys.
         keep_node_flux: Retained cut-vertex node index in branch mode.
         is_branch: Whether evaluating a cut-vertex branch.
-        max_cv_shift: Maximum cut-vertex conformal dimension shift.
-        cv_shifts: Per-flux cut-vertex conformal dimension shifts.
+        max_cv_shift: Maximum non-negative `2*Delta` truncation-order allowance
+            (`-min_ext_2x >= 0`) compensating for negative conformal dimension
+            contributions from complementary branches at the cut vertex.
+        cv_shifts: Per-flux non-negative `2*Delta` truncation-order allowances
+            (`-min_ext_2x >= 0`) compensating for negative conformal dimension
+            contributions from complementary branches at the cut vertex.
         num_cpus: Number of parallel CPU worker threads.
         pot_hi: Edge potentials for higher-index endpoints.
         pot_lo: Edge potentials for lower-index endpoints.
@@ -4383,7 +4451,7 @@ def _dp_core_engine_parallel_numba(
     num_edges = len(edge_u)
 
     if num_nodes == 0:
-        arr_size_0 = max(eff_order_2x + offset + 201, coeff_width)
+        arr_size_0 = max(eff_order_2x + offset + _SERIES_TAIL_PAD, coeff_width)
         if is_branch:
             out_k = np.zeros(1, dtype=np.int64)
             out_v = np.zeros((1, arr_size_0), dtype=np.int64)
@@ -4457,7 +4525,8 @@ def _dp_core_engine_parallel_numba(
         min_rem_d2[i] = min_rem_d2[i + 1] + node_min_d2[i]
 
     arr_size = max(
-        eff_order_2x + offset - int(min_rem_d2[0]) + 201, coeff_width
+        eff_order_2x + offset - int(min_rem_d2[0]) + _SERIES_TAIL_PAD,
+        coeff_width,
     )
     arr_size2 = 2 * arr_size
     arr_size3 = 3 * arr_size
@@ -4618,9 +4687,12 @@ def _dp_core_engine_parallel_numba(
                         valid_fv[n_valid_fv] = f_v
                         n_valid_fv += 1
 
+            # Parallelize degree-1 leaf convolution only once active parent *
+            # child flux pairs reach _PEEL_MIN_PARALLEL_WORK (1024).
             n_u_workers = (
                 min(int(nf_u), max_workers_p1)
-                if np.int64(active_nf_loc[u]) * np.int64(n_valid_fv) >= 1024
+                if np.int64(active_nf_loc[u]) * np.int64(n_valid_fv)
+                >= _PEEL_MIN_PARALLEL_WORK
                 else 1
             )
             if n_u_workers < 1:
@@ -5489,9 +5561,15 @@ def _dp_core_engine_parallel_numba(
             if use_csr
             else np.int64(n_prev) * np.int64(n_valid)
         )
+        # Give each worker >= 32 frontier rows and require >= 16,384 candidate
+        # transitions so parallel slab merging outweighs thread-barrier cost.
         n_step_workers = (
             min(int(num_cpus), n_prev // 32)
-            if (num_cpus > 1 and n_prev >= 64 and est_work >= 16384)
+            if (
+                num_cpus > 1
+                and n_prev >= _DP_MIN_PARALLEL_STATES
+                and est_work >= _DP_MIN_PARALLEL_WORK
+            )
             else 1
         )
 
@@ -6041,8 +6119,14 @@ def _dp_bigint_fallback(
         bits_arr (np.ndarray): Bit widths allocated per node in packed DP keys.
         keep_node_flux (int): Retained cut-vertex node index in branch mode.
         is_branch (bool): Whether evaluating a cut-vertex branch.
-        max_cv_shift (int): Maximum cut-vertex conformal dimension shift.
-        cv_shifts (np.ndarray): Per-flux cut-vertex conformal dimension shifts.
+        max_cv_shift (int): Maximum non-negative `2*Delta` truncation-order
+            allowance (`-min_ext_2x >= 0`) compensating for negative conformal
+            dimension contributions from complementary branches at the cut
+            vertex.
+        cv_shifts (np.ndarray): Per-flux non-negative `2*Delta`
+            truncation-order allowances (`-min_ext_2x >= 0`) compensating for
+            negative conformal dimension contributions from complementary
+            branches at the cut vertex.
         pot_hi (np.ndarray): Edge potentials for higher-index endpoints.
         pot_lo (np.ndarray): Edge potentials for lower-index endpoints.
         core_order (np.ndarray): Optimal Phase-2 core node permutation.
@@ -6064,7 +6148,7 @@ def _dp_bigint_fallback(
 
     if num_nodes == 0:
         if is_branch:
-            s0 = max(eff_order_2x + offset + 201, coeff_width)
+            s0 = max(eff_order_2x + offset + _SERIES_TAIL_PAD, coeff_width)
             ok = np.zeros(1, dtype=np.int64)
             ov = np.zeros((1, s0), dtype=object)
             ov.fill(0)
@@ -6134,7 +6218,9 @@ def _dp_bigint_fallback(
         node_min_d2[i] = min_d
 
     min_rem0 = sum(d for d in node_min_d2 if d < 0)
-    arr_size = max(eff_order_2x + offset - min_rem0 + 201, coeff_width)
+    arr_size = max(
+        eff_order_2x + offset - min_rem0 + _SERIES_TAIL_PAD, coeff_width
+    )
 
     needs_s = [False] * num_nodes
     for v in range(int(num_peeled)):
@@ -6752,9 +6838,14 @@ def _dfs_bigint_fallback(
         is_refined (bool, optional): Topological refinement mode. Defaults to
             `False`.
         keep_node_flux (int, optional): Cut-vertex node index. Defaults to `-1`.
-        max_cv_shift (int, optional): Max cut-vertex shift. Defaults to `0`.
-        cv_shifts (np.ndarray | None, optional): Per-flux cut-vertex shifts.
-            Defaults to `None`.
+        max_cv_shift (int, optional): Maximum non-negative `2*Delta`
+            truncation-order allowance (`-min_ext_2x >= 0`) compensating for
+            negative conformal dimension contributions from complementary
+            branches at the cut vertex. Defaults to `0`.
+        cv_shifts (np.ndarray | None, optional): Per-flux non-negative `2*Delta`
+            truncation-order allowances (`-min_ext_2x >= 0`) compensating for
+            negative conformal dimension contributions from complementary
+            branches at the cut vertex. Defaults to `None`.
         weight_shifts (np.ndarray | None, optional): Topological bit shifts.
             Defaults to `None`.
         weight_offsets (np.ndarray | None, optional): Topological offsets.
@@ -6789,7 +6880,7 @@ def _dfs_bigint_fallback(
             r0[0] = 1
             return {0: r0}
         if is_branch:
-            s0 = max(eff_order_2x + offset + 201, coeff_width)
+            s0 = max(eff_order_2x + offset + _SERIES_TAIL_PAD, coeff_width)
             ok = np.zeros(1, dtype=np.int64)
             ov = np.empty((1, s0), dtype=object)
             ov.fill(0)
@@ -6879,7 +6970,9 @@ def _dfs_bigint_fallback(
 
     min_rem0 = sum(node_min_d2)
     if is_branch and not is_refined:
-        series_size = max(eff_order_2x + offset - min_rem0 + 201, coeff_width)
+        series_size = max(
+            eff_order_2x + offset - min_rem0 + _SERIES_TAIL_PAD, coeff_width
+        )
     else:
         series_size = eff_order_2x + offset - min_rem0 + 1
 
@@ -7323,12 +7416,16 @@ def compute_dp_numba_branch(
         bits_arr (np.ndarray): Bit widths allocated per node in packed DP keys.
         keep_node_flux (int, optional): Index of the cut-vertex node whose flux
             index is retained. Defaults to `-1`.
-        max_cv_shift (int, optional): Maximum negative conformal dimension
-            shift at the cut vertex. Defaults to `0`.
+        max_cv_shift (int, optional): Maximum non-negative `2*Delta`
+            truncation-order allowance (`-min_ext_2x >= 0`) compensating for
+            negative conformal dimension contributions from complementary
+            branches at the cut vertex. Defaults to `0`.
         num_cpus (int, optional): Number of parallel CPU threads. Defaults to
             `1`.
-        cv_shifts (np.ndarray | None, optional): Per-flux conformal dimension
-            shifts at the cut vertex. Defaults to `None`.
+        cv_shifts (np.ndarray | None, optional): Per-flux non-negative `2*Delta`
+            truncation-order allowances (`-min_ext_2x >= 0`) compensating for
+            negative conformal dimension contributions from complementary
+            branches at the cut vertex. Defaults to `None`.
         pot_hi (np.ndarray | None, optional): Edge potentials for higher-index
             endpoints. Defaults to `None`.
         pot_lo (np.ndarray | None, optional): Edge potentials for lower-index
@@ -7741,7 +7838,7 @@ def _build_dfs_step_plan_numba(
                 best_u = keep_node_flux
             elif s == 0:
                 best_act = np.int32(0x7FFFFFFF)
-                best_cmin = np.int64(-1) << np.int64(60)
+                best_cmin = -np.int64(_HELD_KARP_INF_COST)
                 best_deg = np.int32(-1)
                 for u in range(num_peeled, num_nodes):
                     au = act_cnt[u]
@@ -8059,6 +8156,8 @@ def _build_parallel_dfs_top_tasks_numba(
     else:
         n1 = np.int64(1)
 
+    # Expand a 3rd DFS level when the top-2 Cartesian product is too narrow
+    # (< max(16, 8 * num_cpus)) to keep all worker threads balanced.
     use_3 = num_nodes > 2 and (n0 * n1 < max(16, 8 * int(num_cpus)))
     if use_3:
         node2 = dfs_order[2]
@@ -8088,6 +8187,8 @@ def _build_parallel_dfs_top_tasks_numba(
 
     n12 = n1 * n2
     total_tasks = n0 * n12
+    # Cap prange buckets at 4 * num_cpus so skewed subtrees interleave across
+    # strided task assignment without over-allocating per-bucket accumulators.
     num_workers = min(int(total_tasks), max(1, 4 * int(num_cpus)))
     if num_workers < 1:
         num_workers = 1
@@ -8165,8 +8266,14 @@ def _extract_peeled_core_tables_numba(
         keep_node_flux (int): Retained cut-vertex index in branch mode (`-1`
             otherwise).
         is_branch (bool): `True` when evaluating a cut-vertex branch.
-        max_cv_shift (int): Maximum cut-vertex degree shift in branch mode.
-        cv_shifts (np.ndarray): Per-flux cut-vertex shifts on `keep_node_flux`.
+        max_cv_shift (int): Maximum non-negative `2*Delta` truncation-order
+            allowance (`-min_ext_2x >= 0`) compensating for negative conformal
+            dimension contributions from complementary branches at the cut
+            vertex.
+        cv_shifts (np.ndarray): Per-flux non-negative `2*Delta`
+            truncation-order allowances (`-min_ext_2x >= 0`) compensating for
+            negative conformal dimension contributions from complementary
+            branches at the cut vertex.
         pot_hi (np.ndarray): Upper-endpoint edge potentials `(E, max_nf)`.
         pot_lo (np.ndarray): Lower-endpoint edge potentials `(E, max_nf)`.
 
@@ -8190,7 +8297,7 @@ def _extract_peeled_core_tables_numba(
     dummy_3d_64 = np.zeros((1, 1, 1), dtype=np.int64)
 
     if num_nodes == 0:
-        arr_size_0 = max(eff_order_2x + offset + 201, coeff_width)
+        arr_size_0 = max(eff_order_2x + offset + _SERIES_TAIL_PAD, coeff_width)
         out_k = np.zeros(1, dtype=np.int64)
         if is_branch:
             out_v = np.zeros((1, arr_size_0), dtype=np.int64)
@@ -8288,7 +8395,10 @@ def _extract_peeled_core_tables_numba(
     min_rem_d2 = np.int64(0)
     for i in range(num_nodes):
         min_rem_d2 += node_min_d2[i]
-    arr_size = max(eff_order_2x + offset - int(min_rem_d2) + 201, coeff_width)
+    arr_size = max(
+        eff_order_2x + offset - int(min_rem_d2) + _SERIES_TAIL_PAD,
+        coeff_width,
+    )
 
     needs_s = np.zeros(num_nodes, dtype=np.int8)
     for v in range(num_peeled):
@@ -9005,6 +9115,8 @@ def _build_conditioned_cutset_plan(
     best_c_mask = 0
     if _is_forest_mask(full_mask):
         best_c_mask = 0
+    # Exhaustive subset search over <= 2^15 = 32,768 candidate feedback vertex
+    # sets; larger cores switch to greedy highest-flux cycle breaking below.
     elif len(elig) <= 15:
         best_cost: tuple[int, int, int] | None = None
         n_elig = len(elig)
@@ -9604,8 +9716,14 @@ def _conditioned_forest_dp_worker_numba(
         half_integer (int): `1` when fluxes are doubled (`2 * m`), else `0`.
         is_branch (bool): `True` when evaluating a cut-vertex branch.
         keep_h (int): Index of `keep_node_flux` in `H` (`-1` if absent).
-        max_cv_shift (int): Maximum cut-vertex degree shift in branch mode.
-        cv_shifts (np.ndarray): Per-flux cut-vertex shifts.
+        max_cv_shift (int): Maximum non-negative `2*Delta` truncation-order
+            allowance (`-min_ext_2x >= 0`) compensating for negative conformal
+            dimension contributions from complementary branches at the cut
+            vertex.
+        cv_shifts (np.ndarray): Per-flux non-negative `2*Delta`
+            truncation-order allowances (`-min_ext_2x >= 0`) compensating for
+            negative conformal dimension contributions from complementary
+            branches at the cut vertex.
         ranks (np.ndarray): Gauge ranks per node.
         flux_arr (np.ndarray): Monopole flux array `(N, max_nf, max_rank)`.
         pot_hi (np.ndarray): Upper-endpoint edge potentials.
@@ -9656,7 +9774,7 @@ def _conditioned_forest_dp_worker_numba(
     Returns:
         int: Status code (`0` on success, `3` on `int64` overflow).
     """
-    inf_val = np.int64(1) << np.int64(58)
+    inf_val = np.int64(_PEEL_INF_D2)
     max_core_nf = core_orig_f.shape[1]
     n_cv_shifts = len(cv_shifts)
 
@@ -11024,8 +11142,14 @@ def _conditioned_forest_dp_parallel_numba(
         half_integer (int): `1` when fluxes are doubled (`2 * m`), else `0`.
         is_branch (bool): `True` when evaluating a cut-vertex branch.
         keep_h (int): Index of `keep_node_flux` in `H` (`-1` if absent).
-        max_cv_shift (int): Maximum cut-vertex degree shift in branch mode.
-        cv_shifts (np.ndarray): Per-flux cut-vertex shifts.
+        max_cv_shift (int): Maximum non-negative `2*Delta` truncation-order
+            allowance (`-min_ext_2x >= 0`) compensating for negative conformal
+            dimension contributions from complementary branches at the cut
+            vertex.
+        cv_shifts (np.ndarray): Per-flux non-negative `2*Delta`
+            truncation-order allowances (`-min_ext_2x >= 0`) compensating for
+            negative conformal dimension contributions from complementary
+            branches at the cut vertex.
         ranks (np.ndarray): Gauge ranks per node.
         flux_arr (np.ndarray): Monopole flux array `(N, max_nf, max_rank)`.
         pot_hi (np.ndarray): Upper-endpoint edge potentials.
@@ -11206,8 +11330,14 @@ def _run_conditioned_dp_common(
         soft_mem_gb (float): Soft memory ceiling in GiB (`<= 0` disables).
         is_branch (bool): `True` when evaluating a cut-vertex branch.
         keep_node_flux (int): Retained cut-vertex index in branch mode.
-        max_cv_shift (int): Maximum cut-vertex degree shift in branch mode.
-        cv_shifts (np.ndarray | None): Per-flux cut-vertex shifts.
+        max_cv_shift (int): Maximum non-negative `2*Delta` truncation-order
+            allowance (`-min_ext_2x >= 0`) compensating for negative conformal
+            dimension contributions from complementary branches at the cut
+            vertex.
+        cv_shifts (np.ndarray | None): Per-flux non-negative `2*Delta`
+            truncation-order allowances (`-min_ext_2x >= 0`) compensating for
+            negative conformal dimension contributions from complementary
+            branches at the cut vertex.
         num_cpus (int): Requested parallel worker thread count.
         pot_hi (np.ndarray | None): Upper-endpoint edge potentials.
         pot_lo (np.ndarray | None): Lower-endpoint edge potentials.
@@ -11582,11 +11712,15 @@ def compute_conditioned_dp_numba_branch(
             `0.0`.
         keep_node_flux (int, optional): Retained cut-vertex index. Defaults to
             `-1`.
-        max_cv_shift (int, optional): Maximum cut-vertex degree shift. Defaults
-            to `0`.
+        max_cv_shift (int, optional): Maximum non-negative `2*Delta`
+            truncation-order allowance (`-min_ext_2x >= 0`) compensating for
+            negative conformal dimension contributions from complementary
+            branches at the cut vertex. Defaults to `0`.
         num_cpus (int, optional): Parallel worker count. Defaults to `1`.
-        cv_shifts (np.ndarray | None, optional): Per-flux cut-vertex shifts.
-            Defaults to `None`.
+        cv_shifts (np.ndarray | None, optional): Per-flux non-negative `2*Delta`
+            truncation-order allowances (`-min_ext_2x >= 0`) compensating for
+            negative conformal dimension contributions from complementary
+            branches at the cut vertex. Defaults to `None`.
         pot_hi (np.ndarray | None, optional): Upper-endpoint edge potentials.
             Defaults to `None`.
         pot_lo (np.ndarray | None, optional): Lower-endpoint edge potentials.
@@ -11769,7 +11903,9 @@ def _check_dfs_memory_budget(
             if m_i < 0:
                 min_rem += m_i
     if is_branch and not is_refined:
-        series_size = max(eff_order_2x + offset - min_rem + 201, coeff_width)
+        series_size = max(
+            eff_order_2x + offset - min_rem + _SERIES_TAIL_PAD, coeff_width
+        )
     else:
         series_size = eff_order_2x + offset - min_rem + 1
     kf_idx = (
@@ -11841,8 +11977,14 @@ def _dfs_numba_branch_core(
         offset (int): Negative-dimension series array offset.
         half_integer (int): Nonzero when fluxes are stored doubled (`2*m`).
         keep_node_flux (int): Index of the retained cut-vertex node.
-        max_cv_shift (int): Maximum cut-vertex negative local dimension shift.
-        cv_shifts (np.ndarray): Per-flux cut-vertex local dimension shifts.
+        max_cv_shift (int): Maximum non-negative `2*Delta` truncation-order
+            allowance (`-min_ext_2x >= 0`) compensating for negative conformal
+            dimension contributions from complementary branches at the cut
+            vertex.
+        cv_shifts (np.ndarray): Per-flux non-negative `2*Delta`
+            truncation-order allowances (`-min_ext_2x >= 0`) compensating for
+            negative conformal dimension contributions from complementary
+            branches at the cut vertex.
         pot_hi (np.ndarray): Precomputed higher-endpoint root potentials.
         pot_lo (np.ndarray): Precomputed lower-endpoint root potentials.
 
@@ -11857,7 +11999,7 @@ def _dfs_numba_branch_core(
     eff_order_2x = order_2x + max_cv_shift
     coeff_width = coeff_arr.shape[2]
     if num_nodes == 0:
-        s0 = max(eff_order_2x + offset + 201, coeff_width)
+        s0 = max(eff_order_2x + offset + _SERIES_TAIL_PAD, coeff_width)
         ok = np.zeros(1, dtype=np.int64)
         ov = np.zeros((1, s0), dtype=np.int64)
         ov[0, offset] = 1
@@ -11928,7 +12070,7 @@ def _dfs_numba_branch_core(
 
     series_size = np.int64(
         max(
-            eff_order_2x + offset - int(min_rem_d2[0]) + 201,
+            eff_order_2x + offset - int(min_rem_d2[0]) + _SERIES_TAIL_PAD,
             coeff_width,
         )
     )
@@ -12155,10 +12297,14 @@ def compute_dfs_numba_branch(
             integer).
         keep_node_flux (int, optional): Index of the cut-vertex node whose flux
             index is retained. Defaults to `-1`.
-        max_cv_shift (int, optional): Maximum negative conformal dimension
-            shift at the cut vertex. Defaults to `0`.
-        cv_shifts (np.ndarray | None, optional): Per-flux conformal dimension
-            shifts at the cut vertex. Defaults to `None`.
+        max_cv_shift (int, optional): Maximum non-negative `2*Delta`
+            truncation-order allowance (`-min_ext_2x >= 0`) compensating for
+            negative conformal dimension contributions from complementary
+            branches at the cut vertex. Defaults to `0`.
+        cv_shifts (np.ndarray | None, optional): Per-flux non-negative `2*Delta`
+            truncation-order allowances (`-min_ext_2x >= 0`) compensating for
+            negative conformal dimension contributions from complementary
+            branches at the cut vertex. Defaults to `None`.
         pot_hi (np.ndarray | None, optional): Edge potentials for higher-index
             endpoints. Defaults to `None`.
         pot_lo (np.ndarray | None, optional): Edge potentials for lower-index
@@ -12297,8 +12443,14 @@ def _dfs_parallel_numba_branch_core(
         offset (int): Negative-dimension series array offset.
         half_integer (int): Nonzero when fluxes are stored doubled (`2*m`).
         keep_node_flux (int): Index of the retained cut-vertex node.
-        max_cv_shift (int): Maximum cut-vertex negative local dimension shift.
-        cv_shifts (np.ndarray): Per-flux cut-vertex local dimension shifts.
+        max_cv_shift (int): Maximum non-negative `2*Delta` truncation-order
+            allowance (`-min_ext_2x >= 0`) compensating for negative conformal
+            dimension contributions from complementary branches at the cut
+            vertex.
+        cv_shifts (np.ndarray): Per-flux non-negative `2*Delta`
+            truncation-order allowances (`-min_ext_2x >= 0`) compensating for
+            negative conformal dimension contributions from complementary
+            branches at the cut vertex.
         num_cpus (int): Number of worker threads.
         pot_hi (np.ndarray): Precomputed higher-endpoint root potentials.
         pot_lo (np.ndarray): Precomputed lower-endpoint root potentials.
@@ -12314,7 +12466,7 @@ def _dfs_parallel_numba_branch_core(
     eff_order_2x = order_2x + max_cv_shift
     coeff_width = coeff_arr.shape[2]
     if num_nodes == 0:
-        s0 = max(eff_order_2x + offset + 201, coeff_width)
+        s0 = max(eff_order_2x + offset + _SERIES_TAIL_PAD, coeff_width)
         ok = np.zeros(1, dtype=np.int64)
         ov = np.zeros((1, s0), dtype=np.int64)
         ov[0, offset] = 1
@@ -12385,7 +12537,7 @@ def _dfs_parallel_numba_branch_core(
 
     series_size = np.int64(
         max(
-            eff_order_2x + offset - int(min_rem_d2[0]) + 201,
+            eff_order_2x + offset - int(min_rem_d2[0]) + _SERIES_TAIL_PAD,
             coeff_width,
         )
     )
@@ -12783,12 +12935,16 @@ def compute_dfs_parallel_numba_branch(
             integer).
         keep_node_flux (int, optional): Index of the cut-vertex node whose flux
             index is retained. Defaults to `-1`.
-        max_cv_shift (int, optional): Maximum negative conformal dimension
-            shift at the cut vertex. Defaults to `0`.
+        max_cv_shift (int, optional): Maximum non-negative `2*Delta`
+            truncation-order allowance (`-min_ext_2x >= 0`) compensating for
+            negative conformal dimension contributions from complementary
+            branches at the cut vertex. Defaults to `0`.
         num_cpus (int, optional): Number of parallel CPU threads. Defaults to
             `4`.
-        cv_shifts (np.ndarray | None, optional): Per-flux conformal dimension
-            shifts at the cut vertex. Defaults to `None`.
+        cv_shifts (np.ndarray | None, optional): Per-flux non-negative `2*Delta`
+            truncation-order allowances (`-min_ext_2x >= 0`) compensating for
+            negative conformal dimension contributions from complementary
+            branches at the cut vertex. Defaults to `None`.
         pot_hi (np.ndarray | None, optional): Edge potentials for higher-index
             endpoints. Defaults to `None`.
         pot_lo (np.ndarray | None, optional): Edge potentials for lower-index
@@ -15008,8 +15164,14 @@ def _dfs_refined_numba_branch_core(
         weight_offsets (np.ndarray): Non-negative net-flux offsets per node.
         half_integer (int): Nonzero when fluxes are stored doubled (`2*m`).
         keep_node_flux (int): Index of the retained cut-vertex node.
-        max_cv_shift (int): Maximum cut-vertex negative local dimension shift.
-        cv_shifts (np.ndarray): Per-flux cut-vertex local dimension shifts.
+        max_cv_shift (int): Maximum non-negative `2*Delta` truncation-order
+            allowance (`-min_ext_2x >= 0`) compensating for negative conformal
+            dimension contributions from complementary branches at the cut
+            vertex.
+        cv_shifts (np.ndarray): Per-flux non-negative `2*Delta`
+            truncation-order allowances (`-min_ext_2x >= 0`) compensating for
+            negative conformal dimension contributions from complementary
+            branches at the cut vertex.
         pot_hi (np.ndarray): Precomputed higher-endpoint root potentials.
         pot_lo (np.ndarray): Precomputed lower-endpoint root potentials.
         rem_hard_bytes (np.int64): Remaining byte cap for `total_res`, or `-1`.
@@ -15350,10 +15512,14 @@ def compute_dfs_refined_numba_branch(
             integer).
         keep_node_flux (int, optional): Index of the cut-vertex node whose flux
             index is retained. Defaults to `-1`.
-        max_cv_shift (int, optional): Maximum negative conformal dimension
-            shift at the cut vertex. Defaults to `0`.
-        cv_shifts (np.ndarray | None, optional): Per-flux negative conformal
-            dimension shifts at the cut vertex. Defaults to `None`.
+        max_cv_shift (int, optional): Maximum non-negative `2*Delta`
+            truncation-order allowance (`-min_ext_2x >= 0`) compensating for
+            negative conformal dimension contributions from complementary
+            branches at the cut vertex. Defaults to `0`.
+        cv_shifts (np.ndarray | None, optional): Per-flux non-negative `2*Delta`
+            truncation-order allowances (`-min_ext_2x >= 0`) compensating for
+            negative conformal dimension contributions from complementary
+            branches at the cut vertex. Defaults to `None`.
         pot_hi (np.ndarray | None, optional): Edge potentials for higher-index
             endpoints. Defaults to `None`.
         pot_lo (np.ndarray | None, optional): Edge potentials for lower-index
@@ -15508,9 +15674,15 @@ def _dfs_parallel_refined_numba_branch_core(
         weight_offsets (np.ndarray): Non-negative net-flux offsets per node.
         half_integer (int): Nonzero when fluxes are stored doubled (`2*m`).
         keep_node_flux (int): Index of the retained cut-vertex node.
-        max_cv_shift (int): Maximum cut-vertex negative local dimension shift.
+        max_cv_shift (int): Maximum non-negative `2*Delta` truncation-order
+            allowance (`-min_ext_2x >= 0`) compensating for negative conformal
+            dimension contributions from complementary branches at the cut
+            vertex.
         num_cpus (int): Number of worker threads.
-        cv_shifts (np.ndarray): Per-flux cut-vertex local dimension shifts.
+        cv_shifts (np.ndarray): Per-flux non-negative `2*Delta`
+            truncation-order allowances (`-min_ext_2x >= 0`) compensating for
+            negative conformal dimension contributions from complementary
+            branches at the cut vertex.
         pot_hi (np.ndarray): Precomputed higher-endpoint root potentials.
         pot_lo (np.ndarray): Precomputed lower-endpoint root potentials.
         rem_hard_bytes (np.int64): Remaining byte cap for `merged_res`, or
@@ -16088,11 +16260,15 @@ def compute_dfs_parallel_refined_numba_branch(
             integer).
         keep_node_flux (int, optional): Index of the cut-vertex node whose flux
             index is retained. Defaults to `-1`.
-        max_cv_shift (int, optional): Maximum negative conformal dimension
-            shift at the cut vertex. Defaults to `0`.
+        max_cv_shift (int, optional): Maximum non-negative `2*Delta`
+            truncation-order allowance (`-min_ext_2x >= 0`) compensating for
+            negative conformal dimension contributions from complementary
+            branches at the cut vertex. Defaults to `0`.
         num_cpus (int, optional): Number of CPU worker threads. Defaults to `4`.
-        cv_shifts (np.ndarray | None, optional): Per-flux negative conformal
-            dimension shifts at the cut vertex. Defaults to `None`.
+        cv_shifts (np.ndarray | None, optional): Per-flux non-negative `2*Delta`
+            truncation-order allowances (`-min_ext_2x >= 0`) compensating for
+            negative conformal dimension contributions from complementary
+            branches at the cut vertex. Defaults to `None`.
         pot_hi (np.ndarray | None, optional): Edge potentials for higher-index
             endpoints. Defaults to `None`.
         pot_lo (np.ndarray | None, optional): Edge potentials for lower-index

@@ -8,6 +8,7 @@ diagnostic controls (`set_warnings`, `mute_warnings`).
 """
 
 import contextvars
+import math
 import re
 import warnings
 from collections.abc import Mapping, Sequence
@@ -179,6 +180,8 @@ def dual_partition(partition: Sequence[int]) -> list[int]:
     return [sum(1 for x in p if x >= i) for i in range(1, p[0] + 1)]
 
 
+# Single outer capture group (with all inner groups non-capturing) ensures
+# `_EDGE_TOKEN_RE.split` alternates `[node_0, conn_0, node_1, ...]` (stride 2).
 _EDGE_TOKEN_RE = re.compile(
     r"(\s*(?:"
     r"<=\d+="
@@ -1275,6 +1278,8 @@ def _compute_tikz_positions(
                 g_layout.add_node(hub_key)
                 for u_g in he_g_nodes:
                     g_layout.add_edge(hub_key, u_g)
+        # Kamada-Kawai normalizes vertices into [-1, 1]; multiply by 2 * scale
+        # so branch diameters match linear `scale` spacing in centimeters.
         raw_pos = nx.kamada_kawai_layout(g_layout, weight=None)
         for gid in gauge_ids:
             x, y = raw_pos[gid]
@@ -1296,6 +1301,8 @@ def _compute_tikz_positions(
             k = flavor_counts_at_gauge.get(gid, 0)
             flavor_counts_at_gauge[gid] = k + 1
             gx, gy = pos[gid]
+            # Alternate above/below (+scale / -scale) and stagger extra flavor
+            # squares horizontally by 0.6 * scale so adjacent boxes stay clear.
             sign = 1.0 if k % 2 == 0 else -1.0
             x_shift = ((k // 2) * 0.6) * scale
             pos[fid] = (round(gx + x_shift, 3), round(gy + sign * scale, 3))
@@ -1959,6 +1966,79 @@ def _resolve_node_color_overrides(
     )
 
 
+def _tikz_angular_clearance_deg(
+    cand_deg: float, inc_angles_deg: Sequence[float]
+) -> float:
+    """Return the minimum angular distance in degrees to any incident ray.
+
+    Args:
+        cand_deg (float): Candidate cardinal direction angle in degrees.
+        inc_angles_deg (Sequence[float]): Incident ray angles in degrees.
+
+    Returns:
+        float: Minimum wrapped distance in `[0.0, 180.0]` rounded to `1e-4`.
+    """
+    if not inc_angles_deg:
+        return 180.0
+    min_d = 180.0
+    for ang in inc_angles_deg:
+        diff = abs(cand_deg - ang) % 360.0
+        if diff > 180.0:
+            diff = 360.0 - diff
+        if diff < min_d:
+            min_d = diff
+    return round(min_d, 4)
+
+
+def _choose_tikz_label_direction(
+    y_coord: float,
+    inc_angles_deg: Sequence[float],
+) -> str:
+    """Select a cardinal TikZ `label=` anchor avoiding incident edges.
+
+    Horizontal-spine nodes (`|y| <= 1e-6`) default to `"below"` and off-spine
+    nodes (`|y| > 1e-6`) default to `"right"` whenever that default clears
+    every incident edge, loop, or hyperedge spoke by at least `35` degrees.
+    When an incident ray lies within `< 35` degrees of the default direction
+    (such as a leftward star branch pointing back right toward its hub), picks
+    the cardinal anchor maximizing minimum angular clearance.
+
+    Args:
+        y_coord (float): Vertical TikZ coordinate `y` of the node.
+        inc_angles_deg (Sequence[float]): Outward angles in degrees of all
+            incident edges, self-loops, and hyperedge spokes at the node.
+
+    Returns:
+        str: Cardinal TikZ label direction (`"below"`, `"right"`, `"above"`,
+        or `"left"`).
+    """
+    # Treat |y| <= 1e-6 as the y = 0 horizontal backbone up to float rounding.
+    is_off_spine = abs(y_coord) > 1e-6
+    default_dir = "right" if is_off_spine else "below"
+    default_deg = 0.0 if is_off_spine else -90.0
+    if _tikz_angular_clearance_deg(default_deg, inc_angles_deg) >= 35.0:
+        return default_dir
+
+    candidates = (
+        (("above", 90.0), ("left", 180.0), ("below", -90.0), ("right", 0.0))
+        if is_off_spine
+        else (
+            ("below", -90.0),
+            ("right", 0.0),
+            ("above", 90.0),
+            ("left", 180.0),
+        )
+    )
+    best_dir = default_dir
+    best_clr = -1.0
+    for cand_name, cand_deg in candidates:
+        clr = _tikz_angular_clearance_deg(cand_deg, inc_angles_deg)
+        if clr > best_clr:
+            best_clr = clr
+            best_dir = cand_name
+    return best_dir
+
+
 def _export_quiver_tikz(
     quiver: Any,
     include_preamble: bool = False,
@@ -2023,12 +2103,52 @@ def _export_quiver_tikz(
     hex_to_tikz_name: dict[str, str] = {}
     node_lines: list[str] = []
 
-    # Determine if nodes lie on horizontal backbone vs vertical branch
+    # Precompute hyperedge hub coordinates so node label anchors also avoid
+    # hyperedge spokes; stagger multiple hubs on a 3x3 grid (0.12 * scale step)
+    # and lift by 0.35 * scale if a centroid lands on an existing node.
+    resolved_hyperedges: list[
+        tuple[int, dict[str, Any], list[int], float, float]
+    ] = []
+    for he_idx, he in enumerate(physics._get_quiver_hyperedges(quiver)):
+        he_nodes = [u for u in he.get("nodes", ()) if u in pos]
+        if len(he_nodes) < 2:
+            continue
+        cx = sum(pos[u][0] for u in he_nodes) / len(he_nodes)
+        cy = sum(pos[u][1] for u in he_nodes) / len(he_nodes)
+        if he_idx > 0:
+            cx += 0.12 * scale * ((he_idx % 3) - 1)
+            cy += 0.12 * scale * (((he_idx // 3) % 3) - 1)
+        if any(
+            abs(cx - px) < 0.08 * scale and abs(cy - py) < 0.08 * scale
+            for px, py in pos.values()
+        ):
+            cy += 0.35 * scale
+        resolved_hyperedges.append(
+            (he_idx, he, he_nodes, round(cx, 3), round(cy, 3))
+        )
+
+    # Select cardinal label anchors: horizontal-spine nodes (|y| <= 1e-6)
+    # default to "below" and off-spine nodes default to "right", switching to
+    # the widest-clearance cardinal side if an edge lies within < 35 deg.
     for i in node_ids:
         nd = quiver.graph.nodes[i]["data"]
         x, y = pos.get(i, (0.0, 0.0))
         shape = "sqnode" if nd.is_flavor else "node"
-        lbl_dir = "right" if abs(y) > 1e-6 else "below"
+        inc_angles_deg: list[float] = []
+        for nb in quiver.graph.neighbors(i):
+            if nb == i:
+                # TikZ self-loops exit upward (`out=45, in=135` around +90 deg).
+                inc_angles_deg.append(90.0)
+            elif nb in pos:
+                nx_x, nx_y = pos[nb]
+                if math.hypot(nx_x - x, nx_y - y) > 1e-9:
+                    inc_angles_deg.append(
+                        math.degrees(math.atan2(nx_y - y, nx_x - x))
+                    )
+        for _he_idx, _he, he_nodes, hx, hy in resolved_hyperedges:
+            if i in he_nodes and math.hypot(hx - x, hy - y) > 1e-9:
+                inc_angles_deg.append(math.degrees(math.atan2(hy - y, hx - x)))
+        lbl_dir = _choose_tikz_label_direction(y, inc_angles_deg)
         gf_nd = getattr(nd, "global_form", None)
         dt_nd = getattr(nd, "discrete_theta", None)
         if (
@@ -2177,21 +2297,7 @@ def _export_quiver_tikz(
                     f"{{$\\scriptstyle {lbl}$}} (n{v});"
                 )
 
-    for he_idx, he in enumerate(physics._get_quiver_hyperedges(quiver)):
-        he_nodes = [u for u in he.get("nodes", ()) if u in pos]
-        if len(he_nodes) < 2:
-            continue
-        cx = sum(pos[u][0] for u in he_nodes) / len(he_nodes)
-        cy = sum(pos[u][1] for u in he_nodes) / len(he_nodes)
-        if he_idx > 0:
-            cx += 0.12 * scale * ((he_idx % 3) - 1)
-            cy += 0.12 * scale * (((he_idx // 3) % 3) - 1)
-        if any(
-            abs(cx - px) < 0.08 * scale and abs(cy - py) < 0.08 * scale
-            for px, py in pos.values()
-        ):
-            cy += 0.35 * scale
-        cx_r, cy_r = round(cx, 3), round(cy, 3)
+    for he_idx, he, he_nodes, cx_r, cy_r in resolved_hyperedges:
         mult_he = int(he.get("multiplicity", 1))
         hub_lbl = (
             f", label=above:{{$\\scriptstyle {mult_he}$}}"
@@ -2210,6 +2316,8 @@ def _export_quiver_tikz(
     if fh > 0:
         noun = "free hyper" if fh == 1 else "free hypers"
         if pos:
+            # Offset decoupled free-hyper text 0.6 * scale past the rightmost
+            # node so it clears node rims and right-hand node labels.
             max_x = max(coords[0] for coords in pos.values())
             lines.append(
                 f"    \\node[right] at ({round(max_x + 0.6 * scale, 3)}, 0.0) "

@@ -8,8 +8,8 @@ $$
 \mathcal{M}_C(Q_0) = \bigsqcup_{\mathcal{L} \in \mathcal{P}(\mathcal{M}_C(Q_0))} \mathcal{L} \, , \qquad \mathcal{L}_1 \le \mathcal{L}_2 \iff \mathcal{L}_1 \subset \overline{\mathcal{L}}_2 \, , \tag{1}
 $$
 
-by subtracting minimal untwisted affine Dynkin and Kleinian slices (`QuiverSubtraction`, solid edges) together with optional hyperkähler quotient leg templates (`quotients=...`, dashed edges). Moving down a `HasseDiagram` reduces $\dim_{\mathbb{H}}\mathcal{M}_C$ while changing $\dim_{\mathbb{H}}\mathcal{M}_H$ in general.
-2. **Relevant Mass / FI RG Flow DAG Between Distinct Theories --- [`DeformerDiagram`](../reference/diagrams.md#mqtools.DeformerDiagram)** (constructed via [`mq.deformation_diagram`](../reference/diagrams.md#mqtools.deformation_diagram) or [`mq.deformer_diagram`](../reference/diagrams.md#mqtools.deformer_diagram), including optional `unit_ranks` finite template selection): Applies single-step scaled finite and affine Dynkin template subtractions $m \cdot T$ rebalanced with $\mathfrak{u}(m)$ (`QuiverDeformer`) over connected, `"Good"`, non-scaled-affine daughter quivers while enforcing $\Delta \dim_{\mathbb{H}} \mathcal{M}_H(Q) = 0$ (`check_hb=True`), mapping out renormalization-group flows between *distinct* SCFTs.
+by subtracting `"Good"` elementary symplectic slices (`QuiverSubtraction`, solid edges: either untwisted affine Dynkin quivers $\mathfrak{g}^{(1)}$ with $e_i = 0$ or two-node multi-edge Kleinian surface quivers $\mathfrak{u}(1) \stackrel{k}{=} \mathfrak{u}(1)$ with $k \ge 3$ and $e = k - 2 \ge 1 > 0$, labeled $A_{k-1}$ after $\mathbb{C}^2 / \mathbb{Z}_k$ rather than the finite $A_{k-1}$ Dynkin quiver) together with optional hyperkähler quotient leg templates (`quotients=...`, dashed edges). Moving down a `HasseDiagram` reduces $\dim_{\mathbb{H}}\mathcal{M}_C$ while changing $\dim_{\mathbb{H}}\mathcal{M}_H$ in general.
+2. **Relevant Mass / FI RG Flow DAG Between Distinct Theories --- [`DeformerDiagram`](../reference/diagrams.md#mqtools.DeformerDiagram)** (constructed via [`mq.deformation_diagram`](../reference/diagrams.md#mqtools.deformation_diagram) or [`mq.deformer_diagram`](../reference/diagrams.md#mqtools.deformer_diagram), including optional `unit_ranks` finite template selection): Turning on $\sum_{i \in \mathcal{A}} \zeta_i N_i = 0$ permits subtracting non-good finite quiver templates $m \cdot T$ (such as finite $A_2 = (1)-(1)$, $A_3$, or $D_4$, together with optional affine templates) rebalanced with $\mathfrak{u}(m)$ (`QuiverDeformer`) over connected, `"Good"`, non-scaled-affine daughter quivers while enforcing $\Delta \dim_{\mathbb{H}} \mathcal{M}_H(Q) = 0$ (`check_hb=True`), mapping out renormalization-group flows between *distinct* SCFTs.
 
 ---
 
@@ -17,7 +17,7 @@ by subtracting minimal untwisted affine Dynkin and Kleinian slices (`QuiverSubtr
 
 ### 1.1 Symplectic Leaf Stratification of $T[\mathrm{SU}(4)]$
 
-Calling [`mq.hasse_diagram`](../reference/diagrams.md#mqtools.hasse_diagram) on $T[\mathrm{SU}(4)]$ stratifies its 6-quaternionic-dimensional Coulomb branch $\mathcal{N}_{\mathfrak{sl}_4}$ into five symplectic leaves `Q0` through `Q4` connected by elementary Kraft--Procesi slice transitions (`A3`, `A1^(1)`, `A1^(1)`, `A3^(1)`), deduplicating daughter quivers via Weisfeiler--Lehman hashes and VF2 graph isomorphism.
+Calling [`mq.hasse_diagram`](../reference/diagrams.md#mqtools.hasse_diagram) on $T[\mathrm{SU}(4)]$ stratifies its 6-quaternionic-dimensional Coulomb branch $\mathcal{N}_{\mathfrak{sl}_4}$ into five symplectic leaves `Q0` through `Q4` connected by elementary Kraft--Procesi slice transitions (`A3` from the `"Good"` multi-edge Kleinian subquiver $\mathfrak{u}(1) \stackrel{4}{=} \mathfrak{u}(1)$ on unframed $T[\mathrm{SU}(4)]$, followed by `A1^(1)`, `A1^(1)`, and `A3^(1)`), deduplicating daughter quivers via Weisfeiler--Lehman hashes and VF2 graph isomorphism.
 
 ```python
 import mqtools as mq
@@ -38,7 +38,7 @@ Leaf dimensions: {'Q0': 6, 'Q1': 5, 'Q2': 4, 'Q3': 3, 'Q4': 0}
   Q3 -> Q4: slice=A3^(1) (solid)
 ```
 
-![Coulomb Branch Hasse Diagram of T[SU(3)]](../assets/images/hasse_and_deformation_diagrams.png)
+![Coulomb Branch Hasse Diagram of T[SU(4)] and FI Deformation Diagram](../assets/images/hasse_and_deformation_diagrams.png)
 
 ### 1.2 Non-Simply-Laced & Depth-Truncated Stratifications
 

@@ -46,7 +46,7 @@ where $k \in \frac{1}{2}\mathbb{Z}_{\ge 0}$ denotes the $\mathrm{SU}(2)_R$ spin 
 - **`double_charge`** (`bool`, default `False`): Whether exponents of `grading_var` record doubled $R$-charges $2\Delta$ rather than $\Delta$.
 - **`decompositions`** (`list | dict | None`, default `None`): Optional cached Lie algebra character decompositions (`{degree: RepSum}`) indexed by $t$-degree.
 - **`algebra`** (`str | None`, default `None`): Canonical Cartan--Killing global symmetry label (e.g., `"A2"`, `"E6 + U1"`) attached to the series.
-- **`slansky`** (`bool`, default `False`): Whether Dynkin weight labels or simple-root fugacities follow Slansky ordering rather than Bourbaki ordering.
+- **`slansky`** (`bool`, default `False`): Whether Dynkin weight labels or fundamental-weight fugacities follow Slansky ordering rather than Bourbaki ordering.
 
 ```python
 import mqtools as mq
@@ -80,7 +80,7 @@ Fugacities: (z,) | Branch: coulomb
 | `double_charge` | `bool` | `True` when `grading_var` exponents correspond to doubled $R$-charges $2\Delta$. |
 | `decompositions` | `dict[int, Any] \| list \| None` | Cached character decompositions per $t$-degree populated by `decompose()`, or `None`. |
 | `algebra` | `str \| None` | Canonical Lie algebra string associated with the series, or `None`. |
-| `slansky` | `bool` | `True` when Dynkin labels or simple-root fugacities follow Slansky ordering. |
+| `slansky` | `bool` | `True` when Dynkin labels or fundamental-weight fugacities follow Slansky ordering. |
 | `hs[k]` | `int \| sp.Expr` | Coefficient $c_k(\mathbf{z})$ at $t^k$ for integer, float, or `sp.Rational` degree $k$ (Taylor-expanding rational functions on demand). |
 | `hs[a:b]` | `list[int \| sp.Expr]` | Dense list of integer-degree coefficients $[c_a, c_{a+1}, \dots, c_{b-1}]$. |
 | `+`, `-`, `*`, `/`, `**` | `SeriesResult` | Algebraic operations with scalars, SymPy expressions, or other `SeriesResult` objects, aligning symbol names across operands. |
@@ -616,7 +616,7 @@ SeriesResult.identify_algebra(
 ) -> Any
 ```
 
-Identify the infrared global symmetry Lie algebra $\mathfrak{g}_F$ from the spin-$1$ moment-map character (`self[1]`, or `self[2]` when `self.double_charge=True`, after factoring out any decoupled spin-$1/2$ free hypermultiplets) and construct an [`AlgebraMatch`](lie_algebras.md#mqtools.AlgebraMatch) mapping topological or flavor fugacities onto standard simple-root coordinates $(y_1, \dots, y_r)$.
+Identify the infrared global symmetry Lie algebra $\mathfrak{g}_F$ from the spin-$1$ moment-map character (`self[1]`, or `self[2]` when `self.double_charge=True`, after factoring out any decoupled spin-$1/2$ free hypermultiplets) and construct an [`AlgebraMatch`](lie_algebras.md#mqtools.AlgebraMatch) mapping topological or flavor fugacities onto fundamental-weight fugacities $(y_1, \dots, y_r)$.
 
 ```python
 import mqtools as mq
@@ -716,7 +716,7 @@ SeriesResult.decompose_series_characters(
 ) -> SeriesResult | list
 ```
 
-Decompose each $t^k$ coefficient of a refined series into irreducible representations of `algebra` (rewriting topological fugacities into simple-root coordinates first when needed; `decompose_characters`, `character_decomposition`, and `decompose_series_characters` are exact aliases). When `as_list=False`, returns a symbolic `SeriesResult` in `chi(G,[...])` symbols with `RepSum` objects stored in `self.decompositions`; raises `ValueError` if `algebra` is `None` and cannot be identified.
+Decompose each $t^k$ coefficient of a refined series into irreducible representations of `algebra` (rewriting topological fugacities into the fundamental-weight basis first when needed; `decompose_characters`, `character_decomposition`, and `decompose_series_characters` are exact aliases). When `as_list=False`, returns a symbolic `SeriesResult` in `chi(G,[...])` symbols with `RepSum` objects stored in `self.decompositions`; raises `ValueError` if `algebra` is `None` and cannot be identified.
 
 ```python
 import mqtools as mq

@@ -357,14 +357,16 @@ def _group_isomorphic_branches_graph(
         return match_base
 
     def edge_match(e1: dict[str, Any], e2: dict[str, Any]) -> bool:
-        """Compare two NetworkX edge attribute dicts for weight equality.
+        """Compare canonicalized `_to_directed_charge_graph` edge descriptors.
 
         Args:
-            e1 (dict[str, Any]): First edge attribute dictionary.
-            e2 (dict[str, Any]): Second edge attribute dictionary.
+            e1 (dict[str, Any]): First directed edge attribute dictionary.
+            e2 (dict[str, Any]): Second directed edge attribute dictionary.
 
         Returns:
-            bool: True if both edges have identical multiplicity weights.
+            bool: True if both edges carry identical canonicalized `"weight"`
+            descriptors (`(mult, q_src, q_dst)` charge triples, self-loop
+            representation tuples, or hyperedge slot tags).
         """
         return e1.get("weight", 1) == e2.get("weight", 1)
 

@@ -215,7 +215,7 @@ db.add(
     wreathed_hs=w_d4,
     algebra="G2",
     order=3,
-    arxiv="2007.0001",
+    arxiv="2005.05273",
     category="wreathed_affine",
 )
 q_os = mq.Quiver(

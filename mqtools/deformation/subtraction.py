@@ -705,7 +705,7 @@ class QuiverSubtraction(BaseDeformer):
             for i in remaining_nodes
         }
 
-        # 4. Connect rebalancing node to restore excess
+        # 3. Connect rebalancing node to restore excess
         self._rebalance(
             result,
             remaining_nodes,

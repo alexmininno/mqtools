@@ -50,12 +50,6 @@ def compute_connection(quiver: Quiver) -> int:
         for node_idx in component:
             quiver.graph.nodes[node_idx]["data"].cluster = str(cluster_id)
         cluster_id += 1
-    # Store ncc on the object?
-    # Original code did self.ncc = cluster_id.
-    # We can attach it dynamically or return it.
-    # For compatibility, let's attach validation logic elsewhere
-    # or assume the user handles it.
-    # But for now, we'll return the number of connected components.
     return cluster_id
 
 
@@ -1154,6 +1148,53 @@ def _decompose_direct_product_orbits(
     return None
 
 
+def _has_wreath_blocks(
+    orb: tuple[int, ...],
+    img: set[tuple[tuple[int, ...], ...]],
+    a_wr: int,
+    b_wr: int,
+) -> bool:
+    """Verify that `img` preserves `b_wr` intra-block cliques of size `a_wr`.
+
+    Checks that single transpositions `(u, v)` in `img` partition `orb` into
+    `b_wr` connected components of size `a_wr` and that every permutation in
+    `img` maps blocks to blocks, embedding `img` injectively into
+    `S_{a_wr} wr S_{b_wr}`.
+
+    Args:
+        orb (tuple[int, ...]): Faithful transitive orbit of size `a_wr * b_wr`.
+        img (set[tuple[tuple[int, ...], ...]]): Cycle-tuple projections of
+            group elements onto `orb`.
+        a_wr (int): Base symmetric group degree (`>= 2`).
+        b_wr (int): Top symmetric group degree (`>= 2`).
+
+    Returns:
+        bool: `True` if `orb` carries an `img`-invariant block system generated
+        by intra-block transpositions, `False` otherwise.
+    """
+    if len(orb) != a_wr * b_wr:
+        return False
+    trans_g = nx.Graph()
+    trans_g.add_nodes_from(orb)
+    for g_o in img:
+        if len(g_o) == 1 and len(g_o[0]) == 2:
+            trans_g.add_edge(g_o[0][0], g_o[0][1])
+    blocks = [frozenset(comp) for comp in nx.connected_components(trans_g)]
+    if len(blocks) != b_wr or any(len(blk) != a_wr for blk in blocks):
+        return False
+    block_set = set(blocks)
+    for g_o in img:
+        perm: dict[int, int] = {}
+        for cyc in g_o:
+            c_len = len(cyc)
+            for idx, u_pt in enumerate(cyc):
+                perm[u_pt] = cyc[(idx + 1) % c_len]
+        for blk in blocks:
+            if frozenset(perm.get(x, x) for x in blk) not in block_set:
+                return False
+    return True
+
+
 def _identify_finite_group(elements: list[list[tuple[int, ...]]]) -> str:
     """Identify the isomorphism class of a finite permutation group.
 
@@ -1189,7 +1230,9 @@ def _identify_finite_group(elements: list[list[tuple[int, ...]]]) -> str:
         return _identify_abelian_group(order, elem_orders)
 
     orbits = _moved_orbits(elements)
-    faithful_orbits: list[tuple[int, set[tuple[tuple[int, ...], ...]]]] = []
+    faithful_orbits: list[
+        tuple[int, tuple[int, ...], set[tuple[tuple[int, ...], ...]]]
+    ] = []
     for orb in orbits:
         orb_set = set(orb)
         img = {
@@ -1197,9 +1240,9 @@ def _identify_finite_group(elements: list[list[tuple[int, ...]]]) -> str:
             for g in elements
         }
         if len(img) == order:
-            faithful_orbits.append((len(orb), img))
+            faithful_orbits.append((len(orb), orb, img))
 
-    for deg, img in faithful_orbits:
+    for deg, _orb, img in faithful_orbits:
         if deg >= 3:
             fact = math.factorial(deg)
             if order == fact:
@@ -1351,20 +1394,31 @@ def _identify_finite_group(elements: list[list[tuple[int, ...]]]) -> str:
     ):
         return "S4 x Z2"
 
-    if faithful_orbits:
-        min_deg = faithful_orbits[0][0]
-        if order == 72 and min_deg == 6 and max_ord == 6:
+    # Wreath products G ~= S_a wr S_b acting faithfully on an orbit of size
+    # a * b: preserving b intra-block cliques of size a embeds G injectively
+    # into S_a wr S_b, so |G| == (a!)^b * b! establishes G ~= S_a wr S_b (in
+    # S_6, index-10 subgroups of order 72 with max element order 6 are also
+    # S3 wr Z2 under the outer automorphism of S_6).
+    for deg, orb, img in faithful_orbits:
+        if order == 72 and deg == 6 and max_ord == 6:
             return "S3 wr Z2"
-        if min_deg % 2 == 0:
-            n_wr = min_deg // 2
-            if n_wr >= 4 and order == (2**n_wr) * math.factorial(n_wr):
+        if deg % 2 == 0:
+            n_wr = deg // 2
+            if (
+                n_wr >= 4
+                and order == (2**n_wr) * math.factorial(n_wr)
+                and _has_wreath_blocks(orb, img, 2, n_wr)
+            ):
                 return f"Z2 wr S{n_wr}"
-        for b_wr in range(2, min_deg // 3 + 1):
-            if min_deg % b_wr == 0:
-                a_wr = min_deg // b_wr
-                if a_wr >= 3 and order == (
-                    math.factorial(a_wr) ** b_wr
-                ) * math.factorial(b_wr):
+        for b_wr in range(2, deg // 3 + 1):
+            if deg % b_wr == 0:
+                a_wr = deg // b_wr
+                if (
+                    a_wr >= 3
+                    and order
+                    == (math.factorial(a_wr) ** b_wr) * math.factorial(b_wr)
+                    and _has_wreath_blocks(orb, img, a_wr, b_wr)
+                ):
                     return f"S{a_wr} wr S{b_wr}"
 
     return f"G(|G|={order})"

@@ -40,6 +40,10 @@ class BaseQuotientSubtraction(BaseDeformer):
     Args:
         quiver (Quiver): The parent quiver from which the quotient
             structure is subtracted.
+        rebalancing_mode (str, optional): Rebalancing node convention
+            (`"unitary"` or `"orthosymplectic"`). Defaults to `"unitary"`.
+        warn (bool, optional): If `True`, emit diagnostic `MqtoolsWarning`
+            notices on rebalancing discrepancies. Defaults to `True`.
     """
 
     def _match_quotient_subgraph(self, template: Quiver) -> Generator[dict]:
@@ -928,6 +932,10 @@ class UnitaryQuotientSubtraction(BaseQuotientSubtraction):
     Args:
         quiver (Quiver): The parent quiver from which the quotient
             structure is subtracted.
+        rebalancing_mode (str, optional): Rebalancing node convention
+            (`"unitary"` or `"orthosymplectic"`). Defaults to `"unitary"`.
+        warn (bool, optional): If `True`, emit diagnostic `MqtoolsWarning`
+            notices on rebalancing discrepancies. Defaults to `True`.
     """
 
     def _rebalance(
@@ -999,8 +1007,11 @@ class ClassicalQuotientSubtraction(BaseQuotientSubtraction):
     Args:
         quiver (Quiver): The parent quiver from which the quotient
             structure is subtracted.
-        target_graph_type (str | None): The algebraic type of the resulting
-            graph (defaults to `"D"` for `"USp"` and `"C"` for `"SO"`).
+        target_graph_type (str | None, optional): The algebraic type of the
+            resulting graph (defaults to `"D"` for `"USp"` and `"C"` for
+            `"SO"`).
+        subtraction_type (str, optional): Classical family subtracted (`"SO"`
+            or `"USp"`). Defaults to `"SO"`.
     """
 
     @staticmethod
@@ -1216,6 +1227,10 @@ class OrthosymplecticQuotientSubtraction(BaseQuotientSubtraction):
     Args:
         quiver (Quiver): The parent quiver from which the quotient
             structure is subtracted.
+        rebalancing_mode (str, optional): Rebalancing node convention
+            (`"unitary"` or `"orthosymplectic"`). Defaults to `"unitary"`.
+        warn (bool, optional): If `True`, emit diagnostic `MqtoolsWarning`
+            notices on odd-deficit `USp(2)` rebalancing. Defaults to `True`.
     """
 
     def _rebalance(

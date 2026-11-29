@@ -1921,6 +1921,10 @@ class CoreQuiver:
                         u, {"mult": m, "q": q_val, "rep": r_val}
                     )
                 return self
+            # Standard 2-node edges between self-dual algebras (SO, O, USp, G2,
+            # F4, E7, E8) encode half-hypermultiplets on pseudoreal/real pairs;
+            # explicit `matter="full"` (or `"half"`) must therefore be stored
+            # as a 2-leg hyperedge to avoid doubling/halving ambiguity.
             both_self_dual = (
                 u != v
                 and u in self.graph

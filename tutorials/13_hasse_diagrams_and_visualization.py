@@ -25,6 +25,9 @@
 # 20-vertex star quivers.
 
 # %%
+import tempfile
+from pathlib import Path
+
 import matplotlib.pyplot as plt
 
 import mqtools as mq
@@ -335,12 +338,14 @@ dd_e6  # noqa: B018
 # ## 9. Hierarchical Versus Dimension-Stratified Diagram Rendering
 #
 # Both `HasseDiagram.plot(...)` and `DeformerDiagram.plot(...)` offer
-# `layout="hierarchical"` (uniform vertical spacing by DAG depth) and
-# `layout="dimension"` (vertical height proportional to
+# `layout="hierarchical"` (uniform vertical spacing by DAG depth),
+# `layout="dimension"` / `"dim_cb"` (vertical height proportional to
 # $\dim_{\mathbb{H}}\mathcal{M}_C(Q_k)$, so every arrow drop reflects
-# $\Delta\dim_{\mathbb{H}}\mathcal{M}_C$). Setting `draw_quivers=True` with
-# compact `quiver_node_size` and `quiver_font_size` embeds quiver thumbnails
-# inside each poset vertex.
+# $\Delta\dim_{\mathbb{H}}\mathcal{M}_C$), and `layout="dim_hb"` (stratifying
+# vertically by $\dim_{\mathbb{H}}\mathcal{M}_H(Q_k)$ when `check_hb=False` or
+# across Kraft--Procesi leaves). Setting `draw_quivers=True` with compact
+# `quiver_node_size` and `quiver_font_size` embeds quiver callout cards at each
+# poset vertex.
 
 # %%
 hd_su6.plot(
@@ -366,20 +371,28 @@ dd_e6.plot(
     title="2*E6^(1) Deformation Diagram Stratified by dim_CB",
     figsize=(10.5, 7.0),
 )
+dd_t4_all.plot(
+    layout="dim_hb",
+    draw_quivers=False,
+    node_size=500,
+    title="Sicilian T_4 Depth-1 Transitions Stratified by dim_HB",
+    figsize=(8.6, 6.2),
+)
 print(
     f"Rendered stratified diagrams: sl(6) ({len(cb_strata)} levels), "
     f"T_4 ({len(hd_t4)} leaves), 2*E6^(1) ({len(cb_values)} levels)"
 )
 
 # %% [markdown]
-# ## 10. Grid Theory Galleries, Spine Plots, and Diagram TikZ Export
+# ## 10. Grid Theory Galleries, Spine Plots, Persistence, and TikZ Export
 #
 # For multi-legged diagrams, `plot_theory_gallery(cols=..., node_size=...)`
 # displays every deduplicated quiver $Q_0, Q_1, \dots$ in a subplot grid, while
 # `plot_spines(..., side_by_side=True)` and `mq.interactive_spine_plot(...)`
-# isolate maximal root-to-leaf decay chains. Calling `.to_tikz(layout=...)` on
-# either `HasseDiagram` or `DeformerDiagram` exports the poset as standalone
-# LaTeX `tikzpicture` code.
+# isolate maximal root-to-leaf decay chains. Both `HasseDiagram` and
+# `DeformerDiagram` persist to `.mqdb` / `.json` archives via `.save(...)` and
+# reload via `mq.load(...)`, and `.to_tikz(layout=...)` exports the poset as
+# standalone LaTeX `tikzpicture` code.
 
 # %%
 hd_t4.plot_theory_gallery(
@@ -409,9 +422,15 @@ mq.interactive_spine_plot(
 )
 
 tikz_hd_t4 = hd_t4.to_tikz(layout="dimension")
-tikz_dd_e6 = dd_e6.to_tikz(layout="dimension")
+tikz_dd_e6 = dd_e6.to_tikz(layout="dim_hb")
+with tempfile.TemporaryDirectory() as tmpdir:
+    hd_path = Path(tmpdir) / "hd_t4.mqdb"
+    hd_t4.save(hd_path)
+    hd_t4_reloaded = mq.load(hd_path)
+
 print(
     f"Diagram TikZ exports: T_4 ({len(tikz_hd_t4.splitlines())} lines), "
-    f"2*E6^(1) ({len(tikz_dd_e6.splitlines())} lines)"
+    f"2*E6^(1) ({len(tikz_dd_e6.splitlines())} lines) | "
+    f"reloaded theories={len(hd_t4_reloaded)}"
 )
 hd_e8_usp  # noqa: B018

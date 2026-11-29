@@ -252,6 +252,9 @@ def _largest_gap_midpoint(
         )
         gap = a2 - a1
         mid = (a1 + 0.5 * gap) % (2.0 * math.pi)
+        # Penalize gap midpoints within ~37 deg (0.65 rad) of a non-adjacent
+        # node closer than 4.2 node radii, and add a +0.08 upward tie-breaker
+        # (`cos(mid - pi/2)`) favoring +90 deg (top) on symmetric gaps.
         penalty = 0.0
         for ang_w, dist_px in nearby_obstacles:
             adiff = _angular_diff(mid, ang_w)
@@ -404,6 +407,9 @@ def _draw_self_loop(
     from .physics import _unpack_self_loop_channels
 
     x_u, y_u = float(pos_xy[0]), float(pos_xy[1])
+    # Physical-point ring geometry: `d_center - r_loop = 0.53 * r_node` keeps
+    # the inner loop arc outside the marker center, while clipping at
+    # `r_clip = 0.95 * r_node` terminates the stroke cleanly inside the rim.
     r_node = max(0.5 * math.sqrt(max(float(node_area), 16.0)), 2.0)
     r_loop = 0.62 * scale * r_node
     d_center = (0.53 + 0.62 * scale) * r_node
@@ -585,6 +591,8 @@ def _expand_axes_for_self_loops(
             + pad_pt
         )
 
+        # Cap fractional viewport reserve at 0.42 (< 0.5) so `1 - a_side` stays
+        # bounded away from zero even on narrow subplots.
         a_l = min((ext_left_pt * dpi / 72.0) / w_px, 0.42)
         a_r = min((ext_right_pt * dpi / 72.0) / w_px, 0.42)
         a_b = min((ext_bot_pt * dpi / 72.0) / h_px, 0.42)
@@ -592,6 +600,8 @@ def _expand_axes_for_self_loops(
         x_reqs.append((float(xu), a_l, a_r))
         y_reqs.append((float(yu), a_b, a_t))
 
+    # Two fixed-point passes couple opposite-side expansions (`x0` <-> `x1`,
+    # `y0` <-> `y1`) so widening one margin preserves the opposite reserve.
     for _ in range(2):
         for xu, a_l, a_r in x_reqs:
             if xu - x0 < a_l * (x1 - x0):
@@ -807,7 +817,7 @@ def _resolve_node_sizes(
 
 
 def plot_quiver(
-    quiver: Quiver | str,
+    quiver: Quiver | str | Mapping[str, Any],
     ax: Any = None,
     layout: str | dict[int, tuple[float, float]] = "auto",
     label: str = "N",
@@ -850,8 +860,8 @@ def plot_quiver(
     (combine with `label="index"` or `label="count"` to inspect endpoint IDs).
 
     Args:
-        quiver (Quiver | str): Quiver instance or linear quiver string to
-            visualize.
+        quiver (Quiver | str | Mapping[str, Any]): Quiver instance, linear
+            quiver string, or serialized quiver dictionary to visualize.
         ax (Any, optional): Target Matplotlib `Axes`. If a string is passed
             positionally, it is interpreted as `label` for backward
             compatibility. Defaults to None.
@@ -919,7 +929,7 @@ def plot_quiver(
         Figure | None: The Matplotlib `Figure` if `return_fig=True`, else
         None.
     """
-    if isinstance(quiver, (str, dict)):
+    if isinstance(quiver, (str, Mapping)):
         from .quiver import Quiver as _Quiver
 
         quiver = _Quiver(quiver)
@@ -1120,15 +1130,25 @@ def plot_quiver(
         elif e_coll is not None:
             e_coll.set_zorder(1)
 
-    for he_idx, he in enumerate(getattr(quiver, "hyperedges", [])):
+    hyperedges_list = getattr(quiver, "hyperedges", [])
+    if hyperedges_list and pos:
+        xs_pos = [pt[0] for pt in pos.values()]
+        ys_pos = [pt[1] for pt in pos.values()]
+        raw_span = max(max(xs_pos) - min(xs_pos), max(ys_pos) - min(ys_pos))
+        # Scale multi-hyperedge 3x3 hub jitter proportionally to the layout
+        # bounding-box span (defaulting to 1.0 on single-point layouts).
+        he_jitter = 0.015 * (raw_span if raw_span > 1e-6 else 1.0)
+    else:
+        he_jitter = 0.015
+    for he_idx, he in enumerate(hyperedges_list):
         he_pts = [pos[u] for u in he.get("nodes", ()) if u in pos]
         if len(he_pts) < 2:
             continue
         cx = sum(pt[0] for pt in he_pts) / len(he_pts)
         cy = sum(pt[1] for pt in he_pts) / len(he_pts)
         if he_idx > 0:
-            cx += 0.015 * ((he_idx % 3) - 1)
-            cy += 0.015 * (((he_idx // 3) % 3) - 1)
+            cx += he_jitter * ((he_idx % 3) - 1)
+            cy += he_jitter * (((he_idx // 3) % 3) - 1)
         ls_he = "--" if he.get("matter") == "half" else "-"
         for px, py in he_pts:
             ax.plot(
@@ -1239,12 +1259,26 @@ def plot_quiver(
             else:
                 non_deg_labels[(u_e, v_e)] = lbl_val
         if non_deg_labels:
+            elbl_bbox: dict[str, Any] = (
+                {
+                    "boxstyle": "round,pad=0.06",
+                    "ec": "none",
+                    "fc": (1.0, 1.0, 1.0, 0.88),
+                }
+                if font_size < 9
+                else {
+                    "boxstyle": "round,pad=0.2",
+                    "ec": (1.0, 1.0, 1.0),
+                    "fc": (1.0, 1.0, 1.0),
+                }
+            )
             elbl_artists = nx.draw_networkx_edge_labels(
                 quiver.graph,
                 pos,
                 edge_labels=non_deg_labels,
                 ax=ax,
                 font_size=font_size,
+                bbox=elbl_bbox,
             )
             for txt in elbl_artists.values():
                 txt.set_zorder(4)
@@ -1377,7 +1411,10 @@ def _build_legend_handles(
 
 
 def plot_quivers(
-    quivers: Iterable[Quiver | str] | Mapping[str, Quiver | str],
+    quivers: (
+        Iterable[Quiver | str | Mapping[str, Any]]
+        | Mapping[str, Quiver | str | Mapping[str, Any]]
+    ),
     titles: Sequence[str | None] | None = None,
     cols: int | None = None,
     layout: (
@@ -1418,8 +1455,8 @@ def plot_quivers(
     one shared legend is placed below the grid.
 
     Args:
-        quivers (Iterable[Quiver | str] | Mapping[str, Quiver | str]): Ordered
-            collection of `Quiver` instances or linear quiver strings, or a
+        quivers (Iterable | Mapping): Ordered collection of `Quiver` instances,
+            linear quiver strings, or serialized quiver dictionaries, or a
             `{panel_title: quiver}` mapping whose keys populate subplot titles
             when `titles` is None.
         titles (Sequence[str | None] | None, optional): Explicit per-panel
@@ -1499,10 +1536,16 @@ def plot_quivers(
         node_color, alpha_val
     )
 
-    if isinstance(quivers, Mapping):
+    is_single_dict = (
+        isinstance(quivers, Mapping)
+        and "nodes" in quivers
+        and isinstance(quivers.get("nodes"), Sequence)
+        and not isinstance(quivers.get("nodes"), (str, bytes))
+    )
+    if isinstance(quivers, Mapping) and not is_single_dict:
         default_titles: list[str | None] = [str(k) for k in quivers]
         raw_items = list(quivers.values())
-    elif isinstance(quivers, str):
+    elif isinstance(quivers, (str, Mapping)):
         default_titles = [None]
         raw_items = [quivers]
     else:
@@ -1510,7 +1553,8 @@ def plot_quivers(
         default_titles = [None] * len(raw_items)
 
     quiver_objs: list[Quiver] = [
-        _Quiver(item) if isinstance(item, str) else item for item in raw_items
+        _Quiver(item) if isinstance(item, (str, Mapping)) else item
+        for item in raw_items
     ]
     n_panels = len(quiver_objs)
 

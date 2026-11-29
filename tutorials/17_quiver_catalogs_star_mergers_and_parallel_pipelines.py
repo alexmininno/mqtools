@@ -48,8 +48,7 @@ for alg_label in ("D4", "E6", "B3", "C3", "F4", "G2"):
     q_aff = mq.affine_dynkin_quiver(alg_label)
     h_dual = mq.dual_coxeter_number(alg_label)
     dim_g = mq.dim_of(alg_label)
-    ord_eval = 2 if alg_label in ("F4", "G2") else 1
-    hs_cb = q_aff.coulomb_hs(order=ord_eval, refined=False)
+    hs_cb = q_aff.coulomb_hs(order=1, refined=False)
     print(
         f"{alg_label}^(1): nodes={q_aff.n}, dim_CB={q_aff.dim_cb} "
         f"(h^v-1={h_dual - 1}), t^1={hs_cb.coeff(1)} (dim={dim_g})"

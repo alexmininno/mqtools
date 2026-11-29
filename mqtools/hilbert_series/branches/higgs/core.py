@@ -85,9 +85,13 @@ def hilbert_series_higgs_branch(
     gauge group using Weyl's integration formula. Gauge variables are
     eliminated sequentially via greedy minimum-degree variable elimination.
     When `wreathed`, `group`, or `generators` is supplied, delegates to
-    `hilbert_series_higgs_branch_wreathed`. If the quiver contains a
-    non-Lagrangian non-simply-laced bond or is not completely Higgsed, emits a
-    `UserWarning` and returns `None`.
+    `hilbert_series_higgs_branch_wreathed`. Non-simply-laced edges `(mult, q_u,
+    q_v)` with `|q_u| != |q_v|` attached to a non-abelian node (`N >= 2`) have
+    no 3d N=4 Lagrangian hypermultiplet representation (emitting an
+    `MqtoolsWarning` and returning `None`), whereas on abelian `U(1)` endpoints
+    `(mult, q_u, q_v)` is evaluated on the Higgs branch as a Lagrangian
+    hypermultiplet of charge `(q_u, -q_v)`. Quivers that are not completely
+    Higgsed likewise emit an `MqtoolsWarning` and return `None`.
 
     Args:
         quiver (Quiver): The quiver diagram `Q`.

@@ -130,7 +130,7 @@ Exposes `.get(algebra, n=None, k=1)`, `.get_an`..`.get_g2`, `.get_templates(rank
 import mqtools as mq
 
 aff = mq.AffineDynkinQuivers(rank_limit=6, algebra="E")
-q_e6 = aff["E6^(1)"].unframe()
+q_e6 = aff["E6^(1)"]
 print(aff.names, "E6^(1) unframed dim_CB:", q_e6.dim_cb)
 ```
 
@@ -848,13 +848,15 @@ Key methods and properties include `.enqueue(item)`, `.swap_layers() -> bool`, `
 - **`n_val`** (`int | None`, default `None`): Legacy keyword alias for `N`.
 
 ```python
+import tempfile
 import mqtools as mq
 
-with mq.DiskQueue(".", N=4, hb=1) as dq:
-    dq.enqueue(("seed_A", 0))
-    dq.enqueue(("seed_B", 0))
-    ready = dq.swap_layers()
-    print("Ready:", ready, "Batch:", dq.fetch_batch(2))
+with tempfile.TemporaryDirectory() as tmpdir:
+    with mq.DiskQueue(tmpdir, N=4, hb=1) as dq:
+        dq.enqueue(("seed_A", 0))
+        dq.enqueue(("seed_B", 0))
+        ready = dq.swap_layers()
+        print("Ready:", ready, "Batch:", dq.fetch_batch(2))
 ```
 
 ```text
@@ -1050,16 +1052,19 @@ Expand a list of star-shaped seed quivers at fixed quaternionic Higgs branch dim
 - **`str`**: Status summary reporting the processed state count and output JSON path.
 
 ```python
+from pathlib import Path
+import tempfile
 import mqtools as mq
 
 seed = mq.star_quiver([[1, 1, 1, 1], [1, 1, 1, 1], [2, 2]])
-status = mq.process_hb_seeds(1, [seed], 0, ".")
-loaded = mq.load_database_graph("dataquiver_hb1.json")
-print(status.strip(), "|", loaded)
+with tempfile.TemporaryDirectory() as tmpdir:
+    status = mq.process_hb_seeds(1, [seed], 0, tmpdir)
+    loaded = mq.load_database_graph(Path(tmpdir) / "dataquiver_hb1.json")
+print(status.split("Saved to")[0].strip(), "|", loaded)
 ```
 
 ```text
-HB=1: Processed 2 items. Saved to ./dataquiver_hb1.json. | DatabaseGraph(quivers=2, transitions=3)
+HB=1: Processed 2 items. | DatabaseGraph(quivers=2, transitions=3)
 ```
 
 ---
@@ -1145,12 +1150,16 @@ Execute an out-of-core layer-wise BFS quiver deformation pipeline coupling [`Dis
 - **[`DatabaseGraph`](#mqtools.DatabaseGraph)**: Populated transition graph of discovered star quivers and deformation edges.
 
 ```python
+from pathlib import Path
+import tempfile
 import mqtools as mq
 
 seed = mq.star_quiver([[1, 1, 1, 1], [1, 1, 1, 1], [2, 2]])
-g = mq.run_bfs_pipeline(
-    [seed], max_tunnel_depth=0, workers=1, output_file="bfs_out.json"
-)
+with tempfile.TemporaryDirectory() as tmpdir:
+    out_json = Path(tmpdir) / "bfs_out.json"
+    g = mq.run_bfs_pipeline(
+        [seed], max_tunnel_depth=0, workers=1, output_file=str(out_json)
+    )
 print(g, "CB dims:", [q.dim_cb for q in g.quiver_list()])
 ```
 
@@ -1182,13 +1191,16 @@ Serialize a `networkx.DiGraph` or [`DatabaseGraph`](#mqtools.DatabaseGraph) to `
 - **`str`**: Written filesystem path `filename`.
 
 ```python
-import os
+from pathlib import Path
+import tempfile
 import mqtools as mq
 
 g = mq.DatabaseGraph()
 g.add_quiver(mq.t_su(3))
-saved = mq.save_database_graph(g, "db_graph.json")
-print("Saved:", saved, "Exists:", os.path.exists(saved))
+with tempfile.TemporaryDirectory() as tmpdir:
+    out_json = Path(tmpdir) / "db_graph.json"
+    saved = mq.save_database_graph(g, str(out_json))
+    print("Saved:", Path(saved).name, "Exists:", Path(saved).is_file())
 ```
 
 ```text
@@ -1217,12 +1229,16 @@ Deserialize a [`DatabaseGraph`](#mqtools.DatabaseGraph) from a `.json`, `.mqdb`,
 - **[`DatabaseGraph`](#mqtools.DatabaseGraph)**: Reconstructed directed transition graph.
 
 ```python
+from pathlib import Path
+import tempfile
 import mqtools as mq
 
 g = mq.DatabaseGraph()
 g.add_quiver(mq.star_quiver([[1, 1, 1], [1, 1, 1], [1, 1, 1]]))
-mq.save_database_graph(g, "e6_graph.json")
-restored = mq.load_database_graph("e6_graph.json")
+with tempfile.TemporaryDirectory() as tmpdir:
+    out_json = Path(tmpdir) / "e6_graph.json"
+    mq.save_database_graph(g, str(out_json))
+    restored = mq.load_database_graph(out_json)
 print(restored, "Restored dim_CB:", restored.quiver_list()[0].dim_cb)
 ```
 
@@ -1252,13 +1268,17 @@ Read only the `"id"` strings of stored nodes from a JSON node-link database grap
 - **`set[str]`**: Set of visited Weisfeiler--Lehman quiver node identifiers.
 
 ```python
+from pathlib import Path
+import tempfile
 import mqtools as mq
 
 q = mq.t_su(3)
 g = mq.DatabaseGraph()
 qid = g.add_quiver(q)
-mq.save_database_graph(g, "visited.json")
-ids = mq.load_visited_ids("visited.json")
+with tempfile.TemporaryDirectory() as tmpdir:
+    out_json = Path(tmpdir) / "visited.json"
+    mq.save_database_graph(g, str(out_json))
+    ids = mq.load_visited_ids(str(out_json))
 print("Count:", len(ids), "Contains qid:", qid in ids)
 ```
 
