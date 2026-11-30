@@ -108,35 +108,41 @@ SU(4) star: nodes=8, dim_CB=17, status=Good
 O+(6) star: nodes=11, dim_CB=17, hub=O+(6), theta=+
 ```
 
-### 2.2 General Non-Class-$\mathcal{S}$ Star Quivers Versus Class-$\mathcal{S}$ Fixtures (`Quiver.star`)
+### 2.2 Unframed Class-$\mathcal{S}$ Versus Framed Star Quivers (`Quiver.star`)
 
-In an unframed Class-$\mathcal{S}$ unitary leg $\mathrm{U}(N_0) - \mathrm{U}(N_1) - \cdots - \mathrm{U}(N_m)$, the balance condition $2 N_j \le N_{j-1} + N_{j+1}$ enforces outward rank convexity $N_0 - N_1 \ge N_1 - N_2 \ge \cdots \ge N_m > 0$, allowing [`get_generating_partitions`](../reference/core.md#mqtools.get_generating_partitions) to invert each branch into an integer partition $\rho^{(a)} \vdash N_0$. Outside Class $\mathcal{S}$, [`Quiver.star`](../reference/quiver.md#mqtools.Quiver.star) constructs general star-shaped quivers `(center, legs)` with arbitrary outward gauge ranks or flavor framing along the branches: [`is_star_shaped`](../reference/core.md#mqtools.is_star_shaped) is `True` and [`get_legs_lengths`](../reference/core.md#mqtools.get_legs_lengths) extracts the sorted branch lengths, whereas `get_generating_partitions()` returns `[]` on framed stars whose legs do not come from $T_\rho[G]$ tails.
+Graph-theoretically, [`is_star_shaped`](../reference/core.md#mqtools.is_star_shaped) tests whether a quiver is a connected simply-laced tree with a single central branching vertex, and [`get_legs_lengths`](../reference/core.md#mqtools.get_legs_lengths) counts the vertices along each branch regardless of whether they are gauge or flavor. In an unframed `"Good"` unitary leg $\mathrm{U}(N_0) - \mathrm{U}(N_1) - \cdots - \mathrm{U}(N_m)$, the balance condition $2 N_j \le N_{j-1} + N_{j+1}$ enforces outward rank convexity $N_0 - N_1 \ge N_1 - N_2 \ge \cdots \ge N_m \ge 1$, so [`get_generating_partitions`](../reference/core.md#mqtools.get_generating_partitions) inverts every unframed Class-$\mathcal{S}$ branch into an integer partition $\rho^{(a)} \vdash N_0$ whether built from partitions via [`star_quiver`](../reference/core.md#mqtools.star_quiver) or from explicit node ranks via [`Quiver.star`](../reference/quiver.md#mqtools.Quiver.star). Outside unframed Class $\mathcal{S}$, [`Quiver.star`](../reference/quiver.md#mqtools.Quiver.star) also constructs framed star quivers `(center, legs)` whose branches combine gauge and flavor nodes (arising either from $T_\rho^\sigma$ legs with non-trivial $\sigma$ or from arbitrary flavor framing not associated with any partition).
 
 ```python
 import mqtools as mq
 
 q_cls = mq.star_quiver([[1, 1, 1, 1], [1, 1, 1, 1], [2, 1, 1]], "U")
+q_raw_cls = mq.Quiver.star(4, [[3, 2, 1], [3, 2, 1], [2, 1]])
 q_gen_u = mq.Quiver.star(3, [[4, "[5]"], [2, 1], [2, "[2]"], [1]])
 q_gen_os = mq.Quiver.star(
     "SO(6)",
     [["USp(6)", "[SO(10)]"], ["USp(2)", "SO(2)"], ["USp(2)", "SO(2)"]],
     graph_type="OS",
 )
+print(
+    f"Unframed rho (isomorphic={q_cls.is_isomorphic(q_raw_cls)}): "
+    f"{q_raw_cls.get_generating_partitions()}"
+)
 for lbl, q in [
     ("Class-S SU(4)", q_cls),
-    ("General U(3)", q_gen_u),
-    ("General SO(6)", q_gen_os),
+    ("Framed U(3)", q_gen_u),
+    ("Framed SO(6)", q_gen_os),
 ]:
     print(
         f"{lbl:<14}: {q.classify_quiver()} | star={q.is_star_shaped()} | "
-        f"legs={q.get_legs_lengths()} | parts={q.get_generating_partitions()}"
+        f"legs={q.get_legs_lengths()} | dims=({q.dim_cb}, {q.dim_hb})"
     )
 ```
 
 ```text
-Class-S SU(4) : Good | star=True | legs=[2, 3, 3] | parts=[[1, 1, 1, 1], [1, 1, 1, 1], [2, 1, 1]]
-General U(3)  : Good | star=True | legs=[1, 2, 2, 2] | parts=[]
-General SO(6) : Good | star=True | legs=[2, 2, 2] | parts=[]
+Unframed rho (isomorphic=True): [[1, 1, 1, 1], [1, 1, 1, 1], [2, 1, 1]]
+Class-S SU(4) : Good | star=True | legs=[2, 3, 3] | dims=(18, 2)
+Framed U(3)   : Good | star=True | legs=[1, 2, 2, 2] | dims=(13, 18)
+Framed SO(6)  : Good | star=True | legs=[2, 2, 2] | dims=(10, 20)
 ```
 
 ### 2.3 Exhaustive Star & Orbi-Instanton Catalogs (`star_quiver_database`, `e7_quiver_database`, `e8_quiver_database`)

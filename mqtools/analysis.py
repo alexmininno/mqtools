@@ -697,8 +697,9 @@ def get_generating_partitions(quiver: Quiver) -> list[list[int]]:
         not an unframed star-shaped quiver).
 
     Raises:
-        ValueError: If any leg of a star-shaped quiver has non-monotonic
-            increasing gauge ranks away from the central node.
+        ValueError: If `quiver` is an unframed star-shaped quiver whose central
+            algebra or outward leg ranks cannot be inverted to valid
+            `T_rho[G]` partitions.
     """
     if not is_star_shaped(quiver) or any(nd.is_flavor for nd in quiver.nodes):
         return []
@@ -754,24 +755,37 @@ def get_generating_partitions(quiver: Quiver) -> list[list[int]]:
         legs_paths.append(path)
 
     # Unitary (A-type)
-    if center_alg == "U":
+    if center_alg in ("U", "SU"):
         partitions = []
         for path in legs_paths:
-            ranks = [quiver.graph.nodes[n]["data"].N for n in path]
+            leg_nodes_data = [quiver.graph.nodes[n]["data"] for n in path]
+            if any(nd.algebra != "U" for nd in leg_nodes_data):
+                leg_desc = [nd.label for nd in leg_nodes_data]
+                raise ValueError(
+                    f"Non-unitary leg {leg_desc} outward from center node "
+                    f"{center} ({center_node.label}) cannot be inverted to a "
+                    "valid T_rho[SU(N)] partition."
+                )
+            ranks = [nd.N for nd in leg_nodes_data]
             rho = []
             prev_r = center_dim
             for r in ranks:
-                if prev_r < r:
+                if r <= 0 or prev_r <= r:
                     raise ValueError(
-                        "Non-monotonic leg ranks outward from center node "
-                        f"{center} (N={center_dim}): {ranks} cannot be "
-                        "inverted to a valid T_rho[SU(N)] partition."
+                        "Non-decreasing or plateau leg ranks outward from "
+                        f"center node {center} (N={center_dim}): {ranks} "
+                        "cannot be inverted to a valid T_rho[SU(N)] partition."
                     )
                 rho.append(prev_r - r)
                 prev_r = r
             rho.append(prev_r)
-            rho = [x for x in rho if x > 0]
-            partitions.append(sorted(rho, reverse=True))
+            if any(rho[i] < rho[i + 1] for i in range(len(rho) - 1)):
+                raise ValueError(
+                    f"Non-convex leg rank drops {rho} from ranks {ranks} "
+                    f"outward from center node {center} (N={center_dim}) "
+                    "cannot be inverted to a valid T_rho[SU(N)] partition."
+                )
+            partitions.append(rho)
         return partitions
 
     # Orthosymplectic (SO_even, USp, SO_odd, USp_prime)
@@ -806,23 +820,11 @@ def get_generating_partitions(quiver: Quiver) -> list[list[int]]:
             )
             forward_map.setdefault(seq, []).append(p)
     else:
-        # Fallback to rank differences
-        partitions = []
-        for path in legs_paths:
-            ranks = [quiver.graph.nodes[n]["data"].rank for n in path]
-            rho = []
-            prev_r = center_rank
-            for r in ranks:
-                if prev_r < r:
-                    raise ValueError(
-                        "Non-monotonic leg ranks outward from center node "
-                        f"{center} (rank={center_rank}): {ranks}."
-                    )
-                rho.append(prev_r - r)
-                prev_r = r
-            rho.append(prev_r)
-            partitions.append([x for x in rho if x > 0])
-        return partitions
+        raise ValueError(
+            f"Central node {center} ({center_node.label}) has algebra "
+            f"{center_alg!r}, which does not admit Gaiotto--Witten T_rho[G] "
+            "partition legs."
+        )
 
     partitions = []
     for path in legs_paths:
@@ -837,20 +839,11 @@ def get_generating_partitions(quiver: Quiver) -> list[list[int]]:
             best_p = max(forward_map[leg_seq])
             partitions.append(best_p)
         else:
-            # Fallback to rank differences
-            ranks = [quiver.graph.nodes[n]["data"].rank for n in path]
-            rho = []
-            prev_r = center_rank
-            for r in ranks:
-                if prev_r < r:
-                    raise ValueError(
-                        "Non-monotonic leg ranks outward from center node "
-                        f"{center} (rank={center_rank}): {ranks}."
-                    )
-                rho.append(prev_r - r)
-                prev_r = r
-            rho.append(prev_r)
-            partitions.append([x for x in rho if x > 0])
+            raise ValueError(
+                f"Orthosymplectic leg {leg_seq} outward from center node "
+                f"{center} ({center_node.label}) cannot be inverted to a "
+                "valid T_rho[G] partition."
+            )
 
     return partitions
 

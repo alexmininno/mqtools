@@ -259,22 +259,26 @@ mq.plot_quivers(
 star_so_even_e7  # noqa: B018
 
 # %% [markdown]
-# ## 5. Non-Class-$\mathcal{S}$ Star Quivers Versus Class-$\mathcal{S}$ Fixtures
+# ## 5. Unframed Class-$\mathcal{S}$ Versus Framed Star Quivers (`Quiver.star`)
 #
-# In an unframed unitary Class-$\mathcal{S}$ leg
+# Graph-theoretically, `is_star_shaped()` tests whether a quiver is a connected
+# simply-laced tree with a single central branching vertex, and
+# `get_legs_lengths()` counts the vertices along each branch regardless of
+# whether they are gauge or flavor. In an unframed `"Good"` unitary leg
 # $\mathrm{U}(N_0) - \mathrm{U}(N_1) - \cdots - \mathrm{U}(N_m)$, the balance
 # inequalities $2 N_j \le N_{j-1} + N_{j+1}$ force strict rank convexity
-# $N_0 - N_1 \ge N_1 - N_2 \ge \cdots \ge N_m > 0$, allowing
-# `get_generating_partitions()` to invert each leg into a partition $\rho_a$ of
-# $N_0$. Outside Class $\mathcal{S}$, `mq.Quiver.star(center, legs)` constructs
-# general star-shaped quivers whose legs carry flavor framing or non-monotonic
-# outward gauge ranks stabilized by fundamental matter: `is_star_shaped()`
-# remains `True` and `get_legs_lengths()` extracts the sorted branch lengths,
-# whereas `get_generating_partitions()` returns `[]` because framed or
-# non-partition legs do not arise from $T_\rho[G]$ tails.
+# $N_0 - N_1 \ge N_1 - N_2 \ge \cdots \ge N_m \ge 1$, so every unframed `"Good"`
+# unitary star realizes a Class-$\mathcal{S}$ puncture star whose partitions
+# $\rho_a \vdash N_0$ are inverted by `get_generating_partitions()` whether the
+# quiver is assembled from partitions via `star_quiver` or from explicit ranks
+# via `mq.Quiver.star(center, legs)`. Outside unframed Class $\mathcal{S}$,
+# `mq.Quiver.star` also builds framed star quivers whose branches combine gauge
+# and flavor nodes (realizing either $T_\rho^\sigma$ legs with non-trivial
+# $\sigma$ or arbitrary flavor framing without any partition assignment).
 
 # %%
 cls_u_star = mq.star_quiver([[1, 1, 1, 1], [1, 1, 1, 1], [2, 1, 1]], "U")
+raw_u_cls = mq.Quiver.star(4, [[3, 2, 1], [3, 2, 1], [2, 1]])
 gen_u_star = mq.Quiver.star(3, [[4, "[5]"], [2, 1], [2, "[2]"], [1]])
 gen_os_star = mq.Quiver.star(
     "SO(6)",
@@ -282,18 +286,24 @@ gen_os_star = mq.Quiver.star(
     graph_type="OS",
 )
 
+print(
+    f"Unframed Quiver.star (isomorphic={cls_u_star.is_isomorphic(raw_u_cls)}): "
+    f"rho={raw_u_cls.get_generating_partitions()}"
+)
+print(
+    f"Class-S E7_OS Fixture rho : {star_so_even_e7.get_generating_partitions()}"
+)
 star_comparisons = [
     ("Class-S SU(4) Fixture", cls_u_star),
-    ("Non-Class-S Framed U(3) Star", gen_u_star),
+    ("Framed U(3) Star", gen_u_star),
     ("Class-S E7_OS Fixture", star_so_even_e7),
-    ("Non-Class-S Framed SO(6) Star", gen_os_star),
+    ("Framed SO(6) Star", gen_os_star),
 ]
 for label, q_cmp in star_comparisons:
     print(
-        f"{label:<30}: {q_cmp.classify_quiver():<4} | "
+        f"{label:<24}: {q_cmp.classify_quiver():<4} | "
         f"star={q_cmp.is_star_shaped()} | legs={q_cmp.get_legs_lengths()} | "
-        f"CB={q_cmp.dim_cb:>2}, HB={q_cmp.dim_hb:>2} | "
-        f"partitions={q_cmp.get_generating_partitions()}"
+        f"CB={q_cmp.dim_cb:>2}, HB={q_cmp.dim_hb:>2}"
     )
 
 mq.plot_quivers(
