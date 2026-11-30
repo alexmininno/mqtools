@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import math
 import re
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping, Sequence
 from typing import TYPE_CHECKING, Any
 
 import matplotlib.colors as mcolors
@@ -17,7 +17,7 @@ import matplotlib.pyplot as plt
 import networkx as nx
 
 from ..physics import dim_hb as _dim_hb
-from ..plotting import _safe_plt_show
+from ..plotting import _resolve_quiver_layout, _safe_plt_show
 from ..quiver import Quiver
 from ..utils import (
     _is_numeric_color_seq,
@@ -67,6 +67,34 @@ def _format_diagram_edge_label_latex(label: str) -> str:
     if sub.isdigit() or len(sub) == 1:
         return f"{base}_{{{sub}}}"
     return f"{base}_{{\\text{{{sub}}}}}"
+
+
+def _short_diagonal_pill_offset(
+    dx_px: float, dy_px: float
+) -> tuple[float, float, str, str]:
+    """Compute a shaft-clearing `7 pt` normal offset for a short diagonal edge.
+
+    Chooses the upward-pointing unit normal `(nx_u, ny_u)` (`ny_u >= 0`) and
+    matches horizontal/vertical text alignment to the normal quadrant so the
+    entire horizontal pill box lies on one side of the directed shaft.
+
+    Args:
+        dx_px (float): Display-pixel horizontal delta `x_target - x_source`.
+        dy_px (float): Display-pixel vertical delta `y_target - y_source`.
+
+    Returns:
+        tuple[float, float, str, str]: Offset `(off_x_pt, off_y_pt)` in points
+        and `(ha, va)` text alignment strings.
+    """
+    seg_px = max(math.hypot(dx_px, dy_px), 1e-6)
+    n1x, n1y = -dy_px / seg_px, dx_px / seg_px
+    if n1y < -1e-6 or (abs(n1y) <= 1e-6 and n1x < 0.0):
+        nx_u, ny_u = -n1x, -n1y
+    else:
+        nx_u, ny_u = n1x, n1y
+    ha_str = "left" if nx_u >= 0.0 else "right"
+    va_str = "bottom" if ny_u > 0.55 else "center"
+    return (7.0 * nx_u, 7.0 * ny_u, ha_str, va_str)
 
 
 def _normalize_diagram_key(key: int | str) -> int | str:
@@ -466,8 +494,27 @@ class BaseDiagram:
                 dim_map[dim] = []
             dim_map[dim].append(node_id)
 
+        sorted_dims = sorted(dim_map.keys())
+        n_strata = len(sorted_dims)
+        y_by_dim: dict[int, float] = {}
+        if n_strata <= 1 or span <= 0:
+            for d_val in sorted_dims:
+                y_by_dim[d_val] = 0.5
+        else:
+            y_by_dim[sorted_dims[0]] = 0.0
+            acc = 0.0
+            for idx_s in range(1, n_strata):
+                delta_d = sorted_dims[idx_s] - sorted_dims[idx_s - 1]
+                acc += 0.68 / (n_strata - 1) + 0.32 * (delta_d / span)
+                y_by_dim[sorted_dims[idx_s]] = acc
+            top_val = y_by_dim[sorted_dims[-1]]
+            if top_val > 0.0:
+                for d_val in sorted_dims[1:-1]:
+                    y_by_dim[d_val] = y_by_dim[d_val] / top_val
+            y_by_dim[sorted_dims[-1]] = 1.0
+
         for dim, nodes in dim_map.items():
-            y = (dim - min_dim) / span if span > 0 else 0.5
+            y = y_by_dim[dim]
             width = len(nodes)
             for i, node in enumerate(sorted(nodes)):
                 x = (i + 0.5) / width if width > 0 else 0.5
@@ -491,7 +538,7 @@ class BaseDiagram:
         return_fig: bool = False,
         node_size: int = 700,
         quiver_node_size: int | float | None = None,
-        quiver_font_size: int | None = None,
+        quiver_font_size: int | float | None = None,
         quiver_label: str = "N",
         gauge_shape: str = "o",
         flavor_shape: str = "s",
@@ -592,22 +639,28 @@ class BaseDiagram:
 
         created_fig = ax is None
         if created_fig:
-            if figsize is None and draw_quivers and pos:
+            if figsize is None and pos:
                 y_levels = sorted({round(float(c[1]), 4) for c in pos.values()})
-                row_counts = [
-                    sum(
-                        1
-                        for c in pos.values()
-                        if abs(float(c[1]) - yv) < 1e-3
+                if draw_quivers:
+                    row_counts = [
+                        sum(
+                            1
+                            for c in pos.values()
+                            if abs(float(c[1]) - yv) < 1e-3
+                        )
+                        for yv in y_levels
+                    ]
+                    auto_w = max(10.5, 3.8 * max(row_counts, default=1))
+                    auto_h = max(9.8, 2.75 * max(len(y_levels), 1))
+                    eff_figsize: tuple[float, float] = (
+                        min(auto_w, 18.0),
+                        min(auto_h, 22.0),
                     )
-                    for yv in y_levels
-                ]
-                auto_w = max(9.5, 3.4 * max(row_counts, default=1))
-                auto_h = max(8.5, 2.05 * max(len(y_levels), 1))
-                eff_figsize: tuple[float, float] = (
-                    min(auto_w, 16.0),
-                    min(auto_h, 16.0),
-                )
+                else:
+                    eff_figsize = (
+                        12.0,
+                        min(max(8.5, 1.65 * max(len(y_levels), 1)), 18.0),
+                    )
             else:
                 eff_figsize = figsize or (12, 8)
             fig, ax = plt.subplots(figsize=eff_figsize)
@@ -641,100 +694,392 @@ class BaseDiagram:
                 )
                 else node_color
             )
-            nx.draw_networkx_nodes(
+            if pos:
+                xs_d = [float(c[0]) for c in pos.values()]
+                ys_d = [float(c[1]) for c in pos.values()]
+                x_min_d, x_max_d = min(xs_d), max(xs_d)
+                y_min_d, y_max_d = min(ys_d), max(ys_d)
+                if x_max_d - x_min_d < 0.25:
+                    x_mid_d = 0.5 * (x_min_d + x_max_d)
+                    ax.set_xlim(x_mid_d - 0.55, x_mid_d + 0.55)
+                else:
+                    x_sp_d = x_max_d - x_min_d
+                    ax.set_xlim(
+                        x_min_d - 0.26 * x_sp_d, x_max_d + 0.26 * x_sp_d
+                    )
+                if y_max_d - y_min_d < 1e-6:
+                    ax.set_ylim(y_min_d - 0.5, y_max_d + 0.5)
+                else:
+                    y_sp_d = y_max_d - y_min_d
+                    ax.set_ylim(
+                        y_min_d - 0.14 * y_sp_d, y_max_d + 0.14 * y_sp_d
+                    )
+
+            n_coll = nx.draw_networkx_nodes(
                 self.graph,
                 pos,
                 node_size=node_size,
                 node_color=diag_node_color,
                 ax=ax,
             )
-            nx.draw_networkx_labels(self.graph, pos, ax=ax)
+            if n_coll is not None:
+                n_coll.set_zorder(3)
+            n_lbls = nx.draw_networkx_labels(self.graph, pos, ax=ax)
+            for txt_n in n_lbls.values():
+                txt_n.set_zorder(4)
 
-            if solid_edges:
-                nx.draw_networkx_edges(
-                    self.graph,
-                    pos,
-                    edgelist=solid_edges,
-                    arrowstyle="->",
-                    arrowsize=20,
-                    style="solid",
-                    ax=ax,
-                )
-            if dashed_edges:
-                nx.draw_networkx_edges(
-                    self.graph,
-                    pos,
-                    edgelist=dashed_edges,
-                    arrowstyle="->",
-                    arrowsize=20,
-                    style="dashed",
-                    ax=ax,
-                )
-            if both_edges:
-                nx.draw_networkx_edges(
-                    self.graph,
-                    pos,
-                    edgelist=both_edges,
-                    arrowstyle="->",
-                    arrowsize=20,
-                    style="solid",
-                    connectionstyle="arc3,rad=0.14",
-                    ax=ax,
-                )
-                nx.draw_networkx_edges(
-                    self.graph,
-                    pos,
-                    edgelist=both_edges,
-                    arrowstyle="->",
-                    arrowsize=20,
-                    style="dashed",
-                    connectionstyle="arc3,rad=-0.14",
-                    ax=ax,
-                )
-            edge_labels = {
-                (u, v): ", ".join(sort_algebra_labels(d.get("types", [])))
-                for u, v, d in self.graph.edges(data=True)
-                if d.get("style", "solid") != "both"
+            fig_dpi = float(fig.dpi) if fig is not None else 100.0
+            r_node_px = max(
+                0.5 * math.sqrt(max(float(node_size), 16.0)) * fig_dpi / 72.0,
+                6.0,
+            )
+            px_pos = {
+                nid: tuple(float(v) for v in ax.transData.transform(xy))
+                for nid, xy in pos.items()
             }
-            if edge_labels:
-                nx.draw_networkx_edge_labels(
-                    self.graph, pos, edge_labels=edge_labels, ax=ax
+
+            def _is_node_blocked(u_id: int, v_id: int) -> bool:
+                """Check if straight segment `u_id -> v_id` passes near a node.
+
+                Args:
+                    u_id (int): Source diagram node identifier.
+                    v_id (int): Target diagram node identifier.
+
+                Returns:
+                    bool: True if an intermediate vertex lies within
+                    `2.2 * r_node_px` of segment `u_id -> v_id`.
+                """
+                ux, uy = px_pos[u_id]
+                vx, vy = px_pos[v_id]
+                dx = vx - ux
+                dy = vy - uy
+                seg_sq = dx * dx + dy * dy
+                if seg_sq < 1e-6:
+                    return False
+                for w_id, (wx, wy) in px_pos.items():
+                    if w_id in (u_id, v_id):
+                        continue
+                    t_proj = ((wx - ux) * dx + (wy - uy) * dy) / seg_sq
+                    if t_proj <= 0.06 or t_proj >= 0.94:
+                        continue
+                    cx_p = ux + t_proj * dx
+                    cy_p = uy + t_proj * dy
+                    if math.hypot(wx - cx_p, wy - cy_p) < 2.2 * r_node_px:
+                        return True
+                return False
+
+            def _bezier_data_xy(
+                u_id: int, v_id: int, rad: float, t_val: float
+            ) -> tuple[float, float]:
+                """Evaluate `arc3,rad=...` quadratic Bezier point in data space.
+
+                Args:
+                    u_id (int): Source diagram node identifier.
+                    v_id (int): Target diagram node identifier.
+                    rad (float): Matplotlib `arc3` curvature radius.
+                    t_val (float): Curve parameter in `(0.0, 1.0)`.
+
+                Returns:
+                    tuple[float, float]: Data `(x, y)` coordinates on the arc.
+                """
+                p0x, p0y = px_pos[u_id]
+                p2x, p2y = px_pos[v_id]
+                dx = p2x - p0x
+                dy = p2y - p0y
+                p1x = 0.5 * (p0x + p2x) + rad * dy
+                p1y = 0.5 * (p0y + p2y) - rad * dx
+                om_t = 1.0 - t_val
+                bx = (
+                    om_t * om_t * p0x
+                    + 2.0 * om_t * t_val * p1x
+                    + t_val * t_val * p2x
                 )
+                by = (
+                    om_t * om_t * p0y
+                    + 2.0 * om_t * t_val * p1y
+                    + t_val * t_val * p2y
+                )
+                dx_out, dy_out = ax.transData.inverted().transform((bx, by))
+                return (float(dx_out), float(dy_out))
+
+            skip_count = 0
+            edge_rad_map: dict[tuple[int, int], float] = {}
+            grouped_edges: dict[tuple[str, float], list[tuple[int, int]]] = {}
+            for edgelist, lstyle in (
+                (solid_edges, "solid"),
+                (dashed_edges, "dashed"),
+            ):
+                for u, v in edgelist:
+                    if u not in px_pos or v not in px_pos:
+                        continue
+                    if _is_node_blocked(u, v):
+                        seg_len_px = max(
+                            math.hypot(
+                                px_pos[v][0] - px_pos[u][0],
+                                px_pos[v][1] - px_pos[u][1],
+                            ),
+                            1.0,
+                        )
+                        lane = skip_count // 2
+                        side = -1.0 if skip_count % 2 == 0 else 1.0
+                        bow_px = (3.4 + 2.1 * lane) * r_node_px
+                        mag_rad = round(
+                            max(0.26, min(0.95, 2.0 * bow_px / seg_len_px)), 3
+                        )
+                        rad_uv = side * mag_rad
+                        skip_count += 1
+                    else:
+                        rad_uv = 0.0
+                    edge_rad_map[(u, v)] = rad_uv
+                    grouped_edges.setdefault((lstyle, rad_uv), []).append(
+                        (u, v)
+                    )
+
+            for (lstyle, rad_uv), elist in grouped_edges.items():
+                nx.draw_networkx_edges(
+                    self.graph,
+                    pos,
+                    edgelist=elist,
+                    arrowstyle="->",
+                    arrowsize=20,
+                    style=lstyle,
+                    connectionstyle=f"arc3,rad={rad_uv}",
+                    ax=ax,
+                )
+
+            pill_bbox = {
+                "boxstyle": "round,pad=0.16",
+                "fc": "white",
+                "ec": "#cbd5e1",
+                "lw": 0.5,
+                "alpha": 0.92,
+            }
+
+            right_skip_spans: list[tuple[float, float, float]] = []
+            for (us, vs), rad_s in edge_rad_map.items():
+                if abs(rad_s) <= 1e-4:
+                    continue
+                dy_s = px_pos[vs][1] - px_pos[us][1]
+                if rad_s * dy_s > 0.0:
+                    xm_s = 0.5 * (px_pos[us][0] + px_pos[vs][0])
+                    ylo_s = min(px_pos[us][1], px_pos[vs][1])
+                    yhi_s = max(px_pos[us][1], px_pos[vs][1])
+                    right_skip_spans.append((xm_s, ylo_s, yhi_s))
+
+            out_fan: dict[int, list[tuple[int, int]]] = {}
+            in_fan: dict[int, list[tuple[int, int]]] = {}
+            for u, v, d in self.graph.edges(data=True):
+                if d.get("style", "solid") == "both":
+                    continue
+                if u in pos and v in pos:
+                    out_fan.setdefault(u, []).append((u, v))
+                    in_fan.setdefault(v, []).append((u, v))
+            for fan_list in out_fan.values():
+                fan_list.sort(key=lambda e: (pos[e[1]][0], e[1]))
+            for fan_list in in_fan.values():
+                fan_list.sort(key=lambda e: (pos[e[0]][0], e[0]))
+
+            diag_stagger = (0.42, 0.34, 0.50)
+            placed_lbl_px: list[tuple[float, float]] = []
+            for (u, v), rad_uv in edge_rad_map.items():
+                d = self.graph.get_edge_data(u, v) or {}
+                e_lbl = ", ".join(sort_algebra_labels(d.get("types", [])))
+                if not e_lbl:
+                    continue
+                ux_p, uy_p = px_pos[u]
+                vx_p, vy_p = px_pos[v]
+                dx_px = vx_p - ux_p
+                dy_px = vy_p - uy_p
+
+                if abs(rad_uv) > 1e-4:
+                    apex_xy = _bezier_data_xy(u, v, rad_uv, 0.50)
+                    apex_px = tuple(
+                        float(val) for val in ax.transData.transform(apex_xy)
+                    )
+                    placed_lbl_px.append(apex_px)
+                    ax.text(
+                        apex_xy[0],
+                        apex_xy[1],
+                        e_lbl,
+                        ha="center",
+                        va="center",
+                        fontsize=8.5,
+                        color="#0f172a",
+                        bbox=pill_bbox,
+                        zorder=5,
+                    )
+                    continue
+
+                if abs(dx_px) < 18.0:
+                    xm_d, ym_d = _bezier_data_xy(u, v, 0.0, 0.50)
+                    xm_p = 0.5 * (ux_p + vx_p)
+                    ylo_e = min(uy_p, vy_p)
+                    yhi_e = max(uy_p, vy_p)
+                    right_busy = any(
+                        abs(xs_c - xm_p) < 42.0
+                        and ylo_e < ys_hi - 4.0
+                        and yhi_e > ys_lo + 4.0
+                        for xs_c, ys_lo, ys_hi in right_skip_spans
+                    )
+                    x_off_pt = -6.0 if right_busy else 6.0
+                    ha_v = "right" if right_busy else "left"
+                    off_px = x_off_pt * fig_dpi / 72.0
+                    placed_lbl_px.append(
+                        (
+                            xm_p + off_px + (-20.0 if right_busy else 20.0),
+                            0.5 * (uy_p + vy_p),
+                        )
+                    )
+                    ax.annotate(
+                        e_lbl,
+                        xy=(xm_d, ym_d),
+                        xycoords="data",
+                        xytext=(x_off_pt, 0.0),
+                        textcoords="offset points",
+                        ha=ha_v,
+                        va="center",
+                        fontsize=8.5,
+                        color="#0f172a",
+                        bbox=pill_bbox,
+                        zorder=5,
+                        annotation_clip=False,
+                    )
+                    continue
+
+                edge_len_px = max(
+                    0.0, math.hypot(dx_px, dy_px) - 2.0 * r_node_px
+                )
+                if edge_len_px < 65.0:
+                    xm_d, ym_d = _bezier_data_xy(u, v, 0.0, 0.45)
+                    ox_pt, oy_pt, ha_d, va_d = _short_diagonal_pill_offset(
+                        dx_px, dy_px
+                    )
+                    ax.annotate(
+                        e_lbl,
+                        xy=(xm_d, ym_d),
+                        xycoords="data",
+                        xytext=(ox_pt, oy_pt),
+                        textcoords="offset points",
+                        ha=ha_d,
+                        va=va_d,
+                        fontsize=8.5,
+                        color="#0f172a",
+                        bbox=pill_bbox,
+                        zorder=5,
+                        annotation_clip=False,
+                    )
+                    continue
+
+                fan_u = out_fan.get(u, [])
+                fan_v = in_fan.get(v, [])
+                if len(fan_u) > 1:
+                    idx_t = fan_u.index((u, v))
+                    base_t = diag_stagger[idx_t % 3]
+                elif len(fan_v) > 1:
+                    idx_t = fan_v.index((u, v))
+                    base_t = diag_stagger[idx_t % 3]
+                else:
+                    base_t = 0.42
+
+                cand_ts = (base_t, 0.42, 0.34, 0.50, 0.28)
+                best_xy = _bezier_data_xy(u, v, 0.0, base_t)
+                best_px = tuple(
+                    float(val) for val in ax.transData.transform(best_xy)
+                )
+                for ct in cand_ts:
+                    c_xy = _bezier_data_xy(u, v, 0.0, ct)
+                    c_px = tuple(
+                        float(val) for val in ax.transData.transform(c_xy)
+                    )
+                    node_clash = any(
+                        math.hypot(c_px[0] - npx, c_px[1] - npy)
+                        < 1.35 * r_node_px
+                        for npx, npy in px_pos.values()
+                    )
+                    lbl_clash = any(
+                        abs(c_px[0] - lpx) < 52.0 and abs(c_px[1] - lpy) < 18.0
+                        for lpx, lpy in placed_lbl_px
+                    )
+                    if not node_clash and not lbl_clash:
+                        best_xy = c_xy
+                        best_px = c_px
+                        break
+                placed_lbl_px.append(best_px)
+                ax.text(
+                    best_xy[0],
+                    best_xy[1],
+                    e_lbl,
+                    ha="center",
+                    va="center",
+                    fontsize=8.5,
+                    color="#0f172a",
+                    bbox=pill_bbox,
+                    zorder=5,
+                )
+
             for u, v in both_edges:
+                if u not in px_pos or v not in px_pos:
+                    continue
+                seg_both_px = max(
+                    math.hypot(
+                        px_pos[v][0] - px_pos[u][0],
+                        px_pos[v][1] - px_pos[u][1],
+                    ),
+                    1.0,
+                )
+                rad_both = round(
+                    max(0.28, min(0.65, 58.0 / seg_both_px)), 3
+                )
+                nx.draw_networkx_edges(
+                    self.graph,
+                    pos,
+                    edgelist=[(u, v)],
+                    arrowstyle="->",
+                    arrowsize=20,
+                    style="solid",
+                    connectionstyle=f"arc3,rad={rad_both}",
+                    ax=ax,
+                )
+                nx.draw_networkx_edges(
+                    self.graph,
+                    pos,
+                    edgelist=[(u, v)],
+                    arrowstyle="->",
+                    arrowsize=20,
+                    style="dashed",
+                    connectionstyle=f"arc3,rad={-rad_both}",
+                    ax=ax,
+                )
                 d = self.graph.get_edge_data(u, v) or {}
                 kp_raw = d.get("kp_types") or d.get("types", [])
                 q_raw = d.get("quotient_types") or d.get("types", [])
                 kp_lbl = ", ".join(sort_algebra_labels(kp_raw))
                 q_lbl = ", ".join(sort_algebra_labels(q_raw))
-                xu, yu = pos[u]
-                xv, yv = pos[v]
-                dx, dy = xv - xu, yv - yu
-                mx, my = 0.5 * (xu + xv), 0.5 * (yu + yv)
-                lbl_bbox = {
-                    "boxstyle": "round,pad=0.15",
-                    "fc": "white",
-                    "ec": "none",
-                    "alpha": 0.85,
-                }
                 if kp_lbl:
+                    lx_kp, ly_kp = _bezier_data_xy(u, v, rad_both, 0.50)
                     ax.text(
-                        mx + 0.07 * dy,
-                        my - 0.07 * dx,
+                        lx_kp,
+                        ly_kp,
                         kp_lbl,
                         ha="center",
                         va="center",
-                        fontsize=10,
-                        bbox=lbl_bbox,
+                        fontsize=8.5,
+                        color="#0f172a",
+                        bbox=pill_bbox,
+                        zorder=5,
                     )
                 if q_lbl:
+                    lx_q, ly_q = _bezier_data_xy(u, v, -rad_both, 0.50)
                     ax.text(
-                        mx - 0.07 * dy,
-                        my + 0.07 * dx,
+                        lx_q,
+                        ly_q,
                         q_lbl,
                         ha="center",
                         va="center",
-                        fontsize=10,
-                        bbox=lbl_bbox,
+                        fontsize=8.5,
+                        color="#0f172a",
+                        bbox=pill_bbox,
+                        zorder=5,
                     )
         else:
             ax.set_axis_off()
@@ -743,20 +1088,21 @@ class BaseDiagram:
                 ys = [float(coords[1]) for coords in pos.values()]
                 x_min, x_max = min(xs), max(xs)
                 y_min, y_max = min(ys), max(ys)
-                pad_frac = max(0.16, 0.72 * quiver_size)
+                pad_x = max(0.16, 0.70 * float(quiver_size))
+                pad_y = max(0.13, 0.52 * float(quiver_size))
                 if x_max - x_min <= 1e-6:
                     ax.set_xlim(x_min - 0.5, x_max + 0.5)
                 else:
                     x_span = x_max - x_min
                     ax.set_xlim(
-                        x_min - pad_frac * x_span, x_max + pad_frac * x_span
+                        x_min - pad_x * x_span, x_max + pad_x * x_span
                     )
                 if y_max - y_min <= 1e-6:
                     ax.set_ylim(y_min - 0.5, y_max + 0.5)
                 else:
                     y_span = y_max - y_min
                     ax.set_ylim(
-                        y_min - pad_frac * y_span, y_max + pad_frac * y_span
+                        y_min - pad_y * y_span, y_max + pad_y * y_span
                     )
 
             card_fc = "#f8fafc"
@@ -789,62 +1135,102 @@ class BaseDiagram:
                 raw_centers[node_id] = (float(cx_r), float(cy_r))
 
             ax_bbox = ax.get_window_extent()
-            aspect_w = (
-                min(1.45, max(0.85, float(ax_bbox.height / ax_bbox.width)))
-                if ax_bbox.width > 1.0 and ax_bbox.height > 1.0
-                else 1.0
+            ax_w_px = (
+                float(ax_bbox.width) if ax_bbox.width > 1.0 else 600.0
             )
-            eff_q_size = float(quiver_size)
-            pad_box = 0.006
+            ax_h_px = (
+                float(ax_bbox.height) if ax_bbox.height > 1.0 else 600.0
+            )
+            hw_ratio = ax_h_px / ax_w_px
             center_ids = list(raw_centers.keys())
-            min_scale = 1.0
-            base_w_ref = max(eff_q_size * aspect_w, 1e-4)
-            base_h_ref = max(eff_q_size * 1.06, 1e-4)
+            min_pair_dist = 1.0
             for idx_a, nid_a in enumerate(center_ids):
                 xa, ya = raw_centers[nid_a]
                 for nid_b in center_ids[idx_a + 1 :]:
                     xb, yb = raw_centers[nid_b]
-                    dx_ab = abs(xa - xb)
-                    dy_ab = abs(ya - yb)
-                    if dx_ab < 1e-5 and dy_ab < 1e-5:
-                        continue
-                    pair_scale = max(
-                        dx_ab / (1.55 * base_w_ref),
-                        dy_ab / (1.66 * base_h_ref),
-                    )
-                    if pair_scale < min_scale:
-                        min_scale = pair_scale
-            if min_scale < 1.0:
-                eff_q_size = max(0.055, eff_q_size * min_scale)
+                    d_ab = math.hypot(xa - xb, ya - yb)
+                    if d_ab > 1e-6 and d_ab < min_pair_dist:
+                        min_pair_dist = d_ab
 
-            eff_q_size_w = min(float(quiver_size), eff_q_size * 1.85)
-            eff_h_sep = 1.35 * eff_q_size * 1.06
-            for idx_a, nid_a in enumerate(center_ids):
-                xa, ya = raw_centers[nid_a]
-                for nid_b in center_ids[idx_a + 1 :]:
-                    xb, yb = raw_centers[nid_b]
-                    dx_ab = abs(xa - xb)
-                    dy_ab = abs(ya - yb)
-                    if dy_ab < eff_h_sep and dx_ab > 1e-5:
-                        max_w_size = dx_ab / (1.45 * max(aspect_w, 1e-4))
-                        if max_w_size < eff_q_size_w:
-                            eff_q_size_w = max(eff_q_size, max_w_size)
-
-            eff_font_q = (
-                quiver_font_size
-                if quiver_font_size is not None
-                else max(5, int(42 * eff_q_size))
+            pad_box = min(0.004, 0.035 * min_pair_dist)
+            base_h = max(float(quiver_size) * 1.15, 0.025)
+            y_levels_ax = sorted(
+                {round(cy_v, 4) for _, cy_v in raw_centers.values()}
             )
+            if len(y_levels_ax) >= 2:
+                min_dy_strata = min(
+                    y_levels_ax[i + 1] - y_levels_ax[i]
+                    for i in range(len(y_levels_ax) - 1)
+                )
+                base_h = min(
+                    base_h, max(0.015, 0.56 * min_dy_strata - 2.0 * pad_box)
+                )
+
+            for _, cy_v in raw_centers.values():
+                m_cy = min(cy_v, 1.0 - cy_v)
+                if m_cy > 0.02:
+                    base_h = min(base_h, 2.0 * (m_cy - pad_box - 0.005))
+
+            init_w = max(float(quiver_size) * 1.55 * hw_ratio, 0.025)
+            for idx_a, nid_a in enumerate(center_ids):
+                xa, ya = raw_centers[nid_a]
+                for nid_b in center_ids[idx_a + 1 :]:
+                    xb, yb = raw_centers[nid_b]
+                    dx_ab = abs(xa - xb)
+                    dy_ab = abs(ya - yb)
+                    if dx_ab < 0.78 * init_w and dy_ab > 1e-6:
+                        cap_h = max(0.008, 0.56 * dy_ab - 2.0 * pad_box)
+                        base_h = min(base_h, cap_h)
+
+            min_w_asp = 0.65 * base_h * hw_ratio
+            max_w_asp = 1.85 * base_h * hw_ratio
+            base_w = min(max(1.55 * base_h * hw_ratio, min_w_asp), max_w_asp)
+
+            for idx_a, nid_a in enumerate(center_ids):
+                xa, ya = raw_centers[nid_a]
+                for nid_b in center_ids[idx_a + 1 :]:
+                    xb, yb = raw_centers[nid_b]
+                    dx_ab = abs(xa - xb)
+                    dy_ab = abs(ya - yb)
+                    if (
+                        dy_ab < (base_h + 2.0 * pad_box) / 0.56
+                        and dx_ab > 1e-6
+                    ):
+                        cap_w = max(0.008, 0.74 * dx_ab - 2.0 * pad_box)
+                        base_w = min(base_w, cap_w)
+
+            if (base_w * ax_w_px) < 0.65 * (base_h * ax_h_px):
+                base_h = min(base_h, (base_w * ax_w_px) / (0.65 * ax_h_px))
+
+            diag_scale = 1.0
+            for idx_a, nid_a in enumerate(center_ids):
+                xa, ya = raw_centers[nid_a]
+                for nid_b in center_ids[idx_a + 1 :]:
+                    xb, yb = raw_centers[nid_b]
+                    dx_ab = abs(xa - xb)
+                    dy_ab = abs(ya - yb)
+                    if dx_ab < 1e-6 and dy_ab < 1e-6:
+                        continue
+                    rx = (0.76 * dx_ab - 2.0 * pad_box) / max(base_w, 1e-6)
+                    ry = (0.56 * dy_ab - 2.0 * pad_box) / max(base_h, 1e-6)
+                    pair_ok = max(rx, ry)
+                    if 0.0 < pair_ok < diag_scale:
+                        diag_scale = pair_ok
+            if diag_scale < 1.0:
+                base_w *= diag_scale
+                base_h *= diag_scale
+
+            eff_q_size = base_h / 1.06
 
             card_geom: dict[int, tuple[float, float, float, float]] = {}
             for node_id, (cx, cy) in raw_centers.items():
                 q = self.theory_store[node_id]
                 if q.n == 0:
-                    card_w = eff_q_size * aspect_w * 0.78
-                    card_h = eff_q_size * 0.70
+                    card_w = min(base_w, base_w * 0.72)
+                    card_h = min(base_h, base_h * 0.80)
                 else:
-                    card_w = eff_q_size_w * aspect_w
-                    card_h = eff_q_size * 1.06
+                    card_w = base_w
+                    card_h = base_h
                 card_geom[node_id] = (cx, cy, float(card_w), float(card_h))
 
             def _edge_blocked_by_other_card(u_id: int, v_id: int) -> bool:
@@ -916,15 +1302,62 @@ class BaseDiagram:
                     (vx - t_v * dx, vy - t_v * dy),
                 )
 
-            lbl_font = max(6, min(9, int(56 * eff_q_size)))
+            def _axes_bezier_xy(
+                sx_a: float,
+                sy_a: float,
+                tx_a: float,
+                ty_a: float,
+                rad_a: float,
+                t_val: float,
+            ) -> tuple[float, float]:
+                """Evaluate `arc3,rad=...` display Bezier point in `transAxes`.
+
+                Args:
+                    sx_a (float): Source x-coordinate in `transAxes`.
+                    sy_a (float): Source y-coordinate in `transAxes`.
+                    tx_a (float): Target x-coordinate in `transAxes`.
+                    ty_a (float): Target y-coordinate in `transAxes`.
+                    rad_a (float): Curvature parameter of `arc3`.
+                    t_val (float): Curve parameter in `(0.0, 1.0)`.
+
+                Returns:
+                    tuple[float, float]: Point `(x, y)` in `transAxes` units.
+                """
+                p0 = ax.transAxes.transform((sx_a, sy_a))
+                p2 = ax.transAxes.transform((tx_a, ty_a))
+                dx_d = float(p2[0] - p0[0])
+                dy_d = float(p2[1] - p0[1])
+                p1x = 0.5 * float(p0[0] + p2[0]) + rad_a * dy_d
+                p1y = 0.5 * float(p0[1] + p2[1]) - rad_a * dx_d
+                om_t = 1.0 - t_val
+                bx = (
+                    om_t * om_t * float(p0[0])
+                    + 2.0 * om_t * t_val * p1x
+                    + t_val * t_val * float(p2[0])
+                )
+                by = (
+                    om_t * om_t * float(p0[1])
+                    + 2.0 * om_t * t_val * p1y
+                    + t_val * t_val * float(p2[1])
+                )
+                ax_xy = ax.transAxes.inverted().transform((bx, by))
+                return (float(ax_xy[0]), float(ax_xy[1]))
+
+            lbl_font = max(6.5, min(9.0, round(68.0 * eff_q_size, 1)))
             callout_lbl_bbox = {
-                "boxstyle": "round,pad=0.15",
+                "boxstyle": "round,pad=0.16",
                 "fc": "white",
                 "ec": "#cbd5e1",
                 "lw": 0.5,
                 "alpha": 0.92,
             }
 
+            blocked_count = 0
+            blocked_rads = (-0.26, 0.26, -0.36, 0.36, -0.46, 0.46)
+            prepared_edges: list[
+                tuple[int, int, str, float, float, float, float, float]
+            ] = []
+            right_skip_cards: list[tuple[float, float, float]] = []
             for edgelist, lstyle in (
                 (solid_edges, "solid"),
                 (dashed_edges, "dashed"),
@@ -932,46 +1365,151 @@ class BaseDiagram:
                 for u, v in edgelist:
                     if u not in card_geom or v not in card_geom:
                         continue
-                    blocked = _edge_blocked_by_other_card(u, v)
-                    if blocked:
+                    if _edge_blocked_by_other_card(u, v):
+                        rad_b = blocked_rads[blocked_count % len(blocked_rads)]
+                        blocked_count += 1
                         ux, uy, uw, _ = card_geom[u]
                         vx, vy, vw, _ = card_geom[v]
-                        sx = ux + 0.5 * uw + pad_box
+                        side_sign = 1.0 if rad_b < 0.0 else -1.0
+                        sx = ux + side_sign * (0.5 * uw + pad_box)
                         sy = uy
-                        tx = vx + 0.5 * vw + pad_box
+                        tx = vx + side_sign * (0.5 * vw + pad_box)
                         ty = vy
-                        conn_style = "arc3,rad=-0.26"
+                        p_s = ax.transAxes.transform((sx, sy))
+                        p_t = ax.transAxes.transform((tx, ty))
+                        if rad_b * float(p_t[1] - p_s[1]) > 0.0:
+                            xc_p = float(
+                                ax.transAxes.transform(
+                                    (0.5 * (ux + vx), 0.5 * (uy + vy))
+                                )[0]
+                            )
+                            right_skip_cards.append(
+                                (
+                                    xc_p,
+                                    min(float(p_s[1]), float(p_t[1])),
+                                    max(float(p_s[1]), float(p_t[1])),
+                                )
+                            )
                     else:
+                        rad_b = 0.0
                         (sx, sy), (tx, ty) = _ray_box_endpoints(u, v)
-                        conn_style = "arc3,rad=0.0"
-                    arrow = mpatches.FancyArrowPatch(
-                        (sx, sy),
-                        (tx, ty),
-                        arrowstyle="-|>",
-                        mutation_scale=12,
-                        shrinkA=2.0,
-                        shrinkB=2.0,
-                        linewidth=1.15,
-                        linestyle=lstyle,
-                        connectionstyle=conn_style,
-                        color="#1e293b",
+                    prepared_edges.append(
+                        (u, v, lstyle, rad_b, sx, sy, tx, ty)
+                    )
+
+            placed_card_lbl_px: list[tuple[float, float]] = []
+            for u, v, lstyle, rad_b, sx, sy, tx, ty in prepared_edges:
+                arrow = mpatches.FancyArrowPatch(
+                    (sx, sy),
+                    (tx, ty),
+                    arrowstyle="-|>",
+                    mutation_scale=12,
+                    shrinkA=2.0,
+                    shrinkB=2.0,
+                    linewidth=1.15,
+                    linestyle=lstyle,
+                    connectionstyle=f"arc3,rad={rad_b}",
+                    color="#1e293b",
+                    transform=ax.transAxes,
+                    zorder=2,
+                    clip_on=False,
+                )
+                ax.add_patch(arrow)
+                e_data = self.graph.get_edge_data(u, v) or {}
+                e_lbl = ", ".join(
+                    sort_algebra_labels(e_data.get("types", []))
+                )
+                if not e_lbl:
+                    continue
+
+                p_s = ax.transAxes.transform((sx, sy))
+                p_t = ax.transAxes.transform((tx, ty))
+                dx_px = float(p_t[0] - p_s[0])
+                dy_px = float(p_t[1] - p_s[1])
+
+                if abs(rad_b) > 1e-4:
+                    lx, ly = _axes_bezier_xy(sx, sy, tx, ty, rad_b, 0.50)
+                    lp = ax.transAxes.transform((lx, ly))
+                    placed_card_lbl_px.append((float(lp[0]), float(lp[1])))
+                    ax.text(
+                        lx,
+                        ly,
+                        e_lbl,
                         transform=ax.transAxes,
-                        zorder=2,
-                        clip_on=False,
+                        ha="center",
+                        va="center",
+                        fontsize=lbl_font,
+                        color="#0f172a",
+                        bbox=callout_lbl_bbox,
+                        zorder=5,
                     )
-                    ax.add_patch(arrow)
-                    e_data = self.graph.get_edge_data(u, v) or {}
-                    e_lbl = ", ".join(
-                        sort_algebra_labels(e_data.get("types", []))
+                elif abs(dx_px) < 18.0:
+                    xm_a = 0.5 * (sx + tx)
+                    ym_a = 0.5 * (sy + ty)
+                    xm_p = 0.5 * float(p_s[0] + p_t[0])
+                    ylo_p = min(float(p_s[1]), float(p_t[1]))
+                    yhi_p = max(float(p_s[1]), float(p_t[1]))
+                    right_busy = any(
+                        abs(xs_c - xm_p) < 42.0
+                        and ylo_p < ys_hi - 4.0
+                        and yhi_p > ys_lo + 4.0
+                        for xs_c, ys_lo, ys_hi in right_skip_cards
                     )
-                    if e_lbl:
-                        if blocked:
-                            dx_b, dy_b = tx - sx, ty - sy
-                            lx = 0.5 * (sx + tx) - 0.13 * dy_b
-                            ly = 0.5 * (sy + ty) + 0.13 * dx_b
-                        else:
-                            lx = 0.5 * (sx + tx)
-                            ly = 0.5 * (sy + ty)
+                    x_off_pt = -6.0 if right_busy else 6.0
+                    ha_v = "right" if right_busy else "left"
+                    ax.annotate(
+                        e_lbl,
+                        xy=(xm_a, ym_a),
+                        xycoords=ax.transAxes,
+                        xytext=(x_off_pt, 0.0),
+                        textcoords="offset points",
+                        ha=ha_v,
+                        va="center",
+                        fontsize=lbl_font,
+                        color="#0f172a",
+                        bbox=callout_lbl_bbox,
+                        zorder=5,
+                        annotation_clip=False,
+                    )
+                else:
+                    edge_len_px = math.hypot(dx_px, dy_px)
+                    if edge_len_px < 65.0:
+                        xm_a = sx + 0.45 * (tx - sx)
+                        ym_a = sy + 0.45 * (ty - sy)
+                        ox_pt, oy_pt, ha_d, va_d = _short_diagonal_pill_offset(
+                            dx_px, dy_px
+                        )
+                        ax.annotate(
+                            e_lbl,
+                            xy=(xm_a, ym_a),
+                            xycoords=ax.transAxes,
+                            xytext=(ox_pt, oy_pt),
+                            textcoords="offset points",
+                            ha=ha_d,
+                            va=va_d,
+                            fontsize=lbl_font,
+                            color="#0f172a",
+                            bbox=callout_lbl_bbox,
+                            zorder=5,
+                            annotation_clip=False,
+                        )
+                    else:
+                        best_t = 0.42
+                        for ct in (0.42, 0.34, 0.50):
+                            cx_a = sx + ct * (tx - sx)
+                            cy_a = sy + ct * (ty - sy)
+                            cp = ax.transAxes.transform((cx_a, cy_a))
+                            if not any(
+                                abs(float(cp[0]) - lpx) < 46.0
+                                and abs(float(cp[1]) - lpy) < 16.0
+                                for lpx, lpy in placed_card_lbl_px
+                            ):
+                                best_t = ct
+                                break
+                        lx = sx + best_t * (tx - sx)
+                        ly = sy + best_t * (ty - sy)
+                        lp = ax.transAxes.transform((lx, ly))
+                        placed_card_lbl_px.append((float(lp[0]), float(lp[1])))
                         ax.text(
                             lx,
                             ly,
@@ -989,7 +1527,21 @@ class BaseDiagram:
                 if u not in card_geom or v not in card_geom:
                     continue
                 (sx, sy), (tx, ty) = _ray_box_endpoints(u, v)
-                for rad_val, lstyle in ((0.14, "solid"), (-0.14, "dashed")):
+                p_s = ax.transAxes.transform((sx, sy))
+                p_t = ax.transAxes.transform((tx, ty))
+                seg_both_px = max(
+                    math.hypot(
+                        float(p_t[0] - p_s[0]), float(p_t[1] - p_s[1])
+                    ),
+                    1.0,
+                )
+                rad_both = round(
+                    max(0.28, min(0.65, 58.0 / seg_both_px)), 3
+                )
+                for rad_val, lstyle in (
+                    (rad_both, "solid"),
+                    (-rad_both, "dashed"),
+                ):
                     arrow = mpatches.FancyArrowPatch(
                         (sx, sy),
                         (tx, ty),
@@ -1011,15 +1563,13 @@ class BaseDiagram:
                 q_raw = d.get("quotient_types") or d.get("types", [])
                 kp_lbl = ", ".join(sort_algebra_labels(kp_raw))
                 q_lbl = ", ".join(sort_algebra_labels(q_raw))
-                dx, dy = tx - sx, ty - sy
-                seg_len = math.hypot(dx, dy)
-                nx_off = (dy / seg_len * 0.035) if seg_len > 1e-6 else 0.03
-                ny_off = (-dx / seg_len * 0.035) if seg_len > 1e-6 else 0.0
-                mx, my = 0.5 * (sx + tx), 0.5 * (sy + ty)
                 if kp_lbl:
+                    lx_kp, ly_kp = _axes_bezier_xy(
+                        sx, sy, tx, ty, rad_both, 0.50
+                    )
                     ax.text(
-                        mx + nx_off,
-                        my + ny_off,
+                        lx_kp,
+                        ly_kp,
                         kp_lbl,
                         transform=ax.transAxes,
                         ha="center",
@@ -1030,9 +1580,12 @@ class BaseDiagram:
                         zorder=5,
                     )
                 if q_lbl:
+                    lx_q, ly_q = _axes_bezier_xy(
+                        sx, sy, tx, ty, -rad_both, 0.50
+                    )
                     ax.text(
-                        mx - nx_off,
-                        my - ny_off,
+                        lx_q,
+                        ly_q,
                         q_lbl,
                         transform=ax.transAxes,
                         ha="center",
@@ -1043,13 +1596,23 @@ class BaseDiagram:
                         zorder=5,
                     )
 
-            hdr_font = max(6, min(9, int(52 * eff_q_size)))
-            for node_id, (cx, cy, card_w, card_h) in card_geom.items():
+            fig_dpi = float(fig.dpi) if fig is not None else 100.0
+            ax_pos_box = ax.get_position()
+            ax_w_pt = (
+                float(fig.get_figwidth()) * 72.0 * float(ax_pos_box.width)
+            )
+            ax_h_pt = (
+                float(fig.get_figheight()) * 72.0 * float(ax_pos_box.height)
+            )
+
+            for node_id, (cx, cy, w_b, h_b) in card_geom.items():
                 q = self.theory_store[node_id]
+                x0_b = cx - 0.5 * w_b
+                y0_b = cy - 0.5 * h_b
                 card = mpatches.FancyBboxPatch(
-                    (cx - 0.5 * card_w, cy - 0.5 * card_h),
-                    card_w,
-                    card_h,
+                    (x0_b, y0_b),
+                    w_b,
+                    h_b,
                     boxstyle=f"round,pad={pad_box},rounding_size=0.016",
                     facecolor=card_fc,
                     edgecolor=card_ec,
@@ -1060,6 +1623,13 @@ class BaseDiagram:
                 )
                 ax.add_patch(card)
 
+                card_w_pt = max(ax_w_pt * w_b, 14.0)
+                card_h_pt = max(ax_h_pt * h_b, 14.0)
+                hdr_font = max(
+                    5.5,
+                    min(8.5, 0.14 * card_h_pt, card_w_pt / 6.2),
+                )
+
                 if not hide_nodes:
                     if layout == "dim_hb":
                         hb_v = _dim_hb(q, warn=False)
@@ -1068,11 +1638,11 @@ class BaseDiagram:
                         d_str = str(int(q.dim_cb))
                     ax.text(
                         cx,
-                        cy + 0.5 * card_h - 0.002,
+                        y0_b + h_b * 0.885,
                         f"Q{node_id} (d={d_str})",
                         transform=ax.transAxes,
                         ha="center",
-                        va="top",
+                        va="center",
                         fontsize=hdr_font,
                         color="#334155",
                         zorder=4,
@@ -1085,7 +1655,9 @@ class BaseDiagram:
                         if fh_cnt == 0
                         else rf"$\varnothing$ (+{fh_cnt})"
                     )
-                    body_y = cy if hide_nodes else (cy - 0.09 * card_h)
+                    body_y = (
+                        cy if hide_nodes else (y0_b + 0.43 * h_b)
+                    )
                     ax.text(
                         cx,
                         body_y,
@@ -1093,41 +1665,138 @@ class BaseDiagram:
                         transform=ax.transAxes,
                         ha="center",
                         va="center",
-                        fontsize=max(9, int(80 * eff_q_size)),
+                        fontsize=max(8.5, min(13.0, 0.28 * card_h_pt)),
                         color="#334155",
                         zorder=4,
                     )
                     continue
 
-                inset_h = 0.88 * card_h if hide_nodes else 0.74 * card_h
-                inset_y = (
-                    cy - 0.44 * card_h if hide_nodes else cy - 0.46 * card_h
-                )
+                inset_w = 0.92 * w_b
+                inset_h = 0.90 * h_b if hide_nodes else 0.76 * h_b
                 box_ax = ax.inset_axes(
-                    [cx - 0.46 * card_w, inset_y, 0.92 * card_w, inset_h],
+                    [
+                        x0_b + 0.04 * w_b,
+                        y0_b + 0.05 * h_b,
+                        inset_w,
+                        inset_h,
+                    ],
                     zorder=4,
                 )
                 box_ax.patch.set_alpha(0.0)
-                eff_node_q = (
-                    quiver_node_size
-                    if quiver_node_size is not None
-                    else max(
-                        18,
-                        int(
-                            260
-                            * eff_q_size
-                            / max(1.0, (max(q.n, 1) / 4.0) ** 0.5)
-                        ),
+
+                pos_q = _resolve_quiver_layout(q, layout="auto")
+                inset_w_px = max(ax_w_px * inset_w, 8.0)
+                inset_h_px = max(ax_h_px * inset_h, 8.0)
+                if quiver_node_size is not None:
+                    eff_node_q: int | float = quiver_node_size
+                    r_px_eff = (
+                        0.5
+                        * math.sqrt(max(float(eff_node_q), 4.0))
+                        * fig_dpi
+                        / 72.0
                     )
-                )
+                else:
+                    if len(pos_q) <= 1:
+                        r_px_cap = min(
+                            7.5 * fig_dpi / 72.0,
+                            0.28 * min(inset_w_px, inset_h_px),
+                        )
+                    else:
+                        xs_q = [pt[0] for pt in pos_q.values()]
+                        ys_q = [pt[1] for pt in pos_q.values()]
+                        x_min_q = min(xs_q)
+                        y_min_q = min(ys_q)
+                        x_sp_q = max(xs_q) - x_min_q
+                        y_sp_q = max(ys_q) - y_min_q
+                        m_x = 0.12 if x_sp_q > 6.0 else 0.20
+                        has_loop_q = any(
+                            u_l == v_l for u_l, v_l in q.graph.edges()
+                        )
+                        loop_fac = 0.85 if has_loop_q else 1.0
+                        usable_w_px = (
+                            min(
+                                inset_w_px * 0.78,
+                                inset_w_px / (1.0 + 2.0 * m_x),
+                            )
+                            * loop_fac
+                        )
+                        usable_h_px = (
+                            min(inset_h_px * 0.78, inset_h_px / 1.40)
+                            * loop_fac
+                        )
+                        px_q = {
+                            uid: (
+                                (
+                                    (xy_q[0] - x_min_q) / x_sp_q * usable_w_px
+                                    if x_sp_q > 1e-6
+                                    else 0.5 * usable_w_px
+                                ),
+                                (
+                                    (xy_q[1] - y_min_q) / y_sp_q * usable_h_px
+                                    if y_sp_q > 1e-6
+                                    else 0.5 * usable_h_px
+                                ),
+                            )
+                            for uid, xy_q in pos_q.items()
+                        }
+                        q_ids = list(px_q.keys())
+                        min_pair_px = min(
+                            math.hypot(
+                                px_q[ua][0] - px_q[ub][0],
+                                px_q[ua][1] - px_q[ub][1],
+                            )
+                            for ia, ua in enumerate(q_ids)
+                            for ub in q_ids[ia + 1 :]
+                        )
+                        h_r_cap_px = inset_h_px * (
+                            0.22 if y_sp_q > 1e-6 else 0.30
+                        )
+                        has_multi_e = any(
+                            u_e != v_e
+                            and (
+                                isinstance(d_e.get("weight", 1), tuple)
+                                or (
+                                    isinstance(
+                                        d_e.get("weight", 1), (int, float)
+                                    )
+                                    and d_e.get("weight", 1) > 1
+                                )
+                            )
+                            for u_e, v_e, d_e in q.graph.edges(data=True)
+                        )
+                        sep_fac = 3.25 if has_multi_e else 2.65
+                        r_px_cap = min(
+                            7.75 * fig_dpi / 72.0,
+                            h_r_cap_px,
+                            min_pair_px / sep_fac,
+                        )
+                    r_pt_cap = max(1.4, r_px_cap * 72.0 / fig_dpi)
+                    eff_node_q = round((2.0 * r_pt_cap) ** 2, 2)
+                    r_px_eff = r_pt_cap * fig_dpi / 72.0
+
+                r_pt_eff = r_px_eff * 72.0 / fig_dpi
+                if quiver_font_size is not None:
+                    eff_font_q_card: int | float = (
+                        quiver_font_size
+                        if quiver_node_size is not None
+                        else min(
+                            float(quiver_font_size),
+                            max(4.2, round(r_pt_eff * 1.22, 1)),
+                        )
+                    )
+                else:
+                    eff_font_q_card = max(
+                        4.2, min(8.5, round(r_pt_eff * 1.12, 1))
+                    )
                 q.plot(
                     ax=box_ax,
+                    layout=pos_q,
                     label=quiver_label,
                     node_size=eff_node_q,
-                    font_size=eff_font_q,
+                    font_size=eff_font_q_card,
                     gauge_shape=gauge_shape,
                     flavor_shape=flavor_shape,
-                    edge_width=0.9,
+                    edge_width=0.95,
                     node_color=quiver_node_color,
                     node_alpha=quiver_node_alpha,
                     show=False,
@@ -1418,36 +2087,105 @@ class BaseDiagram:
             filename (str | None, optional): Output `.tex` file path. Defaults
                 to `None`.
             node_color (Any, optional): Fill color specification for diagram
-                theory boxes (`xcolor` name/mix, HTML hex, or RGB tuple).
-                Defaults to `None` (`"cyan!10"`).
+                theory boxes: `None` (`"cyan!10"`), a uniform color (`xcolor`
+                name/mix, HTML hex, or RGB tuple), a `{nid: color}` mapping
+                (keyed by integer ID `0`, `"Q0"`, or `"default"`/`"all"`), or a
+                per-node color sequence. Defaults to `None`.
 
         Returns:
             str: Complete TikZ `tikzpicture` source string.
+
+        Raises:
+            ValueError: If a per-node `node_color` sequence length does not
+                match the number of placed diagram nodes.
+            TypeError: If `node_color` has an unsupported type.
         """
         self._ensure_built()
         pos = self._compute_tikz_layout(layout=layout, scale=scale)
+        placed_nids = [
+            nid for nid in sorted(self.theory_store.keys()) if nid in pos
+        ]
         header = rf"\begin{{tikzpicture}}[baseline={baseline},font={font}]"
         definecolor_lines: list[str] = []
-        fill_token = "cyan!10"
-        if node_color is not None:
-            rgba_ov, tikz_direct = _parse_color_spec(node_color)
+        fill_by_nid: dict[int, str] = dict.fromkeys(placed_nids, "cyan!10")
+
+        def _register_diag_color(spec_v: Any, cname: str) -> str:
+            """Resolve `spec_v` to a TikZ fill token or scoped HTML color name.
+
+            Args:
+                spec_v (Any): Single color specification.
+                cname (str): Scoped TikZ color macro name when hexadecimal
+                    registration is needed.
+
+            Returns:
+                str: TikZ `fill=` color name or `xcolor` mix expression.
+            """
+            rgba_ov, tikz_direct = _parse_color_spec(spec_v)
             if tikz_direct is not None:
-                fill_token = tikz_direct
-            else:
-                hex_code = (
-                    f"{round(rgba_ov[0] * 255):02X}"
-                    f"{round(rgba_ov[1] * 255):02X}"
-                    f"{round(rgba_ov[2] * 255):02X}"
+                return tikz_direct
+            hex_code = (
+                f"{round(rgba_ov[0] * 255):02X}"
+                f"{round(rgba_ov[1] * 255):02X}"
+                f"{round(rgba_ov[2] * 255):02X}"
+            )
+            definecolor_lines.append(
+                f"    \\definecolor{{{cname}}}{{HTML}}{{{hex_code}}}"
+            )
+            return cname
+
+        if node_color is not None:
+            if isinstance(node_color, str) or _is_numeric_color_seq(
+                node_color
+            ):
+                tok = _register_diag_color(node_color, "mqdiagcol")
+                fill_by_nid = dict.fromkeys(placed_nids, tok)
+            elif isinstance(node_color, Mapping):
+                norm_map: dict[int | str, Any] = {}
+                for raw_k, raw_v in node_color.items():
+                    if raw_v is None:
+                        continue
+                    if isinstance(raw_k, str) and raw_k.strip().lower() in (
+                        "default",
+                        "all",
+                    ):
+                        norm_map["default"] = raw_v
+                    else:
+                        norm_map[_normalize_diagram_key(raw_k)] = raw_v
+                default_tok = (
+                    _register_diag_color(norm_map["default"], "mqdiagcoldef")
+                    if "default" in norm_map
+                    else "cyan!10"
                 )
-                fill_token = "mqdiagcol"
-                definecolor_lines.append(
-                    f"    \\definecolor{{{fill_token}}}{{HTML}}{{{hex_code}}}"
+                for nid in placed_nids:
+                    if nid in norm_map:
+                        fill_by_nid[nid] = _register_diag_color(
+                            norm_map[nid], f"mqdiagcol{nid}"
+                        )
+                    else:
+                        fill_by_nid[nid] = default_tok
+            elif isinstance(node_color, Sequence) and not isinstance(
+                node_color, (str, bytes)
+            ):
+                seq_c = list(node_color)
+                if len(seq_c) != len(placed_nids):
+                    raise ValueError(
+                        f"Sequence node_color length ({len(seq_c)}) must "
+                        f"match the number of diagram nodes "
+                        f"({len(placed_nids)})."
+                    )
+                for nid, item_c in zip(placed_nids, seq_c, strict=True):
+                    if item_c is not None:
+                        fill_by_nid[nid] = _register_diag_color(
+                            item_c, f"mqdiagcol{nid}"
+                        )
+            else:
+                raise TypeError(
+                    f"Unsupported node_color {node_color!r} in "
+                    "BaseDiagram.to_tikz."
                 )
 
         lines: list[str] = [header, *definecolor_lines]
-        for nid in sorted(self.theory_store.keys()):
-            if nid not in pos:
-                continue
+        for nid in placed_nids:
             x, y = pos[nid]
             q = self.theory_store[nid]
             if show_dim:
@@ -1461,7 +2199,7 @@ class BaseDiagram:
                 lbl = f"$Q_{{{nid}}}$"
             lines.append(
                 "    \\node[draw=black, thick, rounded corners=3pt, "
-                f"fill={fill_token}, inner sep=3pt] "
+                f"fill={fill_by_nid[nid]}, inner sep=3pt] "
                 f"(Q{nid}) at ({x}, {y}) {{{lbl}}};"
             )
 

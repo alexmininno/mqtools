@@ -680,6 +680,276 @@ class SubtractionMatch(tuple):
         res = self.apply(**kwargs)
         return [res] if res is not None else []
 
+    def color_maps(
+        self,
+        *,
+        active_color: Any = "red!65",
+        junction_color: Any = "green!50",
+        rebalancing_color: Any = "orange!65",
+    ) -> tuple[dict[Any, Any], dict[Any, Any]]:
+        """Build `(parent_node_color, result_node_color)` dicts for plotting.
+
+        Highlights active matched nodes on the parent quiver with
+        `active_color`, surviving adjacent spectator/junction gauge nodes on
+        the parent quiver with `junction_color`, and newly attached rebalancing
+        nodes on the daughter quiver with `rebalancing_color`.
+
+        Args:
+            active_color (Any, optional): Color specification for matched
+                parent nodes (`None` to omit). Defaults to `"red!65"`.
+            junction_color (Any, optional): Color specification for surviving
+                adjacent gauge neighbors in the parent quiver (`None` to omit).
+                Defaults to `"green!50"`.
+            rebalancing_color (Any, optional): Color specification mapped to
+                `"rebalancing"` on the daughter quiver (`None` to omit).
+                Defaults to `"orange!65"`.
+
+        Returns:
+            tuple[dict[Any, Any], dict[Any, Any]]: `(parent_node_color,
+            result_node_color)` dictionaries ready for `plot_quiver`,
+            `plot_quivers`, or `to_tikz`.
+        """
+        parent_q = (
+            self._deformer.quiver if self._deformer is not None else None
+        )
+        sub_parent = (
+            getattr(self.subquivers[0], "parent_quiver", None)
+            if self.subquivers
+            else None
+        )
+        if parent_q is None and isinstance(sub_parent, Quiver):
+            parent_q = sub_parent
+
+        if parent_q is not None:
+            if (
+                isinstance(sub_parent, Quiver)
+                and sub_parent is not parent_q
+                and sub_parent.n != parent_q.n
+            ):
+                if parent_q.n > sub_parent.n:
+                    _, idx_map = parent_q._prepare_for_deformation_with_map()
+                    inv_map = {v: k for k, v in idx_map.items()}
+                    raw_active = [
+                        inv_map[int(u)]
+                        for u in self.nodes
+                        if int(u) in inv_map
+                    ]
+                else:
+                    _, idx_map = sub_parent._prepare_for_deformation_with_map()
+                    raw_active = [
+                        idx_map[int(u)]
+                        for u in self.nodes
+                        if int(u) in idx_map
+                    ]
+            else:
+                raw_active = [int(u) for u in self.nodes]
+
+            active_ids: list[int] = []
+            for u in raw_active:
+                if u in parent_q.graph and u not in active_ids:
+                    active_ids.append(u)
+            active_set = set(active_ids)
+
+            nbr_set: set[int] = set()
+            for u in active_ids:
+                for nb in parent_q.graph.neighbors(u):
+                    if nb not in active_set:
+                        nbr_set.add(int(nb))
+            for he in _get_quiver_hyperedges(parent_q):
+                he_nodes = tuple(he.get("nodes", ()))
+                if any(u in active_set for u in he_nodes):
+                    nbr_set.update(
+                        int(nb) for nb in he_nodes if nb not in active_set
+                    )
+            junction_ids = [
+                nb
+                for nb in sorted(nbr_set)
+                if nb in parent_q.graph
+                and not parent_q.graph.nodes[nb]["data"].is_flavor
+            ]
+        else:
+            active_ids = [int(u) for u in self.nodes]
+            junction_ids = []
+
+        parent_colors: dict[Any, Any] = {}
+        if active_color is not None and active_ids:
+            key_a: Any = (
+                active_ids[0] if len(active_ids) == 1 else tuple(active_ids)
+            )
+            parent_colors[key_a] = active_color
+        if junction_color is not None and junction_ids:
+            key_j: Any = (
+                junction_ids[0]
+                if len(junction_ids) == 1
+                else tuple(junction_ids)
+            )
+            parent_colors[key_j] = junction_color
+
+        result_colors: dict[Any, Any] = {}
+        if rebalancing_color is not None:
+            result_colors["rebalancing"] = rebalancing_color
+        return parent_colors, result_colors
+
+    def plot(
+        self,
+        *,
+        active_color: Any = "red!65",
+        junction_color: Any = "green!50",
+        rebalancing_color: Any = "orange!65",
+        **kwargs: Any,
+    ) -> Any:
+        """Render the parent and resulting daughter quivers side by side.
+
+        Args:
+            active_color (Any, optional): Fill color for matched parent nodes.
+                Defaults to `"red!65"`.
+            junction_color (Any, optional): Fill color for surviving adjacent
+                gauge neighbors in the parent quiver. Defaults to `"green!50"`.
+            rebalancing_color (Any, optional): Fill color for rebalancing nodes
+                in the daughter quiver. Defaults to `"orange!65"`.
+            **kwargs (Any): Additional keyword options forwarded to
+                `mqtools.plotting.plot_quivers` (`cols`, `titles`, `figsize`,
+                `filename`, `show`, `return_fig`, etc.).
+
+        Returns:
+            Any: Matplotlib `Figure` when `return_fig=True`, else `None`.
+
+        Raises:
+            ValueError: If no parent deformer is attached or `self.result` is
+                `None`.
+        """
+        from ..plotting import plot_quivers
+
+        if self._deformer is None:
+            raise ValueError(
+                "SubtractionMatch.plot() requires an attached parent deformer."
+            )
+        res = self.result
+        if res is None:
+            raise ValueError(
+                "SubtractionMatch.plot() requires a non-None result quiver."
+            )
+
+        parent_q = self._deformer.quiver
+        parent_colors, result_colors = self.color_maps(
+            active_color=active_color,
+            junction_color=junction_color,
+            rebalancing_color=rebalancing_color,
+        )
+
+        def _dims_tag(q_obj: Quiver) -> str:
+            """Format `(CB=..., HB=...)` dimensions for subplot titles.
+
+            Args:
+                q_obj (Quiver): Target quiver instance.
+
+            Returns:
+                str: Concise ASCII `(CB=..., HB=...)` dimension tag.
+            """
+            cb_val = int(q_obj.dim_cb)
+            try:
+                hb_val = _dim_hb(q_obj, warn=False)
+                hb_str = "N/A" if hb_val is None else str(hb_val)
+            except ValueError:
+                hb_str = "anom"
+            return f"(CB={cb_val}, HB={hb_str})"
+
+        action_word = {
+            "quotient": "quotient",
+            "deform": "deformation",
+        }.get(self.mode, "subtraction")
+        mult_tag = f" (x{self.multiplicity})" if self.multiplicity != 1 else ""
+        default_titles = [
+            f"Parent {_dims_tag(parent_q)}",
+            f"After {self.name}{mult_tag} {action_word} {_dims_tag(res)}",
+        ]
+
+        cols = kwargs.pop("cols", 2)
+        titles = kwargs.pop("titles", default_titles)
+        node_color = kwargs.pop("node_color", [parent_colors, result_colors])
+        return plot_quivers(
+            [parent_q, res],
+            titles=titles,
+            cols=cols,
+            node_color=node_color,
+            **kwargs,
+        )
+
+    def to_tikz(
+        self,
+        *,
+        which: str = "both",
+        active_color: Any = "red!65",
+        junction_color: Any = "green!50",
+        rebalancing_color: Any = "orange!65",
+        **kwargs: Any,
+    ) -> str | tuple[str, str]:
+        """Export colored TikZ `tikzpicture` code for parent and/or daughter.
+
+        Args:
+            which (str, optional): Target diagram selector: `"both"` returns
+                `(parent_tikz, result_tikz)`, `"parent"` returns `parent_tikz`,
+                and `"result"` returns `result_tikz`. Defaults to `"both"`.
+            active_color (Any, optional): Fill color for matched parent nodes.
+                Defaults to `"red!65"`.
+            junction_color (Any, optional): Fill color for surviving adjacent
+                gauge neighbors in the parent quiver. Defaults to `"green!50"`.
+            rebalancing_color (Any, optional): Fill color for rebalancing nodes
+                in the daughter quiver. Defaults to `"orange!65"`.
+            **kwargs (Any): Additional keyword arguments forwarded to
+                `Quiver.to_tikz`.
+
+        Returns:
+            str | tuple[str, str]: `(parent_tikz, result_tikz)` when
+            `which == "both"`, or a single TikZ string when `which` is
+            `"parent"` or `"result"`.
+
+        Raises:
+            ValueError: If `which` is invalid or if the required parent
+                deformer or daughter quiver is unavailable.
+        """
+        w_mode = which.strip().lower() if isinstance(which, str) else ""
+        if w_mode not in ("both", "parent", "result"):
+            raise ValueError(
+                f"Invalid which={which!r}; expected 'both', 'parent', or "
+                "'result'."
+            )
+
+        parent_colors, result_colors = self.color_maps(
+            active_color=active_color,
+            junction_color=junction_color,
+            rebalancing_color=rebalancing_color,
+        )
+        override_nc = kwargs.pop("node_color", None)
+
+        parent_tikz = ""
+        result_tikz = ""
+        if w_mode in ("both", "parent"):
+            if self._deformer is None:
+                raise ValueError(
+                    "SubtractionMatch.to_tikz() requires an attached parent "
+                    f"deformer when which={which!r}."
+                )
+            p_nc = parent_colors if override_nc is None else override_nc
+            parent_tikz = self._deformer.quiver.to_tikz(
+                node_color=p_nc, **kwargs
+            )
+        if w_mode in ("both", "result"):
+            res = self.result
+            if res is None:
+                raise ValueError(
+                    "SubtractionMatch.to_tikz() requires a non-None result "
+                    f"quiver when which={which!r}."
+                )
+            r_nc = result_colors if override_nc is None else override_nc
+            result_tikz = res.to_tikz(node_color=r_nc, **kwargs)
+
+        if w_mode == "both":
+            return (parent_tikz, result_tikz)
+        if w_mode == "parent":
+            return parent_tikz
+        return result_tikz
+
     def __repr__(self) -> str:
         """Return a concise readable summary of the subtraction match.
 

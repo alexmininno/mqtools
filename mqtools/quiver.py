@@ -2090,8 +2090,10 @@ class Quiver(CoreQuiver):
                 to `1.5`.
             node_color (Any, optional): Custom node fill color specification
                 (single color, per-node sequence, or dictionary keyed by node
-                ID, algebra `"U"`, `"SU"`, `"U/SU"`, `"SO"`, `"USp"`, or role
-                `"gauge"`, `"flavor"`). Accepts `xcolor` base and `dvipsnames`
+                ID, non-empty tuple/frozenset of node IDs, `"rebalancing"`,
+                algebra `"U"`, `"SU"`, `"U/SU"`, `"SO"`, `"USp"`, `"G2"`,
+                `"F4"`, `"E6"`, `"E7"`, `"E8"`, role `"gauge"`, `"flavor"`, or
+                `"default"` / `"all"`). Accepts `xcolor` base and `dvipsnames`
                 names, `"color1!p[!color2]"` mixes, HTML hex strings
                 (`"#RRGGBB"`), 8-bit integer RGB triples `(R, G, B)` in
                 `[0, 255]`, or normalized float RGB triples `(r, g, b)` in
@@ -3454,7 +3456,8 @@ class Quiver(CoreQuiver):
                 TikZ snippet. Defaults to None.
             node_color (Any, optional): Custom node fill color specification
                 (single color, per-node sequence, or dictionary keyed by node
-                ID, algebra `"U"`, `"SU"`, `"U/SU"`, `"SO"`, `"USp"`, `"G2"`,
+                ID, non-empty tuple/frozenset of node IDs, `"rebalancing"`,
+                algebra `"U"`, `"SU"`, `"U/SU"`, `"SO"`, `"USp"`, `"G2"`,
                 `"F4"`, `"E6"`, `"E7"`, `"E8"`, role `"gauge"`, `"flavor"`, or
                 `"default"` / `"all"`). Supports `xcolor` base and `dvipsnames`
                 names, `"color1!p[!color2]"` mixes, HTML hex codes

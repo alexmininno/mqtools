@@ -320,86 +320,146 @@ print(
 db_reloaded  # noqa: B018
 
 # %% [markdown]
-# ## 8. Hydrating Connected-Quiver Batch Pipeline Schemas
+# ## 8. Recipe 1: Generating Custom Connected-Quiver Databases
 #
-# `QuiverDatabase.from_dict` detects and hydrates JSON records emitted by
-# `scripts/generate_quiver_db.py`, reconstructing each `Quiver` from `"ranks"`
-# and `"adjacency_matrix"` together with `"HS_coulomb"`, `"HS_higgs"`, refined
-# series, Highest Weight Generating functions (`"hwg"`, `"hwg_higgs"`), and
-# identified global symmetry algebras.
+# Custom multi-branch catalogs can be built from scratch with
+# `mq.connected_quiver_database`, which enumerates non-isomorphic good
+# connected unitary quivers satisfying the node-balance bound
+# $$
+# e_i = \sum_{j \neq i} A_{ij} N_j + F_i - 2 N_i \ge 0 \, , \qquad
+# \mathrm{HWG}\!\left(\overline{\mathcal{O}}_{\min}(A_2);\, t, m_1, m_2\right)
+# = \frac{1}{1 - m_1 m_2 t} \, , \tag{5}
+# $$
+# where $A_{ij}$ is the multigraph adjacency matrix and $F_i$ is the canonical
+# flavor rank at gauge node $i$. Below we iterate over 4-vertex framed quivers
+# with $\dim_{\mathbb{H}}\mathcal{M}_{C,H} \le 2$, compute Coulomb and Higgs
+# Hilbert series, plethystic logarithms, `identify_algebra` symmetry labels,
+# and `.to_hwg` generating functions, persist the catalog to `.mqdb`, and
+# hydrate an external `"ranks"` / `"adjacency_matrix"` JSON list via
+# `QuiverDatabase.from_dict`.
 
 # %%
+conn_src = mq.connected_quiver_database(
+    4, 2, 1, with_flavors=True, canonical_flavors=True, max_cb=2, max_hb=2
+)
+conn_db_custom = mq.QuiverDatabase(
+    metadata={"title": "Custom 4-Vertex Connected Catalog"}
+)
+for idx, q_c in enumerate(conn_src):
+    cb_r = q_c.coulomb_hs(order=2, refined=True)
+    cb_u = cb_r.unrefine()
+    alg_c = mq.identify_algebra(cb_r).algebra
+    conn_db_custom.add(
+        q_c,
+        id=f"conn4_{idx}",
+        coulomb_hs=cb_u,
+        higgs_hs=q_c.higgs_hs(order=2),
+        hs_refined=cb_r,
+        pl=mq.pl(cb_u, order=2),
+        hwg=cb_r.to_hwg(alg_c) if alg_c else None,
+        algebra=alg_c,
+        order=2,
+        category="connected_unitary",
+    )
+with tempfile.TemporaryDirectory() as tmp_g1:
+    conn_db_custom.save(Path(tmp_g1) / "connected_custom.mqdb")
+    conn_reloaded = mq.load(Path(tmp_g1) / "connected_custom.mqdb")
 raw_quiver_db_list = [
     {
         "ranks": [[1, False], [3, True]],
         "adjacency_matrix": [[0, 1], [1, 0]],
-        "classification": "Good",
-        "dimCB": 1,
-        "dimHB": 2,
         "HS_coulomb": [1, 0, 1, 2, 1],
         "HS_higgs": [1, 0, 8, 0, 27],
-        "PL_coulomb": [0, 0, 1, 2, 0],
-        "PL_higgs": [0, 0, 8, 0, -9],
         "algebra": "U1",
-        "manifest_algebra": "U1",
-        "hs_refined": "1 + t**2 + (z0 + 1/z0)*t**3 + t**4",
-        "pl_refined": "t**2 + (z0 + 1/z0)*t**3",
         "hwg": "1 + t**2 + (q1 + 1/q1)*t**3 + t**4",
-        "pl_hwg": "t**2 + (q1 + 1/q1)*t**3",
         "algebra_higgs": "A2",
-        "manifest_algebra_higgs": "A2",
         "hwg_higgs": "1 + m1_1*m1_2*t**2 + m1_1**2*m1_2**2*t**4",
     }
 ]
 db_gen1 = mq.QuiverDatabase.from_dict(raw_quiver_db_list)
-rec_qdb = db_gen1[0]
 print(
-    f"Quiver={rec_qdb.quiver} | CB alg={rec_qdb.algebra} | "
-    f"HB alg={rec_qdb.metadata['algebra_higgs']}"
+    f"Custom connected DB={len(conn_reloaded)} ("
+    f"alg0={conn_reloaded[0].algebra}, HWG0={conn_reloaded[0].hwg}) | "
+    f"hydrated alg={db_gen1[0].algebra}"
 )
-print("CB HWG:", rec_qdb.hwg, "| HB HWG:", rec_qdb.metadata["hwg_higgs"])
-db_gen1  # noqa: B018
+conn_reloaded  # noqa: B018
 
 # %% [markdown]
-# ## 9. Hydrating Star-Wreathed Batch Pipeline Schemas
+# ## 9. Recipe 2: Class-$\mathcal{S}$, General Star, and Wreathed Databases
 #
-# Records produced by `scripts/generate_{A,B,C,D}_star_wreathed_db.py` store
-# leg `"partitions"` and `"wreathing_group"` cycle generators;
-# `QuiverDatabase.from_dict` rebuilds the star-shaped `Quiver` and binds the
-# permutation generators into `quiver.hs_kwargs["group"]`.
+# Star-shaped catalogs combine Gaiotto--Witten class-$\mathcal{S}$ puncture
+# mergers from `mq.star_quiver_database`, framed or non-partition star
+# topologies built via `mq.Quiver.star`, and discrete leg-permutation quotients
+# over closed subgroups $\Gamma \subseteq \operatorname{Aut}(Q)$ enumerated by
+# `q.get_subgroups()`:
+# $$
+# \mathrm{HS}_{\mathcal{C}}^{\Gamma}(Q;\, t)
+# = \frac{1}{|\Gamma|} \sum_{\gamma \in \Gamma}
+# \mathrm{HS}_{\mathcal{C}}^{(\gamma)}(Q;\, t) \, , \qquad
+# \left[t^1\right] \mathrm{HS}_{\mathcal{C}}^{\mathbb{Z}_2}\!\left(
+# E_6^{(1)}\right) = 52 = \dim(\mathfrak{f}_4) \, . \tag{6}
+# $$
+# When external JSON records specify star leg `"partitions"` and
+# `"wreathing_group"` cycle generators, `QuiverDatabase.from_dict` reconstructs
+# the star `Quiver` and binds the wreathing generators into
+# `quiver.hs_kwargs["group"]`.
 
 # %%
+star_db = mq.QuiverDatabase(metadata={"title": "Custom Star Catalog"})
+seen_sg: set[str] = {"1"}
+for i, q_s in enumerate(mq.star_quiver_database(N=3, k=3, min_hb=1, max_hb=3)):
+    cb_s, hb_s = q_s.hilbert_series(branch="both", order=2)
+    star_db.add(
+        q_s,
+        id=f"class_s_{i}",
+        coulomb_hs=cb_s,
+        higgs_hs=hb_s,
+        pl=mq.pl(cb_s, order=2),
+        order=2,
+        category="class_s_star",
+    )
+    for sg in q_s.get_subgroups():
+        if sg.name not in seen_sg:
+            seen_sg.add(sg.name)
+            q_w = q_s.copy()
+            q_w.hs_kwargs = {"group": sg.name}
+            hs_w = q_s.wreathed_hs(group=sg, order=2)
+            star_db.add(q_w, id=f"e6_wr_{sg.name}", wreathed_hs=hs_w, order=2)
+q_gen = mq.Quiver.star(
+    "U(2)", [["U(2)", "[U(2)]"], ["U(1)"], ["U(1)"]], strict=True
+)
+cb_g, hb_g = q_gen.hilbert_series(branch="both", order=2)
+star_db.add(q_gen, id="star_framed", coulomb_hs=cb_g, higgs_hs=hb_g, order=2)
+with tempfile.TemporaryDirectory() as tmp_s2:
+    star_db.save(Path(tmp_s2) / "star_custom.mqdb")
+    star_reloaded = mq.load(Path(tmp_s2) / "star_custom.mqdb")
 raw_star_wreathed_list = [
     {
         "partitions": [[1, 1], [1, 1], [1, 1]],
-        "wreathing_group_order": 2,
         "wreathing_group": [[[1, 2]]],
-        "dim_CB": 2,
-        "dim_HB": 1,
         "hs": "1 + 4*t**2 + 15*t**4",
         "pl": "4*t**2 + 5*t**4",
         "algebra": "A1 + A1",
     }
 ]
 db_gen2 = mq.QuiverDatabase.from_dict(raw_star_wreathed_list)
-rec_star_w = db_gen2[0]
-print("Reconstructed star quiver:", rec_star_w.quiver)
 print(
-    "Bound hs_kwargs:",
-    rec_star_w.quiver.hs_kwargs,
-    "| HS:",
-    rec_star_w.hilbert_series,
+    f"Star DB={len(star_reloaded)} (Z2 t^1="
+    f"{star_reloaded['e6_wr_Z2'].wreathed_hs.coeff(1)}, S3 t^1="
+    f"{star_reloaded['e6_wr_S3'].wreathed_hs.coeff(1)}) | "
+    f"hydrated group={db_gen2[0].quiver.hs_kwargs['group']}"
 )
-db_gen2  # noqa: B018
+star_reloaded  # noqa: B018
 
 # %% [markdown]
-# ## 10. Exploring the Literature Benchmark Archive (`mqtools_database_v1.mqdb`)
+# ## 10. Exploring the Bundled Literature Archive (`mqtools_database_v1.mqdb`)
 #
 # The bundled benchmark database `mqtools_database_v1.mqdb` compiles `1,639`
 # magnetic quiver evaluations from the $3\text{d}\;\mathcal{N}=4$ literature
 # (`arXiv:2610.37766`). Resolving the archive relative to the installed package
 # directory allows `mq.load` to hydrate all `1,639` records regardless of the
-# current working directory.
+# current working directory, and `mq.plot_quivers` displays representative
+# topologies from our custom catalogs together with the literature archive.
 
 # %%
 prod_db_path = (
@@ -412,9 +472,29 @@ if not prod_db_path.exists():
 
 prod_db = mq.load(prod_db_path)
 sample_rec = prod_db[0]
+arch_rec = prod_db["1402-05__finite"]
 print(prod_db.summary())
 print(
     f"First record: id={sample_rec.id} | arxiv={sample_rec.arxiv} | "
     f"HS={sample_rec.hilbert_series}"
+)
+mq.plot_quivers(
+    [
+        conn_reloaded[0].quiver,
+        star_reloaded["star_framed"].quiver,
+        star_reloaded["e6_wr_S3"].quiver,
+        arch_rec.quiver,
+    ],
+    titles=[
+        "Connected [U(1)]-U(1)^2-[U(1)]",
+        "Framed Star U(2) Hub",
+        "Wreathed Star E6^(1) / S3",
+        f"Archive {arch_rec.id} ({arch_rec.arxiv})",
+    ],
+    cols=4,
+    node_size=240,
+    font_size=7,
+    figsize=(13.4, 3.6),
+    title="Representative Quivers from Custom Recipes and Literature Archive",
 )
 prod_db  # noqa: B018

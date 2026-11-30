@@ -22,9 +22,12 @@ from matplotlib.transforms import Affine2D, ScaledTranslation
 
 from .utils import (
     _compute_tikz_positions,
+    _extract_component_core_quiver,
     _is_numeric_color_seq,
     _normalize_color_dict_key,
+    _pack_component_positions,
     _parse_color_spec,
+    _refine_nontree_positions,
     _resolve_node_color_overrides,
 )
 
@@ -101,22 +104,51 @@ def _apply_alpha_override(
     return (rgba[0], rgba[1], rgba[2], alpha_override)
 
 
+def _rgba_round_key(
+    rgba: tuple[float, float, float, float],
+) -> tuple[float, float, float, float]:
+    """Round an RGBA tuple to 4 decimal places for uniformity checks.
+
+    Args:
+        rgba (tuple[float, float, float, float]): Normalized RGBA tuple.
+
+    Returns:
+        tuple[float, float, float, float]: Rounded RGBA tuple.
+    """
+    return (
+        round(float(rgba[0]), 4),
+        round(float(rgba[1]), 4),
+        round(float(rgba[2]), 4),
+        round(float(rgba[3]), 4),
+    )
+
+
 def _resolve_legend_family_specs(
     node_color: Any,
     alpha_override: float | None,
+    quivers: Sequence[Any] | None = None,
+    panel_node_colors: Sequence[Any] | None = None,
 ) -> tuple[
     list[tuple[str, tuple[float, float, float, float], str]],
     bool,
 ]:
     """Compute legend swatch `(key, rgba, label)` triples from `node_color`.
 
-    Splits `U` and `SU` into separate legend entries when `node_color` assigns
-    distinct colors to `"U"` and `"SU"`.
+    When `quivers` is supplied, inspects the rendered RGBA of every node across
+    all plotted quivers: if all nodes of a family resolve to one uniform RGBA
+    (including via scalar/tuple index keys and `alpha_override`), that exact
+    RGBA is used for the legend swatch; if nodes within the same family receive
+    conflicting per-node colors, that ambiguous family swatch is omitted.
 
     Args:
         node_color (Any): User `node_color` argument passed to `plot_quiver` or
             `plot_quivers`.
         alpha_override (float | None): Validated `node_alpha` override.
+        quivers (Sequence[Any] | None, optional): Plotted `Quiver` instances
+            used to verify actual rendered family colors. Defaults to `None`.
+        panel_node_colors (Sequence[Any] | None, optional): Per-panel
+            `node_color` specifications aligned with `quivers`. Defaults to
+            `None`.
 
     Returns:
         tuple[list[tuple[str, tuple[float, float, float, float], str]], bool]:
@@ -132,8 +164,13 @@ def _resolve_legend_family_specs(
         ("G2", "F4", "E6", "E7", "E8"), col_exc
     )
 
+    rebal_col: tuple[float, float, float, float] | None = None
+    explicit_split_u_su = False
     if isinstance(node_color, Mapping):
-        parsed_map: dict[int | str, tuple[float, float, float, float]] = {}
+        parsed_map: dict[
+            int | tuple[int, ...] | str,
+            tuple[float, float, float, float],
+        ] = {}
         for raw_k, raw_v in node_color.items():
             if raw_v is None:
                 continue
@@ -161,6 +198,9 @@ def _resolve_legend_family_specs(
         for ek in ("G2", "F4", "E6", "E7", "E8"):
             if ek in parsed_map:
                 exc_cols[ek] = parsed_map[ek]
+        if "rebalancing" in parsed_map:
+            rebal_col = parsed_map["rebalancing"]
+        explicit_split_u_su = _rgba_round_key(col_u) != _rgba_round_key(col_su)
     elif isinstance(node_color, str) or _is_numeric_color_seq(node_color):
         unif = _apply_alpha_override(
             _parse_color_spec(node_color)[0],
@@ -169,23 +209,138 @@ def _resolve_legend_family_specs(
         col_u = col_su = col_so = col_usp = unif
         exc_cols = dict.fromkeys(exc_cols, unif)
 
-    split_u_su = col_u != col_su
-    if split_u_su:
-        specs = [
-            ("U", col_u, "U"),
-            ("SU", col_su, "SU"),
-            ("SO", col_so, "SO"),
-            ("USp", col_usp, "USp"),
-        ]
+    if not quivers:
+        split_u_su = _rgba_round_key(col_u) != _rgba_round_key(col_su)
+        if split_u_su:
+            specs = [
+                ("U", col_u, "U"),
+                ("SU", col_su, "SU"),
+                ("SO", col_so, "SO"),
+                ("USp", col_usp, "USp"),
+            ]
+        else:
+            specs = [
+                ("U/SU", col_u, "U / SU"),
+                ("SO", col_so, "SO"),
+                ("USp", col_usp, "USp"),
+            ]
+        for ek in ("G2", "F4", "E6", "E7", "E8"):
+            specs.append((ek, exc_cols[ek], ek))
+        if rebal_col is not None:
+            specs.append(("rebalancing", rebal_col, "Rebalancing"))
+        return specs, split_u_su
+
+    nc_list = (
+        list(panel_node_colors)
+        if panel_node_colors is not None
+        else [node_color] * len(quivers)
+    )
+    obs_alg: dict[
+        str, dict[tuple[float, float, float, float], tuple[float, ...]]
+    ] = {}
+    obs_rebal: dict[
+        tuple[float, float, float, float], tuple[float, float, float, float]
+    ] = {}
+    any_rebal_rule = rebal_col is not None
+
+    for q_item, nc_item in zip(quivers, nc_list, strict=True):
+        ov_item = _resolve_node_color_overrides(q_item, nc_item)
+        has_rebal_key = False
+        explicit_ids: set[int] = set()
+        if isinstance(nc_item, Mapping):
+            for rk, rv in nc_item.items():
+                if rv is None:
+                    continue
+                nk = _normalize_color_dict_key(rk)
+                if nk == "rebalancing":
+                    has_rebal_key = True
+                    any_rebal_rule = True
+                elif isinstance(nk, int):
+                    explicit_ids.add(nk)
+                elif isinstance(nk, tuple):
+                    explicit_ids.update(nk)
+        for nid, data in q_item.graph.nodes(data=True):
+            nd = data["data"]
+            if nid in ov_item:
+                base_c = ov_item[nid][0]
+            elif nd.algebra == "SO":
+                base_c = _DEFAULT_MPL_SO_RGBA
+            elif nd.algebra == "USp":
+                base_c = _DEFAULT_MPL_USP_RGBA
+            elif nd.algebra in ("G2", "F4", "E6", "E7", "E8"):
+                base_c = _DEFAULT_MPL_EXC_RGBA
+            else:
+                base_c = _DEFAULT_MPL_USU_RGBA
+            eff_c = _apply_alpha_override(base_c, alpha_override)
+            rkey = _rgba_round_key(eff_c)
+            is_reb = bool(getattr(nd, "is_rebalancing", False))
+            if is_reb and has_rebal_key:
+                if nid not in explicit_ids:
+                    obs_rebal[rkey] = eff_c
+                continue
+            obs_alg.setdefault(nd.algebra, {})[rkey] = eff_c
+
+    fallback_map: dict[str, tuple[float, float, float, float]] = {
+        "U": col_u,
+        "SU": col_su,
+        "SO": col_so,
+        "USp": col_usp,
+        **exc_cols,
+    }
+    resolved_alg: dict[str, tuple[float, float, float, float] | None] = {}
+    for alg_k, fb_col in fallback_map.items():
+        seen = obs_alg.get(alg_k)
+        if not seen:
+            resolved_alg[alg_k] = fb_col
+        elif len(seen) == 1:
+            resolved_alg[alg_k] = next(iter(seen.values()))
+        else:
+            resolved_alg[alg_k] = None
+
+    u_col_r = resolved_alg["U"]
+    su_col_r = resolved_alg["SU"]
+    u_seen = bool(obs_alg.get("U"))
+    su_seen = bool(obs_alg.get("SU"))
+    specs_out: list[tuple[str, tuple[float, float, float, float], str]] = []
+
+    if u_col_r is None and su_col_r is None:
+        split_u_su = True
+    elif u_col_r is None and su_col_r is not None:
+        split_u_su = True
+        specs_out.append(("SU", su_col_r, "SU"))
+    elif u_col_r is not None and su_col_r is None:
+        split_u_su = True
+        specs_out.append(("U", u_col_r, "U"))
+    elif u_col_r is not None and su_col_r is not None:
+        if u_seen and not su_seen and not explicit_split_u_su:
+            split_u_su = False
+            specs_out.append(("U/SU", u_col_r, "U / SU"))
+        elif su_seen and not u_seen and not explicit_split_u_su:
+            split_u_su = False
+            specs_out.append(("U/SU", su_col_r, "U / SU"))
+        elif _rgba_round_key(u_col_r) != _rgba_round_key(su_col_r):
+            split_u_su = True
+            specs_out.append(("U", u_col_r, "U"))
+            specs_out.append(("SU", su_col_r, "SU"))
+        else:
+            split_u_su = False
+            specs_out.append(("U/SU", u_col_r, "U / SU"))
     else:
-        specs = [
-            ("U/SU", col_u, "U / SU"),
-            ("SO", col_so, "SO"),
-            ("USp", col_usp, "USp"),
-        ]
-    for ek in ("G2", "F4", "E6", "E7", "E8"):
-        specs.append((ek, exc_cols[ek], ek))
-    return specs, split_u_su
+        split_u_su = False
+
+    for fam_k in ("SO", "USp", "G2", "F4", "E6", "E7", "E8"):
+        c_val = resolved_alg[fam_k]
+        if c_val is not None:
+            specs_out.append((fam_k, c_val, fam_k))
+
+    if len(obs_rebal) == 1:
+        specs_out.append(
+            ("rebalancing", next(iter(obs_rebal.values())), "Rebalancing")
+        )
+    elif len(obs_rebal) == 0 and any_rebal_rule and rebal_col is not None:
+        specs_out.append(("rebalancing", rebal_col, "Rebalancing"))
+
+    return specs_out, split_u_su
 
 
 def _safe_plt_show(fig: Figure | None = None) -> None:
@@ -618,6 +773,215 @@ def _expand_axes_for_self_loops(
     ax.set_ylim(y0, y1)
 
 
+def _try_star_quiver_layout(
+    quiver: Any,
+    simple_g: Any,
+) -> dict[int, tuple[float, float]] | None:
+    """Compute a radial/Dynkin star layout when the gauge graph is a 1-hub star.
+
+    Places the unique degree-`k` (`k >= 3`) gauge hub at `(0.0, 0.0)` and steps
+    outward along each linear gauge leg with unit spacing `1.0` (`180, 0, +90`
+    degrees for `k == 3`, `180, 0, 90, 270` degrees for `k == 4`, and
+    `2 * pi * j / k` for `k >= 5`). Degree-1 flavor framing boxes are placed at
+    distance `1.0` without colliding with leg nodes.
+
+    Args:
+        quiver (Any): Target `Quiver` or `CoreQuiver` instance.
+        simple_g (Any): Connected loop-free graph of `quiver`.
+
+    Returns:
+        dict[int, tuple[float, float]] | None: Deterministic star coordinates
+        if `quiver` is a single-hub star tree, else `None`.
+    """
+    node_ids = sorted(quiver.graph.nodes())
+    gauge_ids = [
+        i for i in node_ids if not quiver.graph.nodes[i]["data"].is_flavor
+    ]
+    flavor_ids = [
+        i for i in node_ids if quiver.graph.nodes[i]["data"].is_flavor
+    ]
+    if len(gauge_ids) < 4:
+        return None
+
+    gauge_set = set(gauge_ids)
+    flavors_by_gauge: dict[int, list[int]] = {}
+    for fid in flavor_ids:
+        if simple_g.degree(fid) != 1:
+            return None
+        g_nbr = next(iter(simple_g.neighbors(fid)))
+        if g_nbr not in gauge_set:
+            return None
+        flavors_by_gauge.setdefault(g_nbr, []).append(fid)
+
+    g_sub = simple_g.subgraph(gauge_ids)
+    if (
+        g_sub.number_of_edges() != len(gauge_ids) - 1
+        or not nx.is_connected(g_sub)
+    ):
+        return None
+
+    hubs = [u for u, deg in g_sub.degree() if deg >= 3]
+    if len(hubs) != 1:
+        return None
+    hub = hubs[0]
+    k = int(g_sub.degree(hub))
+
+    legs: list[list[int]] = []
+    for start_u in sorted(g_sub.neighbors(hub)):
+        leg = [start_u]
+        prev = hub
+        curr = start_u
+        while True:
+            nxt_list = [
+                nb for nb in sorted(g_sub.neighbors(curr)) if nb != prev
+            ]
+            if not nxt_list:
+                break
+            prev, curr = curr, nxt_list[0]
+            leg.append(curr)
+        legs.append(leg)
+
+    def _hub_edge_mult(u_leg: int) -> int:
+        """Return integer multiplicity on edge `(hub, u_leg)` for leg sorting.
+
+        Args:
+            u_leg (int): First vertex of a star leg adjacent to `hub`.
+
+        Returns:
+            int: Edge multiplicity weight (default `1`).
+        """
+        if not quiver.graph.has_edge(hub, u_leg):
+            return 1
+        w_raw = quiver.graph.edges[hub, u_leg].get("weight", 1)
+        if isinstance(w_raw, (int, float)) and not isinstance(w_raw, bool):
+            return int(w_raw)
+        if isinstance(w_raw, tuple) and w_raw:
+            first = w_raw[0]
+            if isinstance(first, int) and not isinstance(first, bool):
+                return first
+        return 1
+
+    legs.sort(key=lambda lg: (-len(lg), -_hub_edge_mult(lg[0]), lg[0]))
+    if k == 3:
+        leg_angles = [math.pi, 0.0, 0.5 * math.pi]
+    elif k == 4:
+        leg_angles = [math.pi, 0.0, 0.5 * math.pi, 1.5 * math.pi]
+    else:
+        leg_angles = [2.0 * math.pi * j / k for j in range(k)]
+
+    r_base = max(1.0, 0.5 / math.sin(math.pi / k))
+    pos: dict[int, tuple[float, float]] = {hub: (0.0, 0.0)}
+    node_leg_info: dict[int, tuple[float, int, int]] = {}
+    for theta_j, leg in zip(leg_angles, legs, strict=True):
+        cos_t = math.cos(theta_j)
+        sin_t = math.sin(theta_j)
+        leg_len = len(leg)
+        for step_idx, nid in enumerate(leg, start=1):
+            r_step = r_base + (step_idx - 1) * 1.0
+            pos[nid] = (r_step * cos_t, r_step * sin_t)
+            node_leg_info[nid] = (theta_j, step_idx, leg_len)
+
+    def _min_dist_to_placed(cx: float, cy: float) -> float:
+        """Return minimum Euclidean distance from `(cx, cy)` to `pos`.
+
+        Args:
+            cx (float): Candidate x-coordinate.
+            cy (float): Candidate y-coordinate.
+
+        Returns:
+            float: Minimum distance to any already placed node.
+        """
+        return min(
+            math.hypot(cx - px, cy - py) for px, py in pos.values()
+        )
+
+    for gid, fids in sorted(flavors_by_gauge.items()):
+        gx, gy = pos[gid]
+        if gid == hub:
+            ang_hub, _ = _largest_gap_midpoint(
+                [a % (2.0 * math.pi) for a in leg_angles], [], 1.0
+            )
+            r_fl = max(1.0, r_base)
+            for idx_f, fid in enumerate(fids):
+                off_ang = (idx_f - 0.5 * (len(fids) - 1)) * 0.46
+                ang_f = ang_hub + off_ang
+                cand_x = gx + r_fl * math.cos(ang_f)
+                cand_y = gy + r_fl * math.sin(ang_f)
+                if _min_dist_to_placed(cand_x, cand_y) < 0.75:
+                    cand_x = gx + (r_fl + 0.65) * math.cos(ang_f)
+                    cand_y = gy + (r_fl + 0.65) * math.sin(ang_f)
+                pos[fid] = (cand_x, cand_y)
+            continue
+
+        theta_j, step_idx, leg_len = node_leg_info[gid]
+        ux, uy = math.cos(theta_j), math.sin(theta_j)
+        nx_a, ny_a = -uy, ux
+        nx_b, ny_b = uy, -ux
+        if step_idx == leg_len and len(fids) == 1:
+            out_x, out_y = gx + ux, gy + uy
+            if _min_dist_to_placed(out_x, out_y) >= 0.92:
+                pos[fids[0]] = (out_x, out_y)
+                continue
+
+        d_a = _min_dist_to_placed(gx + nx_a, gy + ny_a)
+        d_b = _min_dist_to_placed(gx + nx_b, gy + ny_b)
+        perp_dirs = (
+            [(nx_a, ny_a), (nx_b, ny_b)]
+            if d_a >= d_b
+            else [(nx_b, ny_b), (nx_a, ny_a)]
+        )
+        for idx_f, fid in enumerate(fids):
+            px_d, py_d = perp_dirs[idx_f % 2]
+            tang_shift = (idx_f // 2) * 0.55
+            pos[fid] = (
+                gx + px_d + tang_shift * ux,
+                gy + py_d + tang_shift * uy,
+            )
+
+    return pos
+
+
+def _normalize_component_edge_scale(
+    sub_g: Any,
+    sub_pos: dict[int, tuple[float, float]],
+) -> dict[int, tuple[float, float]]:
+    """Rescale a tree component layout when edge length drifts from unit scale.
+
+    Preserves 2-node horizontal components (`dist == 1.8`) and non-tree
+    components refined by `_refine_nontree_positions` (`min_dist >= 1.45`).
+
+    Args:
+        sub_g (Any): Induced NetworkX graph of the component.
+        sub_pos (dict[int, tuple[float, float]]): Raw component node positions.
+
+    Returns:
+        dict[int, tuple[float, float]]: Rescaled component node positions.
+    """
+    non_loop_edges = [
+        (u, v)
+        for u, v in sub_g.edges()
+        if u != v and u in sub_pos and v in sub_pos
+    ]
+    if not non_loop_edges:
+        return sub_pos
+    if len(sub_pos) >= 3 and len(non_loop_edges) >= len(sub_pos):
+        return sub_pos
+    edge_lengths = [
+        math.hypot(
+            sub_pos[u][0] - sub_pos[v][0],
+            sub_pos[u][1] - sub_pos[v][1],
+        )
+        for u, v in non_loop_edges
+    ]
+    avg_len = sum(edge_lengths) / len(edge_lengths)
+    if avg_len <= 1e-6 or 0.85 <= avg_len <= 1.95:
+        return sub_pos
+    factor = 1.0 / avg_len
+    return {
+        nid: (xy[0] * factor, xy[1] * factor) for nid, xy in sub_pos.items()
+    }
+
+
 def _resolve_quiver_layout(
     quiver: Quiver,
     layout: str | dict[int, tuple[float, float]] = "auto",
@@ -643,6 +1007,20 @@ def _resolve_quiver_layout(
     if isinstance(layout, dict):
         return {int(k): (float(v[0]), float(v[1])) for k, v in layout.items()}
 
+    mode = layout.lower().strip()
+    if mode not in (
+        "auto",
+        "linear",
+        "kamada_kawai",
+        "spring",
+        "spectral",
+        "circular",
+    ):
+        raise ValueError(
+            f"Unsupported layout {layout!r}. Expected 'auto', 'linear', "
+            "'kamada_kawai', 'spring', 'spectral', 'circular', or a dict."
+        )
+
     if quiver.n == 0:
         return {}
     if quiver.n == 1:
@@ -660,7 +1038,24 @@ def _resolve_quiver_layout(
             for i_b in range(i_a + 1, len(he_nodes)):
                 simple_g.add_edge(he_nodes[i_a], he_nodes[i_b])
 
-    mode = layout.lower().strip()
+    if mode != "circular" and not nx.is_connected(simple_g):
+        comp_layouts: list[dict[int, tuple[float, float]]] = []
+        for comp in sorted(nx.connected_components(simple_g), key=min):
+            c_nodes = sorted(comp)
+            sub_q, inv_map = _extract_component_core_quiver(quiver, c_nodes)
+            sub_pos = _resolve_quiver_layout(
+                sub_q, layout=mode, layout_seed=layout_seed
+            )
+            sub_pos = _normalize_component_edge_scale(sub_q.graph, sub_pos)
+            comp_layouts.append(
+                {inv_map[loc_id]: xy for loc_id, xy in sub_pos.items()}
+            )
+        return _pack_component_positions(comp_layouts, gap=1.8)
+
+    if len(simple_g) == 2 and mode != "circular":
+        n_a, n_b = sorted(simple_g.nodes())
+        return {int(n_a): (-0.9, 0.0), int(n_b): (0.9, 0.0)}
+
     if mode == "linear" and not hyperedges:
         pos = _compute_tikz_positions(quiver, scale=1.0)
         if pos:
@@ -684,47 +1079,26 @@ def _resolve_quiver_layout(
         )
         if is_linear_gauge:
             return _compute_tikz_positions(quiver, scale=1.0)
+        if not hyperedges:
+            star_pos = _try_star_quiver_layout(quiver, simple_g)
+            if star_pos is not None:
+                return star_pos
         raw = nx.kamada_kawai_layout(simple_g, weight=None)
-        return {int(k): (float(v[0]), float(v[1])) for k, v in raw.items()}
+        pos_kk = {int(k): (float(v[0]), float(v[1])) for k, v in raw.items()}
+        return _refine_nontree_positions(simple_g, pos_kk, unit_scale=1.0)
 
     if mode == "kamada_kawai":
         raw = nx.kamada_kawai_layout(simple_g, weight=None)
-    elif mode == "spring":
+        pos_kk = {int(k): (float(v[0]), float(v[1])) for k, v in raw.items()}
+        return _refine_nontree_positions(simple_g, pos_kk, unit_scale=1.0)
+    if mode == "spring":
         raw = nx.spring_layout(simple_g, seed=layout_seed, weight=None)
-    elif mode == "spectral":
-        if not nx.is_connected(simple_g):
-            pos_out: dict[int, tuple[float, float]] = {}
-            x_cursor = 0.0
-            for comp in sorted(nx.connected_components(simple_g), key=min):
-                c_nodes = sorted(comp)
-                if len(c_nodes) == 1:
-                    pos_out[c_nodes[0]] = (x_cursor, 0.0)
-                    x_cursor += 1.5
-                elif len(c_nodes) == 2:
-                    pos_out[c_nodes[0]] = (x_cursor, 0.0)
-                    pos_out[c_nodes[1]] = (x_cursor + 1.0, 0.0)
-                    x_cursor += 2.5
-                else:
-                    sub_raw = nx.spectral_layout(
-                        simple_g.subgraph(c_nodes), weight=None
-                    )
-                    xs = [float(sub_raw[n][0]) for n in c_nodes]
-                    min_x, max_x = min(xs), max(xs)
-                    span = max(max_x - min_x, 1.0)
-                    for n in c_nodes:
-                        nx_x = (float(sub_raw[n][0]) - min_x) + x_cursor
-                        nx_y = float(sub_raw[n][1])
-                        pos_out[int(n)] = (nx_x, nx_y)
-                    x_cursor += span + 1.5
-            return pos_out
+        pos_sp = {int(k): (float(v[0]), float(v[1])) for k, v in raw.items()}
+        return _refine_nontree_positions(simple_g, pos_sp, unit_scale=1.0)
+    if mode == "spectral":
         raw = nx.spectral_layout(simple_g, weight=None)
-    elif mode == "circular":
-        raw = nx.circular_layout(simple_g)
-    else:
-        raise ValueError(
-            f"Unsupported layout {layout!r}. Expected 'auto', 'linear', "
-            "'kamada_kawai', 'spring', 'spectral', 'circular', or a dict."
-        )
+        return {int(k): (float(v[0]), float(v[1])) for k, v in raw.items()}
+    raw = nx.circular_layout(simple_g)
     return {int(k): (float(v[0]), float(v[1])) for k, v in raw.items()}
 
 
@@ -816,6 +1190,113 @@ def _resolve_node_sizes(
     return [size_map[n] for n in target_nodes]
 
 
+def _draw_nsl_quiver_bond(
+    ax: Any,
+    p_u: tuple[float, float],
+    p_v: tuple[float, float],
+    q_u: int,
+    q_v: int,
+    *,
+    r_node_pt: float,
+    edge_color: Any,
+    edge_width: float,
+) -> None:
+    """Draw a double or triple non-simply-laced bond with long-to-short arrow.
+
+    For an unpacked unit-multiplicity channel `(1, q_u, q_v)` with
+    `sorted((q_u, q_v)) in ([1, 2], [1, 3])`, draws `k = max(q_u, q_v)`
+    parallel offset segments and a midpoint chevron pointing from the long
+    root (`q > 1`) toward the short root (`q == 1`).
+
+    Args:
+        ax (Any): Target Matplotlib `Axes`.
+        p_u (tuple[float, float]): Data `(x, y)` coordinates of node `u`.
+        p_v (tuple[float, float]): Data `(x, y)` coordinates of node `v`.
+        q_u (int): Directed charge magnitude at node `u`.
+        q_v (int): Directed charge magnitude at node `v`.
+        r_node_pt (float): Representative endpoint marker radius in points.
+        edge_color (Any): Stroke color for bond lines and chevron.
+        edge_width (float): Stroke width in points.
+    """
+    xu, yu = float(p_u[0]), float(p_u[1])
+    xv, yv = float(p_v[0]), float(p_v[1])
+    dx = xv - xu
+    dy = yv - yu
+    dist = math.hypot(dx, dy)
+    if dist <= 1e-12:
+        return
+
+    tx = dx / dist
+    ty = dy / dist
+    nx_v = -ty
+    ny_v = tx
+
+    k_bond = max(int(q_u), int(q_v))
+    scale = min(1.0, max(r_node_pt / 11.0, 0.42))
+    offsets_pt = (
+        [-2.2 * scale, 2.2 * scale]
+        if k_bond == 2
+        else [-3.2 * scale, 0.0, 3.2 * scale]
+    )
+    lw = edge_width * 0.92 if k_bond >= 3 else edge_width
+    fig = ax.figure
+
+    for off_pt in offsets_pt:
+        trans = ax.transData + ScaledTranslation(
+            nx_v * off_pt / 72.0,
+            ny_v * off_pt / 72.0,
+            fig.dpi_scale_trans,
+        )
+        line = Line2D(
+            [xu, xv],
+            [yu, yv],
+            color=edge_color,
+            linewidth=lw,
+            linestyle="-",
+            solid_capstyle="butt",
+            zorder=1.5,
+            transform=trans,
+        )
+        ax.add_line(line)
+
+    wing_len = (5.8 if k_bond == 2 else 6.4) * scale
+    wing_hw = (4.6 if k_bond == 2 else 5.5) * scale
+    dir_sign = 1.0 if q_u > q_v else -1.0
+    mx = xu + 0.5 * dx
+    my = yu + 0.5 * dy
+    dt_x = dir_sign * tx
+    dt_y = dir_sign * ty
+    tip = (0.48 * wing_len * dt_x, 0.48 * wing_len * dt_y)
+    w1 = (
+        -0.52 * wing_len * dt_x + wing_hw * nx_v,
+        -0.52 * wing_len * dt_y + wing_hw * ny_v,
+    )
+    w2 = (
+        -0.52 * wing_len * dt_x - wing_hw * nx_v,
+        -0.52 * wing_len * dt_y - wing_hw * ny_v,
+    )
+    chev_path = Path(
+        [w1, tip, w2],
+        [Path.MOVETO, Path.LINETO, Path.LINETO],
+    )
+    chev_trans = (
+        Affine2D().scale(1.0 / 72.0)
+        + fig.dpi_scale_trans
+        + ScaledTranslation(mx, my, ax.transData)
+    )
+    chev_patch = PathPatch(
+        chev_path,
+        facecolor="none",
+        edgecolor=edge_color,
+        lw=edge_width * 1.05,
+        capstyle="round",
+        joinstyle="miter",
+        zorder=2.2,
+        transform=chev_trans,
+    )
+    ax.add_patch(chev_patch)
+
+
 def plot_quiver(
     quiver: Quiver | str | Mapping[str, Any],
     ax: Any = None,
@@ -834,7 +1315,7 @@ def plot_quiver(
         900
     ),
     flavor_node_size: int | float | None = None,
-    font_size: int = 10,
+    font_size: int | float = 10,
     gauge_shape: str = "o",
     flavor_shape: str = "s",
     edge_color: Any = "black",
@@ -855,9 +1336,10 @@ def plot_quiver(
     triples `(r, g, b)` in `[0.0, 1.0]`. Multi-node `hyperedges` are drawn via
     a central hub dot connected to each incident vertex with solid lines
     (`"-"`) when `matter="full"` and dashed lines (`"--"`) when
-    `matter="half"`. Non-simply-laced 2-node edges are drawn as undirected
-    segments labeled `(q_u, q_v)` in ascending vertex-index order `u < v`
-    (combine with `label="index"` or `label="count"` to inspect endpoint IDs).
+    `matter="half"`. Standard root-length double and triple non-simply-laced
+    bonds (`(1, 2)` / `(2, 1)` and `(1, 3)` / `(3, 1)`) render as parallel
+    strokes with a long-to-short chevron, while general charge tuples display
+    `(q_u, q_v)` in ascending vertex-index order `u < v`.
 
     Args:
         quiver (Quiver | str | Mapping[str, Any]): Quiver instance, linear
@@ -913,12 +1395,14 @@ def plot_quiver(
             `1.5`.
         node_color (Any, optional): Custom node fill color specification
             (single color, per-node sequence, or dictionary keyed by node ID,
-            algebra `"U"`, `"SU"`, `"U/SU"`, `"SO"`, `"USp"`, or role
-            `"gauge"`, `"flavor"`). Accepts `xcolor` base and `dvipsnames`
-            names, `"color1!p[!color2]"` mixes, HTML hex strings
-            (`"#RRGGBB"`), 8-bit integer RGB triples `(R, G, B)` in `[0, 255]`,
-            or normalized float RGB triples `(r, g, b)` in `[0.0, 1.0]` (plus
-            optional 4th RGBA alpha). Defaults to `None`.
+            non-empty tuple/frozenset of node IDs, `"rebalancing"`, algebra
+            `"U"`, `"SU"`, `"U/SU"`, `"SO"`, `"USp"`, `"G2"`, `"F4"`, `"E6"`,
+            `"E7"`, `"E8"`, role `"gauge"`, `"flavor"`, or `"default"` /
+            `"all"`). Accepts `xcolor` base and `dvipsnames` names,
+            `"color1!p[!color2]"` mixes, HTML hex strings (`"#RRGGBB"`), 8-bit
+            integer RGB triples `(R, G, B)` in `[0, 255]`, or normalized float
+            RGB triples `(r, g, b)` in `[0.0, 1.0]` (plus optional 4th RGBA
+            alpha). Defaults to `None`.
         node_alpha (float | None, optional): Explicit node fill opacity in
             `[0.0, 1.0]` overriding both default and custom fill alphas while
             keeping node borders opaque black. Defaults to `None` (`0.35` on
@@ -943,7 +1427,10 @@ def plot_quiver(
     overrides = _resolve_node_color_overrides(quiver, node_color)
     edge_hex = mcolors.to_hex(_parse_color_spec(edge_color)[0], keep_alpha=True)
     family_specs, split_u_su = _resolve_legend_family_specs(
-        node_color, alpha_val
+        node_color,
+        alpha_val,
+        quivers=[quiver] if quiver.n > 0 else None,
+        panel_node_colors=[node_color] if quiver.n > 0 else None,
     )
 
     created_fig = ax is None
@@ -956,19 +1443,27 @@ def plot_quiver(
         ax.set_xticks([])
         ax.set_yticks([])
         if fh_count > 0:
-            noun = (
-                "free hypermultiplet"
-                if fh_count == 1
-                else "free hypermultiplets"
-            )
+            noun = "free hyper" if fh_count == 1 else "free hypers"
             ax.text(
                 0.5,
                 0.5,
-                f"{fh_count} {noun}",
+                rf"$\varnothing$ (+{fh_count} {noun})",
                 transform=ax.transAxes,
                 ha="center",
                 va="center",
-                fontsize=font_size + 1,
+                fontsize=max(font_size + 2, 11),
+                color="#334155",
+            )
+        else:
+            ax.text(
+                0.5,
+                0.5,
+                r"$\varnothing$",
+                transform=ax.transAxes,
+                ha="center",
+                va="center",
+                fontsize=max(font_size + 6, 14),
+                color="#334155",
             )
         if title is not None:
             ax.set_title(title)
@@ -1001,6 +1496,7 @@ def plot_quiver(
     gauge_colors: list[tuple[float, float, float, float]] = []
     flavor_colors: list[tuple[float, float, float, float]] = []
     present_algebras: set[str] = set()
+    has_rebalancing = False
 
     for n, data in quiver.graph.nodes(data=True):
         node = data["data"]
@@ -1016,6 +1512,8 @@ def plot_quiver(
             base_rgba = _DEFAULT_MPL_USU_RGBA
         color_rgba = _apply_alpha_override(base_rgba, alpha_val)
         present_algebras.add(node.algebra)
+        if bool(getattr(node, "is_rebalancing", False)):
+            has_rebalancing = True
         if node.is_flavor:
             flavor_nodes.append(n)
             flavor_colors.append(color_rgba)
@@ -1023,20 +1521,47 @@ def plot_quiver(
             gauge_nodes.append(n)
             gauge_colors.append(color_rgba)
 
-    present_families = (
-        present_algebras
+    auto_legend_families = (
+        set(present_algebras)
         if split_u_su
         else {
             ("U/SU" if alg in ("U", "SU") else alg) for alg in present_algebras
         }
     )
+    present_families = set(auto_legend_families)
+    if has_rebalancing and any(k == "rebalancing" for k, _, _ in family_specs):
+        present_families.add("rebalancing")
 
     graph_nodes = list(quiver.graph.nodes())
-    gauge_sizes = _resolve_node_sizes(graph_nodes, gauge_nodes, node_size)
+    max_line_lens = {
+        n_id: max(
+            (len(part) for part in str(labels[n_id]).splitlines()),
+            default=0,
+        )
+        for n_id in graph_nodes
+    }
+    max_lbl_len = max(max_line_lens.values(), default=0)
+    eff_base_node_size = node_size
+    if (
+        created_fig
+        and isinstance(node_size, (int, float))
+        and node_size == 900
+        and flavor_node_size is None
+        and quiver.n <= 6
+        and max_lbl_len >= 4
+    ):
+        req_r_pt = (0.58 * float(max_lbl_len) * float(font_size)) / 1.65
+        eff_base_node_size = max(
+            900.0, min(1900.0, round((2.0 * req_r_pt) ** 2, 1))
+        )
+
+    gauge_sizes = _resolve_node_sizes(
+        graph_nodes, gauge_nodes, eff_base_node_size
+    )
     flavor_sizes = _resolve_node_sizes(
         graph_nodes,
         flavor_nodes,
-        node_size,
+        eff_base_node_size,
         override_size=flavor_node_size,
     )
 
@@ -1054,8 +1579,30 @@ def plot_quiver(
             else float(flavor_sizes[idx])
         )
 
+    eff_node_font_size = float(font_size)
+    for n_id, line_len in max_line_lens.items():
+        if line_len >= 4:
+            r_pt_n = max(
+                0.5 * math.sqrt(max(node_area_map.get(n_id, 900.0), 16.0)),
+                2.0,
+            )
+            fit_fs = 1.65 * r_pt_n / (0.58 * float(line_len))
+            eff_node_font_size = min(eff_node_font_size, max(fit_fs, 3.8))
+
+    xs_all = [pt[0] for pt in pos.values()] if pos else [0.0]
+    ys_all = [pt[1] for pt in pos.values()] if pos else [0.0]
+    x_span_layout = max(xs_all) - min(xs_all)
+    y_span_layout = max(ys_all) - min(ys_all)
+
     if created_fig:
-        fig, ax = plt.subplots(figsize=figsize or (8, 6))
+        if figsize is not None:
+            eff_figsize = figsize
+        else:
+            eff_figsize = (
+                max(8.0, min(18.0, 0.85 * x_span_layout + 2.5)),
+                max(6.0, min(14.0, 0.85 * y_span_layout + 2.5)),
+            )
+        fig, ax = plt.subplots(figsize=eff_figsize)
     else:
         fig = ax.figure
 
@@ -1114,12 +1661,58 @@ def plot_quiver(
         f_coll.set_edgecolor(_OPAQUE_BLACK_RGBA)
         f_coll.set_zorder(3)
 
-    non_loop_edges = [(u, v) for u, v in quiver.graph.edges() if u != v]
-    if non_loop_edges:
+    from .physics import _unpack_edge_channels
+
+    standard_non_loop_edges: list[tuple[int, int]] = []
+    nsl_root_bonds: list[tuple[int, int, int, int]] = []
+    edge_labels: dict[tuple[int, int], Any] = {}
+
+    for u, v, d in quiver.graph.edges(data=True):
+        if u == v:
+            continue
+        w = d.get("weight", 1)
+        if isinstance(w, tuple):
+            nu = quiver.graph.nodes[u]["data"]
+            nv = quiver.graph.nodes[v]["data"]
+            channels = _unpack_edge_channels(
+                w, u, v, nu.is_flavor, nv.is_flavor
+            )
+            if len(channels) > 1:
+                standard_non_loop_edges.append((u, v))
+                edge_labels[(u, v)] = "+".join(
+                    f"{m}x({qu},{qv})" if m > 1 else f"({qu},{qv})"
+                    for m, qu, qv in channels
+                )
+            else:
+                mult, q_u, q_v = channels[0] if channels else (0, 1, 1)
+                if (
+                    mult == 1
+                    and q_u > 0
+                    and q_v > 0
+                    and sorted((q_u, q_v)) in ([1, 2], [1, 3])
+                ):
+                    nsl_root_bonds.append((u, v, q_u, q_v))
+                else:
+                    standard_non_loop_edges.append((u, v))
+                    if (q_u, q_v) != (1, 1):
+                        if len(w) == 2 and q_v == 1:
+                            edge_labels[(u, v)] = str(q_u)
+                        elif mult > 1:
+                            edge_labels[(u, v)] = f"{mult}x({q_u},{q_v})"
+                        else:
+                            edge_labels[(u, v)] = f"({q_u},{q_v})"
+                    elif mult > 1:
+                        edge_labels[(u, v)] = mult
+        else:
+            standard_non_loop_edges.append((u, v))
+            if isinstance(w, (int, float)) and w > 1:
+                edge_labels[(u, v)] = w
+
+    if standard_non_loop_edges:
         e_coll = nx.draw_networkx_edges(
             quiver.graph,
             pos,
-            edgelist=non_loop_edges,
+            edgelist=standard_non_loop_edges,
             edge_color=edge_hex,
             width=edge_width,
             ax=ax,
@@ -1130,11 +1723,24 @@ def plot_quiver(
         elif e_coll is not None:
             e_coll.set_zorder(1)
 
+    for u_b, v_b, qu_b, qv_b in nsl_root_bonds:
+        if u_b in pos and v_b in pos:
+            r_u = 0.5 * math.sqrt(max(node_area_map.get(u_b, 900.0), 16.0))
+            r_v = 0.5 * math.sqrt(max(node_area_map.get(v_b, 900.0), 16.0))
+            _draw_nsl_quiver_bond(
+                ax,
+                pos[u_b],
+                pos[v_b],
+                qu_b,
+                qv_b,
+                r_node_pt=max(min(r_u, r_v), 2.0),
+                edge_color=edge_hex,
+                edge_width=edge_width,
+            )
+
     hyperedges_list = getattr(quiver, "hyperedges", [])
     if hyperedges_list and pos:
-        xs_pos = [pt[0] for pt in pos.values()]
-        ys_pos = [pt[1] for pt in pos.values()]
-        raw_span = max(max(xs_pos) - min(xs_pos), max(ys_pos) - min(ys_pos))
+        raw_span = max(x_span_layout, y_span_layout)
         # Scale multi-hyperedge 3x3 hub jitter proportionally to the layout
         # bounding-box span (defaulting to 1.0 on single-point layouts).
         he_jitter = 0.015 * (raw_span if raw_span > 1e-6 else 1.0)
@@ -1176,7 +1782,7 @@ def plot_quiver(
                 zorder=4,
             )
 
-    ax.margins(0.2)
+    ax.margins(0.12 if x_span_layout > 6.0 else 0.2, 0.2)
 
     loop_extents: list[
         tuple[tuple[float, float], float, float, float, float]
@@ -1205,42 +1811,10 @@ def plot_quiver(
     _expand_axes_for_self_loops(ax, loop_extents)
 
     lbl_artists = nx.draw_networkx_labels(
-        quiver.graph, pos, labels=labels, font_size=font_size, ax=ax
+        quiver.graph, pos, labels=labels, font_size=eff_node_font_size, ax=ax
     )
     for txt in lbl_artists.values():
         txt.set_zorder(4)
-
-    from .physics import _unpack_edge_channels
-
-    edge_labels: dict[tuple[int, int], Any] = {}
-    for u, v, d in quiver.graph.edges(data=True):
-        if u == v:
-            continue
-        w = d.get("weight", 1)
-        if isinstance(w, tuple):
-            nu = quiver.graph.nodes[u]["data"]
-            nv = quiver.graph.nodes[v]["data"]
-            channels = _unpack_edge_channels(
-                w, u, v, nu.is_flavor, nv.is_flavor
-            )
-            if len(channels) > 1:
-                edge_labels[(u, v)] = "+".join(
-                    f"{m}x({qu},{qv})" if m > 1 else f"({qu},{qv})"
-                    for m, qu, qv in channels
-                )
-            else:
-                mult, q_u, q_v = channels[0] if channels else (0, 1, 1)
-                if (q_u, q_v) != (1, 1):
-                    if len(w) == 2 and q_v == 1:
-                        edge_labels[(u, v)] = str(q_u)
-                    elif mult > 1:
-                        edge_labels[(u, v)] = f"{mult}x({q_u},{q_v})"
-                    else:
-                        edge_labels[(u, v)] = f"({q_u},{q_v})"
-                elif mult > 1:
-                    edge_labels[(u, v)] = mult
-        elif isinstance(w, (int, float)) and w > 1:
-            edge_labels[(u, v)] = w
 
     if edge_labels:
         non_deg_labels: dict[tuple[int, int], Any] = {}
@@ -1259,17 +1833,22 @@ def plot_quiver(
             else:
                 non_deg_labels[(u_e, v_e)] = lbl_val
         if non_deg_labels:
+            eff_elbl_fs = (
+                max(4.2, round(float(font_size) * 0.84, 1))
+                if font_size < 8
+                else font_size
+            )
             elbl_bbox: dict[str, Any] = (
                 {
-                    "boxstyle": "round,pad=0.06",
+                    "boxstyle": "round,pad=0.02",
                     "ec": "none",
                     "fc": (1.0, 1.0, 1.0, 0.88),
                 }
-                if font_size < 9
+                if font_size < 8
                 else {
-                    "boxstyle": "round,pad=0.2",
-                    "ec": (1.0, 1.0, 1.0),
-                    "fc": (1.0, 1.0, 1.0),
+                    "boxstyle": "round,pad=0.12",
+                    "ec": "none",
+                    "fc": (1.0, 1.0, 1.0, 0.90),
                 }
             )
             elbl_artists = nx.draw_networkx_edge_labels(
@@ -1277,7 +1856,7 @@ def plot_quiver(
                 pos,
                 edge_labels=non_deg_labels,
                 ax=ax,
-                font_size=font_size,
+                font_size=eff_elbl_fs,
                 bbox=elbl_bbox,
             )
             for txt in elbl_artists.values():
@@ -1286,7 +1865,7 @@ def plot_quiver(
     should_show_legend = (
         show_legend
         if show_legend is not None
-        else (created_fig and len(present_families) > 1)
+        else (created_fig and len(auto_legend_families) > 1)
     )
     if should_show_legend:
         handles = _build_legend_handles(
@@ -1436,7 +2015,7 @@ def plot_quivers(
         380
     ),
     flavor_node_size: int | float | None = None,
-    font_size: int = 8,
+    font_size: int | float = 8,
     gauge_shape: str = "o",
     flavor_shape: str = "s",
     edge_color: Any = "black",
@@ -1510,10 +2089,11 @@ def plot_quivers(
         edge_width (float): Stroke width of graph edges in points. Defaults to
             `1.5`.
         node_color (Any, optional): Custom node fill color specification
-            forwarded to `plot_quiver` (single color, per-node sequence, or
-            dictionary keyed by node ID, algebra, or role; accepts `xcolor`
-            names/mixes, HTML hex codes, 8-bit integer RGB `(R, G, B)`, or
-            normalized float RGB `(r, g, b)`). Defaults to `None`.
+            forwarded to `plot_quiver`: a single color string or RGB tuple, a
+            single dictionary keyed by node ID, tuple/frozenset of node IDs,
+            `"rebalancing"`, algebra, or role (broadcast across all panels), a
+            single-panel per-node color sequence, or a per-panel sequence
+            `[c_0, c_1, ...]` of length `len(quivers)`. Defaults to `None`.
         node_alpha (float | None, optional): Explicit node fill opacity in
             `[0.0, 1.0]` forwarded to `plot_quiver`. Defaults to `None`.
 
@@ -1523,8 +2103,8 @@ def plot_quivers(
 
     Raises:
         ValueError: If `cols` is non-positive, or if `titles`, per-panel
-            `layout`, or per-panel `label` sequences do not match the number
-            of quivers.
+            `layout`, per-panel `label`, or per-panel `node_color` sequences do
+            not match the number of quivers.
     """
     from .quiver import Quiver as _Quiver
 
@@ -1532,9 +2112,6 @@ def plot_quivers(
         filename = save_to
 
     alpha_val = _validate_node_alpha(node_alpha)
-    family_specs, split_u_su = _resolve_legend_family_specs(
-        node_color, alpha_val
-    )
 
     is_single_dict = (
         isinstance(quivers, Mapping)
@@ -1557,6 +2134,55 @@ def plot_quivers(
         for item in raw_items
     ]
     n_panels = len(quiver_objs)
+
+    if (
+        node_color is None
+        or isinstance(node_color, (str, Mapping))
+        or _is_numeric_color_seq(node_color)
+    ):
+        panel_node_colors: list[Any] = [node_color] * n_panels
+        legend_node_color: Any = node_color
+    elif isinstance(node_color, Sequence) and not isinstance(
+        node_color, (str, bytes)
+    ):
+        seq_c = list(node_color)
+        if n_panels == 1 and len(seq_c) != 1:
+            panel_node_colors = [seq_c]
+            legend_node_color = None
+        elif len(seq_c) == n_panels:
+            panel_node_colors = seq_c
+            merged_map: dict[Any, Any] = {}
+            for item_c in seq_c:
+                if isinstance(item_c, Mapping):
+                    merged_map.update(item_c)
+            legend_node_color = merged_map if merged_map else None
+        elif (
+            n_panels > 1
+            and all(q.n == len(seq_c) for q in quiver_objs)
+            and all(
+                c is None
+                or isinstance(c, str)
+                or _is_numeric_color_seq(c)
+                for c in seq_c
+            )
+        ):
+            panel_node_colors = [seq_c] * n_panels
+            legend_node_color = None
+        else:
+            raise ValueError(
+                f"node_color sequence length ({len(seq_c)}) must match the "
+                f"number of quivers ({n_panels})."
+            )
+    else:
+        panel_node_colors = [node_color] * n_panels
+        legend_node_color = None
+
+    family_specs, split_u_su = _resolve_legend_family_specs(
+        legend_node_color,
+        alpha_val,
+        quivers=quiver_objs if n_panels > 0 else None,
+        panel_node_colors=panel_node_colors if n_panels > 0 else None,
+    )
 
     if titles is not None:
         title_list = list(titles)
@@ -1618,12 +2244,15 @@ def plot_quivers(
     present_algebras: set[str] = set()
     any_gauge = False
     any_flavor = False
+    any_rebalancing = False
 
     for idx, q_obj in enumerate(quiver_objs):
         ax = axes_flat[idx]
         for _, data in q_obj.graph.nodes(data=True):
             nd = data["data"]
             present_algebras.add(nd.algebra)
+            if bool(getattr(nd, "is_rebalancing", False)):
+                any_rebalancing = True
             if nd.is_flavor:
                 any_flavor = True
             else:
@@ -1645,7 +2274,7 @@ def plot_quivers(
             flavor_shape=flavor_shape,
             edge_color=edge_color,
             edge_width=edge_width,
-            node_color=node_color,
+            node_color=panel_node_colors[idx],
             node_alpha=node_alpha,
         )
         if title_list[idx] is not None:
@@ -1654,16 +2283,23 @@ def plot_quivers(
     for idx in range(n_panels, len(axes_flat)):
         axes_flat[idx].axis("off")
 
-    present_families = (
-        present_algebras
+    auto_legend_families = (
+        set(present_algebras)
         if split_u_su
         else {
             ("U/SU" if alg in ("U", "SU") else alg) for alg in present_algebras
         }
     )
+    present_families = set(auto_legend_families)
+    if any_rebalancing and any(
+        k == "rebalancing" for k, _, _ in family_specs
+    ):
+        present_families.add("rebalancing")
 
     should_show_legend = (
-        show_legend if show_legend is not None else (len(present_families) > 1)
+        show_legend
+        if show_legend is not None
+        else (len(auto_legend_families) > 1)
     )
     handles: list[Line2D] = []
     if should_show_legend and n_panels > 0:
@@ -1687,7 +2323,10 @@ def plot_quivers(
             )
 
     top_rect = 0.92 if title is not None else 1.0
-    bot_rect = 0.08 if (should_show_legend and handles) else 0.0
+    if should_show_legend and handles:
+        bot_rect = 0.13 if len(handles) > 5 else 0.095
+    else:
+        bot_rect = 0.0
     if title is not None:
         fig.suptitle(title, fontsize=max(font_size + 3, 11))
     fig.tight_layout(rect=(0.0, bot_rect, 1.0, top_rect))

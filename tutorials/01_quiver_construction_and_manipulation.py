@@ -39,6 +39,7 @@ from mqtools import (
     affine_dynkin_quiver,
     are_isomorphic,
     dynkin_quiver,
+    plot_quiver,
     plot_quivers,
     star_quiver,
     t_rho_sigma,
@@ -325,9 +326,8 @@ q_str_e6_os_framed  # noqa: B018
 
 # %%
 q_d5_linear_framed = Quiver.linear(
-    nodes=[2, 2],
-    flavors={0: [1, 1], 1: [1, 1]},
-    edges=[1],
+    nodes=[1, 2, 2, 1],
+    flavors={1: 1, 2: 1},
 )
 q_e6_u_star = Quiver.star(center=3, legs=[[2, 1], [2, 1], [2, 1]])
 q_e6_u_part = mq.star_quiver([[1, 1, 1]] * 3, central_node_type="U")
@@ -344,6 +344,10 @@ q_e5_mixed_star = Quiver.star(
     legs=[["USp(2)", "SO(2)"], ["USp(2)", "SO(2)"], ["U(1)"]],
 )
 
+print(
+    f"Linear D5 == string D5           : "
+    f"{are_isomorphic(q_d5_linear_framed, q_str_d5_u_framed)}"
+)
 print(f"Unitary E6 (star == star_quiver) : {q_e6_u_star.equals(q_e6_u_part)}")
 print(f"Pure OS E6 (star == star_quiver) : {q_e6_os_star.equals(q_e6_os_part)}")
 print(
@@ -403,9 +407,12 @@ plot_quivers(
         "T_[1^4][SO(5)]": leg_so5,
         "T_[1^4][USp'(4)]": leg_usp4_prime,
     },
+    cols=2,
     title="T_rho^sigma[G] Classical Tail Building Blocks",
     label="algebra",
-    node_size=350,
+    node_size=1100,
+    font_size=7.5,
+    figsize=(11.5, 7.2),
 )
 q_f4_aff  # noqa: B018
 
@@ -485,14 +492,65 @@ plot_quivers(
 q_pruned  # noqa: B018
 
 # %% [markdown]
-# ## 11. Exporting Quivers to TikZ, LaTeX, and Wolfram Language
+# ## 11. Customizing Quiver Plots: Rank Labels and Node Color Selectors
+#
+# On orthosymplectic quivers, `label="N"` prints defining vector dimensions
+# ($8, 6, 6$ on $\mathfrak{so}(8) - \mathfrak{usp}(6) - [\mathfrak{so}(6)]$),
+# whereas `label="rank"` prints Cartan ranks ($4, 3, 3$). Both `plot_quiver`
+# and `plot_quivers` accept custom `node_color` fills from `xcolor` mixes
+# (`"red!65"`, `"orange!65"`), `dvipsnames` (`"RoyalBlue"`, `"Goldenrod"`),
+# HTML hex strings (`"#fca5a5"`), and 8-bit or float RGB tuples, keyed by node
+# index, tuple index groups `(0, 2)`, `"rebalancing"`, algebra, or role (or as
+# a per-panel `node_color=[...]` sequence in `plot_quivers`).
+
+# %%
+q_os_chain = Quiver("SO(8) - USp(6) - [SO(6)]")
+q_rebal_demo = Quiver(
+    [QuiverNode("U(1)", is_rebalancing=True), "U(2)", "U(1)", "[U(2)]"],
+    [(0, 1), (1, 2), (1, 3)],
+)
+print(
+    f"OS chain N={list(q_os_chain.N_dict.values())} vs. "
+    f"rank={list(q_os_chain.ranks.values())}"
+)
+
+plot_quiver(
+    q_os_chain,
+    label="rank",
+    node_color={(0, 2): "red!65", "USp": "RoyalBlue"},
+    node_alpha=0.65,
+    node_size=420,
+    figsize=(6.4, 3.0),
+    title="Single Quiver: label='rank' with Tuple & dvipsnames Fills",
+)
+plot_quivers(
+    {
+        "OS label='N' (Hex & 8-bit RGB)": q_os_chain,
+        "OS label='rank' (dvipsnames & Float RGB)": q_os_chain,
+        "Rebalancing Role Key": q_rebal_demo,
+    },
+    label=["N", "rank", "algebra"],
+    node_color=[
+        {"SO": "#fca5a5", "USp": (59, 130, 246)},
+        {(0, 2): "Goldenrod", 1: (0.25, 0.55, 0.85)},
+        {"rebalancing": "orange!65", "flavor": "teal!35"},
+    ],
+    node_size=460,
+    figsize=(11.2, 3.6),
+    title="Per-Panel Labels and Node Color Selectors in plot_quivers",
+)
+q_os_chain  # noqa: B018
+
+# %% [markdown]
+# ## 12. Exporting Quivers to TikZ, LaTeX, and Wolfram Language
 #
 # For manuscript figures and symbolic post-processing, `q.to_tikz()`,
 # `to_tikz(q)`, `tikz_preamble()`, and `q.to_latex(tikz=True/False)` emit TikZ
-# and inline LaTeX following Hanany--Witten conventions (white unitary nodes,
-# red orthogonal nodes, blue symplectic nodes, and `snake it` wiggle bonds for
-# charge-$2$ hypermultiplets), while `q.to_mathematica()` serializes nodes and
-# weighted edges into a Wolfram Language Association.
+# and inline LaTeX following Hanany--Witten conventions. Passing `node_color`
+# to `to_tikz` writes `fill=<name>` for base `xcolor` mixes (`"red!65"`,
+# `"orange!65"`) and scoped `\definecolor` declarations inside the
+# `tikzpicture` block for `dvipsnames`, HTML hex, and RGB tuples, while
+# `q.to_mathematica()` serializes the quiver into a Wolfram Association.
 
 # %%
 print("Inline LaTeX (folded mixed E6):", q_e6_folded_mixed.to_latex(tikz=False))
@@ -501,6 +559,17 @@ print("\nTikZ preamble header:")
 print("\n".join(tikz_preamble().splitlines()[:6]))
 print("\nTikZ export of Unitary E6^(1) with excess labels:")
 print(q_e6_u.to_tikz(show_excess=True))
-print("\nTikZ export of Orthosymplectic E6 (first 8 lines):")
-print("\n".join(to_tikz(q_e6_os).splitlines()[:8]))
+print("\nCustom node_color TikZ (tuple key, dvipsnames, HTML hex):")
+print(
+    to_tikz(
+        q_os_chain,
+        node_color={(0, 2): "red!65", 1: "RoyalBlue"},
+    )
+)
+print("\nRebalancing & Goldenrod TikZ export:")
+print(
+    q_rebal_demo.to_tikz(
+        node_color={"rebalancing": "orange!65", 3: "Goldenrod"}
+    )
+)
 q_e6_os  # noqa: B018

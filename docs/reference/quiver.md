@@ -2006,14 +2006,19 @@ Quiver.plot(
 ) -> Any
 ```
 
-Plot `self` with NetworkX and Matplotlib, drawing gauge vertices as circles (`gauge_shape="o"`) and flavor vertices as squares (`flavor_shape="s"`). Pass `show=False, return_fig=True` in non-interactive scripts to retrieve the `matplotlib.figure.Figure` instance.
+Plot `self` with NetworkX and Matplotlib, drawing gauge vertices as circles (`gauge_shape="o"`) and flavor vertices as squares (`flavor_shape="s"`). Supports `"N"` (defining dimension), `"rank"` (Cartan rank), `"algebra"`, `"index"`, `"excess"`, `"excess_number"`, `"cluster"`, and `"count"` labels, together with custom `node_color` fills (`xcolor` names/mixes, `dvipsnames`, HTML hex, or 8-bit/float RGB/RGBA tuples) given as a uniform color, a per-node sequence, or a dictionary keyed by scalar node ID, non-empty tuple or `frozenset` of node IDs `(0, 2)`, `"rebalancing"` (for `is_rebalancing=True` vertices), algebra or global form (`"U"`, `"SU"`, `"U/SU"`, `"SO"`, `"O"`, `"Spin"`, `"Pin"`, `"USp"`, `"G2"`..`"E8"`), or role (`"gauge"`, `"flavor"`, `"default"` / `"all"`). Pass `show=False, return_fig=True` in non-interactive scripts to retrieve the `matplotlib.figure.Figure` instance.
 
 ```python
 import matplotlib.pyplot as plt
 import mqtools as mq
 
-q = mq.Quiver("(1)-(2)-(3)-[4]")
-fig = q.plot(label="algebra", show=False, return_fig=True)
+q = mq.Quiver("SO(8) - USp(6) - [SO(6)]")
+fig = q.plot(
+    label="rank",
+    node_color={(0, 2): "red!65", "USp": "RoyalBlue"},
+    show=False,
+    return_fig=True,
+)
 print(type(fig).__name__, len(fig.axes))
 plt.close(fig)
 ```
@@ -2064,18 +2069,20 @@ Quiver.to_tikz(
 ) -> str
 ```
 
-Export `self` as a standalone LaTeX `\begin{tikzpicture}...\end{tikzpicture}` snippet (`style` in `{"hanany-witten", "minimal", "colored"}`; default node fills use `"red"` for `SO`, `"blue"` for `USp`, and `"green!35"` for exceptional `G2`..`E8` algebras), writing to `filename` when provided.
+Export `self` as a standalone LaTeX `\begin{tikzpicture}...\end{tikzpicture}` snippet (`style` in `{"hanany-witten", "minimal", "colored"}`; default node fills use `"red"` for `SO`, `"blue"` for `USp`, and `"green!35"` for exceptional `G2`..`E8` algebras), writing to `filename` when provided. Custom `node_color` overrides accept a single color, a per-node sequence, or a dictionary keyed by scalar node ID, non-empty tuple or `frozenset` of node IDs `(0, 2)`, `"rebalancing"`, algebra or global form, or role (`"gauge"`, `"flavor"`, `"default"` / `"all"`), emitting `fill=<name>` on base `xcolor` names/mixes and scoped `\definecolor` lines inside `tikzpicture` for `dvipsnames`, HTML hex, and RGB tuples.
 
 ```python
 import mqtools as mq
 
-tikz = mq.Quiver("(1)-[2]").to_tikz(show_excess=True)
+tikz = mq.Quiver("(1)-(2)-[3]").to_tikz(
+    show_excess=True, node_color={(0, 2): "red!65", 1: "RoyalBlue"}
+)
 lines = tikz.splitlines()
 print(lines[0], "...", lines[-1], f"({len(lines)} lines)")
 ```
 
 ```text
-\begin{tikzpicture}[baseline=0,font=\footnotesize] ... \end{tikzpicture} (5 lines)
+\begin{tikzpicture}[baseline=0,font=\footnotesize] ... \end{tikzpicture} (8 lines)
 ```
 
 ---

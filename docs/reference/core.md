@@ -836,14 +836,18 @@ mqtools.plot_quiver(
 ) -> Figure | None
 ```
 
-Plot a single `Quiver` (or linear quiver string or serialized quiver dictionary) with NetworkX and Matplotlib. Supports `"auto"`, `"linear"`, `"kamada_kawai"`, `"spring"`, `"spectral"`, `"circular"`, or coordinate-dict layouts; `"N"`, `"rank"`, `"algebra"`, `"index"`, `"excess"`, `"excess_number"`, `"cluster"`, or `"count"` node labels; and `xcolor`, HTML hex, or RGB `node_color` specifications. Multi-node `hyperedges` are drawn with a central black hub dot connected to each incident vertex by solid spokes (`-`) for `matter="full"` and dashed spokes (`--`) for `matter="half"` (annotating `multiplicity` beside the hub when `multiplicity > 1`). Non-simply-laced 2-node edges are drawn as undirected segments labeled `(q_u, q_v)` ordered by ascending vertex index $u < v$; use `label="index"` or `label="count"` when a layout places vertex $u$ to the right of $v$.
+Plot a single `Quiver` (or linear quiver string or serialized quiver dictionary) with NetworkX and Matplotlib. Supports `"auto"`, `"linear"`, `"kamada_kawai"`, `"spring"`, `"spectral"`, `"circular"`, or coordinate-dict layouts; `"N"`, `"rank"`, `"algebra"`, `"index"`, `"excess"`, `"excess_number"`, `"cluster"`, or `"count"` node labels; and `xcolor` names/mixes, `dvipsnames`, HTML hex, or 8-bit/float RGB `node_color` specifications given as a uniform color, a per-node sequence, or a dictionary keyed by scalar node ID, non-empty tuple or `frozenset` of node IDs `(0, 2)`, `"rebalancing"` (`is_rebalancing=True` nodes), algebra or global form (`"U"`, `"SU"`, `"U/SU"`, `"SO"`, `"O"`, `"Spin"`, `"Pin"`, `"USp"`, `"G2"`..`"E8"`), or role (`"gauge"`, `"flavor"`, `"default"` / `"all"`). Multi-node `hyperedges` are drawn with a central black hub dot connected to each incident vertex by solid spokes (`-`) for `matter="full"` and dashed spokes (`--`) for `matter="half"` (annotating `multiplicity` beside the hub when `multiplicity > 1`). Standard root-length double and triple non-simply-laced bonds (`(1, 2)` / `(2, 1)` and `(1, 3)` / `(3, 1)`) are drawn as parallel strokes with a long-to-short chevron, whereas general 2-node charge tuples display `(q_u, q_v)` ordered by ascending vertex index $u < v$.
 
 ```python
 import matplotlib.pyplot as plt
 import mqtools as mq
 
 fig = mq.plot_quiver(
-    "[SO(6)]-(USp(4))-(SO(4))-(USp(2))", show=False, return_fig=True
+    "[SO(6)]-(USp(4))-(SO(4))-(USp(2))",
+    label="rank",
+    node_color={(0, 2): "red!65", "USp": "RoyalBlue"},
+    show=False,
+    return_fig=True,
 )
 print(type(fig).__name__, len(fig.axes))
 plt.close(fig)
@@ -887,7 +891,7 @@ mqtools.plot_quivers(
 ) -> Figure | None
 ```
 
-Plot a multi-panel Matplotlib subplot grid from a sequence or `{panel_title: quiver}` mapping (supporting all eight `label` modes `"N"`, `"rank"`, `"algebra"`, `"index"`, `"excess"`, `"excess_number"`, `"cluster"`, and `"count"`, or a per-panel sequence), attaching a shared figure-level legend when multiple Lie algebra families appear in the panels.
+Plot a multi-panel Matplotlib subplot grid from a sequence or `{panel_title: quiver}` mapping (supporting all eight `label` modes `"N"`, `"rank"`, `"algebra"`, `"index"`, `"excess"`, `"excess_number"`, `"cluster"`, and `"count"`, or a per-panel sequence). Custom `node_color` fills accept a single color or dictionary (keyed by scalar node ID, tuple/`frozenset` index group `(0, 2)`, `"rebalancing"`, algebra, or role) broadcast over all panels, a broadcast per-node color sequence, or a per-panel sequence `[c_0, c_1, ...]` of length `len(quivers)`, attaching a shared figure-level legend when multiple Lie algebra families appear in the panels.
 
 ```python
 import matplotlib.pyplot as plt
@@ -896,9 +900,10 @@ import mqtools as mq
 fig = mq.plot_quivers(
     {
         "E6^(1)": mq.affine_dynkin_quiver("E6"),
-        "E7^(1)": mq.affine_dynkin_quiver("E7"),
+        "E6^(1)///SU(2)": mq.affine_dynkin_quiver("E6").quotient("SU(2)"),
     },
     cols=2,
+    node_color=[{0: "Goldenrod"}, {"rebalancing": "orange!65"}],
     show=False,
     return_fig=True,
 )
@@ -927,15 +932,22 @@ mqtools.to_tikz(
     show_excess: bool = False,
     filename: str | None = None,
     node_color: Any = None,
+    *,
+    layout: str = "hierarchical",
+    show_dim: bool = True,
 ) -> str
 ```
 
-Export a `Quiver`, linear quiver string, `HasseDiagram`, or `DeformerDiagram` to a LaTeX `\begin{tikzpicture}...\end{tikzpicture}` code block (`style` in `{"hanany-witten", "minimal", "colored"}`; default node fills use `"red"` for `SO`, `"blue"` for `USp`, and `"green!35"` for exceptional `G2`..`E8` nodes), saving to `filename` if given.
+Export a `Quiver`, linear quiver string, `HasseDiagram`, or `DeformerDiagram` to a LaTeX `\begin{tikzpicture}...\end{tikzpicture}` code block (`style` in `{"hanany-witten", "minimal", "colored"}`; default node fills use `"red"` for `SO`, `"blue"` for `USp`, and `"green!35"` for exceptional `G2`..`E8` nodes), saving to `filename` if given. On quivers, `node_color` accepts a uniform color, a per-node sequence, or a dictionary keyed by scalar node ID, non-empty tuple or `frozenset` of node IDs `(0, 2)`, `"rebalancing"`, algebra or global form, or role (`"gauge"`, `"flavor"`, `"default"` / `"all"`), emitting `fill=<name>` on base `xcolor` names/mixes and scoped `\definecolor` declarations for `dvipsnames`, HTML hex, and RGB tuples (or setting the theory-box fill color on diagram exports).
 
 ```python
 import mqtools as mq
 
-code = mq.to_tikz("(1)-(2)-[3]", style="hanany-witten")
+code = mq.to_tikz(
+    "(1)-(2)-[3]",
+    style="hanany-witten",
+    node_color={(0, 2): "red!65", 1: "RoyalBlue"},
+)
 print(code.splitlines()[0], "| nodes:", code.count(r"\node"))
 ```
 

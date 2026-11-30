@@ -331,19 +331,33 @@ Before pruning: 5 nodes | After drop_zeros: Quiver(nodes=[0:U(1), 1:U(2), 2:[U(3
 
 `mq.plot_quiver` draws a single quiver and `mq.plot_quivers` arranges a multi-panel grid. Key visual controls include:
 
-- **`label`**: `"N"` (defining dimension, default), `"rank"` (Cartan rank), `"algebra"` (full label such as `U(2)` or `SO(8)`), `"index"` (`#0: U(2)`), `"excess"` (two-line label with $e_i$), `"excess_number"`, or `"cluster"`.
-- **`layout`**: `"auto"` (linear horizontal backbone for chains, Kamada--Kawai for branched or cyclic graphs), `"linear"`, `"kamada_kawai"`, `"spring"`, `"spectral"`, `"circular"`, or a `{node_id: (x, y)}` coordinate dictionary.
-- **`node_color` and `node_alpha`**: Custom fills using LaTeX `xcolor` mixes (`"teal!35"`, `"BrickRed"`), HTML hex codes (`"#a5dff3"`), 8-bit integer RGB triples `(R, G, B)`, or float RGB triples `(r, g, b)`, keyed by node ID, algebra (`"U"`, `"SU"`, `"SO"`, `"USp"`), or role (`"gauge"`, `"flavor"`).
+- **`label`**: `"N"` (defining dimension, default), `"rank"` (Cartan rank), `"algebra"` (full label such as `U(2)` or `SO(8)`), `"index"` (`#0: U(2)`), `"excess"` (two-line label with $e_i$), `"excess_number"`, `"cluster"`, or `"count"`.
+- **`layout`**: `"auto"` (linear horizontal backbone for chains, radial star layout for single-hub stars, and Kamada--Kawai for general graphs), `"linear"`, `"kamada_kawai"`, `"spring"`, `"spectral"`, `"circular"`, or a `{node_id: (x, y)}` coordinate dictionary.
+- **`node_color` and `node_alpha`**: Custom fills using LaTeX `xcolor` mixes (`"red!65"`, `"orange!65"`, `"teal!35"`), `dvipsnames` (`"RoyalBlue"`, `"Goldenrod"`), HTML hex codes (`"#a5dff3"`), 8-bit integer RGB triples `(R, G, B)`, or normalized float RGB triples `(r, g, b)`, keyed by scalar node ID `0`, non-empty tuple or `frozenset` index groups `(0, 2)`, `"rebalancing"` (for `is_rebalancing=True` vertices), algebra or global form (`"U"`, `"SU"`, `"U/SU"`, `"SO"`, `"O"`, `"Spin"`, `"Pin"`, `"USp"`, `"G2"`..`"E8"`), or role (`"gauge"`, `"flavor"`, `"default"` / `"all"`). In `plot_quivers`, `node_color` also accepts a per-panel sequence `[c_0, c_1, ...]` aligned with `quivers`.
 
 ```python
+import matplotlib.pyplot as plt
 import mqtools as mq
 
-q = mq.Quiver("(1)-(2)-[3]")
+q_os = mq.Quiver("SO(8) - USp(6) - [SO(6)]")
+q_reb = mq.Quiver(
+    [mq.QuiverNode("U(1)", is_rebalancing=True), "U(2)", "[U(3)]"],
+    [(0, 1), (1, 2)],
+)
 fig = mq.plot_quiver(
-    q, label="excess", layout="linear", show=False, return_fig=True
+    q_os,
+    label="rank",
+    node_color={(0, 2): "red!65", "USp": "RoyalBlue"},
+    show=False,
+    return_fig=True,
 )
 fig_grid = mq.plot_quivers(
-    [q, q.unframe()], titles=["Framed", "Unframed"], show=False, return_fig=True
+    [q_os, q_reb],
+    titles=["OS Ranks", "Rebalancing"],
+    label=["rank", "algebra"],
+    node_color=[{(0, 2): "Goldenrod"}, {"rebalancing": "orange!65"}],
+    show=False,
+    return_fig=True,
 )
 print(
     "Single plot axes:",
@@ -351,6 +365,7 @@ print(
     "| Grid subplot axes:",
     len(fig_grid.axes),
 )
+plt.close("all")
 ```
 
 ```text
@@ -359,19 +374,27 @@ Single plot axes: 1 | Grid subplot axes: 2
 
 ### 7.2 Standalone LaTeX TikZ Diagrams (`to_tikz` and `tikz_preamble`)
 
-`q.to_tikz` (or `mq.to_tikz(q)`) generates a standalone `\begin{tikzpicture}...\end{tikzpicture}` block for LaTeX manuscripts, and `mq.tikz_preamble()` returns the companion `\usepackage` and `\tikzset` definitions (`node`, `sqnode`, `sonode`, `spnode`, `snake it`).
+`q.to_tikz` (or `mq.to_tikz(q)`) generates a standalone `\begin{tikzpicture}...\end{tikzpicture}` block for LaTeX manuscripts, and `mq.tikz_preamble()` returns the companion `\usepackage` and `\tikzset` definitions (`node`, `sqnode`, `sonode`, `spnode`, `snake it`). Passing `node_color` accepts the same scalar, tuple `(0, 2)`, `"rebalancing"`, algebra, and role dictionary keys as `plot_quiver`, emitting direct `fill=<name>` attributes for base `xcolor` names/mixes and scoped `\definecolor` lines inside the `tikzpicture` environment for `dvipsnames`, HTML hex, and RGB tuples.
 
 ```python
 import mqtools as mq
 
-q_small = mq.Quiver("(1)-[2]")
-print(q_small.to_tikz(style="colored", show_excess=True))
+q_reb = mq.Quiver(
+    [mq.QuiverNode("U(1)", is_rebalancing=True), "[U(2)]"], [(0, 1)]
+)
+print(
+    q_reb.to_tikz(
+        show_excess=True,
+        node_color={"rebalancing": "orange!65", 1: "RoyalBlue"},
+    )
+)
 ```
 
 ```text
 \begin{tikzpicture}[baseline=0,font=\footnotesize]
-    \node[node, label=below:{$1\,(e=0)$},fill=cyan!15] (n0) at (0.0, 0.0) {};
-    \node[sqnode, label=right:{$2$}] (n1) at (0.0, 1.5) {};
+    \definecolor{mqcol1}{HTML}{0080FF}
+    \node[node, label=below:{$1\,(e=0)$},fill=orange!65] (n0) at (0.0, 0.0) {};
+    \node[sqnode, label=right:{$2$},fill=mqcol1] (n1) at (0.0, 1.5) {};
     \draw (n0) -- (n1);
 \end{tikzpicture}
 ```

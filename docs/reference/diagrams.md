@@ -79,6 +79,10 @@ Theories: 5 Edges: [(0, 1, ['A3']), (1, 2, ['A1^(1)']), (2, 3, ['A1^(1)']), (3, 
 ```
 
 <a id="mqtools.HasseDiagram.build"></a>
+<a id="mqtools.HasseDiagram.get_spines"></a>
+<a id="mqtools.HasseDiagram.get_minimal_theories"></a>
+<a id="mqtools.HasseDiagram.identify_nilpotent_orbit"></a>
+<a id="mqtools.HasseDiagram.summary"></a>
 
 #### Stratification Build, Spines & Nilpotent Orbit Identification
 

@@ -1202,6 +1202,278 @@ def _format_quiver_html(quiver: Any) -> str:
     return f"<div>{header}{table}</div>"
 
 
+def _refine_nontree_positions(
+    graph: Any,
+    raw_pos: Mapping[Any, Sequence[float]],
+    unit_scale: float = 1.0,
+) -> dict[Any, tuple[float, float]]:
+    """Enforce minimum pairwise clearance and horizontal orientation on cycles.
+
+    Scales non-tree components (`len >= 3` and `edges >= nodes`) so the mean
+    edge length is at least `1.55 * unit_scale`, runs 25 steps of short-range
+    pairwise repulsion for any pair closer than `1.45 * unit_scale`, and
+    rotates the principal inertia axis horizontally (`width >= height`).
+
+    Args:
+        graph (Any): Induced loop-free NetworkX graph of the component.
+        raw_pos (Mapping[Any, Sequence[float]]): Initial 2D coordinates.
+        unit_scale (float, optional): Coordinate spacing unit (`1.0` in
+            Matplotlib data units or `scale` in TikZ centimeters). Defaults to
+            `1.0`.
+
+    Returns:
+        dict[Any, tuple[float, float]]: Refined `{node_id: (x, y)}` mapping.
+    """
+    pts: dict[Any, list[float]] = {
+        k: [float(v[0]), float(v[1])] for k, v in raw_pos.items()
+    }
+    n_pts = len(pts)
+    edges = [
+        (u, v)
+        for u, v in graph.edges()
+        if u != v and u in pts and v in pts
+    ]
+    if n_pts < 3 or len(edges) < n_pts:
+        return {k: (xy[0], xy[1]) for k, xy in pts.items()}
+
+    mean_e = sum(
+        math.hypot(pts[u][0] - pts[v][0], pts[u][1] - pts[v][1])
+        for u, v in edges
+    ) / len(edges)
+    min_mean = 1.55 * unit_scale
+    if 1e-9 < mean_e < min_mean:
+        sc = min_mean / mean_e
+        for xy in pts.values():
+            xy[0] *= sc
+            xy[1] *= sc
+
+    keys = list(pts.keys())
+    min_d = 1.45 * unit_scale
+    target_d = 1.48 * unit_scale
+    for _ in range(25):
+        disp = {k: [0.0, 0.0] for k in keys}
+        moved = False
+        for idx_a, ua in enumerate(keys):
+            xa, ya = pts[ua]
+            for ub in keys[idx_a + 1 :]:
+                xb, yb = pts[ub]
+                dx = xb - xa
+                dy = yb - ya
+                d = math.hypot(dx, dy)
+                if d < min_d:
+                    moved = True
+                    if d < 1e-6:
+                        ang = 0.7 * float(idx_a + 1)
+                        ux, uy = math.cos(ang), math.sin(ang)
+                    else:
+                        ux, uy = dx / d, dy / d
+                    push = 0.52 * (target_d - d)
+                    disp[ua][0] -= push * ux
+                    disp[ua][1] -= push * uy
+                    disp[ub][0] += push * ux
+                    disp[ub][1] += push * uy
+        if not moved:
+            break
+        for k in keys:
+            pts[k][0] += disp[k][0]
+            pts[k][1] += disp[k][1]
+
+    cx = sum(xy[0] for xy in pts.values()) / n_pts
+    cy = sum(xy[1] for xy in pts.values()) / n_pts
+    sxx = sum((xy[0] - cx) ** 2 for xy in pts.values())
+    syy = sum((xy[1] - cy) ** 2 for xy in pts.values())
+    sxy = sum((xy[0] - cx) * (xy[1] - cy) for xy in pts.values())
+    theta = 0.5 * math.atan2(2.0 * sxy, sxx - syy)
+    ct, st = math.cos(-theta), math.sin(-theta)
+    rot: dict[Any, tuple[float, float]] = {}
+    for k, (px, py) in pts.items():
+        rx = (px - cx) * ct - (py - cy) * st
+        ry = (px - cx) * st + (py - cy) * ct
+        rot[k] = (rx, ry)
+
+    xs_r = [xy[0] for xy in rot.values()]
+    ys_r = [xy[1] for xy in rot.values()]
+    if (max(ys_r) - min(ys_r)) > (max(xs_r) - min(xs_r)) + 1e-6:
+        rot = {k: (ry, -rx) for k, (rx, ry) in rot.items()}
+    return rot
+
+
+def _pack_component_positions(
+    comp_layouts: Sequence[dict[int, tuple[float, float]]],
+    gap: float,
+    *,
+    round_digits: int | None = None,
+) -> dict[int, tuple[float, float]]:
+    """Arrange per-component node coordinates into non-overlapping grid slots.
+
+    Stacks `3` flat horizontal chains (`max_width >= 1.8` and `max_height <=
+    0.8` in unit-gap coordinates) or `2` extra-wide horizontal components
+    (`sum_widths >= 10.0` and `max_height <= 2.2`) vertically with clearance
+    `gap_y = 1.65 * (gap / 1.8)`. Otherwise uses a single horizontal row for
+    `2..3` components and a 2-column grid for `>= 4` components.
+
+    Args:
+        comp_layouts (Sequence[dict[int, tuple[float, float]]]): Per-component
+            `{node_id: (x, y)}` coordinate dictionaries.
+        gap (float): Minimum empty gap between component bounding boxes.
+        round_digits (int | None, optional): Optional decimal rounding digits
+            applied to output coordinates. Defaults to `None`.
+
+    Returns:
+        dict[int, tuple[float, float]]: Combined non-overlapping `{node_id:
+        (x, y)}` coordinate dictionary.
+    """
+    n_comps = len(comp_layouts)
+    if n_comps == 0:
+        return {}
+    if n_comps == 1:
+        return dict(comp_layouts[0])
+
+    bounds: list[tuple[float, float, float, float, float, float]] = []
+    for c_pos in comp_layouts:
+        xs = [pt[0] for pt in c_pos.values()]
+        ys = [pt[1] for pt in c_pos.values()]
+        min_x, max_x = min(xs), max(xs)
+        min_y, max_y = min(ys), max(ys)
+        w_c = max_x - min_x
+        h_c = max_y - min_y
+        bounds.append((min_x, max_x, min_y, max_y, w_c, h_c))
+
+    unit_sc = max(gap / 1.8, 1e-6)
+    comp_widths = [b[4] for b in bounds]
+    comp_heights = [b[5] for b in bounds]
+    stack_vert = (
+        n_comps == 3
+        and max(comp_widths) >= 1.8 * unit_sc - 1e-6
+        and max(comp_heights) <= 0.8 * unit_sc + 1e-6
+    ) or (
+        n_comps == 2
+        and sum(comp_widths) >= 10.0 * unit_sc - 1e-6
+        and max(comp_heights) <= 2.2 * unit_sc + 1e-6
+    )
+
+    out: dict[int, tuple[float, float]] = {}
+    if stack_vert:
+        gap_y = 1.65 * unit_sc
+        max_w = max(comp_widths)
+        y_top = 0.0
+        for c_pos, (min_x, _, _, max_y, w_c, h_c) in zip(
+            comp_layouts, bounds, strict=True
+        ):
+            x_origin = 0.5 * (max_w - w_c)
+            for nid, (px, py) in c_pos.items():
+                nx_val = (px - min_x) + x_origin
+                ny_val = (py - max_y) + y_top
+                if round_digits is not None:
+                    nx_val = round(nx_val, round_digits)
+                    ny_val = round(ny_val, round_digits)
+                out[nid] = (nx_val, ny_val)
+            y_top -= h_c + gap_y
+        return out
+
+    if n_comps <= 3:
+        x_cursor = 0.0
+        for c_pos, (min_x, _, min_y, max_y, w_c, _) in zip(
+            comp_layouts, bounds, strict=True
+        ):
+            mid_y = 0.5 * (min_y + max_y)
+            for nid, (px, py) in c_pos.items():
+                nx_val = (px - min_x) + x_cursor
+                ny_val = py - mid_y
+                if round_digits is not None:
+                    nx_val = round(nx_val, round_digits)
+                    ny_val = round(ny_val, round_digits)
+                out[nid] = (nx_val, ny_val)
+            x_cursor += w_c + gap
+        return out
+
+    n_rows = (n_comps + 1) // 2
+    col_w = [
+        max(
+            (bounds[i][4] for i in range(col, n_comps, 2)),
+            default=0.0,
+        )
+        for col in (0, 1)
+    ]
+    row_h = [
+        max(
+            bounds[2 * r][5],
+            bounds[2 * r + 1][5] if 2 * r + 1 < n_comps else 0.0,
+        )
+        for r in range(n_rows)
+    ]
+    col_x = [0.0, col_w[0] + gap]
+    row_y = [0.0] * n_rows
+    for r in range(1, n_rows):
+        row_y[r] = row_y[r - 1] - (0.5 * row_h[r - 1] + gap + 0.5 * row_h[r])
+
+    for c_idx, (c_pos, (min_x, _, min_y, max_y, w_c, _)) in enumerate(
+        zip(comp_layouts, bounds, strict=True)
+    ):
+        r_idx = c_idx // 2
+        col_idx = c_idx % 2
+        x_origin = col_x[col_idx] + 0.5 * (col_w[col_idx] - w_c)
+        mid_y = 0.5 * (min_y + max_y)
+        y_center = row_y[r_idx]
+        for nid, (px, py) in c_pos.items():
+            nx_val = (px - min_x) + x_origin
+            ny_val = (py - mid_y) + y_center
+            if round_digits is not None:
+                nx_val = round(nx_val, round_digits)
+                ny_val = round(ny_val, round_digits)
+            out[nid] = (nx_val, ny_val)
+    return out
+
+
+def _extract_component_core_quiver(
+    quiver: Any,
+    comp_nodes: Sequence[int],
+) -> tuple[Any, dict[int, int]]:
+    """Extract an induced `CoreQuiver` for a connected node subset.
+
+    Args:
+        quiver (Any): Source `Quiver` or `CoreQuiver` instance.
+        comp_nodes (Sequence[int]): Sorted node IDs of the connected component.
+
+    Returns:
+        tuple[CoreQuiver, dict[int, int]]: Induced `CoreQuiver` on indices
+        `0..len(comp_nodes)-1` and inverse map `{local_idx: orig_node_id}`.
+    """
+    import copy
+
+    from . import physics
+    from .core import CoreQuiver
+
+    comp_list = list(comp_nodes)
+    fwd = {orig: loc for loc, orig in enumerate(comp_list)}
+    inv = dict(enumerate(comp_list))
+    comp_set = set(comp_list)
+
+    sub_nodes = [
+        copy.deepcopy(quiver.graph.nodes[orig]["data"]) for orig in comp_list
+    ]
+    sub_edges: list[tuple[int, int, Any]] = []
+    for u, v, d in quiver.graph.edges(data=True):
+        if u in comp_set and v in comp_set:
+            sub_edges.append((fwd[u], fwd[v], d.get("weight", 1)))
+
+    sub_hes: list[dict[str, Any]] = []
+    for he in physics._get_quiver_hyperedges(quiver):
+        he_nodes = tuple(he.get("nodes", ()))
+        if he_nodes and all(u in comp_set for u in he_nodes):
+            he_cp = copy.deepcopy(he)
+            he_cp["nodes"] = tuple(fwd[u] for u in he_nodes)
+            sub_hes.append(he_cp)
+
+    sub_q = CoreQuiver(
+        sub_nodes,
+        sub_edges,
+        graph_type=getattr(quiver, "graph_type", "A"),
+        hyperedges=sub_hes or None,
+    )
+    return sub_q, inv
+
+
 def _compute_tikz_positions(
     quiver: Any, scale: float
 ) -> dict[int, tuple[float, float]]:
@@ -1219,16 +1491,40 @@ def _compute_tikz_positions(
     if not node_ids:
         return {}
 
+    from . import physics
+
+    hyperedges = physics._get_quiver_hyperedges(quiver)
+    simple_g = quiver.graph.copy()
+    for u in list(simple_g.nodes()):
+        if simple_g.has_edge(u, u):
+            simple_g.remove_edge(u, u)
+    for he in hyperedges:
+        he_nodes = [u for u in he.get("nodes", ()) if u in simple_g]
+        for idx_a in range(len(he_nodes)):
+            for idx_b in range(idx_a + 1, len(he_nodes)):
+                simple_g.add_edge(he_nodes[idx_a], he_nodes[idx_b])
+
+    if len(simple_g) > 1 and not nx.is_connected(simple_g):
+        comp_layouts: list[dict[int, tuple[float, float]]] = []
+        for comp in sorted(nx.connected_components(simple_g), key=min):
+            c_nodes = sorted(comp)
+            sub_q, inv_map = _extract_component_core_quiver(quiver, c_nodes)
+            sub_pos = _compute_tikz_positions(sub_q, scale=scale)
+            comp_layouts.append(
+                {inv_map[loc_id]: xy for loc_id, xy in sub_pos.items()}
+            )
+        return _pack_component_positions(
+            comp_layouts,
+            gap=1.8 * scale,
+            round_digits=3,
+        )
+
     gauge_ids = [
         i for i in node_ids if not quiver.graph.nodes[i]["data"].is_flavor
     ]
     flavor_ids = [
         i for i in node_ids if quiver.graph.nodes[i]["data"].is_flavor
     ]
-
-    from . import physics
-
-    hyperedges = physics._get_quiver_hyperedges(quiver)
 
     pos: dict[int, tuple[float, float]] = {}
     if not gauge_ids:
@@ -1281,12 +1577,20 @@ def _compute_tikz_positions(
         # Kamada-Kawai normalizes vertices into [-1, 1]; multiply by 2 * scale
         # so branch diameters match linear `scale` spacing in centimeters.
         raw_pos = nx.kamada_kawai_layout(g_layout, weight=None)
-        for gid in gauge_ids:
-            x, y = raw_pos[gid]
-            pos[gid] = (
-                round(float(x) * scale * 2, 3),
-                round(float(y) * scale * 2, 3),
+        scaled_g = {
+            gid: (
+                float(raw_pos[gid][0]) * scale * 2.0,
+                float(raw_pos[gid][1]) * scale * 2.0,
             )
+            for gid in gauge_ids
+        }
+        if g_sub.number_of_edges() >= len(gauge_ids) and len(gauge_ids) >= 3:
+            scaled_g = _refine_nontree_positions(
+                g_sub, scaled_g, unit_scale=scale
+            )
+        for gid in gauge_ids:
+            x, y = scaled_g[gid]
+            pos[gid] = (round(float(x), 3), round(float(y), 3))
 
     # Place flavor nodes above (or offset around) their adjacent gauge nodes
     flavor_counts_at_gauge: dict[int, int] = {}
@@ -1832,6 +2136,9 @@ _COLOR_MAP_KEY_ALIASES: dict[str, str] = {
     "ad": "Ad",
     "e8": "E8",
     "e_8": "E8",
+    "rebalancing": "rebalancing",
+    "rebal": "rebalancing",
+    "rebalanced": "rebalancing",
     "gauge": "gauge",
     "flavor": "flavor",
     "flavour": "flavor",
@@ -1840,38 +2147,62 @@ _COLOR_MAP_KEY_ALIASES: dict[str, str] = {
 }
 
 
-def _normalize_color_dict_key(key: Any) -> int | str:
+def _normalize_color_dict_key(key: Any) -> int | tuple[int, ...] | str:
     """Normalize a `node_color` dictionary key to a node ID or selector tag.
 
     Args:
-        key (Any): Integer node index or string selector (`"U"`, `"SU"`,
+        key (Any): Integer node index, non-empty `tuple` or `frozenset` of
+            integer node indices, or string selector (`"U"`, `"SU"`,
             `"U/SU"`, `"SO"`, `"O"`, `"O+"`, `"O-"`, `"Spin"`, `"Pin"`,
             `"Pin+"`, `"Pin-"`, `"USp"`, `"G2"`, `"F4"`, `"E6"`, `"E6_Ad"`,
-            `"E7"`, `"E7_Ad"`, `"Ad"`, `"E8"`, `"gauge"`, `"flavor"`,
-            `"default"`, or `"all"`).
+            `"E7"`, `"E7_Ad"`, `"Ad"`, `"E8"`, `"rebalancing"` / `"rebal"` /
+            `"rebalanced"`, `"gauge"`, `"flavor"`, `"default"`, or `"all"`).
 
     Returns:
-        int | str: Normalized integer node index or canonical selector tag.
+        int | tuple[int, ...] | str: Normalized integer node index, tuple of
+        integer node indices, or canonical selector tag.
 
     Raises:
-        ValueError: If `key` is an unrecognized string selector.
-        TypeError: If `key` is neither an `int` nor a `str`.
+        ValueError: If `key` is an empty tuple/frozenset or an unrecognized
+            string selector.
+        TypeError: If `key` is not an `int`, `tuple`/`frozenset` of `int`, or
+            `str` (or contains booleans).
     """
     if isinstance(key, (int, np.integer)) and not isinstance(key, bool):
         return int(key)
+    if isinstance(key, (tuple, frozenset)):
+        if len(key) == 0:
+            raise ValueError(
+                "Tuple or frozenset node_color dictionary key cannot be empty."
+            )
+        items_out: list[int] = []
+        for elem in key:
+            if isinstance(elem, bool) or not isinstance(
+                elem, (int, np.integer)
+            ):
+                raise TypeError(
+                    "Tuple or frozenset node_color key elements must be "
+                    f"integers, got {elem!r} in {key!r}."
+                )
+            items_out.append(int(elem))
+        if isinstance(key, frozenset):
+            items_out.sort()
+        return tuple(items_out)
     if isinstance(key, str):
         norm = _COLOR_MAP_KEY_ALIASES.get(key.strip().lower())
         if norm is not None:
             return norm
         raise ValueError(
             f"Unrecognized node_color dictionary key {key!r}. Expected an "
-            "integer node index or one of 'U', 'SU', 'U/SU', 'SO', 'O', "
-            "'O+', 'O-', 'Spin', 'Pin', 'Pin+', 'Pin-', 'USp', 'G2', 'F4', "
-            "'E6', 'E6_Ad', 'E7', 'E7_Ad', 'Ad', 'E8', 'gauge', 'flavor', "
+            "integer node index, a non-empty tuple of integer node indices, "
+            "or one of 'U', 'SU', 'U/SU', 'SO', 'O', 'O+', 'O-', 'Spin', "
+            "'Pin', 'Pin+', 'Pin-', 'USp', 'G2', 'F4', 'E6', 'E6_Ad', 'E7', "
+            "'E7_Ad', 'Ad', 'E8', 'rebalancing', 'gauge', 'flavor', "
             "'default', or 'all'."
         )
     raise TypeError(
-        f"Unsupported node_color dictionary key {key!r}; expected int or str."
+        f"Unsupported node_color dictionary key {key!r}; expected int, "
+        "tuple[int, ...], frozenset[int], or str."
     )
 
 
@@ -1881,17 +2212,20 @@ def _resolve_node_color_overrides(
 ) -> dict[int, tuple[tuple[float, float, float, float], str | None]]:
     """Resolve user `node_color` overrides for each matched quiver node.
 
-    Precedence for dictionary mappings: explicit `node_id` > exact `algebra`
-    (`"U"`, `"SU"`, `"SO"`, `"USp"`) > `"U/SU"` > role (`"flavor"` / `"gauge"`)
-    > `"default"`. Nodes without an applicable override are omitted from the
-    returned dictionary so callers can apply backend-specific defaults.
+    Precedence for dictionary mappings: explicit scalar `node_id` > tuple or
+    frozenset key containing `node_id` > `"rebalancing"` (when
+    `is_rebalancing` is `True`) > exact global form (`f"{algebra}_{gf}"`,
+    `gf`, `"O"`/`"Pin"`) > exact `algebra` > `"U/SU"` > role (`"flavor"` /
+    `"gauge"`) > `"default"` / `"all"`. Nodes without an applicable override
+    are omitted from the returned dictionary so callers can apply
+    backend-specific defaults.
 
     Args:
         quiver (Any): Target `Quiver` instance.
         node_color (Any): `None`, a single color specification, a sequence of
             per-node color specifications aligned with `quiver.graph.nodes()`,
-            or a mapping from node indices / algebra names / roles to color
-            specifications.
+            or a mapping from node indices / index tuples / `"rebalancing"` /
+            algebra names / roles to color specifications.
 
     Returns:
         dict[int, tuple[tuple[float, float, float, float], str | None]]:
@@ -1901,6 +2235,7 @@ def _resolve_node_color_overrides(
         ValueError: If a per-node `node_color` sequence does not match the
             number of nodes in `quiver`, or if any color specification or key
             is invalid.
+        TypeError: If `node_color` or any mapping key has an invalid type.
     """
     if node_color is None:
         return {}
@@ -1910,19 +2245,42 @@ def _resolve_node_color_overrides(
         parsed_map: dict[
             int | str, tuple[tuple[float, float, float, float], str | None]
         ] = {}
+        tuple_entries: list[
+            tuple[
+                tuple[int, ...],
+                tuple[tuple[float, float, float, float], str | None],
+            ]
+        ] = []
         for raw_k, raw_v in node_color.items():
             if raw_v is None:
                 continue
             norm_k = _normalize_color_dict_key(raw_k)
-            parsed_map[norm_k] = _parse_color_spec(raw_v)
+            parsed_col = _parse_color_spec(raw_v)
+            if isinstance(norm_k, tuple):
+                tuple_entries.append((norm_k, parsed_col))
+            else:
+                parsed_map[norm_k] = parsed_col
 
         resolved: dict[
             int, tuple[tuple[float, float, float, float], str | None]
         ] = {}
         for nid in graph_nodes:
+            if nid in parsed_map:
+                resolved[nid] = parsed_map[nid]
+                continue
+            matched_tup = next(
+                (col for tup_k, col in tuple_entries if nid in tup_k),
+                None,
+            )
+            if matched_tup is not None:
+                resolved[nid] = matched_tup
+                continue
+
             nd = quiver.graph.nodes[nid]["data"]
             role_key = "flavor" if nd.is_flavor else "gauge"
-            candidates: list[int | str] = [nid]
+            candidates: list[int | str] = []
+            if bool(getattr(nd, "is_rebalancing", False)):
+                candidates.append("rebalancing")
             gf_nd = getattr(nd, "global_form", None)
             if gf_nd is not None:
                 candidates.append(f"{nd.algebra}_{gf_nd}")
@@ -2069,9 +2427,10 @@ def _export_quiver_tikz(
             `None`.
         node_color (Any, optional): Custom node fill color specification
             (uniform color, per-node sequence, or dictionary keyed by node ID,
-            algebra `"U"`, `"SU"`, `"U/SU"`, `"SO"`, `"USp"`, `"G2"`, `"F4"`,
-            `"E6"`, `"E7"`, `"E8"`, role `"gauge"`, `"flavor"`, or `"default"`
-            / `"all"`). Accepts `xcolor` base and `dvipsnames` names,
+            non-empty tuple/frozenset of node IDs, `"rebalancing"`, algebra
+            `"U"`, `"SU"`, `"U/SU"`, `"SO"`, `"USp"`, `"G2"`, `"F4"`, `"E6"`,
+            `"E7"`, `"E8"`, role `"gauge"`, `"flavor"`, or `"default"` /
+            `"all"`). Accepts `xcolor` base and `dvipsnames` names,
             `"color1!p[!color2]"` mixes, HTML hex strings (`"#RRGGBB"`), 8-bit
             integer RGB triples `(R, G, B)` in `[0, 255]`, or normalized float
             RGB triples `(r, g, b)` in `[0.0, 1.0]`. Base `xcolor`
@@ -2313,20 +2672,25 @@ def _export_quiver_tikz(
             lines.append(f"    \\draw{draw_opt} (he{he_idx}) -- (n{u_leg});")
 
     fh = int(getattr(quiver, "free_hypers", 0))
-    if fh > 0:
-        noun = "free hyper" if fh == 1 else "free hypers"
-        if pos:
-            # Offset decoupled free-hyper text 0.6 * scale past the rightmost
-            # node so it clears node rims and right-hand node labels.
-            max_x = max(coords[0] for coords in pos.values())
+    if quiver.n == 0:
+        if fh > 0:
             lines.append(
-                f"    \\node[right] at ({round(max_x + 0.6 * scale, 3)}, 0.0) "
-                f"{{$+\\,{fh}\\text{{ {noun}}}$}};"
+                f"    \\node at (0.0, 0.0) "
+                f"{{$\\\\varnothing\\\\; (+{fh}\\\\text{{ free}})$}};".replace(
+                    "\\\\", "\\"
+                )
             )
         else:
-            lines.append(
-                f"    \\node at (0.0, 0.0) {{${fh}\\text{{ {noun}}}$}};"
-            )
+            lines.append(r"    \node at (0.0, 0.0) {$\varnothing$};")
+    elif fh > 0 and pos:
+        noun = "free hyper" if fh == 1 else "free hypers"
+        # Offset decoupled free-hyper text 0.6 * scale past the rightmost
+        # node so it clears node rims and right-hand node labels.
+        max_x = max(coords[0] for coords in pos.values())
+        lines.append(
+            f"    \\node[right] at ({round(max_x + 0.6 * scale, 3)}, 0.0) "
+            f"{{$+\\,{fh}\\text{{ {noun}}}$}};"
+        )
 
     lines.append(r"\end{tikzpicture}")
     tikz_code = "\n".join(lines)
@@ -2334,8 +2698,8 @@ def _export_quiver_tikz(
         tikz_code = tikz_preamble() + "\n\n" + tikz_code
 
     if filename is not None:
-        with open(filename, "w", encoding="utf-8") as fh:
-            fh.write(tikz_code + "\n")
+        with open(filename, "w", encoding="utf-8") as fh_out:
+            fh_out.write(tikz_code + "\n")
 
     return tikz_code
 
@@ -2350,6 +2714,9 @@ def to_tikz(
     show_excess: bool = False,
     filename: str | None = None,
     node_color: Any = None,
+    *,
+    layout: str = "hierarchical",
+    show_dim: bool = True,
 ) -> str:
     r"""Export a Quiver or diagram to a LaTeX TikZ `tikzpicture` code block.
 
@@ -2368,9 +2735,10 @@ def to_tikz(
             Defaults to None.
         node_color (Any, optional): Custom node fill color specification
             (single color, per-node sequence, or dictionary keyed by node ID,
-            algebra `"U"`, `"SU"`, `"U/SU"`, `"SO"`, `"USp"`, `"G2"`, `"F4"`,
-            `"E6"`, `"E7"`, `"E8"`, role `"gauge"`, `"flavor"`, or `"default"`
-            / `"all"`). Supports `xcolor` base and `dvipsnames` names,
+            non-empty tuple/frozenset of node IDs, `"rebalancing"`, algebra
+            `"U"`, `"SU"`, `"U/SU"`, `"SO"`, `"USp"`, `"G2"`, `"F4"`, `"E6"`,
+            `"E7"`, `"E8"`, role `"gauge"`, `"flavor"`, or `"default"` /
+            `"all"`). Supports `xcolor` base and `dvipsnames` names,
             `"color1!p[!color2]"` mixes, HTML hex codes (`"#RRGGBB"`), 8-bit
             integer RGB triples `(R, G, B)` in `[0, 255]`, and normalized float
             RGB triples `(r, g, b)` in `[0.0, 1.0]`. Base `xcolor`
@@ -2379,6 +2747,13 @@ def to_tikz(
             `tikzpicture` block. Defaults to None (opaque `"red"` for `SO`,
             opaque `"blue"` for `USp`, and `"green!35"` for exceptional
             `G2`..`E8` nodes).
+        layout (str, optional): Diagram layout mode (`"hierarchical"`,
+            `"dimension"`, `"dim_cb"`, `"dim_hb"`, `"circular"`, or
+            `"spring"`) forwarded when `quiver` is a `BaseDiagram`. Defaults
+            to `"hierarchical"`.
+        show_dim (bool, optional): Whether to include `(d=...)` dimension
+            badges inside diagram node labels when `quiver` is a
+            `BaseDiagram`. Defaults to `True`.
 
     Returns:
         str: Complete TikZ `tikzpicture` source string.
@@ -2387,10 +2762,12 @@ def to_tikz(
 
     if isinstance(quiver, _BaseDiagram):
         return quiver.to_tikz(
+            layout=layout,
             include_preamble=include_preamble,
             baseline=baseline,
             font=font,
             scale=scale,
+            show_dim=show_dim,
             filename=filename,
             node_color=node_color,
         )

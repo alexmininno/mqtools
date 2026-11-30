@@ -145,7 +145,7 @@ class mqtools.SubtractionMatch(
 
 Hybrid `tuple` subclass representing an elementary quiver subtraction, FI deformation, or hyperkähler quotient match. Unpacks positionally as `(name, subquiver, template)` on subtraction and quotient engines, and as `(name, subquiver, template, multiplier, result)` on [`QuiverDeformer`](#mqtools.QuiverDeformer).
 
-Key properties and methods include `.name` (alias `.transition`), `.mode`, `.multiplicity` (alias `.multiplier`), `.nodes`, `.mapping`, `.mappings`, `.subquiver`, `.subquivers`, `.template`, `.result` (alias `.quiver`), `.delta_cb`, `.delta_hb`, `.apply(**kwargs)`, `.branches(**kwargs)`, and `.summary()`.
+Key properties and methods include `.name` (alias `.transition`), `.mode`, `.multiplicity` (alias `.multiplier`), `.nodes`, `.mapping`, `.mappings`, `.subquiver`, `.subquivers`, `.template`, `.result` (alias `.quiver`), `.delta_cb`, `.delta_hb`, `.apply(**kwargs)`, `.branches(**kwargs)`, `.color_maps(active_color="red!65", junction_color="green!50", rebalancing_color="orange!65")`, `.plot(active_color="red!65", junction_color="green!50", rebalancing_color="orange!65", **kwargs)`, `.to_tikz(which="both", active_color="red!65", junction_color="green!50", rebalancing_color="orange!65", **kwargs)`, and `.summary()`.
 
 #### Parameters
 
