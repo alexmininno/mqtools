@@ -501,14 +501,14 @@ mqtools.hilbert_series_coulomb_branch_wreathed(
 ) -> list | SeriesResult
 ```
 
-Evaluate the wreathed Coulomb-branch Hilbert series $\mathrm{HS}_{\mathcal{C}}(Q \rtimes \Gamma; t, \mathbf{z})$ by averaging over the $\gamma$-fixed magnetic coweight sublattices $(\Lambda_w^\vee)^\gamma / \mathcal{W}^\gamma$ over conjugacy classes of $\Gamma \subseteq \mathrm{Aut}(Q)$. Folding two outer $\mathrm{U}(1)$ legs of the $\widehat{D}_4$ affine star quiver under $\Gamma = \mathbb{Z}_2$ reduces the spin-$1$ adjoint dimension from $\dim \mathfrak{so}_8 = 28$ to $\dim \mathfrak{so}_7 = 21$, matching $\overline{\mathcal{O}}_{\min}(\mathfrak{so}_7)$.
+Evaluate the wreathed Coulomb-branch Hilbert series $\mathrm{HS}_{\mathcal{C}}(Q \rtimes \Gamma; t, \mathbf{z})$ by averaging over the $\gamma$-fixed magnetic coweight sublattices $(\Lambda_w^\vee)^\gamma / \mathcal{W}^\gamma$ for conjugacy classes of $\Gamma \subseteq \mathrm{Aut}(Q)$. On unitary quivers, per-cycle magnetic trace parities $(-1)^{w_{\text{eff}}(\gamma, c)\sum_a m_{c,a}}$ are computed from the abelianized Bullimore--Dimofte--Gaiotto chiral-ring 2-cocycle in $H^2\!\big(\Gamma, \mathrm{Hom}(\Lambda_{\text{top}}, \mathbb{Z}_2)\big)$ with $2$-primary antipodal chord parity and Weisfeiler--Lehman equalization of symmetric fixed $1$-cycles (defaulting unconstrained fixed $1$-cycles on framed quivers to $w_{\text{eff}}(\gamma, (u)) = 0$ in the node flux basis), and when no $\Gamma$-fixed primitive long $\mathrm{U}(N)$ node exists (`decoupling_node=None` or `True`), `mqtools` decouples an admissible primitive $\gamma$-cycle per twisted sector (see [07. Wreathing & Discrete Quotients](../guides/07_wreathing.md)). Folding two outer $\mathrm{U}(1)$ legs of the $\widehat{D}_4$ affine star quiver under $\Gamma = \mathbb{Z}_2$ reduces the spin-$1$ adjoint dimension from $\dim \mathfrak{so}_8 = 28$ to $\dim \mathfrak{so}_7 = 21$, matching $\overline{\mathcal{O}}_{\min}(\mathfrak{so}_7)$.
 
 #### Parameters
 
 - **`quiver`** (`Quiver`): Target [`Quiver`](quiver.md#mqtools.Quiver) instance.
 - **`order`**, **`refined`**, **`as_list`**, **`double_charge`**: Truncation order, orbit-folded topological refinement (`z_u -> z_{min(O)}` or orthosymplectic $\mathbb{Z}_2$ fugacity `w`), dense list output, and doubled $R$-charge grading.
 - **`group`**, **`subgroup`**, **`generators`**: Wreathing subgroup $\Gamma \subseteq \mathrm{Aut}(Q)$ name (`"S2"`, `"double_transposition"`, `"Z3"`, `"S3"`, `"full"`), `SymmetryGroup`, or disjoint-cycle generator list (defaulting to the full automorphism group when omitted).
-- **`max_flux`**, **`decoupling_node`**, **`ungauge_mode`**, **`half_integer`**: Magnetic flux bounds, $\Gamma$-invariant $\mathrm{U}(1)$ decoupling node, ungauging mode, and shifted $(\mathbb{Z} + \tfrac{1}{2})^r$ coset specification.
+- **`max_flux`**, **`decoupling_node`**, **`ungauge_mode`**, **`half_integer`**: Magnetic flux bounds, overall $\mathrm{U}(1)$ decoupling selector (`None`/`True` uses a $\Gamma$-fixed long $\mathrm{U}(N)$ node when present or per-element $\gamma$-cycle decoupling on fixed-point-free actions), ungauging mode, and shifted $(\mathbb{Z} + \tfrac{1}{2})^r$ coset specification.
 - **`max_mem_gb`**, **`dp_width_threshold`**, **`dp_state_threshold`**, **`num_cpus`**, **`force_dfs`**: Memory cap (`<= 0.0` disables hard `MemoryError` while keeping the `3.5 GB` soft DP-to-DFS fallback), DP cutwidth/state thresholds, Coulomb-only Numba thread count (`num_cpus >= 1`), and explicit DFS override.
 - **`unrefine_nodes`**, **`fugacities`**, **`lattice_constraints`**, **`discrete_gauging`**, **`warn`**: Fugacity specializations, linear determinant constraints, simultaneous $\mathbb{Z}_2^{\mathcal{C}}$ discrete gauging, and [`MqtoolsWarning`](core.md#mqtools.MqtoolsWarning) control.
 
@@ -518,7 +518,7 @@ Evaluate the wreathed Coulomb-branch Hilbert series $\mathrm{HS}_{\mathcal{C}}(Q
 
 #### Raises
 
-- **`ValueError`**: If `subgroup`/`generators` do not define a valid automorphism subgroup of `quiver`, or `order` / `num_cpus` is out of range.
+- **`ValueError`**: If `subgroup`/`generators` do not define a valid automorphism subgroup of `quiver`, if $\Gamma$ has a discrete wreathing anomaly ($H^2(\Gamma, \mathrm{Hom}(\Lambda_{\text{top}}, \mathbb{Z}_2)) \neq 0$, such as `"Z4"` on $K_4^{(1)}$), or if `order` / `num_cpus` is out of range.
 - **`MemoryError`**: If `max_mem_gb > 0` and twisted-sector evaluation exceeds `max_mem_gb`.
 
 ```python

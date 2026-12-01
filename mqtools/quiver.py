@@ -2449,6 +2449,11 @@ class Quiver(CoreQuiver):
         Returns:
             Any: Evaluated wreathed Hilbert series (or a 2-tuple of Coulomb
             and Higgs wreathed series when `branch="both"`).
+
+        Raises:
+            ValueError: If `group` / `subgroup` is not a valid automorphism
+                subgroup or has a discrete wreathing anomaly on the Coulomb
+                chiral ring.
         """
         return (group, order, refined, branch, subgroup, warn, kwargs)
 

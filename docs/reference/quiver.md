@@ -1600,7 +1600,7 @@ Quiver.wreathed_hs(
 ) -> Any
 ```
 
-Evaluate the wreathed Coulomb- or Higgs-branch Hilbert series over a discrete permutation subgroup $\Gamma \subseteq \mathrm{Aut}(Q)$ (`group=None` uses the full automorphism group; isomorphism names such as `"Z2"` or `"S3"` look up `self.subgroups[group]`; passing an integer or float positionally as `q.wreathed_hs(order)` sets `order` while keeping `group=None`). For backward compatibility, `coulomb_hs`, `higgs_hs`, and `wreathed_hs` also accept `"wreathing"` and `"wreath_group"` as keyword aliases for `group` / `subgroup`. Wreathing $D_4^{(1)}$ by $S_3$ folds $\mathfrak{so}_8 \to \mathfrak{g}_2$, reducing the spin-$1$ adjoint coefficient from $28$ to $\dim(\mathfrak{g}_2) = 14$.
+Evaluate the wreathed Coulomb- or Higgs-branch Hilbert series over a discrete permutation subgroup $\Gamma \subseteq \mathrm{Aut}(Q)$ (`group=None` uses the full automorphism group; isomorphism names such as `"Z2"` or `"S3"` look up `self.subgroups[group]`; passing an integer or float positionally as `q.wreathed_hs(order)` sets `order` while keeping `group=None`). For backward compatibility, `coulomb_hs`, `higgs_hs`, and `wreathed_hs` also accept `"wreathing"` and `"wreath_group"` as keyword aliases for `group` / `subgroup`. On the Coulomb branch, raises `ValueError` if $\Gamma$ has a discrete wreathing anomaly in $H^2(\Gamma, \mathrm{Hom}(\Lambda_{\text{top}}, \mathbb{Z}_2))$ (see [`hilbert_series_coulomb_branch_wreathed`](hilbert_series.md#mqtools.hilbert_series_coulomb_branch_wreathed)). Wreathing $D_4^{(1)}$ by $S_3$ folds $\mathfrak{so}_8 \to \mathfrak{g}_2$, reducing the spin-$1$ adjoint coefficient from $28$ to $\dim(\mathfrak{g}_2) = 14$.
 
 ```python
 import mqtools as mq

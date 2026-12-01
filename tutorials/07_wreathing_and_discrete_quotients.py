@@ -170,15 +170,17 @@ hs_1a  # noqa: B018
 # cycles $c = (v_1, \dots, v_{L_c})$ of length $L_c = |c|$. A magnetic flux
 # $\mathbf{m} = \{\mathbf{m}_v\}$ contributes to the $\gamma$-twisted sector
 # when $\mathbf{m}_{v_1} = \dots = \mathbf{m}_{v_{L_c}} \equiv \mathbf{m}_c$ on
-# every cycle $c$, rescaling each Casimir factor by $t \mapsto t^{L_c}$ with a
-# $2$-cycle transposition sign from $w_{\text{cut}}(c)$ intra-orbit edges:
+# every cycle $c$, rescaling each Casimir factor by $t \mapsto t^{L_c}$ with the
+# chiral-ring magnetic trace parity $w_{\text{eff}}(\gamma, c) \in \{0, 1\}$
+# (which reduces to $\delta_{L_c, 2}\, w_{\text{cut}}(c) \bmod 2$ on star
+# quivers and involutions; see Section 11 for cyclic quivers):
 # $$
 # \mathrm{HS}\!\left[\mathcal{C}(\mathcal{Q}) / \Gamma\right](t, \mathbf{z}) =
 # \frac{1}{|\Gamma|} \sum_{\gamma \in \Gamma}
 # \sum_{\mathbf{m} \in \Gamma_{\text{GNO}}^\gamma / \mathcal{W}^\gamma}
 # t^{\Delta(\mathbf{m})}
 # \prod_{c \in \mathcal{O}_V(\gamma)}
-# (-1)^{\delta_{L_c, 2}\, w_{\text{cut}}(c)\sum_a m_{c,a}}\,
+# (-1)^{w_{\text{eff}}(\gamma, c)\sum_a m_{c,a}}\,
 # z_{\min(c)}^{L_c \sum_a m_{c,a}}\,
 # P_{G_c}(\mathbf{m}_c; t^{L_c}) \, . \tag{4}
 # $$
@@ -445,3 +447,65 @@ print(f"Framed A3 branch='both' [Z2] : CB={cb_fa3_z2} | HB={hb_fa3_z2}")
 
 q_sym_framed.plot(label="index", figsize=(6.0, 2.7), node_size=430, font_size=8)
 hs_sym_z2_ref  # noqa: B018
+
+# %% [markdown]
+# ## 11. Edge-Cutting Necklaces, Chiral-Ring Lifts, and Wreathing Anomalies
+#
+# On cyclic quivers without a $\Gamma$-fixed long node, `mqtools` decouples an
+# admissible primitive $\gamma$-cycle per twisted sector and solves the
+# abelianized Bullimore--Dimofte--Gaiotto $2$-cocycle $[\delta s_0] \in
+# H^2(\Gamma, \operatorname{Hom}(\Lambda_{\text{top}}, \mathbb{Z}_2))$ over
+# $\mathbb{F}_2$ (matching Section 2.5 and Appendix A of
+# [arXiv:2609.20917](https://arxiv.org/abs/2609.20917)). On affine
+# $\widetilde{A}_n$ necklaces, $[\delta s_0] = 0$ for all $\Gamma \subseteq
+# D_{n+1}$, separating the symplectic ($B_2$), edge-cutting orthogonal
+# ($A_1 \oplus A_1$), and half-turn inner ($A_1 \oplus A_1 \oplus
+# \mathfrak{u}(1)$) involutions of $\widetilde{A}_3$. On unit-multiplicity even
+# complete graphs $K_{2m}^{(1)}$ ($m \ge 2$), odd vertex degree $2m - 1$ gives
+# the fundamental monopoles $u_i$ half-integer spin through
+# $$
+# \prod_{i=0}^{2m-1} u_i = \prod_{0 \le i < j < 2m} (\varphi_i - \varphi_j)
+# \, , \tag{11}
+# $$
+# so subgroups with $[\delta s_0] \neq 0$ (such as $\mathbb{Z}_4$ on
+# $K_4^{(1)}$) raise a `ValueError`, whereas `"normal_klein"` on $K_4^{(1)}$ and
+# all subgroups on odd-order $K_5^{(1)}$ are anomaly-free.
+
+# %%
+q_a2_aff = affine_dynkin_quiver("A2")
+hs_a2_s3 = q_a2_aff.wreathed_hs("S3", order=4, double_charge=True)
+print(f"A2^(1) / S3 : HS = {hs_a2_s3} | PL = {hs_a2_s3.pl()}")
+
+q_a3_aff = affine_dynkin_quiver("A3")
+a3_z2_algebras = []
+for tag, gens in [
+    ("node-fixing (1 3)", [[(1, 3)]]),
+    ("edge-cutting (0 1)(2 3)", [[(0, 1), (2, 3)]]),
+    ("half-turn (0 2)(1 3)", [[(0, 2), (1, 3)]]),
+]:
+    hs_z2_a3 = q_a3_aff.wreathed_hs(
+        generators=gens, order=2, refined=True, double_charge=True
+    )
+    alg_name = hs_z2_a3.identify_algebra().algebra
+    a3_z2_algebras.append(alg_name)
+    print(f"A3^(1) {tag:23s}: {alg_name:12s} | {hs_z2_a3.unrefine()}")
+
+q_k4 = Quiver([1] * 4, [(i, j, 1) for i in range(4) for j in range(i + 1, 4)])
+hs_k4_v4 = q_k4.wreathed_hs("normal_klein", order=3, double_charge=True)
+k4_z4_anomalous = False
+try:
+    q_k4.wreathed_hs("Z4", order=2, double_charge=True)
+except ValueError as exc:
+    k4_z4_anomalous = "Discrete wreathing anomaly" in str(exc)
+    print(f"K4^(1) / V4 : {hs_k4_v4} | Z4 anomalous = {k4_z4_anomalous}")
+
+q_k5 = Quiver([1] * 5, [(i, j, 1) for i in range(5) for j in range(i + 1, 5)])
+hs_k5_s5 = q_k5.wreathed_hs(q_k5.symmetries, order=4, double_charge=True)
+print(f"K5^(1) / S5 : {hs_k5_s5}")
+plot_quivers(
+    {"Affine A3^(1) Necklace": q_a3_aff, "Complete Graph K_4^(1)": q_k4},
+    label="index",
+    node_size=360,
+    title="Section 11: Necklace and Complete-Graph Wreathed Quivers",
+)
+hs_k5_s5  # noqa: B018

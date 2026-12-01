@@ -58,10 +58,10 @@ Total Z2 subgroups in Aut(D4^(1)): 9
 For a subgroup $\Gamma \subseteq \mathrm{Aut}(Q)$, the wreathed Coulomb branch Hilbert series averages over the $\gamma$-fixed magnetic flux sublattices $(\Lambda_w^\vee)^\gamma$ according to
 
 $$
-\mathrm{HS}_{\mathcal{C}}\!\big(Q \rtimes \Gamma;\, t, \mathbf{z}\big) = \frac{1}{\lvert \Gamma \rvert} \sum_{\gamma \in \Gamma} \sum_{\mathbf{m} \in (\Lambda_w^\vee)^\gamma / \mathcal{W}^\gamma} t^{\Delta(\mathbf{m})} \prod_{c \in \mathcal{C}_{\text{gauge}}(\gamma)} (-1)^{\delta_{L_c, 2}\, w_{\text{cut}}(c)\sum_a m_{c,a}}\, P_{G_c}\!\big(\mathbf{m}_c; t^{L_c}\big)\, z_{\min(c)}^{L_c \sum_a m_{c,a}} \, , \tag{1}
+\mathrm{HS}_{\mathcal{C}}\!\big(Q \rtimes \Gamma;\, t, \mathbf{z}\big) = \frac{1}{\lvert \Gamma \rvert} \sum_{\gamma \in \Gamma} \sum_{\mathbf{m} \in (\Lambda_w^\vee)^\gamma / \mathcal{W}^\gamma} t^{\Delta(\mathbf{m})} \prod_{c \in \mathcal{C}_{\text{gauge}}(\gamma)} (-1)^{w_{\text{eff}}(\gamma, c)\sum_a m_{c,a}}\, P_{G_c}\!\big(\mathbf{m}_c; t^{L_c}\big)\, z_{\min(c)}^{L_c \sum_a m_{c,a}} \, , \tag{1}
 $$
 
-where $L_c = \lvert c \rvert$ is the length of the gauge vertex cycle $c$ and $w_{\text{cut}}(c) = \sum_{\{u, v\} \subset c,\, \gamma(u)=v} w_{uv}\,\lvert q_u \rvert$ counts intra-orbit edges transposed inside a $2$-cycle $c$.
+where $L_c = \lvert c \rvert$ is the length of the gauge vertex cycle $c$ and $w_{\text{eff}}(\gamma, c) \in \{0, 1\}$ is the chiral-ring magnetic trace parity derived in Section 5. On tree and star quivers, as well as on involutions $\gamma^2 = 1$ decoupled at a single $\gamma$-fixed node $m_{u_0} = 0$ (with at most one symmetric fixed vertex class), this parity reduces to $w_{\text{eff}}(\gamma, c) \equiv \delta_{L_c, 2}\, w_{\text{cut}}(c) \pmod{2}$, where $w_{\text{cut}}(c) = \sum_{\{u, v\} \subset c,\, \gamma(u)=v} w_{uv}\,\lvert q_u \rvert$ counts intra-orbit edges transposed inside a $2$-cycle $c$.
 
 ### 2.1 Equivalence Among the Four Wreathing Dispatchers
 
@@ -111,24 +111,32 @@ Double transposition (0 1)(3 4): 1 + 16*t + 160*t**2
 
 ## 3. Wreathed Coulomb Branch Examples
 
-### 3.1 Affine $\hat{E}_6$ Under $\{1, S_2, \mathbb{Z}_3, S_3\}$
+### 3.1 Affine $\hat{E}_6$ Across All Subgroup Classes of $S_3$
 
-On the affine $\hat{E}_6$ star quiver—whose unwreathed Coulomb branch is $\overline{\mathcal{O}}_{\text{min}}(\mathfrak{e}_6)$ of complex dimension $22$ with $78 = \dim \mathfrak{e}_6$ generators at $\mathcal{O}(t)$—the central $\mathfrak{u}(3)$ node (`#2`) is fixed by all permutations of the three length-$2$ legs, reducing the spin-$1$ dimension along $78 \to 52 \to 30 \to 28$ for $\{1, S_2, \mathbb{Z}_3, S_3\}$.
+On the affine $\hat{E}_6$ star quiver, whose unwreathed Coulomb branch is $\overline{\mathcal{O}}_{\text{min}}(\mathfrak{e}_6)$ of complex dimension $22$ with $78 = \dim \mathfrak{e}_6$ generators at $\mathcal{O}(t)$, the central $\mathfrak{u}(3)$ node (`#2`) is fixed by all permutations of the three length-$2$ legs. Scanning the four conjugacy classes $\{1, S_2, \mathbb{Z}_3, S_3\}$ of $\mathrm{Aut}(\hat{E}_6) \cong S_3$ reduces the spin-$1$ dimension along $78 \to 52 \to 30 \to 28$, and `identify_algebra(depth=3)` recovers $\mathfrak{e}_6$, $\mathfrak{f}_4$, $\mathfrak{d}_4 \oplus \mathfrak{u}(1)^2$ (from manifest $\mathfrak{a}_2$), and $\mathfrak{d}_4$ (from manifest $\mathfrak{a}_2$), matching `canonical_automorphism_lift("E6")` in every case.
 
 ```python
 import mqtools as mq
 
 q_e6 = mq.affine_dynkin_quiver("E6", k=1)
+sgs_e6 = q_e6.get_subgroups()
+lift_e6 = mq.canonical_automorphism_lift("E6")
 for sub in ["1", "S2", "Z3", "S3"]:
-    hs_w = q_e6.wreathed_hs(sub, branch="coulomb", order=2)
-    print(f"E6^(1) wreathed by {sub:2s}: {hs_w}")
+    hs_u = q_e6.wreathed_hs(sub, branch="coulomb", order=3)
+    hs_r = q_e6.wreathed_hs(sub, branch="coulomb", order=1, refined=True)
+    m_r = hs_r.identify_algebra(depth=3)
+    carter = lift_e6.fixed_point_subalgebra(sgs_e6[sub], quiver=q_e6)
+    print(
+        f"E6^(1)/{sub:2s}: {m_r.algebra:12s} (man={m_r.manifest_algebra:2s}, "
+        f"Carter={m_r.algebra == carter}) | HS={hs_u}"
+    )
 ```
 
 ```text
-E6^(1) wreathed by 1 : 1 + 78*t + 2430*t**2
-E6^(1) wreathed by S2: 1 + 52*t + 1377*t**2
-E6^(1) wreathed by Z3: 1 + 30*t + 828*t**2
-E6^(1) wreathed by S3: 1 + 28*t + 576*t**2
+E6^(1)/1 : E6           (man=E6, Carter=True) | HS=1 + 78*t + 2430*t**2 + 43758*t**3
+E6^(1)/S2: F4           (man=F4, Carter=True) | HS=1 + 52*t + 1377*t**2 + 23205*t**3
+E6^(1)/Z3: D4 + U1 + U1 (man=A2, Carter=True) | HS=1 + 30*t + 828*t**2 + 14652*t**3
+E6^(1)/S3: D4           (man=A2, Carter=True) | HS=1 + 28*t + 576*t**2 + 8652*t**3
 ```
 
 ### 3.2 Non-Conjugate Subgroups on Affine $\hat{D}_4$
@@ -225,17 +233,224 @@ Z2-wreathed 1-2([2])-1: B2 | 1 + 10*t + 64*t**2
 
 ---
 
-## 5. Wreathed Higgs Branch & Kleinian Singularity Quotients
+## 5. Edge-Cutting Wreathing for General Groups, Affine $\hat{D}_5$, $\hat{A}_n$ & Anomalies
+
+### 5.1 Generalizing Edge-Cutting Wreathing Beyond $\mathbb{Z}_2$: Chiral-Ring Cocycle & Compatibility with `arXiv:2609.20917`
+
+When a diagram automorphism exchanges two unitary gauge nodes joined by a bifundamental hypermultiplet, the standard fixed-point monopole formula requires an extra magnetic sign. For a $\mathbb{Z}_2$ involution $\sigma$ whose reflection axis bisects a bifundamental edge while fixing a decoupling node $u_0$ ($m_{u_0} = 0$), Section 2.5 of Arias-Tamargo--De Marco--Lawrie--Meynet--Mininno ([arXiv:2609.20917](https://arxiv.org/abs/2609.20917)) showed that invariance of the Coulomb branch relations $v_{(1,0,0)} v_{(0,1,0)} = v_{(1,1,0)}(\varphi_1 - \varphi_2)$ under $\varphi_1 \leftrightarrow \varphi_2$ requires weighting each cut $\mathrm{U}(N)$ $2$-cycle by the phase $\epsilon_\sigma(\mathbf{m}) = (-1)^{\sum_{a=1}^N m_a}$ per bisected edge. Extending Coulomb-branch wreathing to arbitrary subgroups $\Gamma \subseteq \mathrm{Aut}(Q)$ on cyclic and multi-edge quivers introduces a new result implemented in `mqtools`, where the twisted signs are determined from the abelianized Bullimore--Dimofte--Gaiotto Coulomb chiral ring ([arXiv:1503.04817](https://arxiv.org/abs/1503.04817)). On the locus of generic complex vector multiplet scalars $\varphi_{u,p}$, dressed monopole operators $v_{\mathbf{a}}$ multiply as
+
+$$
+v_{\mathbf{a}}\, v_{\mathbf{b}} = v_{\mathbf{a}+\mathbf{b}} \prod_{u < v} \prod_{p=1}^{r_u} \prod_{q=1}^{r_v} (\varphi_{u,p} - \varphi_{v,q})^{w_{uv}\, D(\Delta a_{uv},\, \Delta b_{uv})} \, , \tag{2}
+$$
+
+where $\Delta a_{uv} = a_{u,p} - a_{v,q}$ and $D(x, y) = \tfrac{1}{2}(\lvert x \rvert + \lvert y \rvert - \lvert x + y \rvert) \in \mathbb{Z}_{\ge 0}$. Permuting $\varphi_{u,p} \mapsto \varphi_{\gamma(u),p}$ under $\gamma \in \Gamma$ inverts every pair $u < v$ with $\gamma(u) > \gamma(v)$, multiplying `(2)` by $(-1)^{w_{uv}\, D(\Delta a_{uv}, \Delta b_{uv})}$. While non-self-reversing $\Gamma$-orbits of undirected edges admit a $\Gamma$-equivariant orientation with zero inversions, self-reversing $\Gamma$-orbits induce an inherent $\mathbb{F}_2$-valued phase $s_0(\gamma, \mathbf{m})$ whose group coboundary defines a cohomology class
+
+$$
+[\delta s_0] \in H^2\!\big(\Gamma,\, \mathrm{Hom}(\Lambda_{\text{top}}, \mathbb{Z}_2)\big) \, , \qquad (\delta s_0)(\gamma_1, \gamma_2; \mathbf{m}) \equiv s_0(\gamma_1, \gamma_2\mathbf{m}) + s_0(\gamma_2, \mathbf{m}) + s_0(\gamma_1\gamma_2, \mathbf{m}) \pmod{2} \, . \tag{3}
+$$
+
+When $[\delta s_0] = 0$, `mqtools` solves the linear coboundary system $\chi(\gamma_1, \gamma_2\mathbf{m}) + \chi(\gamma_2, \mathbf{m}) - \chi(\gamma_1\gamma_2, \mathbf{m}) \equiv \delta s_0(\gamma_1, \gamma_2; \mathbf{m}) \pmod{2}$ over $\mathbb{F}_2$ subject to overall $\mathrm{U}(1)$ topological shift invariance. To fix the $Z^1(\Gamma, \mathrm{Hom}(\Lambda_{\text{top}}, \mathbb{Z}_2))$ freedom functorially under subgroup restriction $\Gamma \subseteq \mathrm{Aut}(Q)$, `mqtools` iterates over $2$-primary elements ($\mathrm{ord}(\gamma) = 2^k$) in increasing order of cycle length, setting $2^m$-cycle parities from antipodal odd chords and equalizing Weisfeiler--Lehman-isomorphic fixed $1$-cycles of $(Q, \gamma)$ (with any remaining unconstrained fixed $1$-cycles, such as on framed quivers, defaulting to zero parity in the node flux basis). This defines a group homomorphism $\hat{\gamma}(v_{\mathbf{m}}) = (-1)^{s_0(\gamma,\mathbf{m}) + \chi(\gamma,\mathbf{m})} v_{\gamma(\mathbf{m})}$ satisfying $\hat{\gamma}_1 \circ \hat{\gamma}_2 = \hat{\gamma_1\gamma_2}$. Restricting to $\gamma$-fixed fluxes $\mathbf{m} \in (\Lambda_w^\vee)^\gamma$, where $\mathbf{m}_u = \mathbf{m}_c$ is constant along each vertex cycle $c$, every closed inter-cycle $\gamma$-orbit between distinct cycles $c \neq c'$ flips orientation an equal number of times $K_{cc'}(\gamma)$ in both directions, so the chiral-ring sign telescopes into the per-cycle trace parity in `(1)`,
+
+$$
+w_{\text{eff}}(\gamma, c) \equiv \chi_c(\gamma) + N_{\text{intra}}(\gamma, c)\,(r_c + 1) + \sum_{c' \neq c} K_{cc'}(\gamma)\, r_{c'} \pmod{2} \, , \tag{4}
+$$
+
+where $r_c$ is the gauge rank on $c$ and $N_{\text{intra}}(\gamma, c)$ counts odd-multiplicity intra-cycle edge inversions. Comparing `(4)` against the local $2$-cycle prescription $\delta_{L_c, 2}\, w_{\text{cut}}(c)$ highlights three physical features of the general-group formulation:
+
+1. **Exact compatibility with $\mathbb{Z}_2$ edge cutting and decoupling-node invariance**: For $\Gamma = \mathbb{Z}_2 = \langle \sigma \rangle$ on an odd necklace $\hat{A}_{2k}$, where $\sigma = (1, 2k)\cdots(k, k+1)$ fixes vertex $0$ and bisects the single opposite edge $(k, k+1)$, `(4)` assigns $w_{\text{eff}}(\sigma, (0)) = w_{\text{eff}}(\sigma, (k, k+1)) = 1$, producing $(-1)^{m_0 + m_k}$. In the fixed-node decoupling gauge $m_0 = 0$ used in Section 2.5 of [arXiv:2609.20917](https://arxiv.org/abs/2609.20917), this reduces to $(-1)^{m_k} = \epsilon_\sigma(m_k)$; at the same time, $m_0 + m_k$ is invariant modulo $2$ under the diagonal $\mathrm{U}(1)$ shift $m_u \mapsto m_u + 1$, allowing dihedral wreathings $D_{2k+1}$ without any globally $\Gamma$-fixed node to decouple an admissible primitive $\gamma$-cycle per twisted sector while preserving $\Gamma$-conjugacy invariance.
+2. **Non-zero parities on cycles of length $L_c \neq 2$**: When $\Gamma$ contains higher-order elements on graphs of degree $\ge 3$, `(4)` assigns nontrivial signs even when no $2$-cycle is present ($\delta_{L_c, 2} = 0$). On $K_5^{(1)}$, for example, the $4$-cycle $\gamma = (1\,2\,3\,4) \in \mathbb{Z}_4 \subset S_5$ bisects no single edge as a $2$-cycle, yet $\mathrm{sgn}(\gamma) = -1$ flips the Vandermonde right-hand side of $\prod_{i=0}^4 u_i = \prod_{0 \le i < j \le 4}(\varphi_i - \varphi_j)$, so `(4)` assigns $w_{\text{eff}}(\gamma, (0)) = w_{\text{eff}}(\gamma, (1\,2\,3\,4)) = 1$ ($\hat{\gamma}(u_0) = -u_0$), projecting $[t^4]\,\mathrm{HS}$ from $7$ to $5$ and ensuring integer coefficients across all subgroups of $S_5$.
+3. **Cohomological obstruction in $H^2$**: When $[\delta s_0] \neq 0$ in `(3)`, no non-projective lift $\hat{\gamma}_1 \circ \hat{\gamma}_2 = \hat{\gamma_1\gamma_2}$ exists on the Coulomb chiral ring (only a projective lift to a central extension $2 \cdot \Gamma$), and `mqtools` raises a `ValueError` rather than returning unphysical rational coefficients.
+
+### 5.2 Non-Abelian Edge-Cutting Wreathing: All Subgroup Classes of Affine $\hat{D}_5$
+
+The unframed affine $\hat{D}_5$ quiver (`0,1 - 2 - 3 - 4,5`, with $\mathrm{U}(2)$ spine nodes `2, 3` and four $\mathrm{U}(1)$ fork leaves `0, 1, 4, 5`) has $\mathrm{Aut}(\hat{D}_5) \cong D_4$ of order $8$ partitioned into $8$ subgroup conjugacy classes, enumerated by `canonical_automorphism_lift("D5").conjugacy_classes_of_subgroups()`. Four of these classes contain elements bisecting the central $\mathrm{U}(2)_2 - \mathrm{U}(2)_3$ edge: the reflection `(0 4)(1 5)(2 3)` ($\mathfrak{b}_2 \oplus \mathfrak{b}_2$, $\dim = 20$), the cyclic $\mathbb{Z}_4$ generated by `(0 4 1 5)(2 3)` ($\mathfrak{a}_1^{\oplus 4} \oplus \mathfrak{u}(1)$, $\dim = 13$), the mixed Klein group $\mathbb{Z}_2^{\text{DT}} \times \mathbb{Z}_2^{(3)}$ ($\mathfrak{a}_1^{\oplus 4}$, $\dim = 12$), and the full $D_4$ group ($\mathfrak{a}_1^{\oplus 4}$, $\dim = 12$). Evaluating `wreathed_hs` reproduces every series and global symmetry in Section 3.3 of [arXiv:2609.20917](https://arxiv.org/abs/2609.20917) and agrees with Carter's Chevalley lift on all $8$ classes.
+
+```python
+import mqtools as mq
+
+q_d5 = mq.affine_dynkin_quiver("D5", k=1)
+lift_d5 = mq.canonical_automorphism_lift("D5")
+for sg in lift_d5.conjugacy_classes_of_subgroups():
+    hs_u = q_d5.wreathed_hs(sg, branch="coulomb", order=3)
+    hs_r = q_d5.wreathed_hs(sg, branch="coulomb", order=1, refined=True)
+    m_r = hs_r.identify_algebra(depth=3)
+    carter = lift_d5.fixed_point_subalgebra(sg, quiver=q_d5)
+    print(
+        f"D5^(1)/{sg.name:7s} (|G|={sg.order}): {m_r.algebra:22s} "
+        f"(man={m_r.manifest_algebra:7s}, ok={m_r.algebra == carter}) | {hs_u}"
+    )
+```
+
+```text
+D5^(1)/1       (|G|=1): D5                     (man=D5     , ok=True) | 1 + 45*t + 770*t**2 + 7644*t**3
+D5^(1)/Z2      (|G|=2): B4                     (man=B4     , ok=True) | 1 + 36*t + 539*t**2 + 4914*t**3
+D5^(1)/Z2      (|G|=2): D4 + U1                (man=A1 + C2, ok=True) | 1 + 29*t + 434*t**2 + 4060*t**3
+D5^(1)/Z2      (|G|=2): B2 + B2                (man=B2     , ok=True) | 1 + 20*t + 395*t**2 + 3794*t**3
+D5^(1)/Z2 x Z2 (|G|=4): D4                     (man=A1 + C2, ok=True) | 1 + 28*t + 371*t**2 + 3122*t**3
+D5^(1)/Z2 x Z2 (|G|=4): A1 + A1 + A1 + A1      (man=A1     , ok=True) | 1 + 12*t + 227*t**2 + 2002*t**3
+D5^(1)/Z4      (|G|=4): A1 + A1 + A1 + A1 + U1 (man=A1     , ok=True) | 1 + 13*t + 220*t**2 + 2024*t**3
+D5^(1)/D4      (|G|=8): A1 + A1 + A1 + A1      (man=A1     , ok=True) | 1 + 12*t + 192*t**2 + 1544*t**3
+```
+
+### 5.3 Affine Necklace Quivers: $\hat{A}_2$, $\hat{A}_3$, $\hat{A}_6$, and $\hat{A}_7$ Across All Subgroups
+
+On an unframed affine $\hat{A}_n$ necklace of $n + 1$ $\mathrm{U}(1)$ nodes, $\mathrm{Aut}(\hat{A}_n) \cong D_{n+1}$ combines cyclic rotations with reflections that either fix vertices or cut opposite edges, and $[\delta s_0] = 0$ holds for every subgroup $\Gamma \subseteq D_{n+1}$. On $\hat{A}_2$, gauging $S_3$ projects out all spin-$1$ $\mathfrak{su}_3$ currents and reproduces the rational series in Appendix A of [arXiv:2609.20917](https://arxiv.org/abs/2609.20917); on $\hat{A}_3$ (`0-1-2-3-0`), the three non-conjugate $\mathbb{Z}_2$ subgroups realize the symplectic outer folding $A_3 \to B_2$ ($\dim = 10$), the edge-cutting orthogonal outer folding $A_3 \to A_1 \oplus A_1$ ($\dim = 6$), and the half-turn inner Levi folding $A_3 \to A_1 \oplus A_1 \oplus \mathfrak{u}(1)$ ($\dim = 7$).
+
+```python
+import mqtools as mq
+
+q_a2 = mq.affine_dynkin_quiver("A2")
+hs_a2_s3 = q_a2.wreathed_hs("S3", order=4, double_charge=True)
+print("A2^(1) / S3 HS:", hs_a2_s3)
+print("A2^(1) / S3 PL:", hs_a2_s3.pl())
+
+q_a3 = mq.affine_dynkin_quiver("A3")
+for label, gens in [
+    ("node-fixing (1 3)", [[(1, 3)]]),
+    ("edge-cutting (0 1)(2 3)", [[(0, 1), (2, 3)]]),
+    ("half-turn (0 2)(1 3)", [[(0, 2), (1, 3)]]),
+]:
+    hs_r = q_a3.wreathed_hs(
+        generators=gens, order=2, refined=True, double_charge=True
+    )
+    print(
+        f"A3^(1) {label:23s}: "
+        f"{hs_r.identify_algebra().algebra:12s} | {hs_r.unrefine()}"
+    )
+```
+
+```text
+A2^(1) / S3 HS: 1 + 6*t**4 + 9*t**6 + 23*t**8
+A2^(1) / S3 PL: 6*t**4 + 9*t**6 + 2*t**8
+A3^(1) node-fixing (1 3)      : B2           | 1 + 10*t**2 + 49*t**4
+A3^(1) edge-cutting (0 1)(2 3): A1 + A1      | 1 + 6*t**2 + 45*t**4
+A3^(1) half-turn (0 2)(1 3)   : A1 + A1 + U1 | 1 + 7*t**2 + 44*t**4
+```
+
+The odd/even parity split of affine necklaces is illustrated across all subgroup conjugacy classes by $\hat{A}_6$ ($\mathrm{Aut}(\hat{A}_6) \cong D_7$, $4$ classes) and $\hat{A}_7$ ($\mathrm{Aut}(\hat{A}_7) \cong D_8$, $11$ classes), summarized in the table below:
+
+| Quiver | $\Gamma$ | $\lvert \Gamma \rvert$ | $k$ | $\mathfrak{g}^{\hat{\rho}(\Gamma)}$ | $\mathfrak{h}_{\text{manifest}}$ | Unrefined $\mathrm{HS}_{\mathcal{C}}(t)$ up to $t^3$ |
+| :--- | :--- | :---: | :---: | :--- | :--- | :--- |
+| $\hat{A}_6$ | $1$ | $1$ | $6$ | $\mathfrak{a}_6$ | $\mathfrak{a}_6$ | $1 + 48t + 735t^2 + 6272t^3$ |
+| $\hat{A}_6$ | $\mathbb{Z}_2$ (`(1 6)(2 5)(3 4)`) | $2$ | $3$ | $\mathfrak{b}_3$ | $\mathfrak{b}_3$ | $1 + 21t + 378t^2 + 3108t^3$ |
+| $\hat{A}_6$ | $\mathbb{Z}_7$ | $7$ | $0$ | $\mathfrak{u}(1)^6$ | $-$ | $1 + 6t + 105t^2 + 896t^3$ |
+| $\hat{A}_6$ | $D_7$ | $14$ | $0$ | $0$ | $-$ | $1 + 63t^2 + 420t^3$ |
+| $\hat{A}_7$ | $1$ | $1$ | $7$ | $\mathfrak{a}_7$ | $\mathfrak{a}_7$ | $1 + 63t + 1232t^2 + 13104t^3$ |
+| $\hat{A}_7$ | $\mathbb{Z}_2^{\text{edge}}$ (`(0 1)(2 7)(3 6)(4 5)`) | $2$ | $3$ | $\mathfrak{d}_4$ | $\mathfrak{a}_1 \oplus \mathfrak{c}_2$ | $1 + 28t + 630t^2 + 6510t^3$ |
+| $\hat{A}_7$ | $\mathbb{Z}_2^{\text{node}}$ (`(1 7)(2 6)(3 5)`) | $2$ | $4$ | $\mathfrak{c}_4$ | $\mathfrak{c}_4$ | $1 + 36t + 638t^2 + 6630t^3$ |
+| $\hat{A}_7$ | $\mathbb{Z}_2^{\text{rot}}$ (`(0 4)(1 5)(2 6)(3 7)`) | $2$ | $3$ | $\mathfrak{a}_3 \oplus \mathfrak{a}_3 \oplus \mathfrak{u}(1)$ | $\mathfrak{a}_3$ | $1 + 31t + 624t^2 + 6544t^3$ |
+| $\hat{A}_7$ | $(\mathbb{Z}_2 \times \mathbb{Z}_2)^{\text{edge}}$ | $4$ | $1$ | $\mathfrak{a}_1^{\oplus 4}$ | $\mathfrak{a}_1$ | $1 + 12t + 326t^2 + 3230t^3$ |
+| $\hat{A}_7$ | $(\mathbb{Z}_2 \times \mathbb{Z}_2)^{\text{node}}$ | $4$ | $2$ | $\mathfrak{b}_2 \oplus \mathfrak{b}_2$ | $\mathfrak{b}_2$ | $1 + 20t + 334t^2 + 3350t^3$ |
+| $\hat{A}_7$ | $\mathbb{Z}_4$ | $4$ | $1$ | $\mathfrak{a}_1^{\oplus 4} \oplus \mathfrak{u}(1)^3$ | $\mathfrak{a}_1$ | $1 + 15t + 312t^2 + 3272t^3$ |
+| $\hat{A}_7$ | $\mathbb{Z}_8$ | $8$ | $0$ | $\mathfrak{u}(1)^7$ | $-$ | $1 + 7t + 156t^2 + 1636t^3$ |
+| $\hat{A}_7$ | $D_4^{\text{edge}}$ | $8$ | $0$ | $\mathfrak{u}(1)^4$ | $-$ | $1 + 4t + 170t^2 + 1594t^3$ |
+| $\hat{A}_7$ | $D_4^{\text{node}}$ | $8$ | $1$ | $\mathfrak{a}_1^{\oplus 4}$ | $\mathfrak{a}_1$ | $1 + 12t + 178t^2 + 1714t^3$ |
+| $\hat{A}_7$ | $D_8$ | $16$ | $0$ | $\mathfrak{u}(1)^4$ | $-$ | $1 + 4t + 96t^2 + 836t^3$ |
+
+Every semisimple fixed-point subalgebra with $k \ge 1$ is recovered from the refined wreathed series by `identify_algebra(depth=3)`, except for the single-fugacity cyclic quotient $\hat{A}_7 / \mathbb{Z}_4$ ($k = 1$), where `[t^1] HS = 4 z_1 + 7 + 4/z_1` has dimension $15$ and coincides as an $\mathfrak{a}_1$ character with the $1$-variable specialization of $\mathfrak{a}_3$ (distinguished at $\mathcal{O}(t^2)$ by $\mathrm{PL} = 15t + 192t^2$ versus $15t - 36t^2$ for $\overline{\mathcal{O}}_{\min}(\mathfrak{a}_3)$, and resolved by `canonical_automorphism_lift("A7")`), while the $k = 0$ quotients retain pure abelian $\mathfrak{u}(1)^r$ Cartan currents counted by `[t^1] HS`.
+
+```python
+import mqtools as mq
+
+for alg in ["A6", "A7"]:
+    q = mq.affine_dynkin_quiver(alg)
+    lift = mq.canonical_automorphism_lift(alg)
+    print(
+        f"--- {alg}^(1) [Aut={q.symmetries.name}, "
+        f"order={q.symmetries.order}] ---"
+    )
+    for sg in lift.conjugacy_classes_of_subgroups():
+        hs_u = q.wreathed_hs(sg, order=3)
+        hs_r = q.wreathed_hs(sg, order=1, refined=True)
+        m_r = hs_r.identify_algebra(depth=3, warn=False)
+        carter = lift.fixed_point_subalgebra(sg, quiver=q)
+        id_str = m_r.algebra if m_r is not None else "-"
+        print(
+            f"  {sg.name:7s} (|G|={sg.order:2d}, k={len(hs_r.fugacities)}): "
+            f"g^Gamma={carter:31s} | id={id_str:14s} | {hs_u}"
+        )
+```
+
+```text
+--- A6^(1) [Aut=D7, order=14] ---
+  1       (|G|= 1, k=6): g^Gamma=A6                              | id=A6             | 1 + 48*t + 735*t**2 + 6272*t**3
+  Z2      (|G|= 2, k=3): g^Gamma=B3                              | id=B3             | 1 + 21*t + 378*t**2 + 3108*t**3
+  Z7      (|G|= 7, k=0): g^Gamma=U1 + U1 + U1 + U1 + U1 + U1     | id=-              | 1 + 6*t + 105*t**2 + 896*t**3
+  D7      (|G|=14, k=0): g^Gamma=0                               | id=-              | 1 + 63*t**2 + 420*t**3
+--- A7^(1) [Aut=D8, order=16] ---
+  1       (|G|= 1, k=7): g^Gamma=A7                              | id=A7             | 1 + 63*t + 1232*t**2 + 13104*t**3
+  Z2      (|G|= 2, k=3): g^Gamma=D4                              | id=D4             | 1 + 28*t + 630*t**2 + 6510*t**3
+  Z2      (|G|= 2, k=4): g^Gamma=C4                              | id=C4             | 1 + 36*t + 638*t**2 + 6630*t**3
+  Z2      (|G|= 2, k=3): g^Gamma=A3 + A3 + U1                    | id=A3 + A3 + U1   | 1 + 31*t + 624*t**2 + 6544*t**3
+  Z2 x Z2 (|G|= 4, k=1): g^Gamma=A1 + A1 + A1 + A1               | id=A1 + A1 + A1 + A1 | 1 + 12*t + 326*t**2 + 3230*t**3
+  Z2 x Z2 (|G|= 4, k=2): g^Gamma=B2 + B2                         | id=B2 + B2        | 1 + 20*t + 334*t**2 + 3350*t**3
+  Z4      (|G|= 4, k=1): g^Gamma=A1 + A1 + A1 + A1 + U1 + U1 + U1 | id=A3             | 1 + 15*t + 312*t**2 + 3272*t**3
+  Z8      (|G|= 8, k=0): g^Gamma=U1 + U1 + U1 + U1 + U1 + U1 + U1 | id=-              | 1 + 7*t + 156*t**2 + 1636*t**3
+  D4      (|G|= 8, k=0): g^Gamma=U1 + U1 + U1 + U1               | id=-              | 1 + 4*t + 170*t**2 + 1594*t**3
+  D4      (|G|= 8, k=1): g^Gamma=A1 + A1 + A1 + A1               | id=A1 + A1 + A1 + A1 | 1 + 12*t + 178*t**2 + 1714*t**3
+  D8      (|G|=16, k=0): g^Gamma=U1 + U1 + U1 + U1               | id=-              | 1 + 4*t + 96*t**2 + 836*t**3
+```
+
+### 5.4 Complete-Graph Quivers $K_N$ & Discrete Wreathing Anomalies
+
+Unlike affine $\hat{A}_n$ necklaces, an abelian complete-graph quiver $K_N^{(k)}$ with $N$ $\mathrm{U}(1)$ nodes and edge multiplicity $k$ between every pair of vertices (which gives the $3\text{d}$ mirror of the $(A_{N-1}, A_{kN-1})$ Argyres--Douglas theory when $\gcd(N, kN) = N$; see Del Zotto--Hanany, [arXiv:1403.6523](https://arxiv.org/abs/1403.6523)) can carry a nontrivial obstruction $[\delta s_0] \neq 0$ in `(3)`. On $K_{2m}^{(1)}$ ($m \ge 2$), each vertex has odd degree $2m - 1$, so the fundamental monopoles $u_i = v_{e_i}$ carry half-integer $\mathrm{SU}(2)_C$ spin $J = (2m - 1)/2$ ($t^{2m-1}$) and satisfy the chiral-ring relation
+
+$$
+\prod_{i=0}^{2m-1} u_i = \prod_{0 \le i < j < 2m} (\varphi_i - \varphi_j) \, . \tag{5}
+$$
+
+Because permuting $\varphi_i \mapsto \varphi_{\sigma(i)}$ multiplies the Vandermonde product in `(5)` by $\mathrm{sgn}(\sigma)$, subgroups $\Gamma \subseteq S_{2m}$ with $[\delta s_0] \neq 0$ (namely $\mathbb{Z}_4$, the non-normal $\mathbb{Z}_2 \times \mathbb{Z}_2$, $D_4$, and $S_4$ on $K_4^{(1)}$) lift only to the Schur double cover $2 \cdot \Gamma$ with $(-1)^{2\Delta} \neq 1$ on odd-$R$-charge monopoles, and `wreathed_hs` raises a `ValueError` reporting the discrete wreathing anomaly. On the $7$ remaining conjugacy classes of $K_4^{(1)}$ (such as `"normal_klein"` and $A_4$), on all $11$ subgroup classes of even-multiplicity $K_4^{(2)}$ (where vertex degree $4k - 2 = 6$ is even), and on all $19$ subgroup classes of odd-order $K_5^{(1)}$ (where vertex degree $4$ is even), the class $[\delta s_0]$ vanishes and all wreathed series have integer coefficients.
+
+```python
+import mqtools as mq
+
+q_k4 = mq.Quiver(
+    [1, 1, 1, 1], [(i, j, 1) for i in range(4) for j in range(i + 1, 4)]
+)
+hs_v4 = q_k4.wreathed_hs("normal_klein", order=3, double_charge=True)
+print("K4^(1) / V4 (anomaly-free):", hs_v4)
+try:
+    q_k4.wreathed_hs("Z4", order=2, double_charge=True)
+except ValueError as exc:
+    print("K4^(1) / Z4 obstruction  :", exc)
+
+q_k4_k2 = mq.Quiver(
+    [1, 1, 1, 1], [(i, j, 2) for i in range(4) for j in range(i + 1, 4)]
+)
+print(
+    "K4^(2) / Z4 (even k=2)   :",
+    q_k4_k2.wreathed_hs("Z4", order=2, double_charge=True),
+)
+
+q_k5 = mq.Quiver(
+    [1] * 5, [(i, j, 1) for i in range(5) for j in range(i + 1, 5)]
+)
+print(
+    "K5^(1) / S5 (odd N=5)    :",
+    q_k5.wreathed_hs(q_k5.symmetries, order=4, double_charge=True),
+)
+```
+
+```text
+K4^(1) / V4 (anomaly-free): 1 + 2*t**3 + 3*t**4 + 6*t**5 + 12*t**6
+K4^(1) / Z4 obstruction  : Discrete wreathing anomaly: subgroup Gamma does not admit a non-projective chiral-ring automorphism lift on this quiver (nontrivial cohomology class in H^2(Gamma, Hom(Lambda_top, Z_2))).
+K4^(2) / Z4 (even k=2)   : 1 + 2*t**4
+K5^(1) / S5 (odd N=5)    : 1 + t**4 + t**6 + 7*t**8
+```
+
+---
+
+## 6. Wreathed Higgs Branch & Kleinian Singularity Quotients
 
 On the Higgs branch of an affine ADE quiver $Q_\Gamma$, the unwreathed hyperkähler quotient is the McKay Kleinian surface singularity $\mathcal{M}_H(Q_\Gamma) = \mathbb{C}^2 / \Gamma$. Wreathing $Q_\Gamma$ by a diagram automorphism subgroup $H \subseteq \mathrm{Aut}(Q_\Gamma)$ gauges the induced outer action on $\mathcal{M}_H(Q_\Gamma)$, producing the semidirect-product quotient
 
 $$
-\mathcal{M}_H(Q_\Gamma \rtimes H) = \big(\mathbb{C}^2 / \Gamma\big) / H \cong \mathbb{C}^2 / (\Gamma \rtimes H) \, . \tag{2}
+\mathcal{M}_H(Q_\Gamma \rtimes H) = \big(\mathbb{C}^2 / \Gamma\big) / H \cong \mathbb{C}^2 / (\Gamma \rtimes H) \, . \tag{6}
 $$
 
 In each $\gamma$-twisted Higgs sector, gauge cycles $c$ enter the $F$-term numerator at $t^{\lvert c \rvert}$, whereas each matter edge orbit $\mathcal{O}$ enters the hypermultiplet denominator at $t^{\ell_{\mathcal{O}}/2}$, with $\ell_{\mathcal{O}} = \ell_{\text{undir}}$ for orientation-preserving undirected edge orbits and $\ell_{\mathcal{O}} = 2\ell_{\text{undir}}$ when $\gamma^{\ell_{\text{undir}}}$ flips an undirected edge's endpoints (`u <-> v`, squaring to a $2\ell_{\text{undir}}$-cycle on the chiral half-hypermultiplets $(Q, \tilde{Q})$). Passing `discrete_gauging` alongside `wreathed_hs` averages over the combined semidirect product $G \rtimes (\mathbb{Z}_2^{\mathcal{C}} \rtimes \Gamma)$ (see [Guide 16](16_exotic_gauge_groups.md)).
 
-### 5.1 Folding $\hat{E}_6$ to the $E_7$ Kleinian Singularity ($\mathrm{BT} \rtimes \mathbb{Z}_2 \cong \mathrm{BO}$)
+### 6.1 Folding $\hat{E}_6$ to the $E_7$ Kleinian Singularity ($\mathrm{BT} \rtimes \mathbb{Z}_2 \cong \mathrm{BO}$)
 
 The affine $\hat{E}_6$ quiver has Higgs branch $\mathcal{M}_H(\hat{E}_6) = \mathbb{C}^2 / \mathrm{BT}$ ($\lvert \mathrm{BT} \rvert = 24$). Wreathing its Higgs branch by the $\mathbb{Z}_2$ leg swap `"S2"` extends $\mathrm{BT}$ to the binary octahedral group $\mathrm{BO} = \mathrm{BT} \rtimes \mathbb{Z}_2$ of order $48$, giving the $E_7$ Kleinian singularity $\mathbb{C}^2 / \mathrm{BO}$.
 
@@ -256,7 +471,7 @@ Higgs HS(E6^(1) wreathed Z2) [C^2 / BO]: 1 + t**4 + t**6 + t**8
 PL[C^2 / BT]: t**3 + t**4 + t**6 | PL[C^2 / BO]: t**4 + t**6
 ```
 
-### 5.2 Folding $\hat{D}_4$ to Binary Dihedral & Octahedral Quotients
+### 6.2 Folding $\hat{D}_4$ to Binary Dihedral & Octahedral Quotients
 
 Starting instead from $\mathcal{M}_H(\hat{D}_4) = \mathbb{C}^2 / \mathrm{BD}_2$ ($\lvert Q_8 \rvert = 8$), wreathing by `"S2"` produces $\mathbb{C}^2 / \mathrm{BD}_4$ ($D_6$ singularity, order $16$), whereas wreathing by `"S3"` constructs $Q_8 \rtimes S_3 \cong \mathrm{BO}$ (order $48$) and reproduces the exact $E_7$ Higgs branch series obtained from $\hat{E}_6 \rtimes \mathbb{Z}_2$.
 

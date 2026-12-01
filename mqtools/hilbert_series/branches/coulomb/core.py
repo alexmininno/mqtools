@@ -1527,9 +1527,14 @@ def hilbert_series_coulomb_branch_wreathed(
 ) -> list | SeriesResult:
     """Computes Wreathed Coulomb Branch Hilbert Series of quiver theory.
 
-    This function computes the twisted Hilbert series by averaging over
-    elements of a given symmetry group (typically a subgroup of the quiver
-    automorphism group).
+    Averages the twisted monopole formula over conjugacy classes of a discrete
+    diagram automorphism subgroup `Gamma <= Aut(Q)`. On unitary quivers,
+    per-cycle magnetic trace parities `(-1)^{w_eff(g, c) * sum_a m_{c,a}}` are
+    determined from the abelianized Bullimore--Dimofte--Gaiotto chiral-ring
+    2-cocycle in `H^2(Gamma, Hom(Lambda_top, Z_2))` (reproducing the 2-cycle
+    edge-cutting rule on involutions and star quivers). When `decoupling_node`
+    is `None` or `True` and no `Gamma`-fixed primitive long `U(N)` gauge node
+    exists, an admissible primitive `g`-cycle is decoupled per twisted sector.
 
     Args:
         quiver (Quiver): The quiver diagram object.
@@ -1593,6 +1598,11 @@ def hilbert_series_coulomb_branch_wreathed(
 
     Returns:
         list | SeriesResult: Averaged twisted Coulomb branch Hilbert series.
+
+    Raises:
+        ValueError: If `group` / `subgroup` / `generators` do not form a valid
+            automorphism subgroup of `quiver`, or if `Gamma` has a discrete
+            wreathing anomaly (`H^2(Gamma, Hom(Lambda_top, Z_2)) != 0`).
     """
     order = _validate_hs_order(order)
     max_mem_gb = _validate_max_mem_gb(max_mem_gb)
