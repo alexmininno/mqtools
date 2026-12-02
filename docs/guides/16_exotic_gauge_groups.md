@@ -57,9 +57,9 @@ for gf in ["O+(3)", "O-(3)", "Pin+(3)", "Pin-(3)"]:
     )
 print(
     "O+(1) vs O-(1) CB:",
-    mq.Quiver("O+(1)-USp(2)-[SO(6)]").coulomb_hs(order=4),
+    mq.Quiver("O+(1)-USp(2)-[SO(6)]").coulomb_hs(order=4, warn=False),
     "|",
-    mq.Quiver("O-(1)-USp(2)-[SO(6)]").coulomb_hs(order=4),
+    mq.Quiver("O-(1)-USp(2)-[SO(6)]").coulomb_hs(order=4, warn=False),
 )
 ```
 
@@ -69,6 +69,36 @@ O-(3)-[USp(6)]   | form=O-   theta=- | CB = 1 + t**2 + 2*t**4 + t**5 + 2*t**6
 Pin+(3)-[USp(6)] | form=Pin+ theta=+ | CB = 1 + t**2 + 2*t**4 + t**5 + 2*t**6
 Pin-(3)-[USp(6)] | form=Pin- theta=- | CB = 1 + t**2 + 2*t**4 + t**5 + 2*t**6
 O+(1) vs O-(1) CB: 1 + t**2 + t**3 + 2*t**4 | 1 + t**(3/2) + t**2 + t**(5/2) + t**3 + t**(7/2) + 2*t**4
+```
+
+### 1.3 Parity-Anomaly Diagnostics on Half-Hypermultiplets
+
+At zero bare Chern--Simons level, half-hypermultiplets cancel the $3\text{d}\ \mathbb{Z}_2$ parity anomaly on a continuous gauge factor $G_v$ if and only if the long-root Dynkin index sum $I_{\text{half}}(v) = \sum_{j \in \text{half}} I_{\text{long}}(G_v, \mathcal{R}_j|_{G_v})$ is even (`coulomb_hs` and `higgs_hs` emit a non-blocking `MqtoolsWarning` when $I_{\text{half}}(v)$ is odd). Thus `USp(2)-[SO(7)]` has $I_{\text{half}} = 7$ and triggers a warning, whereas attaching $\mathrm{O}^+(1)$ in `O+(1)-USp(2)-[SO(5)]` gives $I_{\text{half}} = 1 + 5 = 6$ and `E7-[SO(6)]` has $I_{\text{long}}(E_7, \mathbf{56}) = 12 \in 2\mathbb{Z}$ per half-hypermultiplet, leaving both anomaly-free.
+
+```python
+import warnings
+import mqtools as mq
+
+for spec in ["USp(2)-[SO(7)]", "O+(1)-USp(2)-[SO(5)]", "E7-[SO(6)]"]:
+    q = mq.Quiver(spec)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        hs = q.coulomb_hs(order=4)
+    msgs = [
+        str(w.message)
+        for w in caught
+        if issubclass(w.category, mq.MqtoolsWarning)
+    ]
+    print(f"{spec:<20} | warnings={len(msgs)} | CB = {hs}")
+    if msgs:
+        print("  warning:", msgs[0])
+```
+
+```text
+USp(2)-[SO(7)]       | warnings=1 | CB = 1 + t**(3/2) + t**2 + t**(5/2) + t**3 + t**(7/2) + 2*t**4
+  warning: Nodes #0 (USp(2), I_half=7) carry an odd half-hypermultiplet Dynkin index sum, inducing a 3d Z_2 parity anomaly at zero Chern--Simons level. Proceeding with formal moduli-space evaluation...
+O+(1)-USp(2)-[SO(5)] | warnings=0 | CB = 1 + 2*t**2 + t**3 + 3*t**4
+E7-[SO(6)]           | warnings=0 | CB = 1 + 2*t**2 + t**3 + 4*t**4
 ```
 
 ---

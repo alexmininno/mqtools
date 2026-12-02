@@ -1182,6 +1182,294 @@ def _hyperedge_leg_fs_indicator(node_data: Any, rep: str | None, q: int) -> int:
     return _leg_frobenius_schur(node_data, rep, q)
 
 
+_EXCEPTIONAL_FUND_LONG_INDEX: dict[str, int] = {
+    "G2": 2,
+    "F4": 6,
+    "E6": 6,
+    "E7": 12,
+    "E8": 60,
+}
+
+_EXCEPTIONAL_ADJ_LONG_INDEX: dict[str, int] = {
+    "G2": 8,
+    "F4": 18,
+    "E6": 24,
+    "E7": 36,
+    "E8": 60,
+}
+
+
+def _long_root_dynkin_index(
+    node_data: Any, rep: str | None = "fundamental", q: int = 1
+) -> int:
+    """Return the exact integer long-root Dynkin index `I_long(G, R)`.
+
+    Normalized so that a defining fundamental doublet on a long-root `SU(2)`
+    subgroup satisfies `I_long(SU(2), fund) = 1` (`I_long(G, adj) = 2 * h^v`
+    on simple Lie algebras).
+
+    Args:
+        node_data (Any): `QuiverNode` metadata instance.
+        rep (str | None, optional): Representation identifier (`"fundamental"`,
+            `"antifundamental"`, `"adjoint"`, `"antisymmetric"`, `"symmetric"`,
+            or `"determinant"`). Defaults to `"fundamental"`.
+        q (int, optional): Integer abelian charge multiplier. Defaults to `1`.
+
+    Returns:
+        int: Exact integer long-root Dynkin index `I_long(G, R)`.
+
+    Raises:
+        ValueError: If `rep` is not a recognized representation identifier.
+    """
+    if rep is None:
+        r_clean = "fundamental"
+    else:
+        key = str(rep).strip().lower().replace("-", "_").replace(" ", "_")
+        if key not in _SELF_LOOP_REP_ALIASES:
+            raise ValueError(f"Unsupported representation {rep!r}.")
+        r_clean = _SELF_LOOP_REP_ALIASES[key]
+
+    alg = node_data.algebra
+    n_val = int(node_data.N)
+    abs_q = abs(int(q))
+    if n_val <= 0 or abs_q == 0:
+        return 0
+
+    if r_clean == "determinant":
+        return abs_q * abs_q if (alg == "U" and n_val == 1) else 0
+
+    if alg == "USp":
+        i_fund = 1
+    elif alg in ("SU", "U"):
+        i_fund = 1 if n_val >= 2 else abs_q * abs_q
+    elif alg in ("SO", "O"):
+        if n_val <= 1:
+            i_fund = 0
+        elif n_val == 2:
+            i_fund = 2 * abs_q * abs_q
+        elif n_val == 3:
+            i_fund = 4
+        else:
+            i_fund = 2
+    elif alg in _EXCEPTIONAL_FUND_LONG_INDEX:
+        i_fund = _EXCEPTIONAL_FUND_LONG_INDEX[alg]
+    else:
+        i_fund = 1
+
+    if r_clean in ("fundamental", "antifundamental"):
+        return i_fund
+
+    if r_clean == "adjoint":
+        if alg == "USp":
+            return n_val + 2
+        if alg in ("SU", "U"):
+            return 2 * n_val if n_val >= 2 else 0
+        if alg in ("SO", "O"):
+            if n_val <= 2:
+                return 0
+            if n_val == 3:
+                return 4
+            return 2 * (n_val - 2)
+        if alg in _EXCEPTIONAL_ADJ_LONG_INDEX:
+            return _EXCEPTIONAL_ADJ_LONG_INDEX[alg]
+        return 2 * n_val
+
+    if r_clean == "antisymmetric":
+        if n_val < 2:
+            return 0
+        return (n_val - 2) * i_fund
+
+    if r_clean == "symmetric":
+        if alg == "U" and n_val == 1:
+            return 4 * abs_q * abs_q
+        if alg in ("SO", "O") and n_val == 2:
+            return 8 * abs_q * abs_q
+        return (n_val + 2) * i_fund
+
+    raise ValueError(f"Unsupported representation {rep!r}.")
+
+
+def _find_parity_anomalous_nodes(quiver: Quiver) -> list[tuple[int, str, int]]:
+    """Identify gauge nodes carrying an odd half-hypermultiplet Dynkin index.
+
+    Sums the integer long-root Dynkin indices `I_long(G_v, R_j|_{G_v})` across
+    all irreducible pseudoreal half-hypermultiplet channels coupled to each
+    gauge node `v` with `rank >= 1` (`N > 0`). Full hypermultiplet channels
+    (complex `R + R*`, real `R x C^2`, self-loops, `matter == "full"`
+    hyperedges, or reducible `SO(2)` / `Spin(2)` vector pairs) induce integer
+    Chern--Simons shifts and contribute `0` to `I_half`.
+
+    Args:
+        quiver (Quiver): The quiver object to inspect.
+
+    Returns:
+        list[tuple[int, str, int]]: Ordered list of `(node_id, label, i_half)`
+        triples for all gauge nodes where `i_half % 2 == 1`.
+    """
+    graph = getattr(quiver, "graph", None)
+    if graph is None:
+        return []
+
+    gauge_nodes = [
+        v
+        for v in sorted(graph.nodes())
+        if not graph.nodes[v]["data"].is_flavor
+        and graph.nodes[v]["data"].rank >= 1
+        and graph.nodes[v]["data"].N > 0
+    ]
+    if not gauge_nodes:
+        return []
+
+    i_half_map: dict[int, int] = dict.fromkeys(gauge_nodes, 0)
+
+    for u, v, data in graph.edges(data=True):
+        if u == v:
+            continue
+        node_u = graph.nodes[u]["data"]
+        node_v = graph.nodes[v]["data"]
+        if node_u.N <= 0 or node_v.N <= 0:
+            continue
+        if (
+            node_u.algebra not in _REAL_OR_PSEUDOREAL_ALGEBRAS
+            or node_v.algebra not in _REAL_OR_PSEUDOREAL_ALGEBRAS
+        ):
+            continue
+        fs_u, red_u = _self_dual_node_fs(node_u)
+        fs_v, red_v = _self_dual_node_fs(node_v)
+        if red_u or red_v or (fs_u * fs_v != -1):
+            continue
+
+        w = data.get("weight", 1)
+        for mult, q_u, q_v in _unpack_edge_channels(
+            w, u, v, node_u.is_flavor, node_v.is_flavor
+        ):
+            if mult <= 0 or q_u == 0 or q_v == 0:
+                continue
+            if (abs(q_u) != 1 and not _is_u1_or_trivial_node(node_u)) or (
+                abs(q_v) != 1 and not _is_u1_or_trivial_node(node_v)
+            ):
+                continue
+            if u in i_half_map and abs(q_u) == 1:
+                i_half_map[u] += (
+                    mult
+                    * _long_root_dynkin_index(node_u, "fundamental", q_u)
+                    * int(node_v.N)
+                )
+            if v in i_half_map and abs(q_v) == 1:
+                i_half_map[v] += (
+                    mult
+                    * _long_root_dynkin_index(node_v, "fundamental", q_v)
+                    * int(node_u.N)
+                )
+
+    for he in _get_quiver_hyperedges(quiver):
+        if he.get("matter") != "half":
+            continue
+        mult_he = int(he.get("multiplicity", 1))
+        if mult_he <= 0:
+            continue
+        he_nodes = he["nodes"]
+        he_charges = he["charges"]
+        he_reps = he["reps"]
+        if not he_nodes or any(
+            graph.nodes[u_a]["data"].N <= 0 for u_a in he_nodes
+        ):
+            continue
+
+        non_lagrangian = False
+        for a, u_a in enumerate(he_nodes):
+            nd_a = graph.nodes[u_a]["data"]
+            q_a = int(he_charges[a])
+            r_a = _SELF_LOOP_REP_ALIASES.get(
+                str(he_reps[a] or "fundamental").strip().lower(),
+                "fundamental",
+            )
+            if q_a == 0 or (
+                abs(q_a) != 1
+                and r_a != "determinant"
+                and not _is_u1_or_trivial_node(nd_a)
+            ):
+                non_lagrangian = True
+                break
+        if non_lagrangian:
+            continue
+
+        prod_fs = 1
+        for a, u_a in enumerate(he_nodes):
+            prod_fs *= _hyperedge_leg_fs_indicator(
+                graph.nodes[u_a]["data"], he_reps[a], int(he_charges[a])
+            )
+        if prod_fs != -1:
+            continue
+
+        leg_dims = [
+            _node_rep_dim_and_index(
+                graph.nodes[he_nodes[b]]["data"],
+                he_reps[b],
+                int(he_charges[b]),
+            )[0]
+            for b in range(len(he_nodes))
+        ]
+        if any(d_b <= 0 for d_b in leg_dims):
+            continue
+
+        seen_v: set[int] = set()
+        for v in he_nodes:
+            if v in seen_v or v not in i_half_map:
+                continue
+            seen_v.add(v)
+            nd_v = graph.nodes[v]["data"]
+            pos_v = [a for a, u_a in enumerate(he_nodes) if u_a == v]
+            spec_dim = math.prod(
+                leg_dims[b] for b in range(len(he_nodes)) if he_nodes[b] != v
+            )
+            local_sum = 0
+            for a in pos_v:
+                idx_a = _long_root_dynkin_index(
+                    nd_v, he_reps[a], int(he_charges[a])
+                )
+                other_v_dim = math.prod(leg_dims[ap] for ap in pos_v if ap != a)
+                local_sum += idx_a * other_v_dim
+            i_half_map[v] += mult_he * spec_dim * local_sum
+
+    return [
+        (v, graph.nodes[v]["data"].label, i_half_map[v])
+        for v in gauge_nodes
+        if i_half_map[v] % 2 == 1
+    ]
+
+
+def _warn_parity_anomaly(
+    quiver: Quiver, *, warn: bool = True, stacklevel: int = 3
+) -> None:
+    """Emit a non-blocking `MqtoolsWarning` for parity-anomalous gauge nodes.
+
+    Args:
+        quiver (Quiver): The quiver object to inspect.
+        warn (bool, optional): If `True`, emit an `MqtoolsWarning` when one or
+            more gauge nodes have an odd half-hypermultiplet Dynkin index sum.
+            Defaults to `True`.
+        stacklevel (int, optional): Caller stack offset forwarded to
+            `_emit_user_warning`. Defaults to `3`.
+    """
+    if not warn or not hasattr(quiver, "graph"):
+        return
+    anomalous = _find_parity_anomalous_nodes(quiver)
+    if not anomalous:
+        return
+    max_report = 10
+    shown = anomalous[:max_report]
+    node_str = ", ".join(f"#{v} ({lbl}, I_half={ih})" for v, lbl, ih in shown)
+    if len(anomalous) > max_report:
+        node_str += ", ..."
+    msg = (
+        f"Nodes {node_str} carry an odd half-hypermultiplet Dynkin index "
+        "sum, inducing a 3d Z_2 parity anomaly at zero Chern--Simons level. "
+        "Proceeding with formal moduli-space evaluation..."
+    )
+    _emit_user_warning(msg, warn=warn, stacklevel=stacklevel)
+
+
 def _diagnose_higgs_branch(
     quiver: Quiver,
     *,
@@ -2076,16 +2364,12 @@ def _has_uncharged_abelian_gauge_kernel(
             ):
                 if mult_s <= 0 or q_s == 0:
                     continue
-                if (
-                    rep_s
-                    in (
-                        "fundamental",
-                        "antifundamental",
-                        "determinant",
-                        "symmetric",
-                    )
-                    or (rep_s is None and abs(q_s) > 1)
-                ):
+                if rep_s in (
+                    "fundamental",
+                    "antifundamental",
+                    "determinant",
+                    "symmetric",
+                ) or (rep_s is None and abs(q_s) > 1):
                     _pin_node(u, q_s)
         elif nd_u.N > 0 and nd_v.N > 0:
             if u not in ab_set and v not in ab_set:
@@ -2229,25 +2513,423 @@ def _has_collective_zero_monopole(quiver: Quiver) -> bool:
     return False
 
 
+def _classify_non_alternating_os_monopole(quiver: Quiver) -> str:
+    """Probe diagonal monopoles on same-algebra non-abelian OS subgraphs.
+
+    Evaluates `2 * Delta(m)` on minimal GNO-admissible non-zero rank-1
+    diagonal magnetic fluxes across connected components (and connected
+    sub-clusters) of adjacent non-abelian `USp(2r)` (`r >= 1`) or
+    `SO(N >= 3)` gauge nodes.
+
+    Args:
+        quiver (Quiver): Quiver object whose local node excesses were checked.
+
+    Returns:
+        str: `'Bad'` if a GNO-admissible diagonal monopole has `2*Delta <= 0`,
+        `'Ugly'` if the minimum hits `2*Delta == 1`, or `'Good'` otherwise.
+    """
+    usp_nodes: list[int] = []
+    so_nodes: list[int] = []
+    for u in sorted(quiver.graph.nodes()):
+        nd = quiver.graph.nodes[u]["data"]
+        if nd.is_flavor or nd.rank < 1 or nd.N <= 0:
+            continue
+        if nd.algebra == "USp":
+            usp_nodes.append(u)
+        elif nd.algebra in ("SO", "O") and nd.N >= 3:
+            so_nodes.append(u)
+
+    if len(usp_nodes) < 2 and len(so_nodes) < 2:
+        return "Good"
+
+    delta_fn: Any = None
+    found_ugly = False
+    active_he_sets = [
+        set(he["nodes"])
+        for he in _get_quiver_hyperedges(quiver)
+        if int(he.get("multiplicity", 1)) > 0
+    ]
+
+    def _connected_subcomps(
+        nodes_sub: list[int],
+        adj_map: dict[int, dict[int, tuple[int, int]]],
+    ) -> list[list[int]]:
+        """Extract connected components of size >= 2 within `nodes_sub`.
+
+        Args:
+            nodes_sub (list[int]): Candidate node subset.
+            adj_map (dict[int, dict[int, tuple[int, int]]]): Adjacency map.
+
+        Returns:
+            list[list[int]]: Sorted connected components with `len >= 2`.
+        """
+        allow = set(nodes_sub)
+        vis_s: set[int] = set()
+        out_c: list[list[int]] = []
+        for r_s in sorted(nodes_sub):
+            if r_s in vis_s:
+                continue
+            c_cur: list[int] = []
+            dq_s: deque[int] = deque([r_s])
+            vis_s.add(r_s)
+            while dq_s:
+                u_s = dq_s.popleft()
+                c_cur.append(u_s)
+                for nb_s in sorted(adj_map[u_s]):
+                    if nb_s in allow and nb_s not in vis_s:
+                        vis_s.add(nb_s)
+                        dq_s.append(nb_s)
+            if len(c_cur) >= 2:
+                c_cur.sort()
+                out_c.append(c_cur)
+        return out_c
+
+    def _probe_template_min_cut(
+        cluster_nodes: list[int],
+        m_template: dict[int, tuple[int, ...]],
+        adj_map: dict[int, dict[int, tuple[int, int]]],
+        eval_delta: Any,
+    ) -> str:
+        """Minimize `2*Delta` over subsets of `cluster_nodes` (`|S| >= 2`).
+
+        Uses exact submodular `s-t` minimum cuts over all edges `{u0, v0}` in
+        `cluster_nodes` so connected sub-clusters of arbitrary size are found
+        in polynomial time without any size cutoff.
+
+        Args:
+            cluster_nodes (list[int]): Connected component of `>= 2` OS nodes.
+            m_template (dict[int, tuple[int, ...]]): GNO-admissible flux vector
+                for each node in `cluster_nodes`.
+            adj_map (dict[int, dict[int, tuple[int, int]]]): Adjacency map.
+            eval_delta (Any): `delta_contribution` callable.
+
+        Returns:
+            str: `'Bad'`, `'Ugly'`, or `'Good'`.
+        """
+        c_set = set(cluster_nodes)
+        local_ugly = False
+
+        two_d_all = 2 * eval_delta(
+            quiver,
+            {w: m_template[w] for w in cluster_nodes},
+            as_exponent=True,
+        )
+        if two_d_all <= 0:
+            return "Bad"
+        if two_d_all <= 1:
+            local_ugly = True
+        if len(cluster_nodes) == 2:
+            return "Ugly" if local_ugly else "Good"
+
+        import networkx as nx
+
+        a2: dict[int, int] = {
+            w: int(
+                round(
+                    4 * eval_delta(quiver, {w: m_template[w]}, as_exponent=True)
+                )
+            )
+            for w in cluster_nodes
+        }
+        b2: dict[tuple[int, int], int] = {}
+        for u_e in cluster_nodes:
+            for v_e in sorted(adj_map[u_e]):
+                if v_e in c_set and u_e < v_e:
+                    two_d_uv = 2 * eval_delta(
+                        quiver,
+                        {u_e: m_template[u_e], v_e: m_template[v_e]},
+                        as_exponent=True,
+                    )
+                    if two_d_uv <= 0:
+                        return "Bad"
+                    if two_d_uv <= 1:
+                        local_ugly = True
+                    f2_uv = int(round(2 * two_d_uv))
+                    b2[(u_e, v_e)] = max(0, a2[u_e] + a2[v_e] - f2_uv)
+
+        p2: dict[int, int] = {
+            w: 2 * a2[w]
+            - sum(cap for (u_k, v_k), cap in b2.items() if w in (u_k, v_k))
+            for w in cluster_nodes
+        }
+        inf_cap = (
+            1 + sum(abs(v_p) for v_p in p2.values()) + 2 * sum(b2.values())
+        )
+
+        checked_sets: set[tuple[int, ...]] = {tuple(cluster_nodes)}
+        for u_e, v_e in b2:
+            checked_sets.add((u_e, v_e))
+
+        for u0, v0 in b2:
+            dg = nx.DiGraph()
+            dg.add_node("_src")
+            dg.add_node("_snk")
+            for w, pw in p2.items():
+                if w in (u0, v0):
+                    dg.add_edge("_src", w, capacity=inf_cap + max(0, -pw))
+                    if pw > 0:
+                        dg.add_edge(w, "_snk", capacity=pw)
+                elif pw < 0:
+                    dg.add_edge("_src", w, capacity=-pw)
+                elif pw > 0:
+                    dg.add_edge(w, "_snk", capacity=pw)
+            for (u_e, v_e), cap_uv in b2.items():
+                if cap_uv > 0:
+                    dg.add_edge(u_e, v_e, capacity=cap_uv)
+                    dg.add_edge(v_e, u_e, capacity=cap_uv)
+
+            _, (reachable, _) = nx.minimum_cut(dg, "_src", "_snk")
+            s_cut = sorted(w for w in reachable if isinstance(w, int))
+            for s_sub in [s_cut, *_connected_subcomps(s_cut, adj_map)]:
+                key_s = tuple(s_sub)
+                if len(key_s) < 2 or key_s in checked_sets:
+                    continue
+                checked_sets.add(key_s)
+                two_d_s = 2 * eval_delta(
+                    quiver,
+                    {w: m_template[w] for w in s_sub},
+                    as_exponent=True,
+                )
+                if two_d_s <= 0:
+                    return "Bad"
+                if two_d_s <= 1:
+                    local_ugly = True
+
+        has_multi_he = any(len(he_s & c_set) >= 2 for he_s in active_he_sets)
+        if has_multi_he and 3 < len(cluster_nodes) <= 6:
+            import itertools
+
+            for k_sz in range(3, len(cluster_nodes)):
+                for comb in itertools.combinations(cluster_nodes, k_sz):
+                    key_c = tuple(comb)
+                    if key_c in checked_sets:
+                        continue
+                    if len(_connected_subcomps(list(comb), adj_map)) != 1:
+                        continue
+                    checked_sets.add(key_c)
+                    two_d_c = 2 * eval_delta(
+                        quiver,
+                        {w: m_template[w] for w in comb},
+                        as_exponent=True,
+                    )
+                    if two_d_c <= 0:
+                        return "Bad"
+                    if two_d_c <= 1:
+                        local_ugly = True
+
+        return "Ugly" if local_ugly else "Good"
+
+    for is_so, pool in ((False, usp_nodes), (True, so_nodes)):
+        if len(pool) < 2:
+            continue
+        pool_set = set(pool)
+        adj: dict[int, dict[int, tuple[int, int]]] = {u: {} for u in pool}
+        for u in pool:
+            for nb in quiver.graph.neighbors(u):
+                if nb in pool_set and u < nb:
+                    w_raw = quiver.graph.edges[u, nb].get("weight", 1)
+                    active_ch = [
+                        (m_e, abs(q_u), abs(q_nb))
+                        for m_e, q_u, q_nb in _unpack_edge_channels(
+                            w_raw, u, nb, False, False
+                        )
+                        if m_e > 0 and q_u != 0 and q_nb != 0
+                    ]
+                    if active_ch:
+                        _, qu0, qv0 = active_ch[0]
+                        adj[u][nb] = (qu0, qv0)
+                        adj[nb][u] = (qv0, qu0)
+
+        visited: set[int] = set()
+        for root in pool:
+            if root in visited or not adj[root]:
+                continue
+            comp: list[int] = []
+            q_bfs: deque[int] = deque([root])
+            visited.add(root)
+            while q_bfs:
+                cur = q_bfs.popleft()
+                comp.append(cur)
+                for nb in sorted(adj[cur]):
+                    if nb not in visited:
+                        visited.add(nb)
+                        q_bfs.append(nb)
+            comp.sort()
+            if len(comp) < 2:
+                continue
+
+            if delta_fn is None:
+                from .hilbert_series.branches.coulomb.utils import (
+                    delta_contribution,
+                )
+
+                delta_fn = delta_contribution
+
+            tasks: list[tuple[list[int], dict[int, tuple[int, ...]]]] = []
+            if not is_so:
+                tasks.append(
+                    (
+                        comp,
+                        {
+                            w: (1,)
+                            + (0,) * (quiver.graph.nodes[w]["data"].rank - 1)
+                            for w in comp
+                        },
+                    )
+                )
+            else:
+                spin_forms = ("Spin", "Pin+", "Pin-")
+                has_spin = any(
+                    getattr(quiver.graph.nodes[w]["data"], "global_form", None)
+                    in spin_forms
+                    for w in comp
+                )
+                if has_spin:
+                    tasks.append(
+                        (
+                            comp,
+                            {
+                                w: (2,)
+                                + (0,)
+                                * (quiver.graph.nodes[w]["data"].rank - 1)
+                                for w in comp
+                            },
+                        )
+                    )
+                    no_spin3 = [
+                        w
+                        for w in comp
+                        if not (
+                            quiver.graph.nodes[w]["data"].rank == 1
+                            and getattr(
+                                quiver.graph.nodes[w]["data"],
+                                "global_form",
+                                None,
+                            )
+                            in spin_forms
+                        )
+                    ]
+                    for sub_ns3 in _connected_subcomps(no_spin3, adj):
+                        tasks.append(
+                            (
+                                sub_ns3,
+                                {
+                                    w: (
+                                        (1, 1)
+                                        + (0,)
+                                        * (
+                                            quiver.graph.nodes[w]["data"].rank
+                                            - 2
+                                        )
+                                        if quiver.graph.nodes[w]["data"].rank
+                                        >= 2
+                                        else (1,)
+                                    )
+                                    for w in sub_ns3
+                                },
+                            )
+                        )
+                non_spin = [
+                    w
+                    for w in comp
+                    if getattr(
+                        quiver.graph.nodes[w]["data"], "global_form", None
+                    )
+                    not in spin_forms
+                ]
+                for sub_ns in _connected_subcomps(non_spin, adj):
+                    tasks.append(
+                        (
+                            sub_ns,
+                            {
+                                w: (1,)
+                                + (0,)
+                                * (quiver.graph.nodes[w]["data"].rank - 1)
+                                for w in sub_ns
+                            },
+                        )
+                    )
+
+            comp_set = set(comp)
+            has_nsl = any(
+                adj[u_s][v_s][0] != adj[u_s][v_s][1]
+                for u_s in comp
+                for v_s in adj[u_s]
+                if v_s in comp_set and u_s < v_s
+            )
+            if has_nsl:
+                ratios: dict[int, Fraction] = {comp[0]: Fraction(1, 1)}
+                dq_r: deque[int] = deque([comp[0]])
+                while dq_r:
+                    u_r = dq_r.popleft()
+                    for v_r, (qu_r, qv_r) in adj[u_r].items():
+                        if v_r in comp_set and v_r not in ratios:
+                            ratios[v_r] = ratios[u_r] * Fraction(qu_r, qv_r)
+                            dq_r.append(v_r)
+                denom_l = 1
+                for f_r in ratios.values():
+                    denom_l = math.lcm(denom_l, f_r.denominator)
+                int_l = {w: int(ratios[w] * denom_l) for w in comp}
+                scale_s = (
+                    2
+                    if (
+                        is_so
+                        and any(
+                            getattr(
+                                quiver.graph.nodes[w]["data"],
+                                "global_form",
+                                None,
+                            )
+                            in ("Spin", "Pin+", "Pin-")
+                            and int_l[w] % 2 == 1
+                            for w in comp
+                        )
+                    )
+                    else 1
+                )
+                tasks.append(
+                    (
+                        comp,
+                        {
+                            w: (scale_s * int_l[w],)
+                            + (0,) * (quiver.graph.nodes[w]["data"].rank - 1)
+                            for w in comp
+                        },
+                    )
+                )
+
+            for c_nodes, m_tmpl in tasks:
+                res_status = _probe_template_min_cut(
+                    c_nodes, m_tmpl, adj, delta_fn
+                )
+                if res_status == "Bad":
+                    return "Bad"
+                if res_status == "Ugly":
+                    found_ugly = True
+
+    return "Ugly" if found_ugly else "Good"
+
+
 def classify_quiver(quiver: Quiver) -> str:
     """Classify quiver balance from gauge node excesses and minimal monopoles.
 
     Classes:
         - `'Good'`: All gauge nodes satisfy e_i >= 0 (or e_i >= -0.5 for
           `Spin(2)`, `Pin+(2)`, or `Pin-(2)`), no abelian gauge subgroup is
-          uncharged, and no collective or adjoint-unitary center-of-mass
-          monopole hits 2*Delta == 1.
-        - `'Ugly'`: No gauge node is bad, and either at least one `U(N)`
-          gauge node has e_i == -1, at least one `SU(N)`, `SO(N)`, or
-          `USp(2r)` gauge node has -1 < e_i < 0 (or -1 < e_i < -0.5 for
-          `Spin(2)`, `Pin+(2)`, or `Pin-(2)`), or a center-of-mass unitary
-          monopole operator has 2*Delta == 1 (Delta == 1/2 free
-          hypermultiplet).
+          uncharged, and no collective unitary or non-alternating
+          orthosymplectic diagonal monopole hits 2*Delta <= 1.
+        - `'Ugly'`: No gauge node or diagonal monopole is bad, and either at
+          least one `U(N)` gauge node has e_i == -1, at least one `SU(N)`,
+          `SO(N)`, or `USp(2r)` gauge node has -1 < e_i < 0 (or -1 < e_i < -0.5
+          for `Spin(2)`, `Pin+(2)`, or `Pin-(2)`), or a collective unitary or
+          non-alternating orthosymplectic diagonal monopole operator has
+          2*Delta == 1 (Delta == 1/2 free hypermultiplet).
         - `'Bad'`: At least one `U(N)` gauge node has e_i < -1, at least one
           `SU(N)`, `SO(N)`, or `USp(2r)` gauge node has e_i <= -1, at least
           one exceptional gauge node (`G2`, `F4`, `E6`, `E7`, `E8`) has
-          e_i < 0, or a non-decoupled abelian gauge subgroup is completely
-          uncharged (`Delta == 0` flat monopole direction).
+          e_i < 0, a non-decoupled abelian gauge subgroup is completely
+          uncharged, or a non-alternating orthosymplectic diagonal monopole
+          has 2*Delta <= 0.
 
     Args:
         quiver (Quiver): The quiver object to classify.
@@ -2287,6 +2969,11 @@ def classify_quiver(quiver: Quiver) -> str:
 
     if _has_uncharged_abelian_gauge_kernel(quiver, allow_decoupled_u1=True):
         return "Bad"
+    os_mono_status = _classify_non_alternating_os_monopole(quiver)
+    if os_mono_status == "Bad":
+        return "Bad"
+    if os_mono_status == "Ugly":
+        has_ugly = True
     if has_ugly or _has_collective_ugly_monopole(quiver):
         return "Ugly"
     return "Good"

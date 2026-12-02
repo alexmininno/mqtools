@@ -852,6 +852,10 @@ def _warn_quiver_quality(
                     warn=warn,
                     stacklevel=stacklevel,
                 )
+        if warn:
+            from mqtools.physics import _warn_parity_anomaly
+
+            _warn_parity_anomaly(quiver, warn=warn, stacklevel=stacklevel + 1)
     except AttributeError:
         # Lightweight mock/partial graph objects without classify_quiver()
         return quality
@@ -2371,9 +2375,7 @@ def _evaluate_hs_coulomb(
                         int(np.max(sh_g)),
                         int(np.max(-branch_group_min[g_i])),
                     )
-            shared_branch_offset = int(
-                max(offset, parent_max_cv_shift + 4)
-            )
+            shared_branch_offset = int(max(offset, parent_max_cv_shift + 4))
 
             combined_table = None
 
@@ -2621,11 +2623,7 @@ def _evaluate_hs_coulomb(
                 t_sym = sp.Symbol("t", positive=True)
 
                 dec_rhs_map: dict[int, dict[int, sp.Rational]] = {}
-                if (
-                    has_dec_u1
-                    and not is_branch_eval
-                    and not _skip_z_decoupling
-                ):
+                if has_dec_u1 and not is_branch_eval and not _skip_z_decoupling:
                     for dn in dec_nodes_list:
                         if (
                             dn in quiver.graph
@@ -3725,15 +3723,12 @@ def _solve_bdg_wreathing_parities(
             lift of `Gamma` to the Coulomb branch chiral ring.
     """
     gauge_nodes = [
-        int(u)
-        for u in all_nodes
-        if not quiver.graph.nodes[u]["data"].is_flavor
+        int(u) for u in all_nodes if not quiver.graph.nodes[u]["data"].is_flavor
     ]
     u_nodes = [
         u
         for u in gauge_nodes
-        if getattr(quiver.graph.nodes[u]["data"], "algebra", "U")
-        in ("U", "SU")
+        if getattr(quiver.graph.nodes[u]["data"], "algebra", "U") in ("U", "SU")
     ]
     if not u_nodes or len(group) <= 1:
         return {}
@@ -3808,9 +3803,7 @@ def _solve_bdg_wreathing_parities(
                 if abs(q_a) == abs(q_b):
                     w_tot += int(w_c) * abs(int(q_a))
             if w_tot & 1:
-                edge_par_map[(a_e, b_e)] = (
-                    edge_par_map.get((a_e, b_e), 0) ^ 1
-                )
+                edge_par_map[(a_e, b_e)] = edge_par_map.get((a_e, b_e), 0) ^ 1
 
     for he_cw in _get_quiver_hyperedges(quiver):
         mult_he = int(he_cw.get("multiplicity", 1))
@@ -5172,8 +5165,7 @@ def _evaluate_hs_twisted_element(
             prim_u_pool = {
                 u
                 for u in target_pool
-                if getattr(quiver.graph.nodes[u]["data"], "algebra", "U")
-                == "U"
+                if getattr(quiver.graph.nodes[u]["data"], "algebra", "U") == "U"
                 and abs(signed_lac_tw.get(u, 1)) == 1
             }
             if not prim_u_pool:
@@ -6648,12 +6640,7 @@ def _evaluate_hs_twisted_element(
                             if c_int == 0:
                                 continue
                             for i_term in range(order_2x + 1):
-                                idx = (
-                                    i_term
-                                    + shared_tw_offset
-                                    - delta
-                                    - e_pow
-                                )
+                                idx = i_term + shared_tw_offset - delta - e_pow
                                 if 0 <= idx < len(poly):
                                     val = int(poly[idx])
                                     if val != 0:
@@ -7443,7 +7430,7 @@ def _evaluate_hs_twisted_element(
         terms_to_add = []
 
         sub_map = {}
-        for c_fix_i, _ in ([] if _skip_z_decoupling else fix_cycles):
+        for c_fix_i, _ in [] if _skip_z_decoupling else fix_cycles:
             cyc_f = cycles[c_fix_i]
             has_u = any(
                 quiver.graph.nodes[u]["data"].algebra == "U" for u in cyc_f

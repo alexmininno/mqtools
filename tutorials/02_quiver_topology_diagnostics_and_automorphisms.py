@@ -112,19 +112,25 @@ q_var  # noqa: B018
 # %% [markdown]
 # ## 3. Neutral $\mathfrak{u}(1)$ Self-Loops and Collective Monopoles
 #
-# Two physical effects refine single-node excess counting on unitary quivers:
+# Three physical effects refine single-node excess counting:
 # 1. **Neutral abelian adjoints**: On an abelian $\mathfrak{u}(1)$ gauge node,
 #    an adjoint self-loop has charge $0$ and adds nothing to $N_{f,i}$, so
 #    unframed `(1)@` has $e_0 = -2$ (`Bad`) and `[1] - (1)@` has $e_1 = -1$
 #    (`Ugly`).
-# 2. **Collective block monopoles ($2\Delta = 1$ vs. $2\Delta = 0$)**: When
-#    $e_i \ge 0$ at every node, a single-entry monopole on `[1] - (2)@`
+# 2. **Collective unitary block monopoles ($2\Delta = 1$ vs. $2\Delta = 0$)**:
+#    When $e_i \ge 0$ at every node, a single-entry monopole on `[1] - (2)@`
 #    ($e_1 = +1$) or a Kac-comark monopole on the $1$-instanton $\mathrm{SU}(3)$
 #    necklace hits $2\Delta = 1$ (`Ugly`). On unframed $E_6^{(1)}$ ($k = 1$),
 #    the $2\Delta = 0$ comark shift coincides with the decoupled $\mathrm{U}(1)$
 #    so $c_0 = 1$; on $k \cdot E_6^{(1)}$ ($k \ge 2$), node balance keeps
 #    `classify_quiver` at `Good` ($e_i = 0$, flagged by `is_scaled_affine`),
 #    while proper block monopoles hit $2\Delta = 0$ (`c_0 > 1` in `coulomb_hs`).
+# 3. **Non-alternating orthosymplectic diagonal monopoles**: On
+#    Gaiotto--Witten's balanced chain
+#    `[SO(2)] - (USp(2)) =2= (USp(2)) - [SO(2)]` (`arXiv:0807.3720`,
+#    Section 5.2), both $\mathrm{USp}(2)$ nodes have $e_i = 0$, yet the
+#    diagonal flux $(1, 1)$ has $\Delta(1, 1) = 0$ (`Bad`), whereas raising the
+#    central multiplicity to `=4=` keeps $\Delta > 1/2$ (`Good`).
 
 # %%
 q_u1_loop_bad = Quiver("(1)@")
@@ -135,6 +141,8 @@ q_su3_inst1 = Quiver(
     [(0, 1, 1), (1, 2, 1), (2, 0, 1), (0, 3, 1)],
 )
 q_e6_scaled = mq.affine_dynkin_quiver("E6", k=2)
+q_os_nonalt_bad = Quiver("[SO(2)] - (USp(2)) =2= (USp(2)) - [SO(2)]")
+q_os_nonalt_good = Quiver("(SO(2)) - (USp(2)) =4= (USp(2)) - (SO(2))")
 
 loop_cases = {
     "Unframed (1)@": q_u1_loop_bad,
@@ -142,10 +150,12 @@ loop_cases = {
     "ADHM [1]-(2)@": q_adhm2_ugly,
     "1-inst SU(3)": q_su3_inst1,
     "Scaled 2*E6^(1)": q_e6_scaled,
+    "OS USp(2)=2=USp(2)": q_os_nonalt_bad,
+    "OS USp(2)=4=USp(2)": q_os_nonalt_good,
 }
 for name, q_chk in loop_cases.items():
     print(
-        f"{name:<16} | excess={str(q_chk.excess):<24} | "
+        f"{name:<19} | excess={str(q_chk.excess):<24} | "
         f"status={q_chk.status:<4} | scaled={q_chk.is_scaled_affine()}"
     )
 

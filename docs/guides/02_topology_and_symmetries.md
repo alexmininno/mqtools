@@ -70,11 +70,11 @@ G2-[4]                 -> excess = {0: 0}, status = 'Good'
 
 ## 2. Good, Ugly & Bad Classification (`classify_quiver`)
 
-`classify_quiver(q)` (exposed on [`Quiver`](../reference/quiver.md#mqtools.Quiver) as `q.status`, `q.classification`, `q.is_good`, `q.is_ugly`, and `q.is_bad`) combines local node excess checks from `(1)` with a collective block-monopole probe:
+`classify_quiver(q)` (exposed on [`Quiver`](../reference/quiver.md#mqtools.Quiver) as `q.status`, `q.classification`, `q.is_good`, `q.is_ugly`, and `q.is_bad`) combines local node excess checks from `(1)` with collective unitary block-monopole and non-alternating orthosymplectic diagonal-monopole probes:
 
-- **`'Good'`**: Every gauge node satisfies $e_v \ge 0$, and no collective center-of-mass or adjoint-unitary block monopole has $2\Delta(\vec{m}) = 1$.
-- **`'Ugly'`**: No gauge node is bad, and either (i) at least one $\mathfrak{u}(N)$ node has $e_v = -1$ (or an $\mathfrak{su}(N)$, $\mathfrak{so}(N)$, or $\mathfrak{usp}(2r)$ node has $-1 < e_v < 0$, such as $e_v = -1/2$), or (ii) all local excesses satisfy $e_v \ge 0$ while a collective block monopole sits at $2\Delta = 1$ ($\Delta = 1/2$).
-- **`'Bad'`**: At least one $\mathfrak{u}(N)$ node has $e_v < -1$, at least one $\mathfrak{su}(N)$, $\mathfrak{so}(N)$, or $\mathfrak{usp}(2r)$ node has $e_v \le -1$, or at least one exceptional node ($\mathfrak{g}_2, \mathfrak{f}_4, \mathfrak{e}_6, \mathfrak{e}_7, \mathfrak{e}_8$) has $e_v < 0$.
+- **`'Good'`**: Every gauge node satisfies $e_v \ge 0$ (or $e_v \ge -1/2$ on $\mathrm{Spin}(2)$ and $\mathrm{Pin}^{\pm}(2)$), and no collective unitary block monopole or non-alternating orthosymplectic diagonal monopole has $2\Delta(\vec{m}) \le 1$.
+- **`'Ugly'`**: No gauge node or diagonal monopole is bad, and either (i) at least one $\mathfrak{u}(N)$ node has $e_v = -1$ (or an $\mathfrak{su}(N)$, $\mathfrak{so}(N)$, or $\mathfrak{usp}(2r)$ node has $-1 < e_v < 0$, such as $e_v = -1/2$), or (ii) all local excesses satisfy $e_v \ge 0$ while a collective unitary block monopole or non-alternating orthosymplectic diagonal monopole sits at $2\Delta(\vec{m}) = 1$ ($\Delta = 1/2$).
+- **`'Bad'`**: At least one $\mathfrak{u}(N)$ node has $e_v < -1$, at least one $\mathfrak{su}(N)$, $\mathfrak{so}(N)$, or $\mathfrak{usp}(2r)$ node has $e_v \le -1$, at least one exceptional node ($\mathfrak{g}_2, \mathfrak{f}_4, \mathfrak{e}_6, \mathfrak{e}_7, \mathfrak{e}_8$) has $e_v < 0$, a non-decoupled abelian gauge subgroup is uncharged, or a non-alternating orthosymplectic diagonal monopole has $2\Delta(\vec{m}) \le 0$.
 
 ![Good, Ugly, and Bad Transitions](../assets/images/good_ugly_bad_transition.png)
 
@@ -135,7 +135,29 @@ Local excesses: {0: 0, 1: 1, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 7: 0}
 Classification: Ugly | dim_cb = 24 | dim_hb = 2
 ```
 
-### 2.3 Enforcing Non-Negative Excess (`validate_excess` and `strict=True`)
+### 2.3 Non-Alternating Orthosymplectic Diagonal Monopoles
+
+When non-abelian $\mathrm{USp}(2r)$ or $\mathrm{SO}(N \ge 3)$ gauge nodes are adjacent without orthosymplectic alternation, $e_v \ge 0$ on individual vertices does not prevent unitarity-violating diagonal monopoles (`arXiv:0807.3720`, Section 5.2). On Gaiotto--Witten's balanced chain `[SO(2)]-(USp(2))=2=(USp(2))-[SO(2)]`, both $\mathrm{USp}(2)$ nodes have $e_v = 0$, yet the diagonal flux $\vec{m} = (1, 1)$ gives $\Delta(1, 1) = 0$ (`'Bad'`), whereas increasing the central multiplicity in `(SO(2))-(USp(2))=4=(USp(2))-(SO(2))` or taking abelian `(SO(2))-(SO(2))` keeps $\Delta(\vec{m}) > 1/2$ (`'Good'`).
+
+```python
+import mqtools as mq
+
+for label, spec in [
+    ("Balanced USp(2)=2=USp(2)", "[SO(2)]-(USp(2))=2=(USp(2))-[SO(2)]"),
+    ("Overbalanced =4= chain", "(SO(2))-(USp(2))=4=(USp(2))-(SO(2))"),
+    ("Abelian SO(2)-SO(2)", "(SO(2))-(SO(2))"),
+]:
+    q = mq.Quiver(spec)
+    print(f"{label:<24} -> excess = {q.excess}, status = {q.status!r}")
+```
+
+```text
+Balanced USp(2)=2=USp(2) -> excess = {1: 0, 2: 0}, status = 'Bad'
+Overbalanced =4= chain   -> excess = {0: 0, 1: 2, 2: 2, 3: 0}, status = 'Good'
+Abelian SO(2)-SO(2)      -> excess = {0: 0, 1: 0}, status = 'Good'
+```
+
+### 2.4 Enforcing Non-Negative Excess (`validate_excess` and `strict=True`)
 
 Calling `mq.validate_excess(q, strict=True)` (or constructing the quiver with `Quiver(..., strict=True)`) enforces $e_v \ge 0$ on every gauge node and raises a `ValueError` if any underbalanced node is present.
 

@@ -498,9 +498,7 @@ def _exceptional_rank2_character(
     Returns:
         sp.Expr: Expanded character polynomial over `na_vars`.
     """
-    r_fund = (
-        "antifundamental" if (alg == "E6" and conjugate) else "fundamental"
-    )
+    r_fund = "antifundamental" if (alg == "E6" and conjugate) else "fundamental"
     chi_v = _node_fund_character(
         alg, fam, rk, 0, na_vars, r_fund, slansky, False
     )
@@ -626,9 +624,7 @@ def _integer_smith_normal_form(
     k_rows = len(mat_rows)
     m_cols = len(mat_rows[0])
     a_mat = [[int(v) for v in row] for row in mat_rows]
-    w_mat = [
-        [1 if i == j else 0 for j in range(m_cols)] for i in range(m_cols)
-    ]
+    w_mat = [[1 if i == j else 0 for j in range(m_cols)] for i in range(m_cols)]
 
     def _swap_rows(r1: int, r2: int) -> None:
         """Swap rows `r1` and `r2` in `a_mat` in place.
@@ -848,9 +844,7 @@ def _divide_poly_series_exact(ps: PolySeries, denom: int) -> PolySeries:
             elif isinstance(v, Fraction):
                 if v != 0:
                     nv = v / denom
-                    d_out[k] = (
-                        int(nv.numerator) if nv.denominator == 1 else nv
-                    )
+                    d_out[k] = int(nv.numerator) if nv.denominator == 1 else nv
             else:
                 nv_f = v / denom
                 if abs(nv_f) > _ZERO_PRUNE_TOL:
@@ -2010,9 +2004,7 @@ def _eliminate_gauge_vars(
                     d_new: dict[tuple[int, ...], Any] = {}
                     for k_t, v_c in c_d.items():
                         if k_t[best_vi] % d_mod == 0:
-                            k_zero = (
-                                k_t[:best_vi] + (0,) + k_t[best_vi + 1 :]
-                            )
+                            k_zero = k_t[:best_vi] + (0,) + k_t[best_vi + 1 :]
                             nv = d_new.get(k_zero, 0) + v_c
                             if nv != 0:
                                 d_new[k_zero] = nv
@@ -2143,7 +2135,11 @@ def _evaluate_hs_higgs(
     from mqtools.hilbert_series.branches.coulomb.evaluation import (
         _normalize_lattice_constraints,
     )
-    from mqtools.physics import _diagnose_higgs_branch, _get_quiver_hyperedges
+    from mqtools.physics import (
+        _diagnose_higgs_branch,
+        _get_quiver_hyperedges,
+        _warn_parity_anomaly,
+    )
 
     ungauge_mode = (
         str(ungauge_mode or "standard").strip().lower().replace("_", "-")
@@ -2172,6 +2168,7 @@ def _evaluate_hs_higgs(
             return None
         if not _validate_cc_subsets_higgs(quiver, eff_cc_subsets, warn=warn):
             return None
+        _warn_parity_anomaly(quiver, warn=warn, stacklevel=3)
 
         if verbose:
             print(
@@ -2529,9 +2526,8 @@ def _evaluate_hs_higgs(
             elif n_dec_u1 > 0:
                 for comp in dec_comps:
                     comp_set = set(comp)
-                    if (
-                        decoupling_node is None
-                        and (comp_set & constrained_node_support)
+                    if decoupling_node is None and (
+                        comp_set & constrained_node_support
                     ):
                         continue
                     chosen_idx: int | None = None
@@ -2863,9 +2859,9 @@ def _evaluate_hs_higgs(
                         if not tr_s and rk_u >= 1:
                             asym_u += 1
                         edge_expr += mult_s * 2 * asym_u
-                    elif (
-                        alg_u in _EXCEPTIONAL_ALGEBRAS
-                        and rep_s in ("symmetric", "antisymmetric")
+                    elif alg_u in _EXCEPTIONAL_ALGEBRAS and rep_s in (
+                        "symmetric",
+                        "antisymmetric",
                     ):
                         if alg_u == "E6":
                             c_p = _exceptional_rank2_character(
@@ -4113,9 +4109,8 @@ def _evaluate_hs_higgs_twisted_element(
                 orb_nodes = {
                     u_c for cid in orb_comp_ids for u_c in dec_comps[cid]
                 }
-                if (
-                    decoupling_node is None
-                    and (orb_nodes & constrained_node_support)
+                if decoupling_node is None and (
+                    orb_nodes & constrained_node_support
                 ):
                     continue
                 m_orb = len(orb_comp_ids)
@@ -4197,9 +4192,7 @@ def _evaluate_hs_higgs_twisted_element(
             gauge_sym_moduli.update(sym_mods)
 
         # Compute exact twisted F-term cancellation 1 / det_C(I - z P_C(gamma))
-        dec_u_reps = {
-            cyc_d[0] for cyc_d in decouple_cycle_mult if cyc_d
-        }
+        dec_u_reps = {cyc_d[0] for cyc_d in decouple_cycle_mult if cyc_d}
         u_all = [
             u_g
             for u_g in gauge_node_indices
@@ -4224,16 +4217,10 @@ def _evaluate_hs_higgs_twisted_element(
                 perm_inv = {v: k for k, v in perm_map.items()}
                 img_rows = []
                 for b_r in basis_rows:
-                    b_dict = {
-                        u_all[j]: b_r[0, j] for j in range(len(u_all))
-                    }
+                    b_dict = {u_all[j]: b_r[0, j] for j in range(len(u_all))}
                     img_rows.append(
                         [
-                            (
-                                -1
-                                if perm_inv.get(u_g, u_g) in cc_u_nodes
-                                else 1
-                            )
+                            (-1 if perm_inv.get(u_g, u_g) in cc_u_nodes else 1)
                             * b_dict.get(perm_inv.get(u_g, u_g), 0)
                             for u_g in u_all
                         ]
@@ -4598,9 +4585,9 @@ def _evaluate_hs_higgs_twisted_element(
                     if not tr_s and rk_u >= 1:
                         asym_u += 1
                     edge_expr += mult_s * 2 * asym_u
-                elif (
-                    alg_u in _EXCEPTIONAL_ALGEBRAS
-                    and rep_s in ("symmetric", "antisymmetric")
+                elif alg_u in _EXCEPTIONAL_ALGEBRAS and rep_s in (
+                    "symmetric",
+                    "antisymmetric",
                 ):
                     if alg_u == "E6":
                         c_p = _scale_char(
@@ -4915,13 +4902,9 @@ def _evaluate_hs_higgs_twisted_element(
                         na_u_syms = [
                             s for s in na_u if isinstance(s, sp.Symbol)
                         ]
-                        c_1 = (
-                            (x_u_s**q_u)
-                            * _scale_char(c_u, na_u_syms, d_u)
-                        )
-                        c_2 = (
-                            (x_u_s ** (2 * q_u))
-                            * _scale_char(c_u, na_u_syms, 2 * d_u)
+                        c_1 = (x_u_s**q_u) * _scale_char(c_u, na_u_syms, d_u)
+                        c_2 = (x_u_s ** (2 * q_u)) * _scale_char(
+                            c_u, na_u_syms, 2 * d_u
                         )
                         edge_expr_undir += mult_e * c_1
                         edge_expr_2undir += mult_e * sp.expand(
@@ -5787,6 +5770,7 @@ def _average_twisted_hs_higgs(
     from mqtools.physics import (
         _diagnose_higgs_branch,
         _get_quiver_hyperedges,
+        _warn_parity_anomaly,
     )
 
     ungauge_mode = (
@@ -5814,6 +5798,7 @@ def _average_twisted_hs_higgs(
     )
     if not _validate_cc_subsets_higgs(quiver, eff_cc_subsets, warn=warn):
         return None
+    _warn_parity_anomaly(quiver, warn=warn, stacklevel=3)
 
     sorted_indices = sorted(quiver.graph.nodes())
     gauge_node_indices = [

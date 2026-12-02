@@ -31,6 +31,8 @@
 # nodes with $(r, N) = (0, 1)$.
 
 # %%
+import warnings
+
 import mqtools as mq
 
 
@@ -268,8 +270,8 @@ for gf in ortho3_forms:
     hs_gf = mq.Quiver(f"{gf}-[USp(6)]").coulomb_hs(order=6)
     print(f"{gf:<7}-[USp(6)] CB : {hs_gf.to_list()}")
 
-hs_o1_plus = mq.Quiver("O+(1)-USp(2)-[SO(6)]").coulomb_hs(order=4)
-hs_o1_minus = mq.Quiver("O-(1)-USp(2)-[SO(6)]").coulomb_hs(order=4)
+hs_o1_plus = mq.Quiver("O+(1)-USp(2)-[SO(6)]").coulomb_hs(order=4, warn=False)
+hs_o1_minus = mq.Quiver("O-(1)-USp(2)-[SO(6)]").coulomb_hs(order=4, warn=False)
 hs_hb_so2_usp4 = mq.Quiver("SO(2)-[USp(4)]").higgs_hs(order=4, refined=False)
 hs_hb_o2_usp4 = mq.Quiver("O(2)-[USp(4)]").higgs_hs(order=4, refined=False)
 
@@ -423,3 +425,48 @@ print("Diagonal Z2 on SO(2)xSO(2)  :", cb_diag_c.to_list())
 print("T[SO(6)] mirror Spin gauging:", cb_tso6_spin.to_list())
 print(f"Wreathed trifund CB / HB    : {cb_tri_w} | {hb_tri_w}")
 cb_tso6_spin  # noqa: B018
+
+# %% [markdown]
+# ## 11. 3d Matter Flexibility and Parity-Anomaly Diagnostics
+#
+# In 4d $\mathcal{N}=2$ gauge theories (`arXiv:1309.5160`), the marginal gauge
+# coupling imposes the one-loop $\beta$-function upper bound $\sum_{\text{full}}
+# T_v(R_i) + \tfrac{1}{2}\sum_{\text{half}} T_v(\tilde{R}_j) \le 2h^\vee(G_v)$
+# and excludes charged $\mathrm{U}(1)$ factors. In 3d $\mathcal{N}=4$, the
+# dimensionful coupling $[g_{3\text{d}}^2] = 1$ makes every Lagrangian theory
+# asymptotically free in the ultraviolet and replaces that upper bound with the
+# infrared monopole unitarity bound $\Delta(\vec{m}) > 1/2$. At zero bare
+# Chern--Simons level, half-hypermultiplets avoid the 3d $\mathbb{Z}_2$ parity
+# anomaly if and only if $I_{\text{half}}(v) = \sum_{j \in \text{half}}
+# I_{\text{long}}(G_v, \mathcal{R}_j|_{G_v}) \in 2\mathbb{Z}$ (`coulomb_hs` and
+# `higgs_hs` emit an `MqtoolsWarning` when $I_{\text{half}}(v)$ is odd, whereas
+# $I_{\text{long}}(E_7, \mathbf{56}) = 12$ is even).
+
+# %%
+q_par_anom = mq.Quiver("USp(2)-[SO(7)]")
+with warnings.catch_warnings(record=True) as raw_par_warns:
+    warnings.simplefilter("always")
+    hs_anom_cb = q_par_anom.coulomb_hs(order=3)
+    hs_anom_hb = q_par_anom.higgs_hs(order=2, refined=False)
+par_warns = [
+    w for w in raw_par_warns if issubclass(w.category, mq.MqtoolsWarning)
+]
+
+q_o1_so5 = mq.Quiver("O+(1)-USp(2)-[SO(5)]")
+with warnings.catch_warnings(record=True) as raw_clean_warns:
+    warnings.simplefilter("always")
+    hs_o1_so5 = q_o1_so5.coulomb_hs(order=4)
+    hs_e7_so6 = mq.Quiver("E7-[SO(6)]").coulomb_hs(order=3)
+clean_warns = [
+    w for w in raw_clean_warns if issubclass(w.category, mq.MqtoolsWarning)
+]
+
+print(
+    f"USp(2)-[SO(7)] warnings={len(par_warns)} | "
+    f"CB={hs_anom_cb} | HB={hs_anom_hb}"
+)
+print(
+    f"O+(1)-USp(2)-[SO(5)] & E7-[SO(6)] warnings={len(clean_warns)} | "
+    f"CB={hs_o1_so5}"
+)
+hs_o1_so5  # noqa: B018

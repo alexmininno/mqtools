@@ -13,7 +13,7 @@ import networkx as nx
 import numpy as np
 import sympy as sp
 
-from ....physics import _get_quiver_hyperedges
+from ....physics import _get_quiver_hyperedges, _has_collective_zero_monopole
 from ....utils import _emit_user_warning
 from ...result import SeriesResult
 from ...utils.factorization import _make_branch_subgraph
@@ -27,6 +27,7 @@ from .evaluation import (
     _normalize_lattice_constraints,
     _project_and_dress_lattice_constraints,
     _resolve_refined_set,
+    _warn_quiver_quality,
 )
 from .numba_compute import _configure_numba_threads, _validate_max_mem_gb
 from .utils import (
@@ -88,6 +89,83 @@ def _combine_flux_series(
             return sp.expand(hs_int + w * hs_half)
         else:
             return sp.expand(hs_int + hs_half)
+
+
+def _warn_if_unexpected_c0(
+    quiver: Quiver,
+    res: Any,
+    *,
+    warn: bool,
+    stacklevel: int = 3,
+) -> None:
+    """Emit a post-evaluation warning if a 'Good' quiver yields c_0 > 1.
+
+    Args:
+        quiver (Quiver): Quiver graph representation.
+        res (Any): Raw coefficient list or symbolic Coulomb branch series.
+        warn (bool): Whether diagnostic warnings are enabled.
+        stacklevel (int, optional): Caller stack offset forwarded to
+            `_emit_user_warning`. Defaults to `3`.
+    """
+    if not warn:
+        return
+
+    c0_val = 0.0
+    if isinstance(res, list):
+        if not res:
+            return
+        item0 = res[0]
+        if isinstance(item0, (int, np.integer)):
+            c0_val = float(int(item0))
+        else:
+            e0 = sp.sympify(item0)
+            if e0.free_symbols:
+                e0 = e0.subs(dict.fromkeys(e0.free_symbols, 1))
+            if e0.is_number:
+                c0_val = float(e0)
+    elif isinstance(res, sp.Basic):
+        t_syms = [s for s in res.free_symbols if s.name == "t"]
+        if not t_syms:
+            e0 = res
+            if e0.free_symbols:
+                e0 = e0.subs(dict.fromkeys(e0.free_symbols, 1))
+            if e0.is_number:
+                c0_val = float(e0)
+        else:
+            t_set = set(t_syms)
+            c0_sum = sp.Integer(0)
+            for term in sp.Add.make_args(res):
+                p_d = term.as_powers_dict()
+                if any(p_d.get(ts, 0) != 0 for ts in t_set):
+                    continue
+                if t_set & term.free_symbols:
+                    for sub_t in sp.Add.make_args(sp.expand(term)):
+                        sp_d = sub_t.as_powers_dict()
+                        if not any(sp_d.get(ts, 0) != 0 for ts in t_set):
+                            c0_sum += sub_t
+                else:
+                    c0_sum += term
+            if c0_sum != 0:
+                if c0_sum.free_symbols:
+                    c0_sum = c0_sum.subs(dict.fromkeys(c0_sum.free_symbols, 1))
+                if c0_sum.is_number:
+                    c0_val = float(c0_sum)
+
+    if c0_val <= 1.0:
+        return
+
+    try:
+        quality = quiver.classify_quiver()
+    except AttributeError:
+        return
+
+    if quality == "Good" and not _has_collective_zero_monopole(quiver):
+        _emit_user_warning(
+            "Quiver contains gauge-nontrivial Delta=0 monopoles "
+            "(monopole sum has c_0 > 1). Proceeding...",
+            warn=warn,
+            stacklevel=stacklevel,
+        )
 
 
 def _postprocess_coulomb_result(
@@ -417,6 +495,9 @@ def _eval_coulomb_sector_with_constraints(
         ],
     ] = {sp.Integer(0): {(zero_tau, ()): sp.Integer(1)}}
 
+    if len(gauge_comps) > 1 and warn:
+        _warn_quiver_quality(quiver, warn=warn, stacklevel=6)
+
     for comp_idx, comp_nodes in enumerate(gauge_comps):
         comp_set = set(comp_nodes)
         if len(gauge_comps) == 1:
@@ -478,7 +559,7 @@ def _eval_coulomb_sector_with_constraints(
             refined=comp_ref if comp_ref else False,
             half_integer=comp_hi,
             double_charge=double_charge,
-            warn=(warn and comp_idx == 0),
+            warn=(warn and len(gauge_comps) == 1 and comp_idx == 0),
             ungauge_mode=ungauge_mode,
             _charge_conj_nodes=comp_cc,
             _flavor_refs=comp_fref,
@@ -1028,6 +1109,9 @@ def _hilbert_series_coulomb_branch_impl(
 
             from ....quiver import Quiver as _QuiverCls
 
+            if warn:
+                _warn_quiver_quality(quiver, warn=warn, stacklevel=4)
+
             order_2x = (
                 2 * order if isinstance(order, int) else int(round(2 * order))
             )
@@ -1042,7 +1126,7 @@ def _hilbert_series_coulomb_branch_impl(
             acc_deg_b: dict[sp.Expr, dict[sp.Expr, sp.Expr]] = {
                 sp.Integer(0): {sp.Integer(1): sp.Integer(1)}
             }
-            for comp_idx, comp_nodes in enumerate(gauge_comps):
+            for comp_nodes in gauge_comps:
                 orig_to_local = {u: idx_l for idx_l, u in enumerate(comp_nodes)}
                 local_to_orig = {idx_l: u for u, idx_l in orig_to_local.items()}
                 comp_node_objs = [
@@ -1127,7 +1211,7 @@ def _hilbert_series_coulomb_branch_impl(
                         force_dfs=force_dfs,
                         half_integer=comp_hi,
                         ungauge_mode=ungauge_mode,
-                        warn=(warn and comp_idx == 0),
+                        warn=False,
                     )
                     comp_ints = [int(x) for x in comp_raw[: order_2x + 1]]
                     if len(comp_ints) < order_2x + 1:
@@ -1187,7 +1271,7 @@ def _hilbert_series_coulomb_branch_impl(
                         force_dfs=force_dfs,
                         half_integer=comp_hi,
                         ungauge_mode=ungauge_mode,
-                        warn=(warn and comp_idx == 0),
+                        warn=False,
                     )
                     assert isinstance(comp_sr, SeriesResult)
                     c_expr = comp_sr.expr
@@ -1242,6 +1326,9 @@ def _hilbert_series_coulomb_branch_impl(
 
             if is_unref_fast:
                 assert acc_ints is not None
+                _warn_if_unexpected_c0(
+                    quiver, acc_ints, warn=warn, stacklevel=3
+                )
                 return _postprocess_coulomb_result(
                     quiver=quiver,
                     res=acc_ints,
@@ -1264,6 +1351,9 @@ def _hilbert_series_coulomb_branch_impl(
                     if c_k != 0:
                         out_terms.append(c_k * zm_k * t_pow)
             acc_expr_tot = sp.Add(*out_terms) if out_terms else sp.Integer(0)
+            _warn_if_unexpected_c0(
+                quiver, acc_expr_tot, warn=warn, stacklevel=3
+            )
             return _postprocess_coulomb_result(
                 quiver=quiver,
                 res=acc_expr_tot,
@@ -1463,6 +1553,7 @@ def _hilbert_series_coulomb_branch_impl(
             as_list=as_list,
         )
 
+    _warn_if_unexpected_c0(quiver, res, warn=warn, stacklevel=3)
     return _postprocess_coulomb_result(
         quiver=quiver,
         res=res,
