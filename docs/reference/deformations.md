@@ -1,10 +1,10 @@
 # API Reference: Quiver Subtractions, Deformations & Quotients
 
-This reference documents connected induced subquiver enumeration, affine Kraft--Procesi quiver subtraction, Higgs-branch-preserving scaled Dynkin and Fayet--Iliopoulos (FI) deformations, and unitary, classical, and orthosymplectic hyperkähler quotient subtractions. For algorithmic derivations and step-by-step workflows, see [12. Quiver Subtractions, FI Deformations & Quotients](../guides/12_quiver_subtractions.md), [Quiver Facade](quiver.md#mqtools.Quiver), and [Hasse & Deformation Diagrams](diagrams.md).
+In this reference, we document the classes and functions for enumerating connected induced subquivers, performing affine Kraft--Procesi quiver subtractions, computing Higgs-branch-preserving scaled Dynkin and Fayet--Iliopoulos (FI) deformations, and carrying out unitary, classical, and orthosymplectic hyperkähler quotient subtractions. For derivations and worked examples, see [12. Quiver Subtractions, FI Deformations & Quotients](../guides/12_quiver_subtractions.md), [Quiver Class](quiver.md#mqtools.Quiver), and [Hasse & Deformation Diagrams](diagrams.md).
 
 ---
 
-## 1. Subquiver Enumeration & Match Containers
+## 1. Subquiver Enumeration & Match Classes
 
 <a id="mqtools.SubQuiver"></a>
 ### `SubQuiver`
@@ -18,14 +18,16 @@ class mqtools.SubQuiver(
 ) -> None
 ```
 
-Induced subquiver $\mathsf{Q}_{\text{sub}} \subset \mathsf{Q}$ subclassing [`Quiver`](quiver.md#mqtools.Quiver), so balance classification (`status`), branch dimensions (`dim_cb`, `dim_hb`), Hilbert series evaluation, and plotting operate on the subgraph while `.quiver` (alias `.parent_quiver`), `.node_indices`, `.subgraph`, `.parent_to_local`, `.local_to_parent`, and optional `.mapping` record the embedding into the parent quiver. Calling `.get_quiver(ranks=None)` extracts an independent `Quiver` with preserved or overridden node ranks.
+`SubQuiver` represents an induced subquiver $\mathsf{Q}_{\text{sub}} \subset \mathsf{Q}$ as a subclass of [`Quiver`](quiver.md#mqtools.Quiver). Balance classification (`status`), branch dimensions (`dim_cb`, `dim_hb`), Hilbert series computations, and plotting therefore act on the induced subgraph itself.
+
+At the same time, `.quiver` (alias `.parent_quiver`), `.node_indices`, `.subgraph`, and the index maps `.parent_to_local` and `.local_to_parent` (together with `.mapping` when matched to a template) record how $\mathsf{Q}_{\text{sub}}$ embeds into $\mathsf{Q}$. With `.get_quiver(ranks=None)`, one obtains a standalone `Quiver` whose node ranks are either kept or replaced.
 
 #### Parameters
 
 - **`quiver`** ([`Quiver`](quiver.md#mqtools.Quiver)): Parent magnetic quiver $\mathsf{Q}$.
-- **`node_indices`** (`list[int]`): Parent node indices spanning the induced subgraph.
-- **`graph`** (`networkx.Graph | None`, default `None`): Optional pre-sliced induced NetworkX subgraph (`quiver.graph.subgraph(node_indices).copy()` when `None`).
-- **`mapping`** (`dict[int, int] | None`, default `None`): Optional node bijection `{parent_node_idx: template_node_idx}` attached during template matching.
+- **`node_indices`** (`list[int]`): Parent node indices defining the induced subgraph.
+- **`graph`** (`networkx.Graph | None`, default `None`): Pre-sliced induced NetworkX subgraph (`quiver.graph.subgraph(node_indices).copy()` when `None`).
+- **`mapping`** (`dict[int, int] | None`, default `None`): Node bijection `{parent_node_idx: template_node_idx}` recorded during template matching, or `None`.
 
 ```python
 import mqtools as mq
@@ -59,14 +61,14 @@ class mqtools.SubQuiverIterator(
 )
 ```
 
-Breadth-first iterator generating all connected induced [`SubQuiver`](#mqtools.SubQuiver) subgraphs of `quiver` with vertex count $k \in [\text{min\_nodes}, \text{max\_nodes}]$ in non-decreasing size order, respecting both standard 2-node edges and multi-node `hyperedges`.
+`SubQuiverIterator` performs a breadth-first search that generates all connected induced [`SubQuiver`](#mqtools.SubQuiver) subgraphs of `quiver` with vertex count $k \in [\text{min\_nodes}, \text{max\_nodes}]$ in non-decreasing size order, taking into account both two-node edges and multi-node `hyperedges`.
 
-Key methods include `len(it)` / `.count()`, `.to_list()`, `.get_all_connected_subquivers()`, `.get_subquivers_of_size(k, connected=True)`, and integer or slice indexing `it[i]`.
+In addition to standard iteration and integer or slice indexing `it[i]`, the class provides `len(it)` / `.count()`, `.to_list()`, `.get_all_connected_subquivers()`, and `.get_subquivers_of_size(k, connected=True)`.
 
 #### Parameters
 
 - **`quiver`** ([`Quiver`](quiver.md#mqtools.Quiver)): Parent magnetic quiver.
-- **`min_nodes`** (`int`, default `2`): Minimum vertex count of yielded subquivers (clamped to $\ge 1$).
+- **`min_nodes`** (`int`, default `2`): Minimum vertex count of returned subquivers (clamped to $\ge 1$).
 - **`max_nodes`** (`int | None`, default `None`): Maximum vertex count (`quiver.n` when `None`).
 
 #### Raises
@@ -100,19 +102,19 @@ mqtools.subquivers(
 ) -> list[SubQuiver]
 ```
 
-Enumerate induced [`SubQuiver`](#mqtools.SubQuiver) subgraphs of `quiver`, either at a fixed vertex cardinality `k` (connected or disconnected) or over a connected size interval `[min_nodes, max_nodes]`.
+`subquivers` enumerates the induced [`SubQuiver`](#mqtools.SubQuiver) subgraphs of `quiver`, either at a fixed vertex count `k` (connected or disconnected) or over a connected size range `[min_nodes, max_nodes]`.
 
 #### Parameters
 
-- **`quiver`** (`Quiver | str`): Parent [`Quiver`](quiver.md#mqtools.Quiver) or concise linear quiver string.
-- **`k`** (`int | None`, default `None`): Exact vertex count filter; when `None`, enumerates sizes in `[min_nodes, max_nodes]`.
-- **`connected`** (`bool`, default `True`): If `True`, retain connected induced subgraphs; if `False` with integer `k`, include disconnected $k$-vertex subsets.
+- **`quiver`** (`Quiver | str`): Parent [`Quiver`](quiver.md#mqtools.Quiver) or linear quiver string.
+- **`k`** (`int | None`, default `None`): Fixed vertex count; when `None`, enumerates sizes in `[min_nodes, max_nodes]`.
+- **`connected`** (`bool`, default `True`): If `True`, keeps only connected induced subgraphs; if `False` with integer `k`, includes disconnected $k$-vertex subsets.
 - **`min_nodes`** (`int`, default `1`): Lower vertex bound when `k` is `None`.
 - **`max_nodes`** (`int | None`, default `None`): Upper vertex bound when `k` is `None` (`quiver.n` by default).
 
 #### Returns
 
-- **`list[SubQuiver]`**: Materialized list of induced [`SubQuiver`](#mqtools.SubQuiver) instances.
+- **`list[SubQuiver]`**: List of induced [`SubQuiver`](#mqtools.SubQuiver) objects.
 
 ```python
 import mqtools as mq
@@ -143,17 +145,21 @@ class mqtools.SubtractionMatch(
 ) -> SubtractionMatch
 ```
 
-Hybrid `tuple` subclass representing an elementary quiver subtraction, FI deformation, or hyperkähler quotient match. Unpacks positionally as `(name, subquiver, template)` on subtraction and quotient engines, and as `(name, subquiver, template, multiplier, result)` on [`QuiverDeformer`](#mqtools.QuiverDeformer).
+`SubtractionMatch` is a `tuple` subclass storing an elementary quiver subtraction, FI deformation, or hyperkähler quotient match. Positional unpacking gives `(name, subquiver, template)` for subtraction and quotient classes, and `(name, subquiver, template, multiplier, result)` for [`QuiverDeformer`](#mqtools.QuiverDeformer).
 
-Key properties and methods include `.name` (alias `.transition`), `.mode`, `.multiplicity` (alias `.multiplier`), `.nodes`, `.mapping`, `.mappings`, `.subquiver`, `.subquivers`, `.template`, `.result` (alias `.quiver`), `.delta_cb`, `.delta_hb`, `.apply(**kwargs)`, `.branches(**kwargs)`, `.color_maps(active_color="red!65", junction_color="green!50", rebalancing_color="orange!65")`, `.plot(active_color="red!65", junction_color="green!50", rebalancing_color="orange!65", **kwargs)`, `.to_tikz(which="both", active_color="red!65", junction_color="green!50", rebalancing_color="orange!65", **kwargs)`, and `.summary()`.
+Its main attributes and methods group into three areas:
+
+- **Match & embedding data**: `.name` (alias `.transition`), `.mode`, `.multiplicity` (alias `.multiplier`), `.nodes`, `.mapping` / `.mappings`, `.subquiver` / `.subquivers`, and `.template`.
+- **Child quiver & branch shifts**: `.result` (alias `.quiver`), `.delta_cb`, `.delta_hb`, `.apply(**kwargs)`, and `.branches(**kwargs)`.
+- **Highlighting & output**: `.color_maps(...)`, `.plot(...)`, `.to_tikz(which="both", ...)`, and `.summary()`, with default colors `active_color="red!65"`, `junction_color="green!50"`, and `rebalancing_color="orange!65"`.
 
 #### Parameters
 
-- **`items`** (`tuple | list`): Positional match elements `(name, subquiver, template[, multiplier, result])`.
-- **`mode`** (`str`, default `"subtract"`): Transition channel (`"subtract"`, `"deform"`, or `"quotient"`).
-- **`deformer`** (`BaseDeformer | None`, default `None`): Originating deformation engine used by `.apply()`.
-- **`multiplicity`** (`int | None`, default `None`): Rank multiplier $m \ge 1$ applied to `template`.
-- **`result`** (`Quiver | None`, default `None`): Pre-evaluated daughter [`Quiver`](quiver.md#mqtools.Quiver), if already computed.
+- **`items`** (`tuple | list`): Positional match entries `(name, subquiver, template[, multiplier, result])`.
+- **`mode`** (`str`, default `"subtract"`): Transition type (`"subtract"`, `"deform"`, or `"quotient"`).
+- **`deformer`** (`BaseDeformer | None`, default `None`): Originating [`BaseDeformer`](#mqtools.BaseDeformer) object used by `.apply()`.
+- **`multiplicity`** (`int | None`, default `None`): Rank multiplier $m \ge 1$ multiplying `template`.
+- **`result`** (`Quiver | None`, default `None`): Child [`Quiver`](quiver.md#mqtools.Quiver), if already computed.
 
 ```python
 import mqtools as mq
@@ -185,13 +191,13 @@ A2^(1) nodes: [0, 1, 2] delta_CB: 3 child_CB: 2
 class mqtools.SubtractionMatchList(iterable=())
 ```
 
-Ordered `list` subclass holding [`SubtractionMatch`](#mqtools.SubtractionMatch) instances returned by `find_subtractions`, [`available_subtractions`](#mqtools.available_subtractions), [`available_deformations`](#mqtools.available_deformations), and [`available_quotients`](#mqtools.available_quotients).
+`SubtractionMatchList` is an ordered `list` subclass holding [`SubtractionMatch`](#mqtools.SubtractionMatch) objects returned by `find_subtractions`, [`available_subtractions`](#mqtools.available_subtractions), [`available_deformations`](#mqtools.available_deformations), and [`available_quotients`](#mqtools.available_quotients).
 
-Key properties and methods include `.names` (alias `.transitions`), `.results` (alias `.quivers`), `.by_name` (alias `.by_transition`), `.filter(name=None, mode=None)`, `.apply_all(**kwargs)`, and `.summary()`.
+In addition to list indexing, it provides `.names` (alias `.transitions`), `.results` (alias `.quivers`), `.by_name` (alias `.by_transition`), `.filter(name=None, mode=None)`, `.apply_all(**kwargs)`, and `.summary()`.
 
 #### Parameters
 
-- **`iterable`** (`Iterable[SubtractionMatch]`, default `()`): Sequence of `SubtractionMatch` entries.
+- **`iterable`** (`Iterable[SubtractionMatch]`, default `()`): Sequence of `SubtractionMatch` objects.
 
 ```python
 import mqtools as mq
@@ -216,7 +222,7 @@ Total: 19 D5 count: 3 child_CB: 5
 
 ---
 
-## 2. Deformer, Subtraction & Quotient Engine Classes
+## 2. Subtraction, Deformation & Quotient Classes
 
 <a id="mqtools.BaseDeformer"></a>
 ### `BaseDeformer`
@@ -230,13 +236,13 @@ class mqtools.BaseDeformer(
 )
 ```
 
-Abstract base engine shared by [`QuiverSubtraction`](#mqtools.QuiverSubtraction), [`QuiverDeformer`](#mqtools.QuiverDeformer), and [`BaseQuotientSubtraction`](#mqtools.BaseQuotientSubtraction), storing the prepared parent quiver, rebalancing group convention, external-leg topological walkers, and excess-restoration helpers.
+`BaseDeformer` is the base class shared by [`QuiverSubtraction`](#mqtools.QuiverSubtraction), [`QuiverDeformer`](#mqtools.QuiverDeformer), and [`BaseQuotientSubtraction`](#mqtools.BaseQuotientSubtraction). It stores the prepared parent quiver, the rebalancing group convention, the external-leg walkers, and the routines that restore gauge-node excesses.
 
 #### Parameters
 
 - **`quiver`** ([`Quiver`](quiver.md#mqtools.Quiver)): Parent magnetic quiver $\mathsf{Q}$.
-- **`rebalancing_mode`** (`str`, default `"unitary"`): Rebalancing node convention (`"unitary"` inserts $\mathrm{U}(m)$ gauge nodes on unitary quivers and auto-switches to $\mathrm{USp}(2)$ on orthosymplectic quivers).
-- **`warn`** (`bool`, default `True`): Whether to emit [`MqtoolsWarning`](core.md#mqtools.MqtoolsWarning) diagnostics during rebalancing.
+- **`rebalancing_mode`** (`str`, default `"unitary"`): Rebalancing node convention (`"unitary"` inserts $\mathrm{U}(m)$ gauge nodes on unitary quivers and switches to $\mathrm{USp}(2)$ on orthosymplectic quivers).
+- **`warn`** (`bool`, default `True`): If `True`, issues [`MqtoolsWarning`](core.md#mqtools.MqtoolsWarning) notices during rebalancing.
 
 ```python
 import mqtools as mq
@@ -263,19 +269,19 @@ class mqtools.QuiverSubtraction(
 )
 ```
 
-Kraft--Procesi Coulomb-branch quiver subtraction engine identifying minimal affine Dynkin subquivers $\tilde{\mathsf{Q}}_{\mathfrak{g}^{(1)}} \subset \mathsf{Q}$ (plus optional two-node multi-edge Kleinian slices $A_{k-1}$), subtracting node ranks rank-by-rank, and attaching a rebalancing gauge node ($\mathrm{U}(1)$ on unitary quivers, $C_1 \cong \mathrm{USp}(2)$ on orthosymplectic quivers) so gauge-node excesses $e_i = N_{f,i} - 2N_{c,i}$ are preserved. Under an affine $\mathfrak{g}^{(1)}$ subtraction, the Coulomb branch quaternionic dimension drops by the minimal nilpotent orbit dimension of $\mathfrak{g}$,
+`QuiverSubtraction` performs Kraft--Procesi quiver subtractions on the Coulomb branch by finding minimal affine Dynkin subquivers $\tilde{\mathsf{Q}}_{\mathfrak{g}^{(1)}} \subset \mathsf{Q}$ (together with two-node multi-edge Kleinian slices $A_{k-1}$ when requested) and subtracting node ranks one step at a time. In order to preserve the gauge-node excesses $e_i = N_{f,i} - 2N_{c,i}$, it attaches a rebalancing gauge node, namely $\mathrm{U}(1)$ on unitary quivers and $C_1 \cong \mathrm{USp}(2)$ on orthosymplectic quivers. Under an affine $\mathfrak{g}^{(1)}$ subtraction, the quaternionic dimension of the Coulomb branch decreases by that of the minimal nilpotent orbit of $\mathfrak{g}$, i.e.,
 
 $$
 \Delta\dim_{\mathbb{H}}\mathcal{M}_C = \dim_{\mathbb{H}}\overline{\mathcal{O}}_{\min}(\mathfrak{g}) = h^\vee(\mathfrak{g}) - 1\,.
 $$
 
-Exposes `.find_subtractions(rank_limit=None, algebra=None, keep_connected=False, templates=None, include_kleinian=False, allow_bad_quivers=False)` and `.apply_subtraction(subquiver, template=None, mapping=None, ...)`.
+Candidate slices are found with `.find_subtractions(rank_limit=None, algebra=None, keep_connected=False, templates=None, include_kleinian=False, allow_bad_quivers=False)` and subtracted with `.apply_subtraction(subquiver, template=None, mapping=None, ...)`.
 
 #### Parameters
 
 - **`quiver`** ([`Quiver`](quiver.md#mqtools.Quiver)): Unframed parent magnetic quiver.
 - **`rebalancing_mode`** (`str`, default `"unitary"`): Rebalancing node convention.
-- **`warn`** (`bool`, default `True`): Whether to emit diagnostic warnings.
+- **`warn`** (`bool`, default `True`): If `True`, issues warnings during subtraction and rebalancing.
 
 ```python
 import mqtools as mq
@@ -305,13 +311,13 @@ class mqtools.QuiverDeformer(
 )
 ```
 
-Engine for Higgs-branch-preserving ($\Delta\dim_{\mathbb{H}}\mathcal{M}_H = 0$) scaled finite/affine Dynkin quiver deformations with $\mathrm{U}(m)$ rebalancing and multi-node Fayet--Iliopoulos (FI) flows on unitary 3d $\mathcal{N}=4$ magnetic quivers.
+`QuiverDeformer` computes scaled finite and affine Dynkin quiver deformations with $\mathrm{U}(m)$ rebalancing, as well as multi-node Fayet--Iliopoulos (FI) flows on unitary 3d $\mathcal{N}=4$ magnetic quivers that preserve the Higgs branch dimension ($\Delta\dim_{\mathbb{H}}\mathcal{M}_H = 0$).
 
 #### Parameters
 
 - **`quiver`** ([`Quiver`](quiver.md#mqtools.Quiver)): Parent magnetic quiver.
 - **`rebalancing_mode`** (`str`, default `"unitary"`): Rebalancing convention (`"unitary"` inserts $\mathrm{U}(m)$ gauge nodes).
-- **`warn`** (`bool`, default `True`): Whether to emit diagnostic warnings on non-divisible excess differences.
+- **`warn`** (`bool`, default `True`): If `True`, issues warnings when excess differences are not divisible by the rebalancing rank.
 
 ```python
 import mqtools as mq
@@ -328,7 +334,7 @@ print([
 [('A3', 3, 11, 1)]
 ```
 
-#### Fayet--Iliopoulos Flows via `deform_fi` & `deform_fi_branches`
+#### Fayet--Iliopoulos Flows with `deform_fi` & `deform_fi_branches`
 
 ```python
 QuiverDeformer.deform_fi(
@@ -353,13 +359,13 @@ QuiverDeformer.deform_fi_branches(
 ) -> list[Quiver]
 ```
 
-Turn on generic Fayet--Iliopoulos parameters $\zeta_i$ on two or more unitary gauge nodes satisfying the overall $\mathrm{U}(1)$ decoupling constraint
+These methods turn on generic Fayet--Iliopoulos parameters $\zeta_i$ on two or more unitary gauge nodes subject to the overall $\mathrm{U}(1)$ decoupling condition
 
 $$
 \sum_{i \in I_{\mathrm{FI}}} N_i\,\zeta_i = 0\,,
 $$
 
-and compute either a canonical IR fixed-point quiver (`deform_fi` with `return_all=False`) or all non-isomorphic extremal IR branches (`deform_fi_branches` / `return_all=True`).
+and compute either a single representative IR fixed-point quiver (`deform_fi` with `return_all=False`) or all non-isomorphic extremal IR branches (`deform_fi_branches`, or `deform_fi` with `return_all=True`).
 
 ```python
 import mqtools as mq
@@ -394,13 +400,13 @@ class mqtools.BaseQuotientSubtraction(
 )
 ```
 
-Abstract base engine implementing the External Leg Rule, Junction Rule, and Union Rule for hyperkähler quotient subtractions $\mathcal{M}_C(\mathsf{Q}) /\!\!/\!\!/ G$ along external legs of `quiver`. Exposes `.find_subtractions(templates=None, keep_connected=False, rank_limit=10, algebra=None)`, `.apply_branches(...)`, and `.apply_subtraction(..., return_all=False)`; note that `_rebalance` is an abstract hook on `BaseQuotientSubtraction`, so `.apply()` / `.apply_subtraction()` must be invoked through concrete subclasses ([`UnitaryQuotientSubtraction`](#mqtools.UnitaryQuotientSubtraction), [`ClassicalQuotientSubtraction`](#mqtools.ClassicalQuotientSubtraction), or [`OrthosymplecticQuotientSubtraction`](#mqtools.OrthosymplecticQuotientSubtraction)).
+`BaseQuotientSubtraction` is the base class implementing the External Leg Rule, Junction Rule, and Union Rule for hyperkähler quotient subtractions $\mathcal{M}_C(\mathsf{Q}) /\!\!/\!\!/ G$ along external legs of `quiver`. It provides `.find_subtractions(templates=None, keep_connected=False, rank_limit=10, algebra=None)`, `.apply_branches(...)`, and `.apply_subtraction(..., return_all=False)`. Since `_rebalance` is left abstract on `BaseQuotientSubtraction`, `.apply()` and `.apply_subtraction()` must be called through one of the concrete subclasses: [`UnitaryQuotientSubtraction`](#mqtools.UnitaryQuotientSubtraction), [`ClassicalQuotientSubtraction`](#mqtools.ClassicalQuotientSubtraction), or [`OrthosymplecticQuotientSubtraction`](#mqtools.OrthosymplecticQuotientSubtraction).
 
 #### Parameters
 
 - **`quiver`** ([`Quiver`](quiver.md#mqtools.Quiver)): Parent magnetic quiver.
-- **`rebalancing_mode`** (`str`, default `"unitary"`): Rebalancing mode.
-- **`warn`** (`bool`, default `True`): Whether to emit diagnostic warnings.
+- **`rebalancing_mode`** (`str`, default `"unitary"`): Rebalancing convention.
+- **`warn`** (`bool`, default `True`): If `True`, issues warnings during quotient subtraction.
 
 ```python
 import mqtools as mq
@@ -428,13 +434,13 @@ class mqtools.UnitaryQuotientSubtraction(
 )
 ```
 
-Subclass of [`BaseQuotientSubtraction`](#mqtools.BaseQuotientSubtraction) implementing $\mathrm{SU}(n)$ hyperkähler quotient quiver subtraction on unitary magnetic quivers using the symmetric staircase template $\mathrm{U}(1) - \mathrm{U}(2) - \dots - \mathrm{U}(n) - \dots - \mathrm{U}(1)$, reducing $\dim_{\mathbb{H}}\mathcal{M}_C$ by $\dim\mathfrak{su}(n) = n^2 - 1$.
+`UnitaryQuotientSubtraction` subclasses [`BaseQuotientSubtraction`](#mqtools.BaseQuotientSubtraction) to perform $\mathrm{SU}(n)$ hyperkähler quotient quiver subtractions on unitary magnetic quivers using the symmetric staircase template $\mathrm{U}(1) - \mathrm{U}(2) - \dots - \mathrm{U}(n) - \dots - \mathrm{U}(1)$, which lowers $\dim_{\mathbb{H}}\mathcal{M}_C$ by $\dim\mathfrak{su}(n) = n^2 - 1$.
 
 #### Parameters
 
 - **`quiver`** ([`Quiver`](quiver.md#mqtools.Quiver)): Parent unitary magnetic quiver.
-- **`rebalancing_mode`** (`str`, default `"unitary"`): Rebalancing mode.
-- **`warn`** (`bool`, default `True`): Whether to emit diagnostic warnings.
+- **`rebalancing_mode`** (`str`, default `"unitary"`): Rebalancing convention.
+- **`warn`** (`bool`, default `True`): If `True`, issues warnings during quotient rebalancing.
 
 ```python
 import mqtools as mq
@@ -463,12 +469,12 @@ class mqtools.ClassicalQuotientSubtraction(
 )
 ```
 
-Subclass of [`BaseQuotientSubtraction`](#mqtools.BaseQuotientSubtraction) implementing $\mathrm{SO}(m)$ and $\mathrm{USp}(2n)$ hyperkähler quotient subtractions along balanced unitary external tails $\mathrm{U}(1) - \mathrm{U}(2) - \dots - \mathrm{U}(k)$.
+`ClassicalQuotientSubtraction` subclasses [`BaseQuotientSubtraction`](#mqtools.BaseQuotientSubtraction) to perform $\mathrm{SO}(m)$ and $\mathrm{USp}(2n)$ hyperkähler quotient subtractions along balanced unitary external tails $\mathrm{U}(1) - \mathrm{U}(2) - \dots - \mathrm{U}(k)$.
 
 #### Parameters
 
 - **`quiver`** ([`Quiver`](quiver.md#mqtools.Quiver)): Parent unitary magnetic quiver.
-- **`target_graph_type`** (`str | None`, default `None`): Optional output graph type override (`None` defaults to `"D"` when `subtraction_type == "USp"` and `"C"` when `subtraction_type == "SO"`).
+- **`target_graph_type`** (`str | None`, default `None`): Output graph type (`None` chooses `"D"` when `subtraction_type == "USp"` and `"C"` when `subtraction_type == "SO"`).
 - **`subtraction_type`** (`str`, default `"SO"`): Classical quotient family (`"SO"` or `"USp"`).
 
 ```python
@@ -500,13 +506,13 @@ class mqtools.OrthosymplecticQuotientSubtraction(
 )
 ```
 
-Subclass of [`BaseQuotientSubtraction`](#mqtools.BaseQuotientSubtraction) implementing hyperkähler quotient quiver subtractions ($\mathrm{SU}(2)$, $\mathrm{SU}(3)$, $G_2$, $\mathrm{SO}(7)$) along balanced alternating $\mathrm{SO}/\mathrm{USp}$ external legs of orthosymplectic magnetic quivers.
+`OrthosymplecticQuotientSubtraction` subclasses [`BaseQuotientSubtraction`](#mqtools.BaseQuotientSubtraction) to perform hyperkähler quotient quiver subtractions ($\mathrm{SU}(2)$, $\mathrm{SU}(3)$, $G_2$, and $\mathrm{SO}(7)$) along balanced alternating $\mathrm{SO}/\mathrm{USp}$ external legs of orthosymplectic magnetic quivers.
 
 #### Parameters
 
 - **`quiver`** ([`Quiver`](quiver.md#mqtools.Quiver)): Parent orthosymplectic magnetic quiver (`graph_type == "OS"`).
-- **`rebalancing_mode`** (`str`, default `"unitary"`): Rebalancing mode.
-- **`warn`** (`bool`, default `True`): Whether to emit diagnostic warnings.
+- **`rebalancing_mode`** (`str`, default `"unitary"`): Rebalancing convention.
+- **`warn`** (`bool`, default `True`): If `True`, issues warnings during quotient rebalancing.
 
 ```python
 import mqtools as mq
@@ -527,7 +533,7 @@ print(matches.transitions, "parent_CB:", q_os.dim_cb, "child_CB:", res.dim_cb)
 
 ---
 
-## 3. Top-Level Functional Dispatchers
+## 3. Top-Level Subtraction, Deformation & Quotient Functions
 
 <a id="mqtools.available_subtractions"></a>
 ### `available_subtractions`
@@ -546,22 +552,22 @@ mqtools.available_subtractions(
 ) -> SubtractionMatchList
 ```
 
-Return all valid affine Kraft--Procesi Coulomb-branch subtractions on `quiver` as a [`SubtractionMatchList`](#mqtools.SubtractionMatchList).
+`available_subtractions` returns all admissible affine Kraft--Procesi Coulomb-branch subtractions on `quiver` as a [`SubtractionMatchList`](#mqtools.SubtractionMatchList).
 
 #### Parameters
 
-- **`quiver`** (`Quiver | str`): Parent [`Quiver`](quiver.md#mqtools.Quiver) (framed unitary quivers are unframed automatically via Crawley--Boevey) or linear quiver string.
+- **`quiver`** (`Quiver | str`): Parent [`Quiver`](quiver.md#mqtools.Quiver) (framed unitary quivers are unframed first by the Crawley--Boevey rule) or linear quiver string.
 - **`rank_limit`** (`int | None`, default `None`): Maximum Cartan rank of affine templates (`max(10, quiver.n)` when `None`).
-- **`algebra`** (`str | list[str] | None`, default `None`): Optional Cartan family or slice filter (such as `"A"`, `"E"`, or `"E6^(1)"`).
-- **`keep_connected`** (`bool`, default `False`): If `True`, retain only transitions whose residual quiver is connected.
-- **`templates`** (`Any`, default `None`): Optional custom template `Quiver` or list of `(name, Quiver)` pairs.
-- **`include_kleinian`** (`bool`, default `False`): If `True`, include two-node multi-edge Kleinian slices $A_{k-1}$ ($\mathrm{U}(1) \stackrel{k}{=}\!=\!=\! \mathrm{U}(1)$ for $k \ge 3$).
-- **`allow_bad_quivers`** (`bool`, default `False`): If `False`, reject transitions on or into `"Bad"` quivers.
-- **`warn`** (`bool`, default `True`): Whether to emit diagnostic [`MqtoolsWarning`](core.md#mqtools.MqtoolsWarning) notices.
+- **`algebra`** (`str | list[str] | None`, default `None`): Cartan family or slice name to match (such as `"A"`, `"E"`, or `"E6^(1)"`), or `None` for all families.
+- **`keep_connected`** (`bool`, default `False`): If `True`, keeps only transitions whose residual quiver is connected.
+- **`templates`** (`Any`, default `None`): User-provided template `Quiver` or list of `(name, Quiver)` pairs, or `None`.
+- **`include_kleinian`** (`bool`, default `False`): If `True`, includes two-node multi-edge Kleinian slices $A_{k-1}$ ($\mathrm{U}(1) \stackrel{k}{=}\!=\!=\! \mathrm{U}(1)$ for $k \ge 3$).
+- **`allow_bad_quivers`** (`bool`, default `False`): If `False`, rejects transitions starting from or producing `"Bad"` quivers.
+- **`warn`** (`bool`, default `True`): If `True`, issues [`MqtoolsWarning`](core.md#mqtools.MqtoolsWarning) notices.
 
 #### Returns
 
-- **[`SubtractionMatchList`](#mqtools.SubtractionMatchList)**: Valid affine Kraft--Procesi transitions.
+- **[`SubtractionMatchList`](#mqtools.SubtractionMatchList)**: Admissible affine Kraft--Procesi transitions.
 
 ```python
 import mqtools as mq
@@ -597,25 +603,25 @@ mqtools.subtract_quiver(
 ) -> Quiver | list[tuple[str, Quiver]]
 ```
 
-Execute a single targeted affine Kraft--Procesi subtraction on `quiver` (returning the rebalanced daughter [`Quiver`](quiver.md#mqtools.Quiver)), or enumerate all `(slice_name, child_quiver)` pairs when `target=None`.
+`subtract_quiver` performs a single affine Kraft--Procesi subtraction on `quiver` and returns the rebalanced child [`Quiver`](quiver.md#mqtools.Quiver), or lists all `(slice_name, child_quiver)` pairs when `target=None`.
 
 #### Parameters
 
-- **`quiver`** (`Quiver | str`): Parent [`Quiver`](quiver.md#mqtools.Quiver) (framed unitary quivers are unframed via Crawley--Boevey) or linear quiver string.
+- **`quiver`** (`Quiver | str`): Parent [`Quiver`](quiver.md#mqtools.Quiver) (framed unitary quivers are unframed by the Crawley--Boevey rule) or linear quiver string.
 - **`target`** (`str | int | Quiver | SubtractionMatch | dict | None`, default `None`): Slice name (such as `"A3^(1)"` or `"E6"`), match index, template `Quiver`, mapping `dict`, or `SubtractionMatch`.
 - **`rank_limit`** (`int | None`, default `None`): Maximum Cartan rank of affine templates.
-- **`algebra`** (`str | list[str] | None`, default `None`): Optional Cartan family filter when `target` is `None`.
-- **`keep_connected`** (`bool`, default `False`): If `True`, retain only connected daughter quivers.
-- **`template`** (`Quiver | None`, default `None`): Explicit template quiver when `target` is a node mapping or `SubQuiver`.
-- **`mapping`** (`dict[int, int] | None`, default `None`): Explicit node bijection `{q_idx: t_idx}` when `target` is a template `Quiver`.
-- **`templates`** (`Any`, default `None`): Custom template catalog when `target` is `None`.
-- **`include_kleinian`** (`bool`, default `False`): Whether to include two-node multi-edge Kleinian slices $A_{k-1}$.
-- **`allow_bad_quivers`** (`bool`, default `False`): Whether to permit `"Bad"` parent or daughter quivers.
-- **`warn`** (`bool`, default `True`): Whether to emit diagnostic warnings.
+- **`algebra`** (`str | list[str] | None`, default `None`): Cartan family restriction when `target` is `None`.
+- **`keep_connected`** (`bool`, default `False`): If `True`, keeps only connected child quivers.
+- **`template`** (`Quiver | None`, default `None`): Template quiver used when `target` is a node mapping or `SubQuiver`.
+- **`mapping`** (`dict[int, int] | None`, default `None`): Node bijection `{q_idx: t_idx}` used when `target` is a template `Quiver`.
+- **`templates`** (`Any`, default `None`): User-provided template list when `target` is `None`.
+- **`include_kleinian`** (`bool`, default `False`): If `True`, includes two-node multi-edge Kleinian slices $A_{k-1}$.
+- **`allow_bad_quivers`** (`bool`, default `False`): If `True`, allows `"Bad"` parent or child quivers.
+- **`warn`** (`bool`, default `True`): If `True`, issues warnings during subtraction.
 
 #### Returns
 
-- **`Quiver | list[tuple[str, Quiver]]`**: Rebalanced daughter `Quiver` when `target` is specified, or list of `(slice_name, child_quiver)` pairs when `target` is `None`.
+- **`Quiver | list[tuple[str, Quiver]]`**: Rebalanced child `Quiver` when `target` is given, or list of `(slice_name, child_quiver)` pairs when `target` is `None`.
 
 ```python
 import mqtools as mq
@@ -654,28 +660,28 @@ mqtools.available_deformations(
 ) -> SubtractionMatchList
 ```
 
-Enumerate all valid Higgs-branch-preserving ($\Delta\dim_{\mathbb{H}}\mathcal{M}_H = 0$ when `check_hb=True`) scaled finite and affine Dynkin deformations on `quiver`.
+`available_deformations` finds all scaled finite and affine Dynkin deformations of `quiver` that preserve the Higgs branch dimension ($\Delta\dim_{\mathbb{H}}\mathcal{M}_H = 0$ when `check_hb=True`).
 
 #### Parameters
 
 - **`quiver`** (`Quiver | str`): Parent [`Quiver`](quiver.md#mqtools.Quiver) or linear quiver string.
-- **`multiplicity`** (`int | None`, default `None`): Fixed rank multiplier $m \ge 1$ (`None` sweeps all admissible $m$).
+- **`multiplicity`** (`int | None`, default `None`): Fixed rank multiplier $m \ge 1$; when `None`, scans all admissible multipliers $m$.
 - **`rank_limit`** (`int | None`, default `None`): Maximum Dynkin template rank (`max(10, quiver.n)` when `None`).
-- **`algebra`** (`str | list[str] | None`, default `None`): Optional Cartan family or slice filter.
-- **`keep_connected`** (`bool`, default `False`): If `True`, retain only connected daughter quivers.
-- **`include_affine`** (`bool`, default `True`): Whether to include affine Dynkin templates alongside finite FI templates.
-- **`check_hb`** (`bool`, default `True`): Enforce $\dim_{\mathbb{H}}\mathcal{M}_H(\mathsf{Q}') = \dim_{\mathbb{H}}\mathcal{M}_H(\mathsf{Q})$.
-- **`templates`** (`Any`, default `None`): Optional custom template `Quiver` or `(name, Quiver)` list.
-- **`fi_only`** (`bool`, default `False`): If `True`, restrict built-in templates to finite (non-good) FI templates.
-- **`freeze_rebalancing`** (`bool`, default `False`): If `True`, freeze nodes carrying `is_rebalancing=True`.
-- **`allow_bad_quivers`** (`bool`, default `False`): When `check_hb=True`, whether to process `"Bad"` parent quivers.
-- **`allow_bad_leaves`** (`bool`, default `False`): When `check_hb=True`, whether to retain `"Bad"` daughter quivers.
+- **`algebra`** (`str | list[str] | None`, default `None`): Cartan family or slice name restriction, or `None`.
+- **`keep_connected`** (`bool`, default `False`): If `True`, keeps only connected child quivers.
+- **`include_affine`** (`bool`, default `True`): If `True`, includes affine Dynkin templates together with finite FI templates.
+- **`check_hb`** (`bool`, default `True`): Requires $\dim_{\mathbb{H}}\mathcal{M}_H(\mathsf{Q}') = \dim_{\mathbb{H}}\mathcal{M}_H(\mathsf{Q})$.
+- **`templates`** (`Any`, default `None`): User-provided template `Quiver` or `(name, Quiver)` list, or `None`.
+- **`fi_only`** (`bool`, default `False`): If `True`, restricts built-in templates to finite (non-good) FI templates.
+- **`freeze_rebalancing`** (`bool`, default `False`): If `True`, freezes nodes marked with `is_rebalancing=True`.
+- **`allow_bad_quivers`** (`bool`, default `False`): When `check_hb=True`, allows `"Bad"` parent quivers if `True`.
+- **`allow_bad_leaves`** (`bool`, default `False`): When `check_hb=True`, keeps `"Bad"` child quivers if `True`.
 - **`unit_ranks`** (`bool | str`, default `False`): Finite non-$A$ Dynkin rank convention (`False` for dual Kac comarks, `True` for unit ranks, `"both"` for their union).
-- **`warn`** (`bool`, default `True`): Whether to emit diagnostic [`MqtoolsWarning`](core.md#mqtools.MqtoolsWarning) notices.
+- **`warn`** (`bool`, default `True`): If `True`, issues [`MqtoolsWarning`](core.md#mqtools.MqtoolsWarning) notices.
 
 #### Returns
 
-- **[`SubtractionMatchList`](#mqtools.SubtractionMatchList)**: 5-tuple deformation matches `(name, subquiver, template, multiplicity, result)`.
+- **[`SubtractionMatchList`](#mqtools.SubtractionMatchList)**: Five-tuple deformation matches `(name, subquiver, template, multiplicity, result)`.
 
 ```python
 import mqtools as mq
@@ -719,23 +725,23 @@ mqtools.deform_quiver(
 ) -> Quiver | list[Quiver] | None | list[tuple[str, int, Quiver]]
 ```
 
-Apply a targeted scaled Dynkin deformation or multi-node Fayet--Iliopoulos flow (`fi_nodes`) to `quiver`, or list all `(algebra_name, multiplicity, deformed_quiver)` triples when both `target` and `fi_nodes` are `None`.
+`deform_quiver` applies a scaled Dynkin deformation or a multi-node Fayet--Iliopoulos flow (`fi_nodes`) to `quiver`; when both `target` and `fi_nodes` are `None`, it returns all `(algebra_name, multiplicity, deformed_quiver)` triples.
 
 #### Parameters
 
 - **`quiver`** (`Quiver | str`): Parent [`Quiver`](quiver.md#mqtools.Quiver) or linear quiver string.
-- **`target`** (`str | int | Quiver | SubtractionMatch | dict | None`, default `None`): Target deformation slice name (such as `"A3"` or `"D4^(1)"`), match index, template `Quiver`, node mapping, or `SubtractionMatch`.
-- **`multiplicity`** (`int | None`, default `None`): Optional fixed multiplier $m \ge 1$.
-- **`rank_limit`**, **`algebra`**, **`keep_connected`**, **`include_affine`**, **`check_hb`**, **`templates`**, **`fi_only`**, **`freeze_rebalancing`**, **`allow_bad_quivers`**, **`allow_bad_leaves`**, **`unit_ranks`**: Same search and validation controls as [`available_deformations`](#mqtools.available_deformations).
-- **`template`** (`Quiver | None`, default `None`): Explicit template quiver when `target` is a mapping `dict` or `SubQuiver`.
-- **`mapping`** (`dict[int, int] | None`, default `None`): Explicit node bijection `{q_idx: t_idx}` when `target` is a template `Quiver`.
-- **`fi_nodes`** (`Sequence[int] | Mapping[int, int] | None`, default `None`): Two or more active unitary gauge node indices, or a `{node_idx: zeta_i}` dictionary obeying $\sum_i N_i \zeta_i = 0$.
-- **`return_all`** (`bool`, default `False`): When `fi_nodes` is supplied, return `list[Quiver]` of all non-isomorphic extremal FI branches.
-- **`warn`** (`bool`, default `True`): Whether to emit diagnostic warnings.
+- **`target`** (`str | int | Quiver | SubtractionMatch | dict | None`, default `None`): Deformation slice name (such as `"A3"` or `"D4^(1)"`), match index, template `Quiver`, node mapping, or `SubtractionMatch`.
+- **`multiplicity`** (`int | None`, default `None`): Fixed rank multiplier $m \ge 1$, or `None`.
+- **`rank_limit`**, **`algebra`**, **`keep_connected`**, **`include_affine`**, **`check_hb`**, **`templates`**, **`fi_only`**, **`freeze_rebalancing`**, **`allow_bad_quivers`**, **`allow_bad_leaves`**, **`unit_ranks`**: Same search and consistency options as [`available_deformations`](#mqtools.available_deformations).
+- **`template`** (`Quiver | None`, default `None`): Template quiver used when `target` is a mapping `dict` or `SubQuiver`.
+- **`mapping`** (`dict[int, int] | None`, default `None`): Node bijection `{q_idx: t_idx}` used when `target` is a template `Quiver`.
+- **`fi_nodes`** (`Sequence[int] | Mapping[int, int] | None`, default `None`): Two or more active unitary gauge node indices, or a `{node_idx: zeta_i}` dictionary satisfying $\sum_i N_i \zeta_i = 0$.
+- **`return_all`** (`bool`, default `False`): When `fi_nodes` is given, returns `list[Quiver]` containing all non-isomorphic extremal FI branches.
+- **`warn`** (`bool`, default `True`): If `True`, issues warnings during deformation.
 
 #### Returns
 
-- **`Quiver | list[Quiver] | None | list[tuple[str, int, Quiver]]`**: Deformed `Quiver` (or `list[Quiver]` when `return_all=True`) for a single target/FI flow, or list of `(name, multiplicity, quiver)` triples when enumerating all deformations.
+- **`Quiver | list[Quiver] | None | list[tuple[str, int, Quiver]]`**: Deformed `Quiver` (or `list[Quiver]` when `return_all=True`) for a single target or FI flow, or list of `(name, multiplicity, quiver)` triples when listing all deformations.
 
 ```python
 import mqtools as mq
@@ -772,20 +778,20 @@ mqtools.available_quotients(
 ) -> SubtractionMatchList
 ```
 
-Enumerate all valid hyperkähler quotient subtractions on `quiver`, dispatching to [`OrthosymplecticQuotientSubtraction`](#mqtools.OrthosymplecticQuotientSubtraction) on orthosymplectic quivers and to [`UnitaryQuotientSubtraction`](#mqtools.UnitaryQuotientSubtraction) plus [`ClassicalQuotientSubtraction`](#mqtools.ClassicalQuotientSubtraction) on unitary quivers.
+`available_quotients` finds all admissible hyperkähler quotient subtractions on `quiver`, routing orthosymplectic quivers to [`OrthosymplecticQuotientSubtraction`](#mqtools.OrthosymplecticQuotientSubtraction) and unitary quivers to [`UnitaryQuotientSubtraction`](#mqtools.UnitaryQuotientSubtraction) together with [`ClassicalQuotientSubtraction`](#mqtools.ClassicalQuotientSubtraction).
 
 #### Parameters
 
 - **`quiver`** (`Quiver | str`): Parent [`Quiver`](quiver.md#mqtools.Quiver) or linear quiver string.
-- **`templates`** (`Any`, default `None`): Optional quotient group label (`"SU(2)"`, `"SO(3)"`, `"USp(2)"`), list of labels, template `Quiver`, or `(name, Quiver)` pairs.
+- **`templates`** (`Any`, default `None`): Quotient group label (`"SU(2)"`, `"SO(3)"`, `"USp(2)"`), list of labels, template `Quiver`, or `(name, Quiver)` pairs, or `None`.
 - **`rank_limit`** (`int`, default `10`): Maximum template rank when `templates` is `None`.
-- **`keep_connected`** (`bool`, default `False`): If `True`, retain only connected quotient results.
-- **`algebra`** (`str | list[str] | None`, default `None`): Optional family filter (`"SU"`, `"SO"`, `"USp"`, or a list thereof).
-- **`warn`** (`bool`, default `True`): Whether to emit diagnostic [`MqtoolsWarning`](core.md#mqtools.MqtoolsWarning) notices.
+- **`keep_connected`** (`bool`, default `False`): If `True`, keeps only connected quotient results.
+- **`algebra`** (`str | list[str] | None`, default `None`): Quotient family restriction (`"SU"`, `"SO"`, `"USp"`, or a list thereof), or `None`.
+- **`warn`** (`bool`, default `True`): If `True`, issues [`MqtoolsWarning`](core.md#mqtools.MqtoolsWarning) notices.
 
 #### Returns
 
-- **[`SubtractionMatchList`](#mqtools.SubtractionMatchList)**: Valid hyperkähler quotient matches.
+- **[`SubtractionMatchList`](#mqtools.SubtractionMatchList)**: Admissible hyperkähler quotient matches.
 
 ```python
 import mqtools as mq
@@ -819,23 +825,23 @@ mqtools.quotient_subtract(
 ) -> Quiver | list[Quiver] | list[tuple[str, Quiver]]
 ```
 
-Execute a hyperkähler quotient quiver subtraction on `quiver`, enforcing the External Leg, Junction, and Union Rules (packing multi-cone junction intersections into a disjoint-union [`Quiver`](quiver.md#mqtools.Quiver) unless `return_all=True`).
+`quotient_subtract` performs a hyperkähler quotient quiver subtraction on `quiver` subject to the External Leg, Junction, and Union Rules, combining multi-cone junction intersections into a disjoint-union [`Quiver`](quiver.md#mqtools.Quiver) unless `return_all=True`.
 
 #### Parameters
 
 - **`quiver`** (`Quiver | str`): Parent [`Quiver`](quiver.md#mqtools.Quiver) or linear quiver string.
 - **`templates`** (`Any`, default `None`): Quotient group name (such as `"SU(2)"` or `"SO(3)"`), match index, `SubtractionMatch`, template `Quiver`, or `(name, Quiver)` list.
 - **`rank_limit`** (`int`, default `10`): Maximum template rank when `templates` and `target` are `None`.
-- **`keep_connected`** (`bool`, default `False`): If `True`, retain only connected daughter quivers.
-- **`target`** (`Any`, default `None`): Explicit single-step target selector when `templates` provides a custom catalog.
-- **`algebra`** (`str | list[str] | None`, default `None`): Optional quotient family filter (`"SU"`, `"SO"`, `"USp"`).
-- **`mapping`** (`dict[int, int] | None`, default `None`): Explicit node bijection when subtracting a standalone template `Quiver`.
-- **`return_all`** (`bool`, default `False`): For a single target, return `list[Quiver]` of individual branch cones instead of packing into a disjoint union.
-- **`warn`** (`bool`, default `True`): Whether to emit diagnostic warnings.
+- **`keep_connected`** (`bool`, default `False`): If `True`, keeps only connected child quivers.
+- **`target`** (`Any`, default `None`): Single-step target selector when `templates` gives a user-defined template list.
+- **`algebra`** (`str | list[str] | None`, default `None`): Quotient family restriction (`"SU"`, `"SO"`, `"USp"`), or `None`.
+- **`mapping`** (`dict[int, int] | None`, default `None`): Node bijection used when subtracting a standalone template `Quiver`.
+- **`return_all`** (`bool`, default `False`): For a single target, returns `list[Quiver]` of individual branch cones instead of combining them into a disjoint union.
+- **`warn`** (`bool`, default `True`): If `True`, issues warnings during quotient subtraction.
 
 #### Returns
 
-- **`Quiver | list[Quiver] | list[tuple[str, Quiver]]`**: Quotiented `Quiver` (or `list[Quiver]` when `return_all=True`) for a single target, or list of `(quotient_name, child_quiver)` pairs when enumerating all quotients.
+- **`Quiver | list[Quiver] | list[tuple[str, Quiver]]`**: Quotiented `Quiver` (or `list[Quiver]` when `return_all=True`) for a single target, or list of `(quotient_name, child_quiver)` pairs when listing all quotients.
 
 ```python
 import mqtools as mq

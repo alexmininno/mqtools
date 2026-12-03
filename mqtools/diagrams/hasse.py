@@ -129,7 +129,7 @@ class HasseDiagram(BaseDiagram):
         include_kleinian: bool | None = None,
         allow_bad_quivers: bool = False,
     ) -> HasseDiagram:
-        """Recursively build the Hasse diagram via quiver subtraction.
+        """Build the Coulomb-branch Hasse diagram by quiver subtraction.
 
         Starts from the prepared parent quiver at the UV root (`Q0`) and
         recursively enumerates valid Kraft--Procesi subtractions (solid edges)
@@ -418,7 +418,7 @@ class HasseDiagram(BaseDiagram):
         return self
 
     def plot(self, **kwargs: Any) -> Any:
-        """Render the topological structure of the computed Hasse diagram.
+        """Plot the topological structure of the computed Hasse diagram.
 
         Args:
             **kwargs (Any): Keyword arguments forwarded to `BaseDiagram.plot`
@@ -444,7 +444,7 @@ class HasseDiagram(BaseDiagram):
         save_to: str | None = None,
         **kwargs: Any,
     ) -> Any:
-        """Render one or more maximal spines extracted from this Hasse diagram.
+        """Plot one or more maximal spines extracted from this Hasse diagram.
 
         Fluent wrapper around `interactive_spine_plot`.
 

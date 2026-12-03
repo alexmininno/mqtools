@@ -2287,7 +2287,7 @@ class CoreQuiver:
 
     @property
     def hyperedges(self) -> list[dict[str, Any]]:
-        """Return the list of canonical multi-node hyperedge specifications.
+        """Return the list of standard multi-node hyperedge specifications.
 
         Returns:
             list[dict[str, Any]]: List of hyperedge dictionaries with keys
@@ -2573,7 +2573,7 @@ class CoreQuiver:
         return adj
 
     def get_adj_matrix(self) -> list[list[float]]:
-        """Return the legacy adjacency matrix with `np.inf` for absent edges.
+        """Return the original adjacency matrix (`np.inf` for absent edges).
 
         Returns:
             list[list[float]]: 2D list representing the adjacency matrix.

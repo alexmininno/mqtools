@@ -44,7 +44,7 @@ def hasse_diagram(
     build: bool = True,
     **kwargs: Any,
 ) -> HasseDiagram:
-    """Construct (and optionally build) the Coulomb-branch Hasse diagram.
+    """Construct and build the Coulomb-branch Hasse diagram.
 
     Functional counterpart to `quiver.hasse_diagram(...)`. Accepts both
     `Quiver` instances and linear quiver specification strings.
@@ -74,7 +74,7 @@ def deformer_diagram(
     build: bool = True,
     **kwargs: Any,
 ) -> DeformerDiagram:
-    """Construct (and optionally build) the quiver deformation diagram.
+    """Construct and build the quiver deformation diagram.
 
     Functional counterpart to `quiver.deformer_diagram(...)`. Maps the
     directed state-space graph of connected `"Good"` daughter quivers reachable

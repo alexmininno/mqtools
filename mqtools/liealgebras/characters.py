@@ -1792,7 +1792,7 @@ class AlgebraMatch(dict):
 
     @property
     def algebra(self) -> str:
-        """Returns the identified canonical parent/true Lie algebra string.
+        """Return the identified parent Lie algebra string.
 
         Returns:
             str: Canonical Lie algebra string.
@@ -2010,7 +2010,7 @@ class AlgebraMatch(dict):
     decompose_characters = decompose
 
     def to_hwg(self, series: object = None, **kwargs: object) -> object:
-        """Rewrites `series` in the identified basis and evaluates its HWG.
+        """Rewrite `series` in the identified basis and compute its HWG.
 
         Args:
             series (object, optional): Symbolic expression or `SeriesResult` to

@@ -1,23 +1,24 @@
-"""Tutorial 02: Quiver topology, balance diagnostics, and automorphisms."""
+"""Tutorial 02: Quiver topology, balance checks, and automorphisms."""
 
 # %% [markdown]
-# # Tutorial 02: Quiver Topology, Balance Diagnostics, and Automorphisms
+# # Tutorial 02: Quiver Topology, Balance Checks, and Automorphisms
 #
-# For a 3d $\mathcal{N}=4$ quiver gauge theory $\mathcal{Q}$, local matter
-# counts at each gauge node determine the Gaiotto--Witten balance class
-# (`Good`, `Ugly`, or `Bad`), while the global graph governs the Coulomb and
-# Higgs branch dimensions, star or affine Dynkin recognition, connected
-# components, Weisfeiler--Lehman isomorphism hashes, and discrete graph
-# automorphisms $\mathrm{Aut}(\mathcal{Q})$. Every diagnostic is exposed as a
-# `Quiver` property, a `Quiver` method, and a top-level `mqtools` function.
+# In a 3d $\mathcal{N}=4$ quiver gauge theory $\mathcal{Q}$, the matter
+# content coupled to each gauge node determines its Gaiotto--Witten balance
+# class (`Good`, `Ugly`, or `Bad`). At the same time, the global graph fixes
+# the Coulomb and Higgs branch dimensions, star or affine Dynkin topology,
+# connected components, Weisfeiler--Lehman hashes, and discrete graph
+# automorphisms $\mathrm{Aut}(\mathcal{Q})$. In this tutorial, we examine each
+# of these properties and show how `mqtools` provides them both on `Quiver`
+# objects and as top-level functions.
 #
-# ## 1. Node Excess and Gaiotto--Witten Balance Across Gauge Algebras
+# ## 1. Node Excess and Gaiotto--Witten Balance for Classical Gauge Algebras
 #
 # Let $N_i$ denote the fundamental defining dimension of vertex $i$ (with
 # $N_i = 2 r_i$ for $\mathfrak{usp}(2r_i)$) and $N_{f,i}$ the effective number
 # of full fundamental hypermultiplets coupled to gauge node $i$ ($N_{f,i} =
-# n_{\text{half}, i} / 2$ for $\mathfrak{so}/\mathfrak{usp}$ nodes). The
-# Gaiotto--Witten node excess $e_i$ reads
+# n_{\text{half}, i} / 2$ for $\mathfrak{so}$ and $\mathfrak{usp}$ nodes). The
+# Gaiotto--Witten node excess $e_i$ takes the following form:
 # $$
 # e_i = \begin{cases}
 # N_{f,i} - 2 N_i \,, & \mathfrak{g}_i = \mathfrak{u}(N_i) \,, \\[3pt]
@@ -27,9 +28,9 @@
 # \end{cases}
 # \tag{1}
 # $$
-# When every gauge node has $e_i \ge 0$ and no monopole hits $2\Delta = 1$,
-# `classify_quiver(q)` and `q.status` classify the theory as `Good` ($e_i = 0$
-# balanced, $e_i > 0$ overbalanced).
+# When every gauge node satisfies $e_i \ge 0$ and no monopole operator reaches
+# $2\Delta = 1$, `classify_quiver(q)` and `q.status` classify the theory as
+# `Good` ($e_i = 0$ balanced, $e_i > 0$ overbalanced).
 
 # %%
 import warnings
@@ -72,15 +73,17 @@ plot_quivers(
 q_su3_sqcd  # noqa: B018
 
 # %% [markdown]
-# ## 2. Rank Mutations Across Good, Ugly, and Bad Regimes
+# ## 2. Transitions Between Good, Ugly, and Bad Regimes
 #
-# Decreasing the flavor rank $N_f$ on $\mathfrak{u}(1) - \mathfrak{u}(2) -
-# [\mathfrak{u}(N_f)]$ drives node $1$ from $e_1 = 0$ (`Good` at $N_f = 3$) to
-# $e_1 = -1$ (`Ugly` at $N_f = 2$, where a monopole saturates $\Delta = 1/2$
-# and decouples as a free twisted hypermultiplet) and $e_1 = -2$ (`Bad` at
-# $N_f = 1$, violating $\Delta \ge 1/2$). `validate_excess(q, strict=False)`
-# returns a boolean balance check, whereas `strict=True` raises a `ValueError`
-# naming all underbalanced gauge vertices.
+# Let us consider how varying the flavor rank $N_f$ on $\mathfrak{u}(1) -
+# \mathfrak{u}(2) - [\mathfrak{u}(N_f)]$ changes the balance class. Lowering
+# $N_f$ drives node $1$ from $e_1 = 0$ (`Good` at $N_f = 3$) to $e_1 = -1$
+# (`Ugly` at $N_f = 2$, where a monopole saturates $\Delta = 1/2$ and decouples
+# as a free twisted hypermultiplet), and then to $e_1 = -2$ (`Bad` at
+# $N_f = 1$, violating $\Delta \ge 1/2$). In `mqtools`,
+# `validate_excess(q, strict=False)` returns a boolean check on node excesses,
+# whereas `strict=True` raises a `ValueError` listing all underbalanced gauge
+# vertices.
 
 # %%
 q_var = Quiver("1 - 2 - [3]")
@@ -112,25 +115,26 @@ q_var  # noqa: B018
 # %% [markdown]
 # ## 3. Neutral $\mathfrak{u}(1)$ Self-Loops and Collective Monopoles
 #
-# Three physical effects refine single-node excess counting:
+# Three physical effects go beyond naive single-node excess counting:
 # 1. **Neutral abelian adjoints**: On an abelian $\mathfrak{u}(1)$ gauge node,
-#    an adjoint self-loop has charge $0$ and adds nothing to $N_{f,i}$, so
-#    unframed `(1)@` has $e_0 = -2$ (`Bad`) and `[1] - (1)@` has $e_1 = -1$
+#    an adjoint self-loop has charge $0$ and does not contribute to $N_{f,i}$,
+#    so `(1)@` has $e_0 = -2$ (`Bad`) while `[1] - (1)@` has $e_1 = -1$
 #    (`Ugly`).
 # 2. **Collective unitary block monopoles ($2\Delta = 1$ vs. $2\Delta = 0$)**:
-#    When $e_i \ge 0$ at every node, a single-entry monopole on `[1] - (2)@`
-#    ($e_1 = +1$) or a Kac-comark monopole on the $1$-instanton $\mathrm{SU}(3)$
-#    necklace hits $2\Delta = 1$ (`Ugly`). On unframed $E_6^{(1)}$ ($k = 1$),
-#    the $2\Delta = 0$ comark shift coincides with the decoupled $\mathrm{U}(1)$
-#    so $c_0 = 1$; on $k \cdot E_6^{(1)}$ ($k \ge 2$), node balance keeps
-#    `classify_quiver` at `Good` ($e_i = 0$, flagged by `is_scaled_affine`),
-#    while proper block monopoles hit $2\Delta = 0$ (`c_0 > 1` in `coulomb_hs`).
-# 3. **Non-alternating orthosymplectic diagonal monopoles**: On
-#    Gaiotto--Witten's balanced chain
-#    `[SO(2)] - (USp(2)) =2= (USp(2)) - [SO(2)]` (`arXiv:0807.3720`,
-#    Section 5.2), both $\mathrm{USp}(2)$ nodes have $e_i = 0$, yet the
-#    diagonal flux $(1, 1)$ has $\Delta(1, 1) = 0$ (`Bad`), whereas raising the
-#    central multiplicity to `=4=` keeps $\Delta > 1/2$ (`Good`).
+#    Even when $e_i \ge 0$ at every node, a single-entry monopole on
+#    `[1] - (2)@` ($e_1 = +1$) or a Kac-comark monopole on the $1$-instanton
+#    $\mathrm{SU}(3)$ necklace reaches $2\Delta = 1$ (`Ugly`). For $E_6^{(1)}$
+#    ($k = 1$), the $2\Delta = 0$ comark shift coincides with the decoupled
+#    $\mathrm{U}(1)$ so $c_0 = 1$, whereas for $k \cdot E_6^{(1)}$ ($k \ge 2$)
+#    `classify_quiver` reports `Good` ($e_i = 0$, detected by
+#    `is_scaled_affine`) while non-trivial block monopoles give $2\Delta = 0$
+#    (`c_0 > 1` in `coulomb_hs`).
+# 3. **Non-alternating orthosymplectic diagonal monopoles**: On the balanced
+#    Gaiotto--Witten chain `[SO(2)] - (USp(2)) =2= (USp(2)) - [SO(2)]`
+#    (`arXiv:0807.3720`, Section 5.2), both $\mathrm{USp}(2)$ nodes have
+#    $e_i = 0$, yet the diagonal flux $(1, 1)$ gives $\Delta(1, 1) = 0$
+#    (`Bad`); increasing the central multiplicity to `=4=` restores
+#    $\Delta > 1/2$ (`Good`).
 
 # %%
 q_u1_loop_bad = Quiver("(1)@")
@@ -171,25 +175,25 @@ q_su3_inst1  # noqa: B018
 # ## 4. Quaternionic Coulomb and Higgs Branch Dimensions
 #
 # At a generic point of the Coulomb branch $\mathcal{M}_C$, the gauge group $G$
-# breaks to $\mathrm{U}(1)^{\mathrm{rank}(G)}$; subtracting
-# $n_{\text{decouple}}$ (one decoupled $\mathfrak{u}(1)$ per unframed
-# cycle-consistent all-$\mathrm{U}(N)$ connected component) gives
+# breaks to $\mathrm{U}(1)^{\mathrm{rank}(G)}$, and subtracting
+# $n_{\text{decouple}}$ (one decoupled $\mathfrak{u}(1)$ per cycle-consistent
+# all-$\mathrm{U}(N)$ connected component without flavor) gives
 # $$
 # \dim_{\mathbb{H}}\mathcal{M}_C(\mathcal{Q})
 # = \sum_{i \in V_G} \mathrm{rank}(\mathfrak{g}_i)
 # - n_{\text{decouple}} \,. \tag{2}
 # $$
-# Under full Higgsing on a Lagrangian quiver, the quaternionic Higgs branch
-# dimension reads
+# Assuming complete Higgsing on a Lagrangian quiver, the quaternionic Higgs
+# branch dimension reads
 # $$
 # \dim_{\mathbb{H}}\mathcal{M}_H(\mathcal{Q})
 # = n_H(\mathcal{Q}) - n_V(\mathcal{Q})
 # + n_{\text{decouple}} + h_{\text{free}} \,, \tag{3}
 # $$
 # where $h_{\text{free}}$ (`q.free_hypers`) counts gauge-neutral free
-# hypermultiplets that add to `q.dim_hb` while leaving `q.dim_cb` unchanged,
-# and `q.dim_cb` and `q.dim_hb` give `@property` integer access matching
-# `mq.dim_cb(q)` and `mq.dim_hb(q)`.
+# hypermultiplets. Note that $h_{\text{free}}$ adds to `q.dim_hb` while leaving
+# `q.dim_cb` unchanged, and both properties match `mq.dim_cb(q)` and
+# `mq.dim_hb(q)`.
 
 # %%
 q_e6_u_framed = q_e6_u.frame(6, inplace=False)
@@ -229,15 +233,15 @@ plot_quivers(
 q_adhm  # noqa: B018
 
 # %% [markdown]
-# ## 5. Non-Lagrangian, Incomplete-Higgsing, and Half-Hypermultiplet Guards
+# ## 5. Non-Lagrangian, Incomplete-Higgsing, and Half-Hypermultiplet Checks
 #
-# Classical $n_H - n_V$ counting fails in three physical regimes:
-# non-Lagrangian non-simply-laced bonds on non-abelian nodes
-# (`USp(4)@ ~2~ U(1)`), incomplete Higgsing where $n_H - n_V < 0$
+# Naive $n_H - n_V$ counting breaks down in three physical situations. These
+# occur for non-Lagrangian non-simply-laced bonds on non-abelian nodes
+# (`USp(4)@ ~2~ U(1)`), incomplete Higgsing with $n_H - n_V < 0$
 # (`SO(3) - USp(2)`), and unpaired half-hypermultiplets between orthogonal
-# representations with Frobenius--Schur indicator $+1$ (`SO(3) - [SO(3)]`). In
-# all three cases, `dim_hb` emits an `MqtoolsWarning` and returns `None`, which
-# can be silenced via `warn=False` or `with mq.mute_warnings():`.
+# representations of Frobenius--Schur indicator $+1$ (`SO(3) - [SO(3)]`). In
+# all three cases, `dim_hb` issues an `MqtoolsWarning` and returns `None`, and
+# one can suppress the warning with `warn=False` or `with mq.mute_warnings():`.
 
 # %%
 q_incomplete = Quiver("SO(3) - USp(2)")
@@ -264,12 +268,13 @@ q_incomplete  # noqa: B018
 # %% [markdown]
 # ## 6. Star-Shaped Quivers, Leg Lengths, and $E_{6,7,8}$ Topologies
 #
-# A connected, unit-weight tree quiver without hyperedges is star-shaped
-# (`is_star_shaped(q)`) when at most one vertex has degree $\deg(v) \ge 3$. On
-# star graphs, `find_center_node(q)` locates the hub (or highest-dimension node
-# on a chain), `get_legs_lengths(q)` returns sorted outward leg lengths, and
-# `is_e_shaped(q, algebra)` checks whether those lengths match finite $E_6$
-# (`[1, 2, 2]`), $E_7$ (`[1, 2, 3]`), or $E_8$ (`[1, 2, 4]`).
+# We now turn to topological classification on tree quivers. A connected,
+# unit-weight tree quiver without hyperedges is star-shaped
+# (`is_star_shaped(q)`) whenever at most one vertex has degree $\deg(v) \ge 3$.
+# On star graphs, `find_center_node(q)` identifies the central hub and
+# `get_legs_lengths(q)` returns the sorted outward leg lengths. From these
+# lengths, `is_e_shaped(q, algebra)` checks whether the graph matches finite
+# $E_6$ (`[1, 2, 2]`), $E_7$ (`[1, 2, 3]`), or $E_8$ (`[1, 2, 4]`).
 
 # %%
 q_e6_fin = Quiver.from_dynkin("E6", affine=False)
@@ -312,13 +317,13 @@ q_e8_fin  # noqa: B018
 # %% [markdown]
 # ## 7. Scaled Affine Recognition and Generating Partitions
 #
-# Unframed unitary quivers with gauge ranks $k \, \delta_i$ ($k \ge 2$) for the
-# Kac marks $\delta_i$ of an affine Dynkin diagram describe $k$ D-branes
-# probing a Kleinian singularity $\mathbb{C}^2 / \Gamma_{\text{ADE}}$ and are
-# detected by `is_scaled_affine(q)`. On any unitary or orthosymplectic star
-# quiver built from $T_{\rho^{(a)}}[G]$ legs, `q.generating_partitions` and
-# `get_generating_partitions(q)` invert the leg rank differences to recover the
-# partitions $\rho^{(a)}$.
+# Flavorless unitary quivers with gauge ranks $k \, \delta_i$ ($k \ge 2$) for
+# the Kac marks $\delta_i$ of an affine Dynkin diagram describe $k$ D-branes
+# probing $\mathbb{C}^2 / \Gamma_{\text{ADE}}$, and `is_scaled_affine(q)`
+# identifies them. On the other hand, for any unitary or orthosymplectic
+# star quiver built from $T_{\rho^{(a)}}[G]$ tails, `q.generating_partitions`
+# and `get_generating_partitions(q)` reconstruct the partitions $\rho^{(a)}$
+# from the rank differences along each leg.
 
 # %%
 q_2e6 = Quiver.affine("E6", k=2)
@@ -349,14 +354,14 @@ plot_quivers(
 q_2e6  # noqa: B018
 
 # %% [markdown]
-# ## 8. Graph Surgery and Connected Components
+# ## 8. Removing Junction Nodes and Connected Components
 #
 # Depleting a junction vertex during quiver subtraction splits a connected
-# graph (`q.ncc == 1`) into disconnected components (`q.ncc > 1`). Zeroing the
-# central $\mathfrak{u}(3)$ hub of $E_6^{(1)}$ and calling `drop_zeros` leaves
-# three disconnected $\mathfrak{u}(2) - \mathfrak{u}(1)$ legs (`ncc = 3`), with
-# `compute_connection(q)` assigning zero-indexed component tags `'0'`, `'1'`,
-# `'2'` to each node's `.cluster` attribute.
+# quiver (`q.ncc == 1`) into disconnected pieces (`q.ncc > 1`). For instance,
+# setting the central $\mathfrak{u}(3)$ node of $E_6^{(1)}$ to zero and using
+# `drop_zeros` leaves three separate $\mathfrak{u}(2) - \mathfrak{u}(1)$ legs
+# with `ncc = 3`. In turn, `compute_connection(q)` assigns component labels
+# `'0'`, `'1'`, and `'2'` to each node's `.cluster` attribute.
 
 # %%
 q_split = q_e6_u.copy()
@@ -384,17 +389,16 @@ q_split  # noqa: B018
 # %% [markdown]
 # ## 9. Weisfeiler--Lehman Hashing, Hyperedges, and Discrete Theta Labels
 #
-# Distinct constructors often number the same physical graph in different
-# orders: `affine_dynkin_quiver("E6")` places $\mathfrak{u}(3)$ at index `2`,
-# whereas `Quiver.star(center=3, ...)` places $\mathfrak{u}(3)$ at index `0`.
-# `q1.equals(q2, up_to_isomorphism=False)` compares vertices index by index,
-# whereas `are_isomorphic(q1, q2)`, `q1.is_isomorphic(q2)`, `get_wl_hash(q)`,
-# and `get_quiver_id(q)` test permutation-invariant graph isomorphism. Both
-# routines encode global forms, `discrete_theta` signs (such as
-# $\mathrm{O}_+(4)$ versus $\mathrm{O}_-(4)$), and multi-node `hyperedges`
-# (which also link all incident vertices inside `compute_connection`), while
-# `include_rebalancing` and `include_free_hypers` control whether rebalancing
-# flags and decoupled `free_hypers` singlets enter the equivalence check.
+# Different constructors often label the vertices of the same quiver in
+# distinct orders: for example, `affine_dynkin_quiver("E6")` places
+# $\mathfrak{u}(3)$ at index `2`, whereas `Quiver.star(center=3, ...)` places
+# it at index `0`. While `q1.equals(q2, up_to_isomorphism=False)` checks
+# vertex-by-vertex equality, `are_isomorphic(q1, q2)` and `get_wl_hash(q)` test
+# equivalence up to node permutations. Both routines distinguish global forms,
+# `discrete_theta` signs (such as $\mathrm{O}_+(4)$ versus $\mathrm{O}_-(4)$),
+# and multi-node `hyperedges`. Optional flags `include_rebalancing` and
+# `include_free_hypers` control whether rebalancing markers and decoupled free
+# hypermultiplets enter the comparison.
 
 # %%
 q_e6_star = Quiver.star(center=3, legs=[[2, 1], [2, 1], [2, 1]])
@@ -452,7 +456,8 @@ q_e6_star  # noqa: B018
 # %% [markdown]
 # ## 10. Graph Automorphism Groups (`SymmetryGroup`)
 #
-# An automorphism of $\mathcal{Q} = (V, E)$ is a vertex permutation $\pi \in
+# Let us now consider the discrete symmetries of a quiver $\mathcal{Q} =
+# (V, E)$. An automorphism of $\mathcal{Q}$ is a vertex permutation $\pi \in
 # \mathrm{Sym}(V)$ preserving algebras, ranks, flavor flags, and all edge
 # multiplicities and charges, i.e.,
 # $$
@@ -462,9 +467,9 @@ q_e6_star  # noqa: B018
 # = (\mathfrak{g}_i, N_i, f_i) \,, \;
 # w_{\pi(i)\pi(j)} = w_{ij} \,\bigr\} \,. \tag{4}
 # $$
-# Calling `q.symmetries` or `get_symmetries(q)` returns a `SymmetryGroup`
-# container exposing `.group_name`, `.order`, `.is_trivial`, `.legs` (permuted
-# node orbits), `.cycle_strings()`, `.to_dicts()`, and an HTML summary table.
+# Both `q.symmetries` and `get_symmetries(q)` return a `SymmetryGroup` object
+# that records the group name, its order, the permuted leg orbits `.legs`,
+# cycle decompositions `.cycle_strings()`, and vertex maps `.to_dicts()`.
 
 # %%
 q_e8_u = Quiver.affine("E8")
@@ -505,14 +510,14 @@ sym_e6  # noqa: B018
 # %% [markdown]
 # ## 11. Subgroup Lattices of $S_3$, $D_4$, and $S_4$ (`SubgroupList`)
 #
-# Discrete gauging (wreathing) of a quiver moduli space acts by any closed
-# subgroup $\Gamma \le \mathrm{Aut}(\mathcal{Q})$. `sym.subgroups()`,
-# `q.get_subgroups()`, and `find_all_subgroups(sym, sym.nodes)` return an
-# order-sorted `SubgroupList` supporting dictionary grouping (`sgs.by_name`)
-# and named selectors. In $\mathrm{Aut}(D_5^{(1)}) \cong D_4$, both Klein
-# four-subgroups (`"klein_double"` and `"klein_fork"`) have index $2$ and are
-# normal (`is_normal_in`), whereas in $\mathrm{Aut}(D_4^{(1)}) \cong S_4$,
-# `"normal_klein"` is normal and `"non_normal_klein"` is non-normal.
+# Discrete gauging (wreathing) of a quiver moduli space can be performed by any
+# subgroup $\Gamma \le \mathrm{Aut}(\mathcal{Q})$. With `sym.subgroups()`,
+# `q.get_subgroups()`, or `find_all_subgroups`, we obtain an order-sorted
+# `SubgroupList` that supports lookup by subgroup name. In
+# $\mathrm{Aut}(D_5^{(1)}) \cong D_4$, both Klein four-subgroups
+# (`"klein_double"` and `"klein_fork"`) have index $2$ and are normal
+# (`is_normal_in`), whereas in $\mathrm{Aut}(D_4^{(1)}) \cong S_4$ only
+# `"normal_klein"` is normal.
 
 # %%
 sgs_e6 = mq.find_all_subgroups(sym_e6, sym_e6.nodes)
@@ -536,10 +541,11 @@ sgs_d4  # noqa: B018
 # %% [markdown]
 # ## 12. Generating Custom Subgroups from Cycles or Node Maps
 #
-# Passing selected permutation generators, either as disjoint cycle tuples or as
-# `{u: pi(u)}` node mappings, to `generate_subgroup(generators, nodes)` closes
-# the generated subgroup inside $\mathrm{Sym}(V)$ and identifies its
-# isomorphism type.
+# One can also build a specific subgroup $\Gamma \le \mathrm{Aut}(\mathcal{Q})$
+# from chosen permutation generators without enumerating the full subgroup
+# lattice. Passing disjoint cycle tuples or `{u: pi(u)}` node dictionaries to
+# `generate_subgroup(generators, nodes)` closes the generated group in
+# $\mathrm{Sym}(V)$ and determines its isomorphism class.
 
 # %%
 z3_cycle_gen = [sgs_e6["Z3"][1]]

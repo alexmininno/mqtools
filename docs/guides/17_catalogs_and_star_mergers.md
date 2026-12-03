@@ -1,12 +1,12 @@
-# 17. Catalogs, Star Mergers & Parallel Pipelines
+# 17. Catalogs, Star Mergers & Parallel Deformation Searches
 
-Large-scale classification of $3\text{d}\ \mathcal{N}=4$ magnetic [`Quiver`](../reference/quiver.md#mqtools.Quiver) families—covering comark-weighted and unit-rank finite Dynkin templates, balanced affine Dynkin and hyperkähler quotient catalogs, Class-$\mathcal{S}$ star mergers together with general star-shaped quivers, McKay connected multigraph databases, and disk-backed breadth-first deformation networks—is provided by `mqtools.generation` and `mqtools.generation_worker` (see [API Reference: Catalogs, Star Mergers & Parallel Pipelines](../reference/generation.md)).
+In this guide, we describe the catalog generators and breadth-first search routines in `mqtools.generation` for classifying large families of $3\text{d}\ \mathcal{N}=4$ magnetic [`Quiver`](../reference/quiver.md#mqtools.Quiver) theories (see [API Reference: Generation & Catalogs](../reference/generation.md)). These modules construct finite, affine, and hyperkähler quotient templates, Class-$\mathcal{S}$ and framed star quivers, general connected multigraphs, and on-disk deformation networks.
 
 ---
 
 ## 1. Finite, Affine & Quotient Quiver Template Catalogs
 
-`mqtools` provides lazy, sliceable catalog containers for the three template families governing Kraft--Procesi subtractions, Fayet--Iliopoulos deformations, and hyperkähler leg quotients, where the Coulomb-branch quaternionic dimension of an unframed vs. framed unitary quiver satisfies
+Let us start with the three template catalogs used in Kraft--Procesi subtractions, Fayet--Iliopoulos deformations, and hyperkähler leg quotients. Each catalog supports lazy indexing and slicing, where the Coulomb-branch quaternionic dimension of an unframed or framed unitary quiver $Q$ satisfies
 
 $$
 \dim_{\mathbb{H}} \mathcal{C}(Q) = \sum_{v \in V_{\text{gauge}}} r_v - \delta_{\text{unframed}} \, . \tag{1}
@@ -14,7 +14,7 @@ $$
 
 ### 1.1 Comark-Weighted Finite Dynkin Catalogs & Unit-Rank Templates (`DynkinDiagram` & `dynkin_quivers`)
 
-[`DynkinDiagram`](../reference/generation.md#mqtools.DynkinDiagram) and [`dynkin_quivers`](../reference/generation.md#mqtools.dynkin_quivers) enumerate finite Dynkin quivers ($A_n \dots G_2$) carrying the dual Kac comarks $a_i^\vee$ obtained by deleting the affine root $\alpha_0$ from balanced $\mathfrak{g}^{(1)}$, filtered by `algebra`, `rank_limit`, `min_cb`, `max_cb`, `min_hb`, and `max_hb` modulo Weisfeiler--Lehman isomorphism, while [`dynkin_quiver`](../reference/core.md#mqtools.dynkin_quiver) constructs individual comark-weighted or `unit_ranks=True` templates.
+[`DynkinDiagram`](../reference/generation.md#mqtools.DynkinDiagram) and [`dynkin_quivers`](../reference/generation.md#mqtools.dynkin_quivers) generate finite Dynkin quivers ($A_n$ through $G_2$) whose gauge ranks equal the dual Kac comarks $a_i^\vee$ obtained by deleting the affine node $\alpha_0$ from $\mathfrak{g}^{(1)}$. One can filter the catalog by Lie algebra family, rank bound, and branch dimensions modulo Weisfeiler--Lehman isomorphism. Individual comark-weighted or unit-rank (`unit_ranks=True`) templates are built with [`dynkin_quiver`](../reference/core.md#mqtools.dynkin_quiver).
 
 ```python
 import mqtools as mq
@@ -42,7 +42,7 @@ Unit-rank D4 template            : {0: 1, 1: 1, 2: 1, 3: 1} | dim_CB = 3
 
 ### 1.2 Affine Dynkin, Quotient & Muted-Warning Catalogs (`affine_dynkin_quivers` & `quotient_quivers`)
 
-[`AffineDynkinQuivers`](../reference/generation.md#mqtools.AffineDynkinQuivers) ([`affine_dynkin_quivers`](../reference/generation.md#mqtools.affine_dynkin_quivers)) generates minimal and scaled untwisted affine Dynkin quivers ($A_n^{(1)} \dots G_2^{(1)}$), whereas [`QuotientQuivers`](../reference/generation.md#mqtools.QuotientQuivers) ([`quotient_quivers`](../reference/generation.md#mqtools.quotient_quivers) and [`quotient_quiver`](../reference/generation.md#mqtools.quotient_quiver)) supplies palindromic unitary $\mathrm{SU}(n)$, classical $\mathrm{USp}(2n)$ / $\mathrm{SO}(m)$, and `orthosymplectic=True` quotient chains. Because non-Lagrangian non-simply-laced affine templates such as $F_4^{(1)}$ and $G_2^{(1)}$ have no quiver-computable Higgs branch (`dim_hb` is `None`), [`mute_warnings`](../reference/core.md#mqtools.mute_warnings) records mixed catalog tables without diagnostic noise.
+[`affine_dynkin_quivers`](../reference/generation.md#mqtools.affine_dynkin_quivers) constructs minimal and integer-scaled untwisted affine Dynkin quivers ($A_n^{(1)}$ through $G_2^{(1)}$). Similarly, [`quotient_quivers`](../reference/generation.md#mqtools.quotient_quivers) and [`quotient_quiver`](../reference/generation.md#mqtools.quotient_quiver) build palindromic unitary $\mathrm{SU}(n)$ as well as classical and orthosymplectic (`orthosymplectic=True`) quotient chains. Since non-simply-laced affine quivers such as $F_4^{(1)}$ and $G_2^{(1)}$ are non-Lagrangian and have no quiver Higgs branch (`dim_hb` is `None`), [`mute_warnings`](../reference/core.md#mqtools.mute_warnings) allows us to tabulate mixed catalogs without issuing warnings.
 
 ```python
 import mqtools as mq
@@ -67,7 +67,7 @@ OS quotients      : ['SU(2)', 'SU(3)', 'G2', 'SO(7)']
 
 ## 2. Class-$\mathcal{S}$ Star Mergers, General Star Quivers & Multigraph Databases
 
-The $3\text{d}$ mirror of a genus-$0$, $k$-punctured Class-$\mathcal{S}$ fixture of type $A_{N-1}$ labeled by partitions $\{\rho^{(1)}, \dots, \rho^{(k)}\}$ ($\rho^{(a)} \vdash N$) is a star-shaped [`Quiver`](../reference/quiver.md#mqtools.Quiver) obtained by gluing $k$ linear tails $T_{\rho^{(a)}}[\mathrm{SU}(N)]$ at a central $\mathrm{U}(N)$ gauge node with Gaiotto--Witten excess
+The $3\text{d}$ mirror of a genus-$0$, $k$-punctured Class-$\mathcal{S}$ fixture of type $A_{N-1}$ labeled by partitions $\{\rho^{(1)}, \dots, \rho^{(k)}\}$ ($\rho^{(a)} \vdash N$) is a star-shaped [`Quiver`](../reference/quiver.md#mqtools.Quiver). It is obtained by gluing $k$ linear tails $T_{\rho^{(a)}}[\mathrm{SU}(N)]$ at a central $\mathrm{U}(N)$ gauge node whose Gaiotto--Witten excess is given by
 
 $$
 e_{\text{center}} = \sum_{a=1}^{k} \bigl(N - \rho_1^{(a)}\bigr) - 2N \, . \tag{2}
@@ -75,9 +75,9 @@ $$
 
 ![Unitary Class-S, Orthosymplectic Class-S, and Non-Class-S Framed Star Quivers](../assets/images/star_catalogs_and_bfs_pipeline.png)
 
-### 2.1 Gluing $T_\rho[G]$ Legs via `star_quiver` & `TRhoSigmaMerger`
+### 2.1 Gluing $T_\rho[G]$ Legs with `star_quiver` & `TRhoSigmaMerger`
 
-[`star_quiver`](../reference/core.md#mqtools.star_quiver) and [`TRhoSigmaMerger`](../reference/generation.md#mqtools.TRhoSigmaMerger) glue unitary or Chacaltana--Distler orthosymplectic $T_\rho[G]$ legs (or pre-built framed [`Quiver`](../reference/quiver.md#mqtools.Quiver) tails) at their shared flavor symmetry while recording `generating_partitions` on the merged star quiver. For $N = 3$ with three maximal punctures $[1^3]$ and $N = 4$ with punctures $([1^4], [1^4], [2^2])$, `(2)` gives $e_{\text{center}} = 0$, reproducing the balanced affine $E_6^{(1)}$ and $E_7^{(1)}$ quivers; on orthosymplectic hubs (`"SO_even"`, `"USp"`, `"SO_odd"`, `"USp_prime"`), `ortho_global_form`, `central_global_form`, and `central_discrete_theta` select the global gauge group and discrete theta angle on the legs and central node.
+[`star_quiver`](../reference/core.md#mqtools.star_quiver) and [`TRhoSigmaMerger`](../reference/generation.md#mqtools.TRhoSigmaMerger) glue unitary or orthosymplectic Class-$\mathcal{S}$ tails $T_\rho[G]$ along their common flavor node and store the puncture partitions in `generating_partitions`. For $N = 3$ with three maximal punctures $[1^3]$, or $N = 4$ with $([1^4], [1^4], [2^2])$, `(2)` gives $e_{\text{center}} = 0$ and recovers the balanced affine $E_6^{(1)}$ and $E_7^{(1)}$ quivers. On orthosymplectic star quivers, the options `ortho_global_form` and `central_discrete_theta` select the global gauge groups and discrete theta angle on the legs and central hub.
 
 ```python
 import mqtools as mq
@@ -110,7 +110,7 @@ O+(6) star: nodes=11, dim_CB=17, hub=O+(6), theta=+
 
 ### 2.2 Unframed Class-$\mathcal{S}$ Versus Framed Star Quivers (`Quiver.star`)
 
-Graph-theoretically, [`is_star_shaped`](../reference/core.md#mqtools.is_star_shaped) tests whether a quiver is a connected simply-laced tree with a single central branching vertex, and [`get_legs_lengths`](../reference/core.md#mqtools.get_legs_lengths) counts the vertices along each branch regardless of whether they are gauge or flavor. In an unframed `"Good"` unitary leg $\mathrm{U}(N_0) - \mathrm{U}(N_1) - \cdots - \mathrm{U}(N_m)$, the balance condition $2 N_j \le N_{j-1} + N_{j+1}$ enforces outward rank convexity $N_0 - N_1 \ge N_1 - N_2 \ge \cdots \ge N_m \ge 1$, so [`get_generating_partitions`](../reference/core.md#mqtools.get_generating_partitions) inverts every unframed Class-$\mathcal{S}$ branch into an integer partition $\rho^{(a)} \vdash N_0$ whether built from partitions via [`star_quiver`](../reference/core.md#mqtools.star_quiver) or from explicit node ranks via [`Quiver.star`](../reference/quiver.md#mqtools.Quiver.star). Outside unframed Class $\mathcal{S}$, [`Quiver.star`](../reference/quiver.md#mqtools.Quiver.star) also constructs framed star quivers `(center, legs)` whose branches combine gauge and flavor nodes (arising either from $T_\rho^\sigma$ legs with non-trivial $\sigma$ or from arbitrary flavor framing not associated with any partition).
+For any quiver graph, [`is_star_shaped`](../reference/core.md#mqtools.is_star_shaped) checks whether the underlying topology is a connected simply-laced tree with at most one branching vertex, while [`get_legs_lengths`](../reference/core.md#mqtools.get_legs_lengths) counts the nodes along each leg. Along a good unitary tail $\mathrm{U}(N_0) - \mathrm{U}(N_1) - \cdots - \mathrm{U}(N_m)$ without flavor framing, the balance condition $2 N_j \le N_{j-1} + N_{j+1}$ imposes rank convexity $N_0 - N_1 \ge N_1 - N_2 \ge \cdots \ge N_m \ge 1$. Consequently, [`get_generating_partitions`](../reference/core.md#mqtools.get_generating_partitions) reconstructs a unique partition $\rho^{(a)} \vdash N_0$ for each leg, whether built from partitions or from explicit ranks using [`Quiver.star`](../reference/quiver.md#mqtools.Quiver.star). More generally, `Quiver.star` also constructs framed star quivers whose legs mix gauge and flavor nodes, covering both $T_\rho^\sigma$ tails with nontrivial $\sigma$ and general framed star topologies.
 
 ```python
 import mqtools as mq
@@ -147,7 +147,7 @@ Framed SO(6)  : Good | star=True | legs=[2, 2, 2] | dims=(10, 20)
 
 ### 2.3 Exhaustive Star & Orbi-Instanton Catalogs (`star_quiver_database`, `e7_quiver_database`, `e8_quiver_database`)
 
-[`StarQuiverDatabase`](../reference/generation.md#mqtools.StarQuiverDatabase) ([`star_quiver_database`](../reference/generation.md#mqtools.star_quiver_database)), [`E7QuiverDatabase`](../reference/generation.md#mqtools.E7QuiverDatabase) ([`e7_quiver_database`](../reference/generation.md#mqtools.e7_quiver_database)), and [`E8QuiverDatabase`](../reference/generation.md#mqtools.E8QuiverDatabase) ([`e8_quiver_database`](../reference/generation.md#mqtools.e8_quiver_database)) enumerate all good, non-scaled-affine star quivers at fixed central dimension $N$ within prescribed Coulomb- and Higgs-branch bounds, pruning Lusztig--Spaltenstein collapses and iterating over merged `Quiver` instances (`as_quivers=True`) or raw partition tuples (`as_quivers=False`).
+[`star_quiver_database`](../reference/generation.md#mqtools.star_quiver_database), [`e7_quiver_database`](../reference/generation.md#mqtools.e7_quiver_database), and [`e8_quiver_database`](../reference/generation.md#mqtools.e8_quiver_database) classify all good, non-scaled-affine star quivers at fixed central rank $N$ within chosen Coulomb- and Higgs-branch dimension bounds. These catalogs prune Lusztig--Spaltenstein collapses and iterate over merged `Quiver` instances (`as_quivers=True`) or partition tuples (`as_quivers=False`).
 
 ```python
 import mqtools as mq
@@ -175,7 +175,7 @@ E7(U(4), CB<=20)=1 (CB=17) | E8(SO(8))=1
 
 ### 2.4 General-$n$ Connected Multigraphs & Framed Unitary Databases (`connected_quiver_database`)
 
-Beyond star topologies, [`generate_connected_multigraphs`](../reference/generation.md#mqtools.generate_connected_multigraphs) and [`ConnectedQuiverDatabase`](../reference/generation.md#mqtools.ConnectedQuiverDatabase) ([`connected_quiver_database`](../reference/generation.md#mqtools.connected_quiver_database)) enumerate pairwise non-isomorphic connected edge-weighted multigraphs and Gaiotto--Witten good $3\text{d}\ \mathcal{N}=4$ unitary quivers for any vertex count $n \ge 1$ via McKay canonical vertex augmentation and $\mathrm{Aut}(G)$-orbit pruning, removing the $n \le 7$ NetworkX graph-atlas ceiling.
+Beyond star-shaped graphs, [`generate_connected_multigraphs`](../reference/generation.md#mqtools.generate_connected_multigraphs) and [`connected_quiver_database`](../reference/generation.md#mqtools.connected_quiver_database) construct pairwise non-isomorphic connected multigraphs and Gaiotto--Witten good $3\text{d}\ \mathcal{N}=4$ unitary quivers for any node count $n \ge 1$. Using McKay vertex augmentation and $\mathrm{Aut}(G)$-orbit pruning, this algorithm avoids the $n \le 7$ vertex limit of fixed graph-atlas tables and attaches unique flavor framing when `canonical_flavors=True`.
 
 ```python
 import mqtools as mq
@@ -200,17 +200,17 @@ n=4 canonical framed (r<=2, w<=2): 406 good unitary quivers
 
 ---
 
-## 3. Out-of-Core Disk Queues, Non-Star Tunneling & Parallel BFS Pipelines
+## 3. Out-of-Core Disk Queues, Non-Star Tunneling & Parallel BFS Searches
 
-Deforming a star-shaped quiver $Q_{\text{star}}$ by a Kraft--Procesi or Fayet--Iliopoulos subtraction often passes through non-star intermediates $Q_1, \dots, Q_{k-1}$ (carrying two or more branching hubs or rebalancing bridges) before re-entering the star-shaped class at step $k \le d_{\max} + 1$ along a composite chain
+Let us now consider breadth-first subtraction searches starting from a star-shaped quiver $Q_{\text{star}}$. Applying a Kraft--Procesi or Fayet--Iliopoulos subtraction to $Q_{\text{star}}$ often produces non-star intermediate quivers $Q_1, \dots, Q_{k-1}$ with two or more branching hubs before returning to the star-shaped class at step $k \le d_{\max} + 1$ along a chain
 
 $$
 Q_{\text{star}} \xrightarrow{m_1 T_1} Q_1 \xrightarrow{m_2 T_2} \cdots \xrightarrow{m_k T_k} Q'_{\text{star}} \qquad (1 \le k \le d_{\max} + 1) \, . \tag{3}
 $$
 
-### 3.1 Canonical Weisfeiler--Lehman Hashing & Out-of-Core `DiskQueue`
+### 3.1 Weisfeiler--Lehman Hashing & Out-of-Core `DiskQueue`
 
-[`get_quiver_id`](../reference/core.md#mqtools.get_quiver_id) computes a canonical Weisfeiler--Lehman hash that ignores transient `is_rebalancing` markers by default, while [`DiskQueue`](../reference/generation.md#mqtools.DiskQueue) ([`disk_queue`](../reference/generation.md#mqtools.disk_queue)) maintains two on-disk queue layers (`current` and `next`) so breadth-first quiver explorations append frontier records via `enqueue`, rotate layers via `swap_layers`, and stream fixed-size worker chunks via `fetch_batch` with bounded RAM usage.
+[`get_quiver_id`](../reference/core.md#mqtools.get_quiver_id) assigns each quiver an isomorphism-invariant Weisfeiler--Lehman hash while ignoring temporary `is_rebalancing` markers by default. For large breadth-first searches, [`DiskQueue`](../reference/generation.md#mqtools.DiskQueue) and [`disk_queue`](../reference/generation.md#mqtools.disk_queue) keep the active and next search frontiers on disk so that workers append records, advance the frontier with `swap_layers`, and read fixed-size batches within bounded memory.
 
 ```python
 import tempfile
@@ -238,7 +238,7 @@ WL rebal-invariant=True | Swapped=True | fetched=1 | seed dim_CB=11
 
 ### 3.2 Non-Star Tunneling in `run_bfs_pipeline` (`max_tunnel_depth`)
 
-In [`run_bfs_pipeline`](../reference/generation.md#mqtools.run_bfs_pipeline), setting `max_tunnel_depth=0` discards non-star daughters and keeps only $1$-step star-to-star transitions, whereas `max_tunnel_depth=d_max` ($d_{\max} \ge 1$) continues deforming non-star intermediates (`is_star_shaped(Q_1) == False`) up to $d_{\max}$ steps without inserting them into the output [`DatabaseGraph`](../reference/generation.md#mqtools.DatabaseGraph), recording composite star-to-star edges such as `"A3->A2"` or `"D5->D4"` whenever a descendant returns to the star-shaped class.
+In [`run_bfs_pipeline`](../reference/generation.md#mqtools.run_bfs_pipeline), setting `max_tunnel_depth=0` discards non-star daughters and keeps only single-step transitions between star-shaped quivers. By contrast, `max_tunnel_depth=d_max` ($d_{\max} \ge 1$) continues deforming non-star intermediates up to $d_{\max}$ steps without inserting them into the [`DatabaseGraph`](../reference/generation.md#mqtools.DatabaseGraph). Whenever a descendant returns to the star-shaped class, the search records a composite star-to-star transition such as `"A3->A2"`.
 
 ```python
 import tempfile
@@ -271,7 +271,7 @@ Intermediate (-A3): star=False | Recorded edges: [('D4', 3), ('A3->A2', 1), ('A3
 
 ### 3.3 Checkpointing with `process_hb_seeds` & Persisting `DatabaseGraph` Networks
 
-At fixed Higgs-branch dimension $\dim_{\mathbb{H}}\mathcal{M}_H = h$, [`process_hb_seeds`](../reference/generation.md#mqtools.process_hb_seeds) expands seed lists and writes an atomic node-link JSON checkpoint `dataquiver_hb{h}.json`. [`DatabaseGraph`](../reference/generation.md#mqtools.DatabaseGraph) round-trips via [`save_database_graph`](../reference/generation.md#mqtools.save_database_graph), [`load_database_graph`](../reference/generation.md#mqtools.load_database_graph), and [`load_visited_ids`](../reference/generation.md#mqtools.load_visited_ids), and wrapping `.quivers()` in [`QuiverRecord`](../reference/core.md#mqtools.QuiverRecord) entries converts any transition network into an indexed [`QuiverDatabase`](../reference/core.md#mqtools.QuiverDatabase).
+At fixed Higgs-branch dimension $\dim_{\mathbb{H}}\mathcal{M}_H = h$, [`process_hb_seeds`](../reference/generation.md#mqtools.process_hb_seeds) expands seed lists and writes an atomic node-link JSON checkpoint. The resulting [`DatabaseGraph`](../reference/generation.md#mqtools.DatabaseGraph) can be saved and reloaded with [`load_database_graph`](../reference/generation.md#mqtools.load_database_graph), while [`load_visited_ids`](../reference/generation.md#mqtools.load_visited_ids) recovers the visited quiver hashes. Wrapping `.quivers()` in records then populates an indexed [`QuiverDatabase`](../reference/core.md#mqtools.QuiverDatabase).
 
 ```python
 from pathlib import Path

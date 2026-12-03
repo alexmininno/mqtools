@@ -2785,7 +2785,7 @@ def to_tikz(
 
 
 class MqtoolsWarning(UserWarning):
-    """Diagnostic warning category for non-fatal `mqtools` conditions.
+    """Warning category for non-fatal `mqtools` consistency checks.
 
     Subclasses `UserWarning` so standard `UserWarning` filters continue to
     match. Filtering on `category=MqtoolsWarning` silences `mqtools`
@@ -2832,7 +2832,7 @@ def _emit_user_warning(
 
 
 def set_warnings(enabled: bool = True) -> bool:
-    """Set the session-wide `mqtools` diagnostic `UserWarning` state.
+    """Set the session-wide `mqtools` `UserWarning` state.
 
     Toggles global emission of `MqtoolsWarning` diagnostics across Higgs branch
     dimension and Hilbert series evaluators, `'Ugly'` and `'Bad'` Coulomb
@@ -2896,7 +2896,7 @@ class _MuteWarningsContext:
 
 
 def mute_warnings(*, permanent: bool = False) -> _MuteWarningsContext:
-    """Suppress diagnostic `MqtoolsWarning` (`UserWarning`) emissions.
+    """Suppress `MqtoolsWarning` (`UserWarning`) warnings.
 
     Silences non-fatal diagnostics (non-Lagrangian non-simply-laced bonds,
     incomplete Higgsing `n_H - n_V < 0`, F-term syzygy negativity, `'Ugly'` and

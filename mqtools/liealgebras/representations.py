@@ -448,7 +448,7 @@ class HighestWeight(tuple):
 
     @property
     def name(self) -> str:
-        """Returns the canonical Slansky representation name.
+        """Return the standard Slansky representation name.
 
         Returns:
             str: Canonical Slansky representation name.
@@ -475,7 +475,7 @@ class HighestWeight(tuple):
 
     @property
     def casimir(self) -> sp.Rational:
-        """Return the exact quadratic Casimir invariant `C_2(lambda)`.
+        """Return the rational quadratic Casimir invariant `C_2(lambda)`.
 
         Returns:
             sp.Rational: Exact quadratic Casimir invariant.
@@ -848,7 +848,7 @@ class RepresentationList(list):
 
     @property
     def names(self) -> list[str]:
-        """Returns list of canonical representation names.
+        """Return the list of standard representation names.
 
         Returns:
             list[str]: Canonical representation names for each entry.
@@ -857,7 +857,7 @@ class RepresentationList(list):
 
     @property
     def by_name(self) -> dict[str, HighestWeight]:
-        """Maps canonical representation names to highest weight tuples.
+        """Map standard representation names to highest weight tuples.
 
         Returns:
             dict[str, HighestWeight]: Mapping from canonical representation
@@ -869,7 +869,7 @@ class RepresentationList(list):
 
     @property
     def by_weight(self) -> dict[tuple, str]:
-        """Maps coordinate tuples to canonical representation names.
+        """Map coordinate tuples to standard representation names.
 
         Returns:
             dict[tuple, str]: Mapping from Dynkin coordinate tuple to
@@ -1114,7 +1114,7 @@ class Representation:
 
     @property
     def algebra(self) -> str:
-        """Returns the canonical Cartan-Killing label of the Lie algebra.
+        """Return the standard Cartan--Killing label of the Lie algebra.
 
         Returns:
             str: Canonical Cartan-Killing algebra identifier.
@@ -1150,7 +1150,7 @@ class Representation:
 
     @property
     def name(self) -> str:
-        """Returns the canonical Slansky/LaTeX name of the representation.
+        """Return the standard Slansky/LaTeX name of the representation.
 
         Returns:
             str: Canonical Slansky representation name.
@@ -1159,7 +1159,7 @@ class Representation:
 
     @property
     def casimir(self) -> sp.Rational:
-        """Returns the exact quadratic Casimir invariant `C_2(lambda)`.
+        """Return the rational quadratic Casimir invariant `C_2(lambda)`.
 
         Returns:
             sp.Rational: Exact quadratic Casimir invariant `C_2(lambda)`.
@@ -1551,7 +1551,7 @@ class Representation:
         weight2: tuple[int, ...] | list[int],
         slansky: bool | None = None,
     ) -> sp.Rational:
-        """Computes exact rational inner product between two weights.
+        """Compute the rational inner product between two weights.
 
         Uses the exact SymPy Cartan metric in the Dynkin basis.
 
@@ -1642,7 +1642,7 @@ class Representation:
         dominant_weight: tuple[int, ...] | list[int],
         slansky: bool | None = None,
     ) -> int | sp.Rational:
-        """Computes multiplicity of a dominant weight via Freudenthal's formula.
+        """Compute dominant weight multiplicity from Freudenthal's formula.
 
         Evaluates Freudenthal's multiplicity formula recursively.
 
@@ -2185,7 +2185,7 @@ def weyl_dimension(
     highest_weight: tuple | list | str | int | None = None,
     slansky: bool | None = None,
 ) -> int:
-    r"""Computes dimension of an irrep via the Weyl dimension formula.
+    r"""Compute the dimension of an irrep from the Weyl dimension formula.
 
     Scales inner products by the diagonal Cartan metric to account for
     non-simply laced root systems, computing the product over all positive
@@ -2680,7 +2680,7 @@ def get_conjugate_irrep(
     irrep: tuple | object | None = None,
     slansky: bool | None = None,
 ) -> tuple | object:
-    """Evaluates conjugation transformation over a representation structure.
+    """Compute the conjugate of a representation specification.
 
     Serves as the LieART equivalent to `Bar` and `ConjugateIrrep`. Maps the
     conjugation automorphism across the entire weight space, translating
@@ -3889,7 +3889,7 @@ def find_name_by_highest_weights(
     highest_weight: tuple,
     slansky: bool | None = None,
 ) -> str:
-    r"""Generates canonical LaTeX string for a given highest weight.
+    r"""Generate the standard LaTeX label for a given highest weight.
 
     Enforces LieART/Slansky naming and sorting conventions
     (e.g., `r"\overline{16}_{c}"`, `"105'"`). Supports composite direct-sum

@@ -540,7 +540,7 @@ class AffineDynkinQuivers:
 
     @property
     def rank_algebra(self) -> int:
-        """Compatibility property for legacy rank_algebra attribute.
+        """Compatibility property for original `rank_algebra` attribute.
 
         Returns:
             int: Configured maximum Cartan rank (`rank_limit`).
@@ -912,7 +912,7 @@ class AffineDynkinQuivers:
         *,
         k: int = 1,
     ) -> Generator[tuple[str, Quiver]]:
-        """Yield `(name, quiver)` for affine Dynkin templates up to rank limit.
+        """Generate `(name, quiver)` pairs for affine Dynkin templates.
 
         Args:
             rank_limit (int, optional): Maximum Cartan rank to generate.
@@ -1148,7 +1148,7 @@ class DynkinDiagram:
 
     @property
     def rank_algebra(self) -> int:
-        """Compatibility property for legacy rank_algebra attribute.
+        """Compatibility property for original `rank_algebra` attribute.
 
         Returns:
             int: Configured maximum Cartan rank (`rank_limit`).
@@ -1420,7 +1420,7 @@ class DynkinDiagram:
         unit_ranks: bool = False,
         k: int = 1,
     ) -> Generator[tuple[str, Quiver]]:
-        """Yield `(name, quiver)` for finite Dynkin templates.
+        """Generate `(name, quiver)` pairs for finite Dynkin templates.
 
         Args:
             rank_limit (int, optional): Maximum Cartan rank to generate.

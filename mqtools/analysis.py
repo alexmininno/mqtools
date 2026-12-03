@@ -2007,7 +2007,7 @@ class SubgroupList(list):
 def get_symmetries(
     quiver: Quiver, include_rebalancing: bool = True
 ) -> SymmetryGroup:
-    """Computes the structural automorphism group of the quiver.
+    """Compute the graph automorphism group of the quiver.
 
     The group is returned as a `SymmetryGroup` (subclass of `list`), where each
     permutation is represented by its disjoint cycle tuples. Nodes are matched

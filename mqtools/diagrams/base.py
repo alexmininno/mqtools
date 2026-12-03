@@ -214,7 +214,7 @@ class BaseDiagram:
 
     @property
     def parent_quiver(self) -> Quiver:
-        """Compatibility property for legacy `parent_quiver` access.
+        """Compatibility property for original `parent_quiver` access.
 
         Returns:
             Quiver: Root quiver theory of the diagram.

@@ -28,7 +28,7 @@ def interactive_spine_plot(
     save_to: str | None = None,
     **kwargs: Any,
 ) -> Any:
-    """Render one or more maximal totally ordered spines from a Hasse diagram.
+    """Plot one or more maximal ordered spines from a Hasse diagram.
 
     Performs a depth-first traversal of the `HasseDiagram` DAG starting from
     the maximal (UV) state, filtering the multi-graph to isolate continuous

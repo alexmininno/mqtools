@@ -1,30 +1,30 @@
-"""Tutorial 03: Hilbert series and SeriesResult workflows."""
+"""Tutorial 03: Hilbert series and SeriesResult calculations."""
 
 # %% [markdown]
-# # Tutorial 03: Hilbert Series and `SeriesResult` Workflows
+# # Tutorial 03: Hilbert Series and `SeriesResult` Calculations
 #
-# For a 3d $\mathcal{N}=4$ quiver gauge theory $\mathcal{Q}$, the chiral rings
+# In a 3d $\mathcal{N}=4$ quiver gauge theory $\mathcal{Q}$, the chiral rings
 # of the Coulomb branch $\mathcal{M}_{\mathcal{C}}(\mathcal{Q})$ and Higgs
 # branch $\mathcal{M}_{\mathcal{H}}(\mathcal{Q})$ are graded by the Cartan
 # generator of $\mathrm{SU}(2)_C \times \mathrm{SU}(2)_H$ and refined by
-# topological or flavor global symmetry fugacities. Both branches can be
-# evaluated through `hilbert_series(q, branch=...)`, through
-# `hilbert_series_coulomb_branch` and `hilbert_series_higgs_branch`, or through
-# `q.coulomb_hs(...)` and `q.higgs_hs(...)`, returning ascending-degree
-# `SeriesResult` power series.
+# topological or flavor symmetry fugacities. In this tutorial, we compute both
+# Hilbert series using `hilbert_series(q, branch=...)` as well as the `Quiver`
+# methods `q.coulomb_hs(...)` and `q.higgs_hs(...)`, each returning an
+# ascending-degree `SeriesResult` object.
 #
 # ## 1. Monopole Formula, Molien--Weyl Integral, and $T[\mathrm{SU}(3)]$
 #
-# On $\mathcal{M}_{\mathcal{C}}(\mathcal{Q})$, the Cremonesi--Hanany--Zaffaroni
-# monopole formula sums Casimir-dressed monopole operators over the GNO magnetic
-# lattice modulo the Weyl group $\Gamma_{G^\vee} / \mathcal{W}_G$, i.e.,
+# On $\mathcal{M}_{\mathcal{C}}(\mathcal{Q})$, the monopole formula
+# (`arXiv:1309.2657`) sums Casimir-dressed monopole operators over the GNO
+# magnetic lattice modulo the Weyl group $\Gamma_{G^\vee} / \mathcal{W}_G$,
+# i.e.,
 # $$
 # \mathrm{HS}_{\mathcal{C}}(t; \mathbf{z})
 # = \sum_{\mathbf{m} \in \Gamma_{G^\vee} / \mathcal{W}_G}
 # t^{\Delta(\mathbf{m})} \, \mathbf{z}^{\mathbf{J}(\mathbf{m})} \,
 # P_G(t; \mathbf{m}) \,, \tag{1}
 # $$
-# where $P_G(t; \mathbf{m})$ counts gauge-invariant Casimir dressings of the
+# where $P_G(t; \mathbf{m})$ counts gauge-invariant Casimir invariants of the
 # residual stabilizer $G(\mathbf{m}) \subset G$, $\mathbf{z}^{\mathbf{J}(
 # \mathbf{m})}$ tracks unitary topological charges, and twice the conformal
 # dimension reads
@@ -35,7 +35,7 @@
 # \tag{2}
 # $$
 # On $\mathcal{M}_{\mathcal{H}}(\mathcal{Q}) = \mu_{\mathbb{C}}^{-1}(0) //
-# G_{\mathbb{C}}$, the Molien--Weyl plethystic integral over the maximal torus
+# G_{\mathbb{C}}$, the Molien--Weyl integral over the maximal torus
 # $T_G \subset G$ takes the form
 # $$
 # \mathrm{HS}_{\mathcal{H}}(t; \mathbf{x})
@@ -46,7 +46,7 @@
 # $$
 # For self-mirror $T[\mathrm{SU}(3)] = \mathfrak{u}(1) - \mathfrak{u}(2) -
 # [\mathrm{SU}(3)]$, both branches reproduce $\overline{\mathcal{O}}_{[3]}(
-# \mathfrak{sl}_3)$ with $\dim_{\mathbb{H}} = 3$.
+# \mathfrak{sl}_3)$ of quaternionic dimension $\dim_{\mathbb{H}} = 3$.
 
 # %%
 import mqtools as mq
@@ -91,16 +91,16 @@ q_tsu3.plot(
 hs_cb_meth  # noqa: B018
 
 # %% [markdown]
-# ## 2. Half-Integer Kernel Accumulators (`as_list`), Metadata, and Muted Runs
+# ## 2. Half-Integer Grids (`as_list`), Metadata, and Muted Runs
 #
-# Internally, both kernels accumulate coefficients on the half-integer grid
-# $e = 2\Delta \in \{0, 1, \dots, 2\,\text{order}\}$: passing `as_list=True`
-# returns all `2 * order + 1` slots `[c_0, c_{1/2}, c_1, ...]`, whereas
-# `hs.to_list()` compresses to integer steps `[c_0, c_1, ..., c_order]`
-# whenever half-integer powers vanish. Every `SeriesResult` records `.branch`,
-# `.order`, `.grading_var`, `.fugacities`, and `.node_fugacities`, while
-# `warn=False` and `with mq.mute_warnings():` keep batch evaluations on `'Ugly'`
-# or non-Lagrangian quivers such as $F_4^{(1)}$ quiet.
+# Both branch routines sum coefficients on the half-integer grid $e = 2\Delta
+# \in \{0, 1, \dots, 2\,\text{order}\}$. Passing `as_list=True` returns all
+# `2 * order + 1` entries `[c_0, c_{1/2}, c_1, ...]`, whereas `hs.to_list()`
+# drops empty half-integer slots to give `[c_0, c_1, ..., c_order]`. Every
+# `SeriesResult` stores `.branch`, `.order`, `.fugacities`, and
+# `.node_fugacities`. For batch computations on `'Ugly'` or non-Lagrangian
+# quivers such as $F_4^{(1)}$, one can suppress warnings with `warn=False` or
+# `with mq.mute_warnings():`.
 
 # %%
 cb_list = q_tsu3.coulomb_hs(order=6, as_list=True)
@@ -132,12 +132,13 @@ cb_f4  # noqa: B018
 # %% [markdown]
 # ## 3. Coulomb Branch Topological Refinement and Custom Fugacities
 #
-# Topological refinement on $\mathcal{M}_{\mathcal{C}}$ is steered by three
-# arguments: `refined=True` activates topological fugacities $z_i$ on all
-# unitary gauge nodes, `refined=[i, ...]` or `unrefine_nodes=[j, ...]` retains
-# a chosen subset of gauge vertices, and `fugacities` accepts an ordered symbol
-# list, a comma-separated string, or a `{node_idx: symbol_or_1}` mapping that
-# renames active fugacities and specializes any node mapped to `1`.
+# Let us now examine topological refinement on the Coulomb branch
+# $\mathcal{M}_{\mathcal{C}}$. Setting `refined=True` turns on topological
+# fugacities $z_i$ for all unitary gauge nodes, whereas `refined=[i, ...]` or
+# `unrefine_nodes=[j, ...]` keeps only a chosen subset of vertices refined. In
+# addition, `fugacities` accepts a symbol list, a comma-separated string, or a
+# `{node_idx: symbol_or_1}` dictionary that renames active fugacities and sets
+# any node mapped to `1` to be unrefined.
 
 # %%
 u1, u2 = symbols("u1 u2")
@@ -164,16 +165,15 @@ hs_c_full  # noqa: B018
 # %% [markdown]
 # ## 4. Multi-Flavor Higgs Branch Refinement on Split-Flavor $\mathrm{SQED}_4$
 #
-# On the Higgs branch, each unitary flavor vertex $f \in V_F$ of rank $N_f$
+# On the Higgs branch, each unitary flavor node $f \in V_F$ of rank $N_f$
 # introduces $\mathfrak{su}(N_f)$ Cartan fugacities `yf{f}_1, ...` together
-# with a baryonic $\mathfrak{u}(1)$ fugacity `xf{f}` (whereas a `[N_f]` flavor
-# node attached to a pseudoreal `SU(2)` gauge node enhances to $\mathrm{SO}(2
-# N_f)$ half-hypermultiplets with fugacities `yf{f}_1, ..., yf{f}_{N_f}`, and
-# non-Lagrangian or incompletely Higgsed quivers emit an `MqtoolsWarning` and
-# return `None`). Splitting $N_f = 4$ abelian SQED into `[2]_0 - 1_1 - [2]_2`,
-# passing `refined=[0]`, `unrefine_nodes=[2]`, or
-# `fugacities={0: ("a", "b"), 2: 1}` refines only the left flavor sector prior
-# to Molien--Weyl integration.
+# with a baryonic $\mathfrak{u}(1)$ fugacity `xf{f}`. When a `[N_f]` flavor
+# node attaches to a pseudoreal `SU(2)` gauge node, the flavor symmetry
+# enhances to $\mathrm{SO}(2N_f)$ half-hypermultiplets, whereas non-Lagrangian
+# or incompletely Higgsed quivers issue an `MqtoolsWarning` and return `None`.
+# Splitting $N_f = 4$ abelian SQED into `[2]_0 - 1_1 - [2]_2`, we can refine
+# only the left flavor node before Molien--Weyl integration using
+# `refined=[0]`, `unrefine_nodes=[2]`, or `fugacities={0: ("a", "b"), 2: 1}`.
 
 # %%
 q_sqed4 = Quiver("[2] - 1 - [2]")
@@ -202,13 +202,14 @@ hb_custom  # noqa: B018
 #
 # In an unframed unitary quiver with cycle-consistent charge ratios $q_{ij} L_i
 # = q_{ji} L_j$, the diagonal subgroup $(\mathrm{e}^{\mathrm{i} L_i \theta})$
-# acts trivially on matter and shifts magnetic fluxes by $m_{i,a} \mapsto
+# acts trivially on matter and shifts magnetic fluxes as $m_{i,a} \mapsto
 # m_{i,a} + k L_i$. By default (`decoupling_node=None` or `True`), `mqtools`
-# fixes a long node ($|L_i| = 1$) so $m_{i,-1} = 0$ slices each integer shift
-# orbit once and refined fugacities obey $\prod_i z_i^{N_i L_i} = 1$. On
-# simply-laced $A_2^{(1)}$ all three nodes are long and give identical
-# unrefined series, whereas on $C_2^{(1)}$ ungauging at the short middle node
-# ($|L_1| = 2$) incorporates a residual $\mathbb{Z}_2$ quotient.
+# fixes a long node ($|L_i| = 1$) so that $m_{i,-1} = 0$ selects one
+# representative per shift orbit. The refined fugacities then satisfy $\prod_i
+# z_i^{N_i L_i} = 1$. On simply-laced $A_2^{(1)}$, all three nodes are long and
+# give the same unrefined series, whereas decoupling at the short middle node
+# ($|L_1| = 2$) of $C_2^{(1)}$ introduces an additional $\mathbb{Z}_2$
+# quotient.
 
 # %%
 q_a2_aff = affine_dynkin_quiver("A2")
@@ -239,11 +240,11 @@ cb_dec_0  # noqa: B018
 # ## 6. Half-Integer $R$-Charge Grading on $\mathbb{C}^2 / \mathbb{Z}_3$
 #
 # When a $\mathfrak{u}(1)$ gauge node couples to an odd number of fundamental
-# flavors, as in `Quiver("1 - [3]")` with Coulomb branch
-# $\mathbb{C}^2 / \mathbb{Z}_3$, odd magnetic charges $m \in 2\mathbb{Z} + 1$
-# carry half-integer conformal dimensions $\Delta(m) = \frac{3}{2}|m|$.
-# Passing `double_charge=True` rescales $t^{1/2} \mapsto t$ so half-integer
-# exponents become odd integers.
+# flavors, as in `Quiver("1 - [3]")` with Coulomb branch $\mathbb{C}^2 /
+# \mathbb{Z}_3$, odd magnetic charges $m \in 2\mathbb{Z} + 1$ carry
+# half-integer conformal dimensions $\Delta(m) = \frac{3}{2}|m|$. Setting
+# `double_charge=True` rescales $t^{1/2} \mapsto t$ so that half-integer
+# powers become odd integers.
 
 # %%
 q_u1_nf3 = Quiver("1 - [3]")
@@ -263,13 +264,13 @@ hs_half_grade  # noqa: B018
 # %% [markdown]
 # ## 7. Orthosymplectic Half-Integer Cosets and $\mathbb{Z}_2$ Parity Reduction
 #
-# On orthosymplectic quivers without $\mathrm{SO}(2r+1)$ gauge nodes, magnetic
-# fluxes decompose into an integer lattice $m \in \mathbb{Z}^r$ and a
-# Dirac-quantized half-integer coset $m_u \in \mathbb{Z} + \frac{s_u}{2}$
-# satisfying $q_u s_u \equiv q_v s_v \pmod 2$ across every gauge bond. Under
-# `refined=True`, the half-integer coset carries the discrete $\mathbb{Z}_2$
-# magnetic parity fugacity $w$ ($w^2 = 1$), reduced in polynomial products by
-# `omega_z2_replace(expr, omega_var="w")`.
+# We now turn to orthosymplectic quivers without $\mathrm{SO}(2r+1)$ gauge
+# nodes. Their magnetic fluxes split into an integer lattice $m \in
+# \mathbb{Z}^r$ and a Dirac-quantized half-integer coset $m_u \in \mathbb{Z} +
+# \frac{s_u}{2}$ subject to $q_u s_u \equiv q_v s_v \pmod 2$ on every gauge
+# edge. When `refined=True`, the half-integer coset is weighted by a
+# $\mathbb{Z}_2$ magnetic parity fugacity $w$ ($w^2 = 1$), which
+# `omega_z2_replace(expr, omega_var="w")` simplifies in polynomial products.
 
 # %%
 q_os = Quiver("SO(2) - [USp(4)]")
@@ -302,12 +303,13 @@ sq_z2_reduced  # noqa: B018
 # %% [markdown]
 # ## 8. Automatic and Per-Node Flux Cutoffs (`max_flux`)
 #
-# With `max_flux=None`, `coulomb_hs` assigns per-node flux cutoffs calibrated
-# to `'Ugly'` weight-$1$ monopoles, non-simply-laced root-length ratios $r_u
-# \ge 1$ (giving `{0: 2, 1: 2, 2: 6}` on $G_2^{(1)}$ at `order=2`), and
-# asymmetric traceless Weyl chambers $\lfloor 2\,\text{base}\,(N - 1)/N \rfloor$
-# on unframed $\mathrm{SU}(N \ge 3)$ hubs. Passing an integer sets a uniform
-# bound, whereas passing a `dict[int, int]` overrides selected nodes.
+# When `max_flux=None`, `coulomb_hs` determines per-node flux bounds that
+# account for `'Ugly'` weight-$1$ monopoles and non-simply-laced root-length
+# ratios $r_u \ge 1$ (giving `{0: 2, 1: 2, 2: 6}` on $G_2^{(1)}$ at `order=2`).
+# They also cover asymmetric traceless Weyl chambers $\lfloor 2\,\text{base}\,
+# (N - 1)/N \rfloor$ on unframed $\mathrm{SU}(N \ge 3)$ hubs. Passing an
+# integer imposes a uniform cutoff, whereas a `dict[int, int]` overrides
+# selected gauge nodes.
 
 # %%
 q_g2_aff = affine_dynkin_quiver("G2")
@@ -334,10 +336,10 @@ hs_g2_auto  # noqa: B018
 # %% [markdown]
 # ## 9. Degree Indexing, Slicing, and `.coeff()` Extraction on `SeriesResult`
 #
-# `SeriesResult` supports integer and half-integer subscripting (`hs[1]`,
-# `hs[1.5]`), Python slices (`hs[0:4]`, `hs[0:4:2]`), multi-signature
-# `hs.coeff(...)` extraction by $t$-degree or fugacity power, sparse dictionary
-# conversion via `hs.coefficients()`, and dense list extraction via
+# Every `SeriesResult` supports integer and half-integer indexing (`hs[1]`,
+# `hs[1.5]`), slices (`hs[0:4]`, `hs[0:4:2]`), and `hs.coeff(...)` queries by
+# $t$-degree or fugacity power. One can also extract a sparse degree dictionary
+# with `hs.coefficients()` or a dense coefficient list with
 # `hs.to_list(order=...)`.
 
 # %%
@@ -362,11 +364,12 @@ z0_charge1  # noqa: B018
 # %% [markdown]
 # ## 10. Symbolic Substitution (`subs`) and Node-Aware `unrefine`
 #
-# `hs.subs(...)` accepts dictionaries, `(old, new)` pairs, iterables of pairs,
-# or keyword arguments, resolving string names against the series' positive
-# `Symbol`s. `hs.unrefine(...)` and top-level `unrefine(hs, ...)` specialize
-# all or selected fugacities to $1$ by node index, symbol, or name prefix
-# (`"yf0"` vs node `0`) while updating `hs.node_fugacities`.
+# For fugacity specialization, `hs.subs(...)` accepts dictionaries,
+# `(old, new)` pairs, lists of pairs, or keyword arguments, matching string
+# names against the positive `Symbol`s of the series. Similarly,
+# `hs.unrefine(...)` and `unrefine(hs, ...)` set all or selected fugacities to
+# $1$ by node index, symbol, or name prefix (`"yf0"` versus node `0`) while
+# updating `hs.node_fugacities`.
 
 # %%
 sub_dict = hs_ref3.subs({"z0": 1})
@@ -394,16 +397,16 @@ print(
 step1_node0  # noqa: B018
 
 # %% [markdown]
-# ## 11. Product Factorization, Term Collection, and LaTeX / Mathematica Export
+# ## 11. Product Factorization, Term Collection, and Export
 #
-# Because the moduli space of a disjoint union $\mathcal{Q}_1 \sqcup
+# Since the moduli space of a disjoint union $\mathcal{Q}_1 \sqcup
 # \mathcal{Q}_2$ is the Cartesian product $\mathcal{M}(\mathcal{Q}_1) \times
-# \mathcal{M}(\mathcal{Q}_2)$, its Hilbert series factors into the truncated
+# \mathcal{M}(\mathcal{Q}_2)$, its Hilbert series factorizes into the truncated
 # product $\mathrm{HS}(\mathcal{Q}_1) \, \mathrm{HS}(\mathcal{Q}_2)$. Expanded
-# series are regrouped by powers of $t$ via `hs.collect()` or
-# `collect_expansion(expr)`, and exported in ascending degree order via
-# `to_latex(hs)` and `to_mathematica(hs)` (for plethystic calculus and rational
-# resummation, see Tutorial 04).
+# series can be grouped by powers of $t$ using `hs.collect()` or
+# `collect_expansion(expr)`, and exported in ascending degree order with
+# `to_latex(hs)` and `to_mathematica(hs)` (for plethystic operations and
+# rational resummation, see Tutorial 04).
 
 # %%
 q_a1 = Quiver("1 - [2]")

@@ -1,16 +1,16 @@
-# 3. Hilbert Series & `SeriesResult` Workflows
+# 3. Hilbert Series & `SeriesResult` Calculations
 
-The Hilbert series of a $3\text{d}\ \mathcal{N}=4$ gauge theory counts chiral ring operators on its vacuum moduli space graded by their $\mathrm{SU}(2)_C$ or $\mathrm{SU}(2)_H$ $R$-symmetry spin and global symmetry charges. `mqtools` provides unified evaluators for both the Coulomb branch (via the Cremonesi--Hanany--Zaffaroni monopole formula) and the Higgs branch (via the Molien--Weyl plethystic contour integral), returning [`SeriesResult`](../reference/series_result.md#mqtools.SeriesResult) containers that support symbolic indexing, fugacity refinement, plethystic calculus, character decompositions, and LaTeX or Mathematica export.
+In a $3\text{d}\ \mathcal{N}=4$ gauge theory, the Hilbert series counts chiral ring operators on the vacuum moduli space graded by their $\mathrm{SU}(2)_C$ or $\mathrm{SU}(2)_H$ $R$-symmetry spin and global symmetry charges. `mqtools` computes Hilbert series on both the Coulomb branch, using the monopole formula (`arXiv:1309.2657`), and the Higgs branch, using the Molien--Weyl plethystic contour integral. Each computation returns a [`SeriesResult`](../reference/series_result.md#mqtools.SeriesResult) object supporting degree indexing, fugacity refinement, plethystic operations, character decompositions, and LaTeX or Mathematica export.
 
 ---
 
 ## 1. Entry Points for Coulomb & Higgs Branches
 
-Hilbert series can be evaluated either through top-level functions ([`hilbert_series`](../reference/hilbert_series.md#mqtools.hilbert_series), [`hilbert_series_coulomb_branch`](../reference/hilbert_series.md#mqtools.hilbert_series_coulomb_branch), [`hilbert_series_higgs_branch`](../reference/hilbert_series.md#mqtools.hilbert_series_higgs_branch)) or through methods on a [`Quiver`](../reference/quiver.md#mqtools.Quiver) instance (`q.coulomb_hs()`, `q.higgs_hs()`, `q.hilbert_series()`).
+Let us start with the top-level functions [`hilbert_series`](../reference/hilbert_series.md#mqtools.hilbert_series), [`hilbert_series_coulomb_branch`](../reference/hilbert_series.md#mqtools.hilbert_series_coulomb_branch), and [`hilbert_series_higgs_branch`](../reference/hilbert_series.md#mqtools.hilbert_series_higgs_branch). On any [`Quiver`](../reference/quiver.md#mqtools.Quiver) instance `q`, the same computations are available through `q.coulomb_hs()`, `q.higgs_hs()`, and `q.hilbert_series()`.
 
-### 1.1 Evaluating Coulomb and Higgs Series on $T[\mathrm{SU}(3)]$
+### 1.1 Computing Coulomb and Higgs Series on $T[\mathrm{SU}(3)]$
 
-For the self-mirror linear quiver $T[\mathrm{SU}(3)]: \mathfrak{u}(1) - \mathfrak{u}(2) - [3]$, the Coulomb and Higgs branches are both isomorphic to the maximal nilpotent orbit closure $\overline{\mathcal{O}}_{[3]} \subset \mathfrak{sl}_3^*$ and share the same unrefined Hilbert series.
+Let us consider the self-mirror linear quiver $T[\mathrm{SU}(3)]$, given by $\mathfrak{u}(1) - \mathfrak{u}(2) - [3]$. Its Coulomb and Higgs branches are both isomorphic to the maximal nilpotent orbit closure $\overline{\mathcal{O}}_{[3]} \subset \mathfrak{sl}_3^*$, so the two unrefined Hilbert series coincide.
 
 ```python
 import mqtools as mq
@@ -31,7 +31,7 @@ Higgs HS  : 1 + 8*t + 35*t**2 + 111*t**3 + 286*t**4
 
 ### 1.2 Raw Coefficient Lists (`as_list=True` vs. `SeriesResult.to_list`)
 
-Passing `as_list=True` bypasses symbolic `SeriesResult` construction and returns the half-integer $2\Delta$-graded array $[c_0, c_{1/2}, c_1, \dots, c_{\text{order}}]$ of length $2\,\text{order} + 1$, whereas calling `.to_list()` on an integer-graded `SeriesResult` returns the integer-degree coefficients $[c_0, c_1, \dots, c_{\text{order}}]$.
+Setting `as_list=True` skips constructing a `SeriesResult` and returns the half-integer $2\Delta$-graded list $[c_0, c_{1/2}, c_1, \dots, c_{\text{order}}]$ of length $2\,\text{order} + 1$. By contrast, `.to_list()` on an integer-graded `SeriesResult` returns only the integer-degree coefficients $[c_0, c_1, \dots, c_{\text{order}}]$.
 
 ```python
 import mqtools as mq
@@ -52,7 +52,7 @@ Integer-degree to_list()       : [1, 8, 35, 111, 286]
 
 ## 2. Inspecting `SeriesResult` Metadata
 
-Every [`SeriesResult`](../reference/series_result.md#mqtools.SeriesResult) stores the symbolic SymPy expression together with grading and fugacity metadata:
+Every [`SeriesResult`](../reference/series_result.md#mqtools.SeriesResult) stores the SymPy expression together with its $R$-charge variable, truncation order, and active fugacities:
 
 | Attribute | Type | Description |
 | :--- | :--- | :--- |
@@ -66,7 +66,7 @@ Every [`SeriesResult`](../reference/series_result.md#mqtools.SeriesResult) store
 
 ### 2.1 Grading, Branch, and Fugacity Attributes
 
-On refined Coulomb-branch evaluations, `hs.node_fugacities` records the topological $\mathrm{U}(1)_J$ fugacity tuple assigned to each unitary gauge vertex.
+For refined Coulomb-branch computations, `hs.node_fugacities` records the topological $\mathrm{U}(1)_J$ fugacity tuple associated with each unitary gauge vertex.
 
 ```python
 import mqtools as mq
@@ -89,7 +89,7 @@ node_fugacities: {0: (z0,), 1: (z1,)}
 
 ## 3. Refinement & Fugacity Customization
 
-On the Coulomb branch, each unitary gauge node $\mathfrak{u}(N_i)$ carries a $\mathfrak{u}(1)_J$ topological symmetry with fugacity $z_i^{m_i}$, where $m_i = \sum_{a=1}^{N_i} m_{i,a}$ is the magnetic flux sum on node $i$, so the refined series reads
+On the Coulomb branch, each unitary gauge node $\mathfrak{u}(N_i)$ carries a topological $\mathfrak{u}(1)_J$ symmetry weighted by $z_i^{m_i}$, where $m_i = \sum_{a=1}^{N_i} m_{i,a}$ is the sum of its magnetic fluxes. The refined Coulomb-branch Hilbert series therefore reads
 
 $$
 \mathrm{HS}_{\mathcal{C}}(t, \mathbf{z}) = \sum_{\mathbf{m} \in \Lambda_w / \mathcal{W}} P_{\mathrm{G}}(\mathbf{m}; t)\, t^{\Delta(\mathbf{m})} \prod_{i \in V_{\text{gauge}}} z_i^{\sum_a m_{i,a}} \, . \tag{1}
@@ -97,7 +97,7 @@ $$
 
 ### 3.1 Partial Node Unrefinement (`unrefine_nodes`)
 
-Passing `unrefine_nodes=[...]` fixes $z_i = 1$ on selected gauge nodes during monopole summation while keeping the remaining topological fugacities active.
+Passing `unrefine_nodes=[...]` sets $z_i = 1$ on the selected gauge nodes during the monopole sum while keeping all remaining topological fugacities active.
 
 ```python
 import mqtools as mq
@@ -113,7 +113,7 @@ Partial refinement (z0=1) at O(t^1): 2*z1 + 4 + 2/z1
 
 ### 3.2 Custom Cartan Fugacity Maps (`fugacities`)
 
-Passing `fugacities={node_id: expr}` substitutes custom SymPy expressions for the simple-root topological fugacities, mapping `{0: x1 / x2, 1: x2 / x3}` on $T[\mathrm{SU}(3)]$ into the symmetric $\mathrm{SU}(3)$ torus basis.
+To work in a different fugacity basis, `fugacities={node_id: expr}` substitutes SymPy expressions for the simple-root topological variables. For instance, setting `{0: x1 / x2, 1: x2 / x3}` on $T[\mathrm{SU}(3)]$ rewrites the $\mathcal{O}(t)$ coefficient in the symmetric $\mathrm{SU}(3)$ torus coordinates.
 
 ```python
 import sympy as sp
@@ -132,7 +132,9 @@ SU(3) Cartan adjoint at O(t^1): x1/x3 + x1/x2 + x2/x3 + 2 + x3/x2 + x2/x1 + x3/x
 
 ### 3.3 Higgs Branch Flavor Fugacities
 
-On the Higgs branch, setting `refined=True` introduces fundamental Cartan fugacities on all flavor nodes, tracking both non-abelian $\mathrm{SU}(N_{f,k})$ and relative baryonic $\mathrm{U}(1)$ charges on split flavor nodes. When a unitary flavor node `[N_f]` couples only to a pseudoreal `SU(2)` gauge node, its fundamental hypermultiplets enhance to $\mathrm{SO}(2 N_f)$ half-hypermultiplets parameterized by `(yf{k}_1, ..., yf{k}_{N_f})`. On non-Lagrangian or incompletely Higgsed quivers, `higgs_hs` emits an [`MqtoolsWarning`](../reference/core.md#mqtools.MqtoolsWarning) and returns `None`; when `q.free_hypers = k_free > 0`, the $2 k_{\text{free}}$ decoupled complex half-hypermultiplets contribute the unrefined factor $(1 - t^{1/2})^{-2 k_{\text{free}}}$ (or $(1 - t)^{-2 k_{\text{free}}}$ when `double_charge=True`) even under `refined=True`, avoiding extra $\mathrm{USp}(2 k_{\text{free}})$ fugacities that would overload the flavor fugacity tuple of the interacting quiver.
+On the Higgs branch, setting `refined=True` introduces fundamental Cartan fugacities on all flavor nodes, tracking both non-abelian $\mathrm{SU}(N_{f,k})$ weights and relative baryonic $\mathrm{U}(1)$ charges on split flavor nodes. Whenever a unitary flavor node $[N_f]$ couples only to a pseudoreal $\mathrm{SU}(2)$ gauge node, its fundamental hypermultiplets enhance to $\mathrm{SO}(2 N_f)$ half-hypermultiplets parameterized by `(yf{k}_1, ..., yf{k}_{N_f})`.
+
+For non-Lagrangian or incompletely Higgsed quivers, `higgs_hs` issues an [`MqtoolsWarning`](../reference/core.md#mqtools.MqtoolsWarning) and returns `None`. When `q.free_hypers` equals $k_{\text{free}} > 0$, the $2 k_{\text{free}}$ decoupled half-hypermultiplets contribute the unrefined factor $(1 - t^{1/2})^{-2 k_{\text{free}}}$ (or $(1 - t)^{-2 k_{\text{free}}}$ if `double_charge=True`), avoiding extra $\mathrm{USp}(2 k_{\text{free}})$ fugacities on top of the interacting quiver.
 
 ![Split-Flavor SQED(4) and Pseudoreal SU(2) SQCD](../assets/images/split_flavor_sqed4.png)
 
@@ -154,11 +156,11 @@ Unrefined check at O(t^1)   : 15
 
 ## 4. Unframed Quivers & `decoupling_node`
 
-In an unframed unitary quiver (where every vertex is a gauge node), the diagonal subgroup $\mathrm{U}(1)_{\text{diag}} \subset \prod_i \mathrm{U}(N_i)$ acts with zero charge on all bifundamental hypermultiplets and must be decoupled so the monopole sum converges.
+In a unitary quiver without flavor nodes, the overall diagonal subgroup $\mathrm{U}(1)_{\text{diag}} \subset \prod_i \mathrm{U}(N_i)$ acts trivially on all bifundamental hypermultiplets and must be decoupled so that the monopole sum converges.
 
 ### 4.1 Long-Root vs. Short-Root Ungauging on $C_2^{(1)}$
 
-By default (`decoupling_node=None`), `mqtools` selects a primitive long $\mathfrak{u}(N)$ node ($\lvert L_u \rvert = 1$) per unframed unitary component, preferring the optimal cut-vertex and highest rank, and fixes a Cartan flux coordinate to zero. On non-simply-laced quivers such as affine $C_2^{(1)}$ ($\mathfrak{u}(1)_0 \Rightarrow \mathfrak{u}(2)_1 \Leftarrow \mathfrak{u}(1)_2$), ungauging a long $\mathfrak{u}(1)$ node (`0` or `2`) gives $\overline{\mathcal{O}}_{\text{min}}(\mathfrak{usp}(4))$ ($\dim_{\mathbb{C}} = 4$, adjoint dimension $10$), whereas ungauging the short middle $\mathfrak{u}(2)$ node (`1`) gives the $\mathbb{Z}_2$ quotient series.
+When `decoupling_node=None`, `mqtools` selects one primitive long $\mathfrak{u}(N)$ node ($\lvert L_u \rvert = 1$) in each flavorless unitary component (preferring cut-vertices of highest rank) and fixes one of its Cartan fluxes to zero. Let us compare the two inequivalent choices on the non-simply-laced affine quiver $C_2^{(1)}$, given by $\mathfrak{u}(1)_0 \Rightarrow \mathfrak{u}(2)_1 \Leftarrow \mathfrak{u}(1)_2$. Ungauging a long $\mathfrak{u}(1)$ node (`0` or `2`) gives $\overline{\mathcal{O}}_{\text{min}}(\mathfrak{usp}(4))$ of complex dimension $4$ and adjoint dimension $10$, whereas ungauging the short middle $\mathfrak{u}(2)$ node (`1`) gives its $\mathbb{Z}_2$ quotient.
 
 ```python
 import mqtools as mq
@@ -175,7 +177,7 @@ Ungauge node 0 (long U(1)) : 1 + 10*t + 35*t**2 + 84*t**3
 Ungauge node 1 (short U(2)): 1 + 6*t + 19*t**2 + 44*t**3
 ```
 
-On the Higgs branch, non-simply-laced edges `(mult, q_u, q_v)` with $\lvert q_u \rvert \neq \lvert q_v \rvert$ attached to a non-abelian node ($N \ge 2$, as in $C_2^{(1)}$ at $\mathrm{U}(2)_1$, $F_4^{(1)}$, or $G_2^{(1)}$) have no $3\text{d}\ \mathcal{N}=4$ Lagrangian hypermultiplet representation, so `higgs_hs` emits an [`MqtoolsWarning`](../reference/core.md#mqtools.MqtoolsWarning) and returns `None`; when both endpoints are abelian $\mathrm{U}(1)$ nodes (such as $B_2^{(1)}$ with unit Kac comarks), `(mult, q_u, q_v)` is evaluated on the Higgs branch as an abelian hypermultiplet of charge $(q_u, -q_v)$.
+On the Higgs branch, non-simply-laced edges `(mult, q_u, q_v)` with $\lvert q_u \rvert \neq \lvert q_v \rvert$ attached to a non-abelian node ($N \ge 2$, as in $C_2^{(1)}$ at $\mathrm{U}(2)_1$, $F_4^{(1)}$, or $G_2^{(1)}$) admit no $3\text{d}\ \mathcal{N}=4$ Lagrangian hypermultiplet representation, so `higgs_hs` issues an [`MqtoolsWarning`](../reference/core.md#mqtools.MqtoolsWarning) and returns `None`. When both endpoints are abelian $\mathrm{U}(1)$ nodes, as in $B_2^{(1)}$ with unit Kac comarks, `(mult, q_u, q_v)` is instead treated on the Higgs branch as an abelian hypermultiplet of charge $(q_u, -q_v)$.
 
 ---
 
@@ -185,7 +187,7 @@ On the Higgs branch, non-simply-laced edges `(mult, q_u, q_v)` with $\lvert q_u 
 
 ### 5.1 Conformal Dimension vs. Doubled $R$-Charge (`double_charge`)
 
-With `double_charge=False` (default), `mqtools` grades operators by their conformal dimension $t^{\Delta(\mathbf{m})}$, where $\Delta = J_{C/H}$; in $\mathrm{SQED}(3)$ ($\mathrm{U}(1) - [3]$), odd fluxes $m \equiv 1 \pmod 2$ carry $\Delta(m) = \frac{3}{2}\lvert m \rvert \in \mathbb{Z} + \frac{1}{2}$ and appear with fractional powers $t^{3/2}, t^{5/2}, \dots$. Setting `double_charge=True` substitutes $t \mapsto t^2$ ($t^{2\Delta}$), grading by integer $R$-charge $2J_{C/H} \in \mathbb{Z}_{\ge 0}$.
+With `double_charge=False`, `mqtools` grades operators by $t^{\Delta(\mathbf{m})}$ with $\Delta = J_{C/H}$. In $\mathrm{SQED}(3)$, i.e., $\mathrm{U}(1) - [3]$, odd fluxes $m \equiv 1 \pmod 2$ have $\Delta(m) = \frac{3}{2}\lvert m \rvert \in \mathbb{Z} + \frac{1}{2}$ and appear with half-integer powers $t^{3/2}, t^{5/2}, \dots$. Setting `double_charge=True` substitutes $t \mapsto t^2$, grading the series by the integer $R$-charge $2\Delta = 2J_{C/H} \in \mathbb{Z}_{\ge 0}$.
 
 ```python
 import mqtools as mq
@@ -208,7 +210,7 @@ SQED(3) doubled (t^2Delta): 1 + t**2 + 2*t**3 + t**4 + 2*t**5 + 3*t**6
 
 ### 5.2 Shifted Half-Integer Magnetic Cosets (`half_integer`)
 
-On quivers whose orthosymplectic gauge nodes admit shifted magnetic weight cosets $\mathbf{m} \in (\mathbb{Z} + \frac{1}{2})^r$ (such as $\mathrm{SO}(2) - [\mathrm{USp}(4)]$, `arXiv:2007.04667`), `half_integer=True` (or default `None`) sums over both the integer lattice and the half-integer coset, whereas `half_integer=False` restricts the sum to $\mathbf{m} \in \mathbb{Z}^r$. When `refined=True`, the half-integer coset carries the discrete $\mathbb{Z}_2$ magnetic-parity fugacity `w` ($w^2 = 1$, reduced in algebraic products via [`omega_z2_replace`](../reference/hilbert_series.md#mqtools.omega_z2_replace)); on mixed orthosymplectic-unitary quivers, `coulomb_hs` emits an [`MqtoolsWarning`](../reference/core.md#mqtools.MqtoolsWarning) noting that refinement is evaluated only via `w` without continuous unitary `z_i` fugacities.
+In quivers whose orthosymplectic gauge nodes admit shifted magnetic weight cosets $\mathbf{m} \in (\mathbb{Z} + \frac{1}{2})^r$, such as $\mathrm{SO}(2) - [\mathrm{USp}(4)]$ (`arXiv:2007.04667`), setting `half_integer=True` (or leaving `None`) sums over both the integer lattice and the half-integer coset, whereas `half_integer=False` restricts the sum to $\mathbf{m} \in \mathbb{Z}^r$. When `refined=True`, the half-integer coset carries the discrete $\mathbb{Z}_2$ magnetic-parity fugacity $w$ satisfying $w^2 = 1$, reduced in algebraic products through [`omega_z2_replace`](../reference/hilbert_series.md#mqtools.omega_z2_replace). On mixed orthosymplectic-unitary quivers, `coulomb_hs` issues an [`MqtoolsWarning`](../reference/core.md#mqtools.MqtoolsWarning) to indicate that refinement uses only $w$ without continuous unitary fugacities $z_i$.
 
 ```python
 import mqtools as mq
@@ -252,7 +254,7 @@ O-(4)-[USp(6)]   -> 1 + 3*t**2 + 2*t**3
 
 ### 6.1 Per-Node Magnetic Flux Cutoffs (`max_flux`)
 
-For ugly or bad quivers (or convergence checks on balanced quivers), `max_flux` accepts either a global integer $M$ ($\lvert m_{i,a} \rvert \le M$) or a dictionary `{node_id: M_i}` assigning distinct bounds per gauge node.
+For ugly or bad quivers, or when checking convergence on balanced quivers, `max_flux` takes either a single integer $M$ imposing $\lvert m_{i,a} \rvert \le M$ or a dictionary `{node_id: M_i}` setting distinct bounds on each gauge node.
 
 ```python
 import mqtools as mq
@@ -268,7 +270,7 @@ Custom per-node max_flux: 1 + 8*t + 35*t**2 + 111*t**3
 
 ### 6.2 Product Moduli Spaces of Disconnected Quivers
 
-When a quiver consists of $k$ disconnected components $Q = Q_1 \sqcup \dots \sqcup Q_k$, its moduli space is the Cartesian product $\mathcal{M}(Q) = \prod_{r=1}^k \mathcal{M}(Q_r)$, and `mqtools` evaluates and multiplies the component series (with independent $\mathfrak{u}(1)$ decoupling per unframed component).
+When a quiver splits into $k$ disconnected components $Q = Q_1 \sqcup \dots \sqcup Q_k$, its moduli space factorizes into the Cartesian product $\mathcal{M}(Q) = \prod_{r=1}^k \mathcal{M}(Q_r)$. Consequently, `mqtools` computes the Hilbert series of each connected component (decoupling an overall $\mathfrak{u}(1)$ on each flavorless unitary component) and multiplies the resulting series.
 
 ![Single SQED(2) vs Disconnected Product](../assets/images/disconnected_product_quivers.png)
 
@@ -296,7 +298,7 @@ Matches (HS_1)^2 : True
 
 ### 7.1 Indexing, Slicing, and Coefficient Dictionaries
 
-A [`SeriesResult`](../reference/series_result.md#mqtools.SeriesResult) `hs` supports Python degree indexing (`hs[k]`), slicing (`hs[start:stop]`), monomial extraction (`hs.coeff(var_or_deg, n)`), and sparse exponent-to-coefficient dictionaries (`hs.coefficients()`).
+A [`SeriesResult`](../reference/series_result.md#mqtools.SeriesResult) `hs` supports degree indexing with `hs[k]`, slicing with `hs[start:stop]`, monomial extraction through `hs.coeff(var_or_deg, n)`, and sparse exponent-to-coefficient dictionaries through `hs.coefficients()`.
 
 ```python
 import mqtools as mq
@@ -315,7 +317,7 @@ Degree dict      : {0: 1, 1: 8, 2: 35, 3: 111}
 
 ### 7.2 Unrefinement, Substitution, and Series Arithmetic
 
-`hs.unrefine()` specializes all fugacities to $1$, `hs.unrefine(node_id)` specializes only the fugacities of `node_id`, `hs.subs(...)` applies SymPy substitutions, and `+`, `-`, `*`, `**`, and `.truncate(order)` preserve `SeriesResult` metadata.
+`hs.unrefine()` sets all fugacities to $1$, whereas `hs.unrefine(node_id)` sets to $1$ only the fugacities associated with `node_id`. Furthermore, `hs.subs(...)` performs SymPy substitutions, while standard arithmetic operations and `.truncate(order)` preserve the `SeriesResult` metadata.
 
 ```python
 import mqtools as mq
@@ -334,7 +336,7 @@ Squared truncated: 1 + 16*t + 134*t**2
 
 ### 7.3 Collecting Terms and Exporting to LaTeX or Mathematica
 
-`hs.collect()` (or [`collect_expansion`](../reference/hilbert_series.md#mqtools.collect_expansion)) groups refined Laurent polynomials by powers of $t$, while `hs.to_latex()` and `hs.to_mathematica()` format ascending power series for manuscripts and notebooks.
+`hs.collect()` (or [`collect_expansion`](../reference/hilbert_series.md#mqtools.collect_expansion)) groups refined Laurent polynomials by powers of $t$. For manuscripts and external notebooks, `hs.to_latex()` and `hs.to_mathematica()` format the result as an ascending power series.
 
 ```python
 import mqtools as mq
@@ -351,11 +353,11 @@ Mathematica: 1 + (z[0] + 1 + z[0]^(-1))*t + (z[0]^2 + z[0] + 1 + z[0]^(-1) + z[0
 
 ---
 
-## 8. Multi-Core Parallel Evaluation (`num_cpus > 1`)
+## 8. Multi-Core Parallel Computation (`num_cpus > 1`)
 
-### 8.1 Thread-Parallel Coulomb-Branch Evaluation
+### 8.1 Thread-Parallel Coulomb-Branch Computation
 
-Passing `num_cpus > 1` to [`hilbert_series`](../reference/hilbert_series.md#mqtools.hilbert_series), [`hilbert_series_coulomb_branch`](../reference/hilbert_series.md#mqtools.hilbert_series_coulomb_branch), [`hilbert_series_coulomb_branch_wreathed`](../reference/hilbert_series.md#mqtools.hilbert_series_coulomb_branch_wreathed), `q.coulomb_hs()`, or `q.wreathed_hs()` parallelizes Coulomb-branch monopole evaluation over `num_cpus` in-process Numba worker threads (`numba.prange`), covering both Dynamic Programming (DP) and Depth-First Search (DFS) on full quivers and cut-vertex branches (see [Guide 18: Parallel Hilbert Series Verification](18_parallel_hilbert_series.md)).
+Passing `num_cpus > 1` to [`hilbert_series`](../reference/hilbert_series.md#mqtools.hilbert_series), `q.coulomb_hs()`, or `q.wreathed_hs()` distributes the Coulomb-branch monopole sum over `num_cpus` Numba worker threads. Parallel execution applies to both Dynamic Programming (DP) and Depth-First Search (DFS) on full quivers and cut-vertex branches (see [Guide 18](18_parallel_hilbert_series.md)).
 
 ```python
 import mqtools as mq

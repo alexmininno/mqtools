@@ -560,7 +560,7 @@ class SubtractionMatch(tuple):
 
     @property
     def delta_cb(self) -> int | float | None:
-        """Return the Coulomb branch dimension drop across this transition.
+        """Return the Coulomb branch dimension drop for this transition.
 
         Evaluates `parent.dim_cb - branch.dim_cb` (using the first cone
         branch for multi-cone quotient unions).
@@ -583,7 +583,7 @@ class SubtractionMatch(tuple):
 
     @property
     def delta_hb(self) -> int | float | None:
-        """Return the Higgs branch dimension drop across this transition.
+        """Return the Higgs branch dimension drop for this transition.
 
         Evaluates `parent.dim_hb - branch.dim_hb` (using the first cone
         branch for multi-cone quotient unions).
@@ -798,7 +798,7 @@ class SubtractionMatch(tuple):
         rebalancing_color: Any = "orange!65",
         **kwargs: Any,
     ) -> Any:
-        """Render the parent and resulting daughter quivers side by side.
+        """Plot the parent and resulting daughter quivers side by side.
 
         Args:
             active_color (Any, optional): Fill color for matched parent nodes.

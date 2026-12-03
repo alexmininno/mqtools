@@ -2391,7 +2391,7 @@ def _order_nodes_for_dp(
 
 
 def local_monopole_dim_2x(quiver, node_idx, m_vec, flavor_map=None):
-    """Evaluates local monopole dimension at a gauge node, rescaled by 2.
+    """Compute the local monopole dimension at a gauge node, rescaled by 2.
 
     Computes the localized conformal dimension `Delta(m_u)` restricted to
     the topological neighborhood of the node `node_idx`. The algorithm

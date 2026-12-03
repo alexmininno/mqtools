@@ -3,25 +3,25 @@
 # %% [markdown]
 # # Tutorial 13: Hasse Diagrams, Deformation Diagrams, and Visualization
 #
-# From a parent $3\text{d}\ \mathcal{N}=4$ magnetic quiver $Q_0$, `mqtools`
-# builds and plots two distinct directed acyclic graphs (DAGs):
-# `HasseDiagram` stratifies the Coulomb-branch symplectic leaves $\mathcal{L}
-# \subset \mathcal{M}_C(Q_0)$ of a fixed theory under Beauville--Kaledin
-# decomposition, whereas `DeformerDiagram` maps Higgs-branch-preserving mass
-# and Fayet--Iliopoulos renormalization-group flows between distinct infrared
-# theories.
+# In this tutorial, we construct and plot two directed acyclic graphs starting
+# from a parent $3\text{d}\ \mathcal{N}=4$ magnetic quiver $Q_0$. On a fixed
+# theory, `HasseDiagram` decomposes the Coulomb branch $\mathcal{M}_C(Q_0)$
+# into its Beauville--Kaledin symplectic leaves $\mathcal{L} \subset
+# \mathcal{M}_C(Q_0)$. By contrast, `DeformerDiagram` tracks mass and
+# Fayet--Iliopoulos (FI) renormalization-group flows between distinct infrared
+# theories at fixed Higgs-branch dimension.
 #
 # ## 1. Linear Symplectic Leaf Stratification with Inset Quivers
 #
-# On the self-mirror linear chain $T[\mathrm{SU}(4)]$, `mq.hasse_diagram`
-# stratifies the regular nilpotent cone $\mathcal{N}_{\mathfrak{sl}_4}$
-# ($\dim_{\mathbb{H}}\mathcal{M}_C = 6$) into five symplectic leaves `Q0`..`Q4`
-# connected by the Kleinian slice $A_3$ ($\mathfrak{u}(1) \stackrel{4}{=}
-# \mathfrak{u}(1)$ after unframing) followed by $A_1^{(1)}$, $A_1^{(1)}$, and
-# $A_3^{(1)}$. Passing `layout="dimension"`, `draw_quivers=True`, and
-# `quiver_node_color={"rebalancing": "orange!65"}` draws each leaf quiver
-# inside a rounded callout card (with $\varnothing$ on the trivial sink `Q4`)
-# and colors every $\mathrm{U}(1)$ rebalancing node in orange.
+# Let us start with the self-mirror linear quiver $T[\mathrm{SU}(4)]$, where
+# `mq.hasse_diagram` decomposes the regular nilpotent cone
+# $\mathcal{N}_{\mathfrak{sl}_4}$ ($\dim_{\mathbb{H}}\mathcal{M}_C = 6$) into
+# five symplectic leaves `Q0`..`Q4`. From top to bottom, the elementary slices
+# are Kleinian $A_3$ ($\mathfrak{u}(1) \stackrel{4}{=} \mathfrak{u}(1)$ after
+# unframing), followed by $A_1^{(1)}$, $A_1^{(1)}$, and $A_3^{(1)}$. Passing
+# `layout="dimension"` and `draw_quivers=True` draws each leaf quiver inside a
+# rounded box (with $\varnothing$ at `Q4`) and colors $\mathrm{U}(1)$
+# rebalancing nodes through `quiver_node_color`.
 
 # %%
 import tempfile
@@ -57,8 +57,8 @@ hd_tsu4  # noqa: B018
 # %% [markdown]
 # ## 2. Bifurcating Nilpotent Orbit Hasse Diagrams
 #
-# Recursive Kraft--Procesi subtraction on $T[\mathrm{SU}(6)]$ stratifies the
-# regular nilpotent cone of $\mathfrak{sl}_6$,
+# Applying recursive Kraft--Procesi subtraction to $T[\mathrm{SU}(6)]$
+# partitions the regular nilpotent cone of $\mathfrak{sl}_6$,
 # $$
 # \mathcal{M}_C\bigl(T[\mathrm{SU}(6)]\bigr)
 # = \overline{\mathcal{O}}_{[6]} \subset \mathfrak{sl}_6 \, , \qquad
@@ -67,8 +67,8 @@ hd_tsu4  # noqa: B018
 # $$
 # producing incomparable diamond bifurcations at $\dim_{\mathbb{H}} = 12$
 # ($[4, 1^2]$ versus $[3, 3]$) and $\dim_{\mathbb{H}} = 9$ ($[3, 1^3]$ versus
-# $[2^3]$). Setting `draw_quivers=False` plots the 11-vertex poset with
-# staggered horizontal slice pills along each fan of transitions.
+# $[2^3]$). Setting `draw_quivers=False` displays the 11-vertex poset with
+# staggered slice labels along each fan of transitions.
 
 # %%
 t_su6 = mq.t_su(6)
@@ -102,7 +102,7 @@ orbits_a5  # noqa: B018
 # ## 3. Poset-Aware Disambiguation of Equidimensional Nilpotent Orbits
 #
 # Starting at $\mathfrak{sl}_8$ and $\mathfrak{sl}_{11}$, distinct nilpotent
-# orbits can share equal complex dimensions,
+# orbits can share the same complex dimension,
 # $$
 # \dim_{\mathbb{C}}\mathcal{O}_{[4,2,1,1]}^{\mathfrak{sl}_8}
 # = \dim_{\mathbb{C}}\mathcal{O}_{[3,3,2]}^{\mathfrak{sl}_8} = 42 \, ,
@@ -111,10 +111,10 @@ orbits_a5  # noqa: B018
 # = \dim_{\mathbb{C}}\mathcal{O}_{[4,3,3,1]}^{\mathfrak{sl}_{11}} = 94 \, .
 # \tag{2}
 # $$
-# While dimension lookup alone returns both candidates,
-# `hd.identify_nilpotent_orbit(algebra, check_poset=True)` matches the
+# Dimension lookup alone therefore returns both partitions. Using
+# `hd.identify_nilpotent_orbit(algebra, check_poset=True)` instead compares the
 # dimension-graded closure poset and $A_r$ slice labels against
-# `NilpotentOrbitCatalog` to isolate each partition.
+# `NilpotentOrbitCatalog` to isolate each orbit.
 
 # %%
 raw_su8_42 = mq.identify_nilpotent_orbit("SU(8)", 42)
@@ -158,12 +158,12 @@ orbits_4211  # noqa: B018
 # %% [markdown]
 # ## 4. Reconverging Star Hasse Diagrams and Theory Galleries
 #
-# Gauging the diagonal $\mathrm{SU}(4)$ of three $T[\mathrm{SU}(4)]$ legs forms
-# the $3\text{d}$ mirror of the $A_3$ class-$\mathcal{S}$ trinion $T_4$
-# ($\dim_{\mathbb{H}}\mathcal{M}_C = 21$). Its UV root `Q0` admits two maximal
-# Kraft--Procesi subtractions, $E_6^{(1)}$ ($\Delta\dim_{\mathbb{H}} = 11$) and
-# $E_7^{(1)}$ ($\Delta\dim_{\mathbb{H}} = 17$), which reconverge onto the
-# $\dim_{\mathbb{H}} = 3$ $A_3^{(1)}$ leaf `Q3` via
+# Gauging the diagonal $\mathrm{SU}(4)$ flavor symmetry of three
+# $T[\mathrm{SU}(4)]$ legs gives the $3\text{d}$ mirror of the $A_3$
+# class-$\mathcal{S}$ trinion $T_4$ ($\dim_{\mathbb{H}}\mathcal{M}_C = 21$).
+# Its root `Q0` admits two maximal Kraft--Procesi subtractions, $E_6^{(1)}$
+# ($\Delta\dim_{\mathbb{H}} = 11$) and $E_7^{(1)}$ ($\Delta\dim_{\mathbb{H}} =
+# 17$), which reconverge onto the $A_3^{(1)}$ leaf `Q3` along
 # $$
 # 21 \xrightarrow{\;E_6^{(1)}\;} 10 \xrightarrow{\;A_7^{(1)}\;} 3
 # \xrightarrow{\;A_3^{(1)}\;} 0 \, ,
@@ -171,8 +171,8 @@ orbits_4211  # noqa: B018
 # 21 \xrightarrow{\;E_7^{(1)}\;} 4 \xrightarrow{\;A_1^{(1)}\;} 3
 # \xrightarrow{\;A_3^{(1)}\;} 0 \, , \tag{3}
 # $$
-# while `plot_theory_gallery` lays out every deduplicated leaf `Q0`..`Q4` in a
-# subplot grid.
+# while `plot_theory_gallery` displays all deduplicated leaf quivers `Q0`..`Q4`
+# in a single grid.
 
 # %%
 t4_star = mq.star_quiver([[1, 1, 1, 1]] * 3)
@@ -202,17 +202,15 @@ hd_t4  # noqa: B018
 # %% [markdown]
 # ## 5. Non-Simply-Laced and Multi-Step Orthosymplectic Hasse Diagrams
 #
-# Non-simply-laced affine Dynkin quivers such as $F_4^{(1)}$ realize minimal
-# nilpotent orbit closures of quaternionic dimension $h^\vee(\mathfrak{g}) - 1$
-# ($\dim_{\mathbb{H}}\overline{\mathcal{O}}_{\min}(\mathfrak{f}_4) = 8$), while
-# $2 \cdot F_4^{(1)}$ ($\dim_{\mathbb{H}}\mathcal{M}_C = 17$) decays through
-# two sequential $F_4^{(1)}$ Kraft--Procesi transitions with oriented
-# root-length double bonds. On the unframed orthosymplectic star quiver `os_d6`
-# ($\dim_{\mathbb{H}}\mathcal{M}_C = 16$), recursive $\mathrm{SU}(2)$ quotient
-# subtraction (`quotient_depth_limit=2, max_quotient_jumps=2`) builds the
-# three-theory chain `Q0 -> Q1 -> Q2` (`16 -> 13 -> 10`) with $\mathrm{USp}(2)$
-# rebalancing nodes in orange, while `identify_nilpotent_orbit("SO(6)")` on
-# $T[\mathrm{SO}(6)]$ matches the regular $D_3$ orbit `[5, 1]`.
+# Let us next examine non-simply-laced and orthosymplectic Hasse diagrams. The
+# affine quiver $F_4^{(1)}$ realizes $\overline{\mathcal{O}}_{\min}
+# (\mathfrak{f}_4)$ of quaternionic dimension $h^\vee(\mathfrak{f}_4) - 1 = 8$,
+# whereas $2 \cdot F_4^{(1)}$ ($\dim_{\mathbb{H}}\mathcal{M}_C = 17$) descends
+# through two $F_4^{(1)}$ Kraft--Procesi steps. On the orthosymplectic star
+# quiver `os_d6` ($\dim_{\mathbb{H}}\mathcal{M}_C = 16$), recursive
+# $\mathrm{SU}(2)$ quotient subtraction builds the chain `Q0 -> Q1 -> Q2`
+# (`16 -> 13 -> 10`), and `identify_nilpotent_orbit("SO(6)")` on
+# $T[\mathrm{SO}(6)]$ recovers `[5, 1]`.
 
 # %%
 hd_f4 = mq.hasse_diagram(mq.affine_dynkin_quiver("F4"))
@@ -259,12 +257,13 @@ so6_orb  # noqa: B018
 # %% [markdown]
 # ## 6. Unitary and Classical Quotient-Enriched Hasse Diagrams
 #
-# Passing `quotients=...` supplements solid Kraft--Procesi slices with dashed
-# hyperkähler quotient jumps $Q_u \mathbin{///} H$
-# ($\Delta\dim_{\mathbb{H}}\mathcal{M}_C = \dim H$). On $E_6^{(1)}$,
-# `quotients="SU(2)"` jumps from $\dim_{\mathbb{H}} = 11$ to $8$ and decays via
-# $A_3^{(1)} \to A_5^{(1)}$; on $E_8^{(1)}$, `quotients="USp(4)"` jumps from
-# $29$ to $19$ and decays via $D_4^{(1)} \to D_4^{(1)} \to D_6^{(1)}$.
+# Passing `quotients=...` adds dashed hyperkähler quotient edges $Q_u
+# \mathbin{///} H$ of jump $\Delta\dim_{\mathbb{H}}\mathcal{M}_C = \dim H$
+# together with solid Kraft--Procesi slices. On $E_6^{(1)}$,
+# `quotients="SU(2)"` jumps from $\dim_{\mathbb{H}} = 11$ to $8$ and then
+# descends through $A_3^{(1)} \to A_5^{(1)}$. Similarly, on $E_8^{(1)}$,
+# `quotients="USp(4)"` jumps from $29$ to $19$ before descending along
+# $D_4^{(1)} \to D_4^{(1)} \to D_6^{(1)}$.
 
 # %%
 hd_e6_q = mq.affine_dynkin_quiver("E6").hasse_diagram(quotients="SU(2)")
@@ -300,12 +299,12 @@ e6_min_orb  # noqa: B018
 # ## 7. Orthosymplectic Quotient Branches and Dual Solid-Dashed Transitions
 #
 # On the 20-node orthosymplectic $E_8$ star `e8_os_dense`, passing
-# `quotients=["SU(2)", "G2"]` branches into dashed $\mathrm{SU}(2)$ and $G_2$
-# leg quotients at depth $1$. When both a Kraft--Procesi slice and a
-# hyperkähler quotient link the same parent and daughter theory `(u, v)` ---
-# such as `[2]-(1)` under `quotients=True`, where `Q0 -> Q1` carries
-# `kp_types=["A1^(1)"]` and `quotient_types=["SO(2)"]` --- `HasseDiagram` sets
-# `style="both"` and draws parallel curved solid and dashed arcs.
+# `quotients=["SU(2)", "G2"]` produces dashed $\mathrm{SU}(2)$ and $G_2$ leg
+# quotients at depth $1$. Moreover, whenever a Kraft--Procesi slice and a
+# hyperkähler quotient connect the same pair of theories `(u, v)`,
+# `HasseDiagram` sets `style="both"` and draws parallel curved solid and dashed
+# arcs. For instance, `[2]-(1)` with `quotients=True` links `Q0 -> Q1` by both
+# `kp_types=["A1^(1)"]` and `quotient_types=["SO(2)"]`.
 
 # %%
 e8_os_dense = mq.star_quiver([[1] * 8, [1] * 8, [5, 3]], "SO_even")
@@ -349,12 +348,13 @@ hd_dual  # noqa: B018
 # %% [markdown]
 # ## 8. Maximal Spine Extraction and Side-by-Side Spine Plots
 #
-# Calling `hd.get_spines()` decomposes a quotient-enriched `HasseDiagram` into
-# maximal root-to-sink chains. Passing `spine_choice="all", side_by_side=True`
-# to `hd.plot_spines(...)` compares the solid Kraft--Procesi trunk against each
-# quotient cascade in one figure, whereas `mq.interactive_spine_plot(...,
-# spine_choice="longest")` isolates the four-step $\mathrm{USp}(4) \to
-# D_4^{(1)} \to D_4^{(1)} \to D_6^{(1)}$ chain of $E_8^{(1)}$.
+# The method `hd.get_spines()` decomposes a quotient-enriched `HasseDiagram`
+# into maximal root-to-sink chains. Passing `spine_choice="all"` and
+# `side_by_side=True` to `hd.plot_spines(...)` compares the Kraft--Procesi
+# trunk against each quotient branch in one figure. In addition,
+# `mq.interactive_spine_plot` with `spine_choice="longest"` isolates the
+# four-step chain $\mathrm{USp}(4) \to D_4^{(1)} \to D_4^{(1)} \to D_6^{(1)}$
+# of $E_8^{(1)}$.
 
 # %%
 print("E6^(1) + SU(2) spines  :", hd_e6_q.get_spines())
@@ -385,9 +385,10 @@ hd_e8_usp  # noqa: B018
 # %% [markdown]
 # ## 9. Higgs-Branch-Preserving `DeformerDiagram` Posets
 #
-# Unlike `HasseDiagram`, `q.deformation_diagram(...)` (`DeformerDiagram`) maps
-# single-step scaled Dynkin deformations $Q \to Q'$ governed by `QuiverDeformer`
-# over connected `"Good"` non-scaled-affine daughters satisfying
+# We now turn to `q.deformation_diagram(...)` (`DeformerDiagram`), which maps
+# single-step scaled Dynkin deformations $Q \to Q'$ computed by
+# `QuiverDeformer` over connected `"Good"` non-scaled-affine daughters
+# satisfying
 # $$
 # \dim_{\mathbb{H}}\mathcal{M}_H(Q') = \dim_{\mathbb{H}}\mathcal{M}_H(Q_0) \, ,
 # \qquad
@@ -396,10 +397,10 @@ hd_e8_usp  # noqa: B018
 # $$
 # On $2 \cdot E_6^{(1)}$ ($\dim_{\mathbb{H}}\mathcal{M}_C = 23$,
 # $\dim_{\mathbb{H}}\mathcal{M}_H = 1$), `deformation_diagram` finds $9$
-# theories and $20$ transitions converging onto $\mathfrak{u}(1) =
-# \mathfrak{u}(1)$. Setting `check_hb=False` with `layout="dim_hb"` separates
-# Higgs-branch-increasing, conserving, and decreasing moves, while
-# `fi_only=True` drops affine Kraft--Procesi templates.
+# theories and $20$ transitions ending on $\mathfrak{u}(1) = \mathfrak{u}(1)$.
+# Setting `check_hb=False` with `layout="dim_hb"` separates transitions by
+# $\dim_{\mathbb{H}}\mathcal{M}_H$, whereas `fi_only=True` omits affine
+# Kraft--Procesi slices.
 
 # %%
 e6_k2 = mq.affine_dynkin_quiver("E6", k=2)
@@ -447,13 +448,12 @@ dd_e6  # noqa: B018
 # %% [markdown]
 # ## 10. Diagram Persistence (`.mqdb`) and Standalone TikZ Export
 #
-# Both `HasseDiagram` and `DeformerDiagram` serialize to compressed `.mqdb`
-# archives via `.save(...)` and reload via `mq.load(...)` with all stored
-# quivers and edge metadata intact. For LaTeX manuscripts, `.to_tikz(...)` and
-# `mq.to_tikz(diag, layout=..., show_dim=..., node_color=...)` export diagram
-# posets (including parallel `bend left=18` and `bend right=18` arcs on
-# `style="both"` edges and per-node theory-box fills) together with
-# `mq.tikz_preamble()`.
+# Finally, both `HasseDiagram` and `DeformerDiagram` save to compressed `.mqdb`
+# files with `.save(...)` and reload through `mq.load(...)` with all stored
+# quivers and edge data preserved. For LaTeX figures, `.to_tikz(...)` and
+# `mq.to_tikz(...)` generate standalone TikZ code, including parallel
+# `bend left=18` and `bend right=18` arcs on `style="both"` edges, custom node
+# colors, and `mq.tikz_preamble()`.
 
 # %%
 with tempfile.TemporaryDirectory() as tmpdir:

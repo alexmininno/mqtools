@@ -3,13 +3,13 @@
 # %% [markdown]
 # # Tutorial 11: Nilpotent Orbits and $T_\rho^\sigma[G]$ Theories
 #
-# Nilpotent orbits $\mathcal{O}_e = G_{\mathbb{C}} \cdot e \subset \mathfrak{g}$
-# of a complex semisimple Lie algebra $\mathfrak{g}$ govern both the symplectic
-# stratification of Higgs and Coulomb branches in 3d $\mathcal{N}=4$ gauge
-# theories and the classification of half-BPS Gaiotto--Witten boundary
-# conditions of 4d $\mathcal{N}=4$ super Yang--Mills theory. Equipped with the
-# Kostant--Kirillov--Souriau holomorphic symplectic form, every orbit has even
-# complex dimension and quaternionic dimension given by
+# Nilpotent orbits $\mathcal{O}_e = G_{\mathbb{C}} \cdot e \subset
+# \mathfrak{g}$ of a complex semisimple Lie algebra $\mathfrak{g}$ govern the
+# symplectic leaves of 3d $\mathcal{N}=4$ Higgs and Coulomb branches. They also
+# classify half-BPS Gaiotto--Witten boundary conditions in 4d $\mathcal{N}=4$
+# super Yang--Mills theory. Equipped with the Kostant--Kirillov--Souriau
+# holomorphic symplectic form, every orbit has even complex dimension and
+# quaternionic dimension given by
 # $$
 # \dim_{\mathbb{C}}\mathcal{O}_e = \dim \mathfrak{g}
 # - \dim \mathfrak{c}_{\mathfrak{g}}(e) \, , \qquad
@@ -18,18 +18,21 @@
 # \tag{1}
 # $$
 # where $\mathfrak{c}_{\mathfrak{g}}(e) = \ker(\operatorname{ad}_e)$ is the Lie
-# centralizer.
+# centralizer. In this tutorial, we explore nilpotent orbit classifications,
+# Spaltenstein duality, and 3d mirror symmetry for $T_\rho^\sigma[G]$ quivers
+# in `mqtools`.
 #
 # ## 1. Classical and Exceptional Nilpotent Orbit Catalogs
 #
-# Classical nilpotent orbits are indexed by Jordan-block partitions $\lambda =
-# [\lambda_1, \dots, \lambda_k]$ of the defining dimension $N$ subject to
-# bilinear-form parity constraints, with *very-even* partitions in
-# $\mathfrak{so}_{4k}$ (all parts even, each of even multiplicity) splitting
-# under $\mathrm{SO}(4k)$ into two chiral spinor orbits $\lambda^I$ and
-# $\lambda^{II}$. Exceptional orbits ($G_2, F_4, E_6, E_7, E_8$) are indexed by
-# Bala--Carter labels naming the minimal Levi subalgebra in which $e$ is
-# distinguished.
+# Let us start with `nilpotent_orbits`, which classifies orbits for both
+# classical and exceptional algebras. Classical orbits are labeled by
+# Jordan-block partitions $\lambda = [\lambda_1, \dots, \lambda_k]$ of the
+# defining dimension $N$ subject to parity rules from the invariant bilinear
+# form. In $\mathfrak{so}_{4k}$, *very-even* partitions (all parts even, each
+# of even multiplicity) split under $\mathrm{SO}(4k)$ into two chiral spinor
+# orbits $\lambda^I$ and $\lambda^{II}$. Exceptional orbits ($G_2, F_4, E_6,
+# E_7, E_8$) are instead labeled by Bala--Carter symbols naming the minimal
+# Levi subalgebra in which $e$ is distinguished.
 
 # %%
 import mqtools
@@ -60,9 +63,9 @@ orbs_su4  # noqa: B018
 # %% [markdown]
 # ## 2. Closed-Form Classical Dimensions and Inverse Dimension Lookups
 #
-# Expressing a classical partition $\lambda$ through its conjugate (transpose)
-# partition $\lambda^T$ gives closed-form complex orbit dimensions for
-# $\mathfrak{sl}_N$, $\mathfrak{so}_N$, and $\mathfrak{usp}_{2n}$:
+# In terms of the conjugate (transpose) partition $\lambda^T$, the complex
+# orbit dimensions for $\mathfrak{sl}_N$, $\mathfrak{so}_N$, and
+# $\mathfrak{usp}_{2n}$ take the following closed form:
 # $$
 # \begin{aligned}
 # \dim_{\mathbb{C}}\mathcal{O}_\lambda(\mathfrak{sl}_N) &=
@@ -76,9 +79,9 @@ orbs_su4  # noqa: B018
 # \end{aligned}
 # \tag{2}
 # $$
-# `dim_su`, `dim_so`, and `dim_usp` evaluate `(2)`, while
-# `identify_nilpotent_orbit` and `identify_classical` invert a target complex
-# dimension back into all matching orbits.
+# The functions `dim_su`, `dim_so`, and `dim_usp` compute `(2)`, whereas
+# `identify_nilpotent_orbit` and `identify_classical` return all orbits of a
+# given complex dimension.
 
 # %%
 print(
@@ -102,13 +105,13 @@ d4_dim20  # noqa: B018
 # ## 3. Jacobson--Morozov Characteristics and Spinor-Chiral Diagrams
 #
 # By the Jacobson--Morozov theorem, each nilpotent element $e \in \mathfrak{g}$
-# extends to an $\mathfrak{sl}_2$ triple $(e, h, f)$ whose Cartan generator $h$
-# in the dominant Weyl chamber fixes the weighted Dynkin diagram
-# $d_i = \alpha_i(h) \in \{0, 1, 2\}$. In $\mathfrak{d}_4$, the
-# $\dim_{\mathbb{C}} = 20$ triality triplet `[5, 1, 1, 1]`, `[4, 4]^I`, and
-# `[4, 4]^II` permutes `[2, 2, 0, 0]` over the three outer prongs of the
-# $D_4$ diagram, while `weighted_dynkin_diagram(slansky=True)` translates
-# exceptional characteristics between Bourbaki and Slansky node conventions.
+# embeds into an $\mathfrak{sl}_2$ triple $(e, h, f)$, whose dominant Cartan
+# generator $h$ determines the weighted Dynkin diagram $d_i = \alpha_i(h) \in
+# \{0, 1, 2\}$. In $\mathfrak{d}_4$, the $\dim_{\mathbb{C}} = 20$ triality
+# triplet `[5, 1, 1, 1]`, `[4, 4]^I`, and `[4, 4]^II` permutes `[2, 2, 0, 0]`
+# among the three outer nodes of $D_4$. On exceptional algebras,
+# `weighted_dynkin_diagram(slansky=True)` converts the characteristic between
+# Bourbaki and Slansky node conventions.
 
 # %%
 d_44_i = mqtools.classical_partition_to_weighted_dynkin("D", [4, 4], spinor="I")
@@ -139,11 +142,11 @@ orb_e6_a2  # noqa: B018
 # %% [markdown]
 # ## 4. $\mathfrak{sl}_2$ Projection Matrices and Adjoint Branching Checks
 #
-# From the Cartan matrix $\mathbf{A}$ and characteristic $\mathbf{d}$, the
-# $1 \times r$ weight-space projection matrix embedding $\mathfrak{sl}_2
-# \hookrightarrow \mathfrak{g}$ and the centralizer dimension from branching
-# $\operatorname{adj}(\mathfrak{g})\big|_{\mathfrak{sl}_2} \simeq
-# \bigoplus_{a=1}^m V_{j_a}$ satisfy
+# Let us now check these orbit dimensions from $\mathfrak{sl}_2$ representation
+# branching. Given the Cartan matrix $\mathbf{A}$ and characteristic
+# $\mathbf{d}$, the projection matrix for $\mathfrak{sl}_2 \hookrightarrow
+# \mathfrak{g}$ and the branching $\operatorname{adj}(\mathfrak{g})
+# \big|_{\mathfrak{sl}_2} \simeq \bigoplus_{a=1}^m V_{j_a}$ satisfy
 # $$
 # P_{\mathfrak{sl}_2} = (\mathbf{A}^{-1}\mathbf{d})^T \, , \qquad
 # \dim_{\mathbb{C}} \mathfrak{c}_{\mathfrak{g}}(e) = m =
@@ -151,9 +154,9 @@ orb_e6_a2  # noqa: B018
 # \dim_{\mathbb{C}}\mathcal{O}_e = \dim \mathfrak{g} - m \, ,
 # \tag{3}
 # $$
-# since each $\mathfrak{sl}_2$ multiplet $V_{j_a}$ contributes a highest-weight
-# state to $\ker(\operatorname{ad}_e)$, providing an independent cross-check of
-# `(2)` and the exceptional Bala--Carter tables.
+# since each multiplet $V_{j_a}$ contributes one highest-weight state to
+# $\ker(\operatorname{ad}_e)$, giving an independent check of `(2)` and the
+# Bala--Carter tables.
 
 # %%
 reps_d4 = {"8_v": (1, 0, 0, 0), "8_s": (0, 0, 1, 0), "8_c": (0, 0, 0, 1)}
@@ -181,8 +184,8 @@ adj_e6_a2  # noqa: B018
 # ## 5. Dominance Partial Order and $B/C/D$-Partition Collapse
 #
 # Zariski closure inclusions $\overline{\mathcal{O}}_\mu \subset
-# \overline{\mathcal{O}}_\lambda$ among classical orbits follow the dominance
-# partial order on partitions of equal weight,
+# \overline{\mathcal{O}}_\lambda$ between classical orbits follow the dominance
+# partial order
 # $$
 # \lambda \ge \mu \quad \Longleftrightarrow \quad
 # \sum_{i=1}^k \lambda_i \ge \sum_{i=1}^k \mu_i
@@ -190,10 +193,9 @@ adj_e6_a2  # noqa: B018
 # \qquad \sum_i \lambda_i = \sum_i \mu_i \, .
 # \tag{4}
 # $$
-# Because Young transposition $\sigma^T$ need not preserve orthogonal (even
-# parts of even multiplicity) or symplectic (odd parts of even multiplicity)
-# parity rules, `collapse_partition` computes the unique maximal admissible
-# $B$-, $C$-, or $D$-partition $\nu_{\mathcal{A}} \le \nu$.
+# Since Young transposition $\sigma^T$ need not preserve the orthogonal or
+# symplectic parity conditions, `collapse_partition` finds the largest
+# admissible $B$-, $C$-, or $D$-partition $\nu_{\mathcal{A}} \le \nu$.
 
 # %%
 parts_so6 = mqtools.get_partitions("SO(6)")
@@ -217,10 +219,10 @@ min_so8  # noqa: B018
 # %% [markdown]
 # ## 6. Barbasch--Vogan--Spaltenstein Duality and Lusztig Special Orbits
 #
-# Barbasch--Vogan--Spaltenstein duality $d_{\mathrm{BV}} :
-# \mathcal{P}(\mathfrak{g}) \to \mathcal{P}(\mathfrak{g}^\vee)$ maps classical
-# orbits of $\mathfrak{g}$ onto *special* orbits of the Langlands dual Lie
-# algebra $\mathfrak{g}^\vee$ according to
+# We now turn to Barbasch--Vogan--Spaltenstein duality $d_{\mathrm{BV}} :
+# \mathcal{P}(\mathfrak{g}) \to \mathcal{P}(\mathfrak{g}^\vee)$, which maps
+# classical orbits of $\mathfrak{g}$ onto *special* orbits of the Langlands
+# dual algebra $\mathfrak{g}^\vee$ according to
 # $$
 # \begin{aligned}
 # A_{N-1} \to A_{N-1}&:\quad \sigma^\vee = \sigma^T \, , &
@@ -230,14 +232,12 @@ min_so8  # noqa: B018
 # \end{aligned}
 # \tag{5}
 # $$
-# where $\nu^-$ decrements the smallest positive part of $\nu$ by $1$. Because
-# $d_{\mathrm{BV}}^3 = d_{\mathrm{BV}}$ for all four Lie-algebra pairs
-# (and in Bala--Carter tables on $G_2, F_4, E_{6,7,8}$), non-special orbits
-# collide under $d_{\mathrm{BV}}$ and an orbit is special if and only if
-# $(\sigma^\vee)^\vee = \sigma$. Separately, passing `"USp_prime"` evaluates
-# the orientifold-shifted map $\mathrm{USp}'(2n) \to \mathrm{USp}(2n)$ sending
-# $\sigma \mapsto d_{B \to C}\bigl((\sigma \sqcup \{1\})_B\bigr) =
-# \bigl(((\sigma \sqcup \{1\})_B)^T{}^{\,-}\bigr)_C$ for the Slodowy slice
+# where $\nu^-$ decreases the smallest positive part of $\nu$ by $1$. Since
+# $d_{\mathrm{BV}}^3 = d_{\mathrm{BV}}$ holds for all classical and exceptional
+# Lie algebras, non-special orbits collide under $d_{\mathrm{BV}}$, and an
+# orbit is special if and only if $(\sigma^\vee)^\vee = \sigma$. In addition,
+# passing `"USp_prime"` to `spaltenstein_dual` computes $\sigma \mapsto
+# d_{B \to C}\bigl((\sigma \sqcup \{1\})_B\bigr)$ for the Higgs branch slice
 # $\overline{\mathcal{O}}_{\tilde{\sigma}^\vee}(\mathfrak{usp}_{2n})$ of
 # $T_\rho^\sigma[\mathrm{USp}'(2n)]$.
 
@@ -267,12 +267,12 @@ dual_so8_44i  # noqa: B018
 # %% [markdown]
 # ## 7. Unitary $T_\rho^\sigma[\mathrm{SU}(N)]$ Quivers and the $s$-Rule
 #
-# Engineered on $N$ D3-branes suspended between NS5-branes (linking pattern
-# $\rho = [\rho_1, \dots, \rho_{\ell'}]$) and D5-branes (linking pattern
-# $\sigma$, with $\hat{\sigma} = \sigma^T$), $T_\rho^\sigma[\mathrm{SU}(N)]$
-# flows to an interacting 3d $\mathcal{N}=4$ SCFT whenever the Hanany--Witten
-# $s$-rule $\sigma^T > \rho$ holds. Its linear unitary quiver has gauge ranks
-# $N_j$ and fundamental flavor multiplicities $M_j$ given by
+# Consider $N$ D3-branes suspended between NS5-branes with linking partition
+# $\rho = [\rho_1, \dots, \rho_{\ell'}]$ and D5-branes with linking partition
+# $\sigma$ ($\hat{\sigma} = \sigma^T$). Whenever the Hanany--Witten $s$-rule
+# $\sigma^T > \rho$ holds, $T_\rho^\sigma[\mathrm{SU}(N)]$ flows to an
+# interacting 3d $\mathcal{N}=4$ SCFT whose linear unitary quiver has gauge
+# ranks $N_j$ and flavor multiplicities $M_j$ given by
 # $$
 # N_j = \sum_{i=1}^{j} \hat{\sigma}_i - \sum_{k=1}^{j} \rho_k \, , \qquad
 # M_j = \hat{\sigma}_j - \hat{\sigma}_{j+1}
@@ -280,10 +280,10 @@ dual_so8_44i  # noqa: B018
 # \tag{6}
 # $$
 # Every non-empty $T_\rho^\sigma[\mathrm{SU}(N)]$ quiver is Gaiotto--Witten
-# `"Good"` ($e_j = \rho_j - \rho_{j+1} \ge 0$), while $s$-rule-violating pairs
-# return an empty quiver and boundary $N_1 = 0$ slots drop out to give compact
-# self-mirror chains such as $T_{[2,1,1]}^{[2,2]}[\mathrm{SU}(4)] \simeq
-# \mathrm{SQED}_2$.
+# `"Good"` with node excess $e_j = \rho_j - \rho_{j+1} \ge 0$. Pairs that
+# violate the $s$-rule return an empty quiver, while leading $N_1 = 0$ slots
+# drop out to leave compact self-mirror chains such as
+# $T_{[2,1,1]}^{[2,2]}[\mathrm{SU}(4)] \simeq \mathrm{SQED}_2$.
 
 # %%
 q_su_e = mqtools.t_su([2, 1, 1], [1, 1, 1, 1])
@@ -337,8 +337,10 @@ q_su_e  # noqa: B018
 # - \dim_{\mathbb{C}}\mathcal{O}_\rho\right) \, ,
 # \tag{7}
 # $$
-# so the infrared Coulomb global symmetry coincides with the Lie centralizer
-# $\mathfrak{c}_{\mathfrak{sl}_N}(e_\rho)$.
+# so that the infrared Coulomb symmetry matches the commutant
+# $\mathfrak{c}_{\mathfrak{sl}_N}(e_\rho)$. Below, we verify both Hilbert
+# series dualities and this symmetry match on
+# $T_{[2,1,1]}^{[1^4]}[\mathrm{SU}(4)]$.
 
 # %%
 hs_cb_ref = q_su_e.coulomb_hs(order=4, refined=True)
@@ -361,27 +363,28 @@ sym_cb  # noqa: B018
 # %% [markdown]
 # ## 9. Orthosymplectic $T_\rho^\sigma[G]$ Quivers and Parity-Rounding Maps
 #
-# Adding O3-orientifold planes parallel to the D3-branes engineers alternating
+# Adding O3-orientifold planes parallel to the D3-branes produces alternating
 # $\mathrm{SO}/\mathrm{USp}$ linear quivers for $G \in \{\mathrm{SO}(2n),
-# \mathrm{SO}(2n+1), \mathrm{USp}(2n), \mathrm{USp}'(2n)\}$ (Cremonesi, Ferlito,
-# Hanany, and Zaffaroni, `arXiv:1410.1548`, Section 2), where $\sigma$ is a
-# $G$-partition and $\rho$ is a $G^\vee$-partition. Defining the parity-rounding
-# maps `r_o_even`, `r_o_odd`, and `r_usp` by
+# \mathrm{SO}(2n+1), \mathrm{USp}(2n), \mathrm{USp}'(2n)\}$
+# (`arXiv:1410.1548`, Section 2), where $\sigma$ is a $G$-partition and $\rho$
+# is a $G^\vee$-partition. Let us define the parity-rounding maps `r_o_even`,
+# `r_o_odd`, and `r_usp` by
 # $$
 # [x]_+ = \min\{2m \in 2\mathbb{Z} : 2m \ge x\} \, , \quad
 # [x]_{\tilde{+}} = \min\{2m+1 \in 2\mathbb{Z}+1 : 2m+1 \ge x\} \, , \quad
 # [x]_- = \max\{2m \in 2\mathbb{Z} : 2m \le x\} \, ,
 # \tag{8}
 # $$
-# the alternating gauge ranks take the form
+# in terms of which the alternating gauge ranks take the form
 # $$
 # N_j = \left[\delta_j + \sum_{k=j+1}^{\ell'} \rho_k\right]_{\epsilon_j}
 # - \sum_{i=j+1}^{\hat{\ell}} \hat{\sigma}_i \, ,
 # \tag{9}
 # $$
-# which leaves generic $T[\mathrm{SO}(2n+1)]$ and $T[\mathrm{USp}'(2n)]$ quivers
-# `"Bad"` ($e_{\mathfrak{so}(k)} = N_f - k + 1 < 0$); pass `warn=False` or use
-# `mqtools.mute_warnings()` when querying `"Bad"` quivers in batch scripts.
+# leaving generic $T[\mathrm{SO}(2n+1)]$ and $T[\mathrm{USp}'(2n)]$ quivers
+# `"Bad"` ($e_{\mathfrak{so}(k)} = N_f - k + 1 < 0$). When inspecting `"Bad"`
+# quivers in batch scripts, one can pass `warn=False` or use
+# `mqtools.mute_warnings()`.
 
 # %%
 print(
@@ -426,7 +429,7 @@ q_t_so6  # noqa: B018
 # ## 10. Self-Dual $\mathrm{SO}(6)$ Mirrors and Magnetic Flux Lattices
 #
 # Type IIB S-duality exchanges $(\rho, \sigma)$ together with Langlands duality
-# $G \leftrightarrow G^\vee$:
+# $G \leftrightarrow G^\vee$, giving the 3d mirror pairs
 # $$
 # T_\rho^\sigma[\mathrm{SO}(2n)] \longleftrightarrow
 # T_\sigma^\rho[\mathrm{SO}(2n)] \, , \qquad
@@ -435,11 +438,10 @@ q_t_so6  # noqa: B018
 # \tag{10}
 # $$
 # On orthosymplectic quivers with $\mathrm{SO}(2k)$ gauge nodes, summing over
-# integer magnetic fluxes (`half_integer=False`, corresponding to GNO self-dual
-# $\mathrm{SO}(2k)$) matches the Higgs branch of the mirror $\mathrm{SO}$
-# quiver, whereas including $(\mathbb{Z} + \frac{1}{2})^k$ cosets
-# (`half_integer=True`, $\mathrm{Spin}(2k)$) adds spinorial monopoles at
-# half-integer powers $t^{k + 1/2}$.
+# integer magnetic fluxes (`half_integer=False`) reproduces the Higgs branch of
+# the mirror $\mathrm{SO}$ quiver. Including the $(\mathbb{Z} + \frac{1}{2})^k$
+# cosets (`half_integer=True`, corresponding to $\mathrm{Spin}(2k)$) adds
+# spinorial monopoles at half-integer powers $t^{k + 1/2}$.
 
 # %%
 q_so6_e = mqtools.t_so_even([1, 1, 1, 1, 1, 1], [3, 1, 1, 1])
@@ -469,12 +471,13 @@ cb_so6_int  # noqa: B018
 # %% [markdown]
 # ## 11. Langlands-Dual $\mathrm{SO}(5)$ and $\mathrm{USp}(4)$ Mirror Pairs
 #
-# For the non-simply-laced Langlands pair $\mathrm{SO}(5) \leftrightarrow
-# \mathrm{USp}(4)$, both branches of $T_{[2,2]}^{[1^5]}[\mathrm{SO}(5)]$ and
-# $T_{[1^5]}^{[2,2]}[\mathrm{USp}(4)]$ are `"Good"`, allowing a two-way Hilbert
-# series comparison on the integer magnetic lattice alongside the regular
-# nilpotent cone $\mathcal{N}(\mathfrak{so}_5)$ benchmark (`[1, 10, 54, 210,
-# 659]`, Table 4 of `arXiv:1410.1548`) computed from $T[\mathrm{USp}(4)]$.
+# Let us next test the non-simply-laced Langlands pair $\mathrm{SO}(5)
+# \leftrightarrow \mathrm{USp}(4)$ on $T_{[2,2]}^{[1^5]}[\mathrm{SO}(5)]$ and
+# $T_{[1^5]}^{[2,2]}[\mathrm{USp}(4)]$, where both theories are `"Good"`. On
+# the integer magnetic lattice, we check the two-way mirror match together with
+# the regular nilpotent cone series `[1, 10, 54, 210, 659]` of
+# $\mathcal{N}(\mathfrak{so}_5)$ (`arXiv:1410.1548`, Table 4) from
+# $T[\mathrm{USp}(4)]$.
 
 # %%
 q_so5_slice = mqtools.t_so_odd([2, 2], [1, 1, 1, 1, 1])
@@ -507,10 +510,10 @@ cb_reg_usp4  # noqa: B018
 # %% [markdown]
 # ## 12. $\mathrm{USp}'(2n)$ Higgs Equivalence and $\mathrm{O}(2m+1)$ Baryons
 #
-# As shown in Appendix E of `arXiv:1410.1548`, gauging the orthogonal nodes of
-# $T_\rho^\sigma[\mathrm{USp}'(2n)]$ as disconnected $\mathrm{O}(N_j)$ groups
-# identifies its Higgs branch with that of $T_{\tilde{\rho}}^\sigma
-# [\mathrm{USp}(2n)]$ at $\tilde{\rho} = (\rho \sqcup \{1\})_B$, i.e.,
+# Gauging the orthogonal nodes of $T_\rho^\sigma[\mathrm{USp}'(2n)]$ as
+# disconnected $\mathrm{O}(N_j)$ groups identifies its Higgs branch with that
+# of $T_{\tilde{\rho}}^\sigma[\mathrm{USp}(2n)]$ (`arXiv:1410.1548`,
+# Appendix E), i.e.,
 # $$
 # \mathcal{M}_{\mathcal{H}}\!\left(
 #     T_\rho^\sigma[\mathrm{USp}'(2n)]_{\mathrm{O}}
@@ -523,12 +526,13 @@ cb_reg_usp4  # noqa: B018
 # \tilde{\rho} = (\rho \sqcup \{1\})_B \, .
 # \tag{11}
 # $$
-# Because $\mathrm{O}(3) \cong \mathrm{SO}(3) \times \mathbb{Z}_2$ acts by $-1$
-# on half-hypermultiplets ($t^{1/2} \mapsto -t^{1/2}$), the integer-$t$ powers
-# of $T_{[4,2]}[\mathrm{USp}'(6)]$ with $\mathrm{SO}(3)$ gauge group match
-# $T_{[3,3,1]}[\mathrm{USp}(6)]$ (`[1, 21, 216, 1470, 7539]`), while the
-# half-integer terms isolate the $\mathbb{Z}_2$-odd $\varepsilon$-baryon in
-# $\Lambda^3_0(\mathbf{6}) = \mathbf{14}'$ at $t^{3/2}$.
+# Since $\mathrm{O}(3) \cong \mathrm{SO}(3) \times \mathbb{Z}_2$ acts by
+# $t^{1/2} \mapsto -t^{1/2}$ on half-hypermultiplets, the integer-$t$
+# coefficients `[1, 21, 216, 1470, 7539]` of $T_{[4,2]}[\mathrm{USp}'(6)]$ with
+# $\mathrm{SO}(3)$ gauge group agree with $T_{[3,3,1]}[\mathrm{USp}(6)]$.
+# Meanwhile, the half-integer terms isolate the $\mathbb{Z}_2$-odd
+# $\varepsilon$-baryon in $\Lambda^3_0(\mathbf{6}) = \mathbf{14}'$ at
+# $t^{3/2}$.
 
 # %%
 rho_p = [4, 2]

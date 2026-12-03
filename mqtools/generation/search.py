@@ -579,7 +579,7 @@ class StarQuiverDatabase:
                 yield parts, q
 
     def iter_partitions(self) -> Generator[list[list[int]]]:
-        """Yield raw partition configurations `list[list[int]]`.
+        """Generate partition configurations `list[list[int]]`.
 
         Yields:
             list[list[int]]: Admissible list of `k` tail partitions.
@@ -596,7 +596,7 @@ class StarQuiverDatabase:
         return list(self.iter_partitions())
 
     def iter_quivers(self) -> Generator[Quiver]:
-        """Yield merged `Quiver` instances (with `.generating_partitions`).
+        """Generate merged `Quiver` objects (with `.generating_partitions`).
 
         Yields:
             Quiver: Merged star-shaped `Quiver` instance.

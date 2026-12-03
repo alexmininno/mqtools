@@ -605,7 +605,7 @@ def _format_ascending_str(expr: sp.Expr, grading_var: sp.Symbol) -> str:
 
 
 class SeriesResult:
-    """SymPy-compatible power series container for moduli space Hilbert series.
+    """SymPy-compatible power series object for moduli space Hilbert series.
 
     Wraps a `sympy.Expr` representing a graded Hilbert series, plethystic
     logarithm, highest weight generating function, or Lie algebra character
@@ -1630,7 +1630,7 @@ class SeriesResult:
     def expand(
         self, order: int | float | None = None, **kwargs: Any
     ) -> SeriesResult:
-        """Expand and optionally truncate the series in `self.grading_var`.
+        """Expand and truncate the series in `self.grading_var`.
 
         When `self.expr` is a rational function in `self.grading_var`, performs
         a Taylor expansion around zero up to `order` (defaulting to

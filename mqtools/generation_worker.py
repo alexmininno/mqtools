@@ -61,7 +61,7 @@ def get_quiver_id(
     include_rebalancing: bool = False,
     include_free_hypers: bool = True,
 ) -> str:
-    """Compute a canonical Weisfeiler--Lehman hash identifier for `quiver`.
+    """Compute a standard Weisfeiler--Lehman hash identifier for `quiver`.
 
     Ignores transient `is_rebalancing` markers by default so physically
     isomorphic magnetic quivers map to the same database node identifier.
@@ -966,7 +966,7 @@ def run_bfs_pipeline(
     include_affine: bool = True,
     fi_only: bool = False,
 ) -> DatabaseGraph:
-    """Execute an out-of-core layer-wise BFS quiver deformation pipeline.
+    """Run an out-of-core layer-wise BFS quiver deformation search.
 
     Coordinates `DiskQueue` frontier rotation with `expand_batch` (serially
     when `workers == 1` or across a worker pool when `workers > 1`) to discover

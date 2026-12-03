@@ -1,16 +1,16 @@
 # 16. Exotic Gauge Groups, Global Forms & Generalized Matter
 
-`mqtools` extends [`Quiver`](../reference/quiver.md#mqtools.Quiver), [`QuiverNode`](../reference/core.md#mqtools.QuiverNode), and [`SeriesResult`](../reference/series_result.md#mqtools.SeriesResult) beyond standard unitary and connected classical orthosymplectic quivers across four families of $3\text{d}\ \mathcal{N}=4$ gauge theories (see [`tutorials/16_exotic_gauge_groups_global_forms_and_generalized_matter.py`](https://github.com/alexmininno/mqtools/blob/main/tutorials/16_exotic_gauge_groups_global_forms_and_generalized_matter.py)):
+In this guide, we extend [`Quiver`](../reference/quiver.md#mqtools.Quiver), [`QuiverNode`](../reference/core.md#mqtools.QuiverNode), and [`SeriesResult`](../reference/series_result.md#mqtools.SeriesResult) beyond standard unitary and connected classical orthosymplectic quivers to three broader classes of $3\text{d}\ \mathcal{N}=4$ gauge theories (see [`tutorials/16_exotic_gauge_groups_global_forms_and_generalized_matter.py`](https://github.com/alexmininno/mqtools/blob/main/tutorials/16_exotic_gauge_groups_global_forms_and_generalized_matter.py)):
 
 - **Orthogonal, Spin & Pin Global Forms**: Connected $\mathrm{SO}(N)$ and simply connected $\mathrm{Spin}(N)$ gauge groups, together with disconnected $\mathbb{Z}_2^C$-gauged $\mathrm{O}^\pm(N)$, $\mathrm{Pin}^\pm(N)$, and rank-zero $\mathrm{O}^\pm(1) \cong \mathbb{Z}_2$ nodes.
-- **Exceptional Simple Gauge Algebras**: All five exceptional Lie algebras ($G_2, F_4, E_6, E_7, E_8$) as dynamical gauge or background flavor nodes on both the Coulomb and Higgs branches.
-- **Generalized Single-Node & Multi-Node Matter**: Rank-2 tensor and determinant hypermultiplets (`add_matter`, `@adj`, `@asym`, `@sym`, `@det`), parallel signed unitary edges, $p$-uniform multi-node `hyperedges`, fixed-charge $\mathrm{U}(1)$ ungauging, linear magnetic `lattice_constraints`, and Coulomb-branch `discrete_gauging`.
+- **Exceptional Simple Gauge Algebras**: All five exceptional Lie algebras ($G_2, F_4, E_6, E_7, E_8$) realized as dynamical gauge or background flavor nodes on both the Coulomb and Higgs branches.
+- **Generalized Single-Node & Multi-Node Matter**: Rank-two tensor and determinant hypermultiplets (`@adj`, `@asym`, `@sym`, `@det`), parallel signed unitary edges, multi-node `hyperedges`, fixed-charge $\mathrm{U}(1)$ ungauging, linear magnetic constraints, and discrete charge-conjugation gauging.
 
 ---
 
 ## 1. Orthogonal, Spin & Pin Global Gauge Forms
 
-In $3\text{d}\ \mathcal{N}=4$ orthosymplectic gauge theories, a gauge vertex with Lie algebra $\mathfrak{so}(N)$ ($B_r$ for $N = 2r + 1$, $D_r$ for $N = 2r$) admits distinct global forms governed by the magnetic coweight lattice and by gauging charge conjugation $\mathbb{Z}_2^C$ with a discrete theta angle $\theta \in \{0, \pi\}$ ($\eta = e^{i\theta} = \pm 1$). Projecting the Casimir dressing factor onto $\mathbb{Z}_2^C$-invariant polynomials and weighting monopole sectors of odd magnetic sum $\sum_{a=1}^r m_a \equiv 1 \pmod 2$ by $\eta = \pm 1$ gives
+In $3\text{d}\ \mathcal{N}=4$ orthosymplectic gauge theories, a gauge node with Lie algebra $\mathfrak{so}(N)$ ($B_r$ for $N = 2r + 1$ and $D_r$ for $N = 2r$) admits several global forms determined by its magnetic coweight lattice and by gauging charge conjugation $\mathbb{Z}_2^C$ with a discrete theta angle $\theta \in \{0, \pi\}$ ($\eta = e^{i\theta} = \pm 1$). Projecting the Casimir prefactor onto $\mathbb{Z}_2^C$-invariant polynomials and weighting monopole sectors of odd magnetic sum $\sum_{a=1}^r m_a \equiv 1 \pmod 2$ by $\eta = \pm 1$, the Coulomb-branch Hilbert series reads
 
 $$
 \mathrm{HS}_{\mathcal{C}}\bigl(\mathrm{O}^\pm(N)\bigr) = \frac{1}{2}\Bigl(\mathrm{HS}_{\mathcal{C}}^{+}\bigl(\mathrm{SO}(N), \eta = \pm 1\bigr) + \mathrm{HS}_{\mathcal{C}}^{-}\bigl(\mathrm{SO}(N)\bigr)\Bigr) \, . \tag{1}
@@ -18,7 +18,7 @@ $$
 
 ### 1.1 Connected $\mathrm{SO}(N)$ vs. Simply Connected $\mathrm{Spin}(N)$ Gauge Nodes
 
-While $\mathrm{SO}(N)$ sums over the coweight lattice $P^\vee(\mathrm{SO}(N)) = \mathbb{Z}^r$ (or half-integer spinor shifts when `half_integer=True`) with a non-trivial second Stiefel--Whitney class $w_2$, specifying `"Spin(N)"` restricts the Coulomb-branch sum to the even-sum coroot sublattice $Q^\vee(\mathfrak{so}(N)) \subset \mathbb{Z}^r$ where $\sum_{a=1}^r m_a \in 2\mathbb{Z}$. For $N = 3$, the isomorphism $\mathrm{Spin}(3) \cong \mathrm{SU}(2)$ implies that `Spin(3)-[USp(6)]` reproduces the Coulomb branch of `SU(2)-[SO(6)]` while sharing the Higgs branch of `SO(3)-[USp(6)]`.
+An $\mathrm{SO}(N)$ gauge node sums over the coweight lattice $P^\vee(\mathrm{SO}(N)) = \mathbb{Z}^r$ (together with half-integer spinor shifts when `half_integer=True`) and carries a nontrivial second Stiefel--Whitney class $w_2$. By contrast, specifying `"Spin(N)"` restricts the monopole sum to the coroot sublattice $Q^\vee(\mathfrak{so}(N)) \subset \mathbb{Z}^r$ where $\sum_{a=1}^r m_a \in 2\mathbb{Z}$. For $N = 3$, the isomorphism $\mathrm{Spin}(3) \cong \mathrm{SU}(2)$ implies that `Spin(3)-[USp(6)]` reproduces the Coulomb branch of `SU(2)-[SO(6)]` while sharing the Higgs branch of `SO(3)-[USp(6)]`.
 
 ```python
 import mqtools as mq
@@ -43,7 +43,7 @@ Matches SU(2) CB & SO(3) HB: True True
 
 ### 1.2 Disconnected $\mathrm{O}^\pm(N)$, $\mathrm{Pin}^\pm(N)$ & Rank-Zero $\mathrm{O}^\pm(1)$ Global Forms
 
-[`Quiver`](../reference/quiver.md#mqtools.Quiver) parses `"O(N)"`, `"O+(N)"`, `"O-(N)"`, `"Pin+(N)"`, and `"Pin-(N)"` into `QuiverNode.global_form` and `QuiverNode.discrete_theta` according to `(1)`, including rank-zero nodes $\mathrm{O}^\pm(1)$ ($r = 0$, $N = 1$) that act as pure $\mathbb{Z}_2$ charge-conjugation gauge factors on adjacent symplectic matter.
+[`Quiver`](../reference/quiver.md#mqtools.Quiver) parses disconnected orthogonal and pin labels ($\mathrm{O}(N)$, $\mathrm{O}^\pm(N)$, and $\mathrm{Pin}^\pm(N)$) into `QuiverNode.global_form` and `QuiverNode.discrete_theta`, computing their Coulomb-branch series from `(1)`. This notation also covers rank-zero nodes $\mathrm{O}^\pm(1)$ ($r = 0$, $N = 1$), which act as $\mathbb{Z}_2$ charge-conjugation gauge factors on adjacent symplectic half-hypermultiplets.
 
 ```python
 import mqtools as mq
@@ -71,9 +71,9 @@ Pin-(3)-[USp(6)] | form=Pin- theta=- | CB = 1 + t**2 + 2*t**4 + t**5 + 2*t**6
 O+(1) vs O-(1) CB: 1 + t**2 + t**3 + 2*t**4 | 1 + t**(3/2) + t**2 + t**(5/2) + t**3 + t**(7/2) + 2*t**4
 ```
 
-### 1.3 Parity-Anomaly Diagnostics on Half-Hypermultiplets
+### 1.3 Parity-Anomaly Checks on Half-Hypermultiplets
 
-At zero bare Chern--Simons level, half-hypermultiplets cancel the $3\text{d}\ \mathbb{Z}_2$ parity anomaly on a continuous gauge factor $G_v$ if and only if the long-root Dynkin index sum $I_{\text{half}}(v) = \sum_{j \in \text{half}} I_{\text{long}}(G_v, \mathcal{R}_j|_{G_v})$ is even (`coulomb_hs` and `higgs_hs` emit a non-blocking `MqtoolsWarning` when $I_{\text{half}}(v)$ is odd). Thus `USp(2)-[SO(7)]` has $I_{\text{half}} = 7$ and triggers a warning, whereas attaching $\mathrm{O}^+(1)$ in `O+(1)-USp(2)-[SO(5)]` gives $I_{\text{half}} = 1 + 5 = 6$ and `E7-[SO(6)]` has $I_{\text{long}}(E_7, \mathbf{56}) = 12 \in 2\mathbb{Z}$ per half-hypermultiplet, leaving both anomaly-free.
+At zero bare Chern--Simons level, half-hypermultiplets cancel the $3\text{d}\ \mathbb{Z}_2$ parity anomaly on a continuous gauge group $G_v$ if and only if the long-root Dynkin index sum $I_{\text{half}}(v) = \sum_{j \in \text{half}} I_{\text{long}}(G_v, \mathcal{R}_j|_{G_v})$ is even. Whenever $I_{\text{half}}(v)$ is odd, `coulomb_hs` and `higgs_hs` issue a non-blocking [`MqtoolsWarning`](../reference/core.md#mqtools.MqtoolsWarning) before computing the formal moduli-space series. For instance, `USp(2)-[SO(7)]` has $I_{\text{half}} = 7$ and triggers a warning, whereas attaching $\mathrm{O}^+(1)$ in `O+(1)-USp(2)-[SO(5)]` gives $I_{\text{half}} = 1 + 5 = 6$ and $E_7$ coupled to $\mathrm{SO}(6)$ has $I_{\text{long}}(E_7, \mathbf{56}) = 12 \in 2\mathbb{Z}$ per half-hypermultiplet.
 
 ```python
 import warnings
@@ -105,15 +105,15 @@ E7-[SO(6)]           | warnings=0 | CB = 1 + 2*t**2 + t**3 + 4*t**4
 
 ## 2. Exceptional Simple Gauge Groups ($G_2, F_4, E_6, E_7, E_8$)
 
-All five exceptional simple Lie algebras (`"G2"`, `"F4"`, `"E6"`, `"E7"`, `"E8"`) are supported with Cartan ranks $r \in \{2, 4, 6, 7, 8\}$ and minimal representation dimensions $N \in \{7, 26, 27, 56, 248\}$, where the Gaiotto--Witten node excess is normalized by the long-root Dynkin index $T(\mathcal{R}_{\text{min}})$ and dual Coxeter number $h^\vee(\mathfrak{g})$ via
+`mqtools` supports all five exceptional simple Lie algebras ($G_2, F_4, E_6, E_7, E_8$) with Cartan ranks $r \in \{2, 4, 6, 7, 8\}$ and minimal representation dimensions $N \in \{7, 26, 27, 56, 248\}$. For an exceptional gauge node $v$ coupled to $N_f$ minimal hypermultiplets, the Gaiotto--Witten node excess is normalized by the long-root Dynkin index $T(\mathcal{R}_{\text{min}})$ and dual Coxeter number $h^\vee(\mathfrak{g}_v)$ as
 
 $$
 e_v = T(\mathcal{R}_{\text{min}})\, N_f - 2 h^\vee(\mathfrak{g}_v) \, . \tag{2}
 $$
 
-### 2.1 Coulomb-Branch Monopole Series Across $G_2, F_4, E_6, E_7, E_8$
+### 2.1 Coulomb-Branch Monopole Series for $G_2, F_4, E_6, E_7, E_8$
 
-On the Coulomb branch, `Quiver.coulomb_hs` sums dominant coweights $m$ over the fundamental Weyl chamber of the coroot lattice using exact root pairings $\langle \alpha, m \rangle$, minimal representation weights $\langle w, m \rangle$, and Weyl stabilizer Casimir factors $P_{\mathfrak{g}}(t; m)$ for balanced (`excess = 0`) and overbalanced (`excess > 0`) exceptional theories. For $\mathfrak{e}_6$ and $\mathfrak{e}_7$, passing `global_form="Ad"` or the string tokens `"E6_Ad"` ($E_6/\mathbb{Z}_3$) and `"E7_Ad"` ($E_7/\mathbb{Z}_2$) enlarges the magnetic lattice to the full coweight lattice $P^\vee(\mathfrak{g})$ while enforcing Dirac quantization (rejecting non-zero center-charge fundamental $\mathbf{27}$ or $\mathbf{56}$ matter with `ValueError` and admitting center-neutral `@adj` multiplets such as `"(E6_Ad)@2"` and `"(E7_Ad)@2"`).
+On the Coulomb branch, `Quiver.coulomb_hs` sums dominant coweights $m$ over the fundamental Weyl chamber of the coroot lattice using integer root pairings $\langle \alpha, m \rangle$, minimal representation weights $\langle w, m \rangle$, and Weyl stabilizer Casimir factors $P_{\mathfrak{g}}(t; m)$. This applies to both balanced ($e_v = 0$) and overbalanced ($e_v > 0$) exceptional quivers. For $\mathfrak{e}_6$ and $\mathfrak{e}_7$, setting `global_form="Ad"` (or parsing `"E6_Ad"` and `"E7_Ad"`) enlarges the magnetic lattice to the coweight lattice $P^\vee(\mathfrak{g})$ and enforces Dirac quantization, rejecting fundamental $\mathbf{27}$ or $\mathbf{56}$ matter with nonzero center charge while admitting adjoint multiplets.
 
 ```python
 import mqtools as mq
@@ -145,7 +145,7 @@ E8-[U(2)]    | r=8, N=248, e=+0 | CB = 1 + t**2 + t**4
 
 ### 2.2 Higgs-Branch Molien--Weyl Integration & Wreathing on Exceptional Nodes
 
-On the Higgs branch, `Quiver.higgs_hs` integrates the plethystic integrand against the positive-root Haar measure of $\mathfrak{g}$ (such as the $7$-dimensional fundamental representation of $G_2$), while `Quiver.wreathed_hs` evaluates Pólya-averaged series on symmetric exceptional quivers such as `G2 - [USp(10)] - G2`.
+On the Higgs branch, `Quiver.higgs_hs` integrates the plethystic integrand against the positive-root Haar measure of $\mathfrak{g}$, such as the seven-dimensional fundamental representation of $G_2$ in `[U(3)]-G2`. On symmetric exceptional quivers such as `G2 - [USp(10)] - G2`, `Quiver.wreathed_hs` computes the Pólya-averaged series under discrete diagram automorphisms.
 
 ```python
 import mqtools as mq
@@ -174,7 +174,7 @@ G2-[USp(10)]-G2 / Z2 CB : 1 + t**2 + 3*t**4
 
 ## 3. Generalized Single-Node Matter (`add_matter` & `@` Qualifiers)
 
-A gauge node $u$ can carry hypermultiplets in single-node tensor or abelian representations $\mathcal{R} \in \{\text{adjoint}, \text{antisymmetric}, \text{symmetric}, \text{determinant}\}$ via `Quiver.add_matter`, [`add_matter`](../reference/core.md#mqtools.add_matter), or string qualifiers `@adj`, `@asym`, `@sym`, and `@det`, whose monopole dimension contributions take the form
+Let us now consider hypermultiplets transforming in single-node tensor or determinant representations $\mathcal{R} \in \{\text{adjoint}, \text{antisymmetric}, \text{symmetric}, \text{determinant}\}$ on a gauge node $u$. Using [`add_matter`](../reference/core.md#mqtools.add_matter) or the string qualifiers `@adj`, `@asym`, `@sym`, and `@det`, their contributions to the monopole conformal dimension are of the following form:
 
 $$
 \Delta_{\mathcal{R}}(m) = \begin{cases}
@@ -187,9 +187,9 @@ $$
 
 ![Exotic Gauge and Generalized Matter Quivers](../assets/images/exotic_gauge_and_matter_quivers.png)
 
-### 3.1 Antisymmetric & Determinant Matter via `add_matter` and `@` String Tokens
+### 3.1 Antisymmetric & Determinant Matter with `add_matter` and `@` String Tokens
 
-Calling `q.add_matter(0, rep=...)` or [`mq.add_matter`](../reference/core.md#mqtools.add_matter) merges single-node matter channels into a tuple weight on the self-loop `(0, 0)` and matches chained string qualifiers such as `"(2)@asym@det-[4]"` in excess diagnostics and both moduli-space branches.
+Using `q.add_matter(0, rep=...)` or [`mq.add_matter`](../reference/core.md#mqtools.add_matter) merges single-node matter channels into a tuple weight on the self-loop `(0, 0)`. The resulting quiver agrees with chained string tokens such as `"(2)@asym@det-[4]"` in node-excess checks as well as on both moduli-space branches.
 
 ```python
 import mqtools as mq
@@ -213,7 +213,7 @@ HB HS (order=4): 1 + 19*t + 24*t**(3/2) + 173*t**2 + 328*t**(5/2) + 1162*t**3 + 
 
 ### 3.2 Symmetric & Traceless Rank-2 Tensor Loops
 
-Passing `traceless=True` to `add_matter` strips the gauge-singlet trace mode from `rep="symmetric"` on $\mathrm{SO}(N)$, `rep="antisymmetric"` on $\mathrm{USp}(2n)$, and `rep="adjoint"` on $\mathrm{U}(N)$ (whereas $\mathrm{Sym}^2(\mathbf{N})$ on $\mathrm{SU}(N)$ is already irreducible). On `(SO(3))-[USp(4)]` with one symmetric loop, setting `traceless=True` removes the gauge-neutral scalar trace at $t^{1/2}$, lowering $\dim_{\mathbb{H}}\mathcal{M}_H$ from $9$ to $8$.
+Setting `traceless=True` in `add_matter` removes the gauge-singlet trace mode from symmetric tensors on $\mathrm{SO}(N)$, antisymmetric tensors on $\mathrm{USp}(2n)$, and adjoint matter on $\mathrm{U}(N)$, whereas $\mathrm{Sym}^2(\mathbf{N})$ on $\mathrm{SU}(N)$ is already irreducible. On `(SO(3))-[USp(4)]` with one symmetric hypermultiplet, `traceless=True` strips the gauge-neutral scalar trace at order $t^{1/2}$ and lowers $\dim_{\mathbb{H}}\mathcal{M}_H$ from $9$ to $8$.
 
 ```python
 import mqtools as mq
@@ -247,7 +247,7 @@ Traceless Sym^2(SO(3)): dim_HB = 8 | HB = 1 + 13*t + 28*t**(3/2) + 161*t**2
 
 ## 4. Signed Edges, Multi-Node Hyperedges & Lattice Constraints
 
-In Sicilian and generalized $3\text{d}\ \mathcal{N}=4$ theories, hypermultiplets or half-hypermultiplets can couple multiple gauge and flavor groups in a tensor product $\bigotimes_{k=1}^p R_k^{(q_k)}$ (`p >= 2`), contributing to the Coulomb-branch conformal dimension according to
+In Sicilian and generalized $3\text{d}\ \mathcal{N}=4$ theories, hypermultiplets or half-hypermultiplets can couple $p \ge 2$ gauge and flavor groups in a tensor-product representation $\bigotimes_{k=1}^p R_k^{(q_k)}$. Their contribution to the Coulomb-branch conformal dimension is given by
 
 $$
 \Delta_{\text{hyper}}(m) = \frac{m_{\text{eff}}}{2} \sum_{w_1 \in \Omega(R_1)} \cdots \sum_{w_p \in \Omega(R_p)} \left\lvert \sum_{k=1}^p q_k \langle w_k, m^{(k)} \rangle \right\rvert \, , \tag{4}
@@ -257,7 +257,7 @@ where $m_{\text{eff}} = \frac{1}{2}$ when `matter="half"` (`half=True`) on pseud
 
 ### 4.1 Parallel Signed Unitary Edges
 
-A standard bifundamental edge between $\mathfrak{u}(N_1)$ and $\mathfrak{u}(N_2)$ carries charges $(q_1, q_2) = (+1, -1)$, whereas passing `(u, v, (mult, q_u, q_v))` attaches signed charge channels that merge into a multi-channel tuple when parallel edges connect the same node pair. Combining $(+1, +1)$ and $(+1, -1)$ edges on $\mathrm{U}(1) - \mathrm{U}(1)$ reproduces the integer-flux $\mathrm{SO}(2) - \mathrm{SO}(2)$ orthosymplectic bifundamental.
+A standard bifundamental edge between $\mathfrak{u}(N_1)$ and $\mathfrak{u}(N_2)$ carries charges $(q_1, q_2) = (+1, -1)$. Passing an edge tuple `(u, v, (mult, q_u, q_v))` attaches signed charge channels, which merge into a multi-channel tuple whenever parallel edges connect the same pair of nodes. In particular, combining $(+1, +1)$ and $(+1, -1)$ edges on $\mathrm{U}(1) - \mathrm{U}(1)$ reproduces the integer-flux Coulomb branch of the orthosymplectic $\mathrm{SO}(2) - \mathrm{SO}(2)$ bifundamental quiver.
 
 ```python
 import mqtools as mq
@@ -284,7 +284,7 @@ Matches SO(2)-SO(2) : True
 
 ### 4.2 Multi-Node Hyperedges (`add_hyperedge` & `hyperedges`)
 
-`Quiver.add_hyperedge` and the `hyperedges=[...]` constructor keyword attach $p$-uniform hypermultiplets (`matter="full"`) or half-hypermultiplets (`matter="half"`) on $p \ge 3$ gauge and flavor nodes, supporting balance diagnostics as well as Coulomb, Higgs, and wreathed [`SeriesResult`](../reference/series_result.md#mqtools.SeriesResult) evaluations.
+`Quiver.add_hyperedge` and the `hyperedges` constructor argument attach $p$-uniform hypermultiplets (`matter="full"`) or half-hypermultiplets (`matter="half"`) coupling $p \ge 3$ gauge and flavor nodes. Both representations integrate with node-excess classification and with Coulomb, Higgs, and wreathed [`SeriesResult`](../reference/series_result.md#mqtools.SeriesResult) computations.
 
 ```python
 import mqtools as mq
@@ -309,7 +309,7 @@ Wreathed trifund HB: 1 + 7*t + 12*t**(3/2) + 32*t**2 + 68*t**(5/2) + 145*t**3
 
 ### 4.3 Fixed-Charge Ungauging, Magnetic Trace Constraints & Discrete Gauging
 
-Passing `ungauge_mode="fixed-charge"` enforces $0 \in m_{u_0}$ in the sorted Weyl chamber of the decoupling node while stripping the overall $\mathrm{U}(1)$ Casimir factor $(1 - t)^{-1}$, whereas `lattice_constraints` imposes linear trace conditions $\sum_k c_k \sum_a m_{u_k, a} = 0$ and `discrete_gauging` averages the monopole sum over simultaneous $\mathbb{Z}_2$ charge-conjugation or flavor-reflection automorphisms.
+Passing `ungauge_mode="fixed-charge"` fixes one magnetic flux entry $0 \in m_{u_0}$ in the sorted Weyl chamber of the decoupling node and removes the overall $\mathrm{U}(1)$ Casimir factor $(1 - t)^{-1}$. In addition, `lattice_constraints` imposes linear trace conditions $\sum_k c_k \sum_a m_{u_k, a} = 0$ on the monopole lattice, while `discrete_gauging` averages the Coulomb-branch sum over $\mathbb{Z}_2$ charge-conjugation or flavor-reflection automorphisms.
 
 ```python
 import mqtools as mq

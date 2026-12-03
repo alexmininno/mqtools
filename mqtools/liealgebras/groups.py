@@ -472,7 +472,7 @@ class LieGroupCenter:
         )
 
     def element_order(self, z: Sequence[int]) -> int:
-        """Return the exact multiplicative order of `z` in `Z(G_sc)`.
+        """Return the multiplicative order of `z` in `Z(G_sc)`.
 
         Args:
             z (Sequence[int]): Center element in `self.elements`.
@@ -829,7 +829,7 @@ class LieGroupCenter:
         return tuple(sorted(found, key=lambda sg: (len(sg), sg)))
 
     def summary(self) -> str:
-        """Return a multi-line diagnostic summary of `LieGroupCenter`.
+        """Return a multi-line text summary of `LieGroupCenter`.
 
         Returns:
             str: Formatted ASCII summary of algebra, group structure, order,
@@ -1920,7 +1920,7 @@ class GlobalLieGroup:
         return tuple(out)
 
     def summary(self) -> str:
-        """Return a multi-line diagnostic summary of `GlobalLieGroup`.
+        """Return a multi-line text summary of `GlobalLieGroup`.
 
         Returns:
             str: Formatted ASCII summary of global group topology.

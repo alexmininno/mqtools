@@ -76,7 +76,7 @@ def hilbert_series_higgs_branch(
     *,
     warn: bool = True,
 ) -> list | SeriesResult | None:
-    """Evaluate the Higgs branch Hilbert series via Molien--Weyl integration.
+    """Compute the Higgs branch Hilbert series by Molien--Weyl integration.
 
     Computes the Higgs branch Hilbert series `HS_H(t; f)` of a 3d N=4
     quiver gauge theory `Q` by evaluating the plethystic exponential of the

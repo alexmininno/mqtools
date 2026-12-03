@@ -1806,7 +1806,7 @@ class ConnectedQuiverDatabase:
         return Quiver(nodes, list(spec["edges"]))
 
     def iter_specs(self) -> Generator[dict[str, Any]]:
-        """Yield lightweight specification dictionaries for valid quivers.
+        """Generate specification dictionaries for admissible quivers.
 
         Yields:
             dict[str, Any]: Dictionary with keys `"configs"`, `"edges"`,
@@ -1824,7 +1824,7 @@ class ConnectedQuiverDatabase:
         return list(self._compute_sorted_specs())
 
     def iter_quivers(self) -> Generator[Quiver]:
-        """Yield `Quiver` instances for all admissible connected quivers.
+        """Generate `Quiver` instances for all admissible connected quivers.
 
         Yields:
             Quiver: Connected unitary `Quiver` instance.

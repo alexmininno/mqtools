@@ -665,7 +665,7 @@ class KacAutomorphism:
 
     @property
     def fixed_subalgebra(self) -> str:
-        """Return the canonical reductive fixed-point subalgebra `g^sigma`.
+        """Return the reductive fixed-point subalgebra `g^sigma`.
 
         Returns:
             str: Canonical Cartan direct-sum string (e.g. `"D4 + U1 + U1"`,
@@ -861,7 +861,7 @@ class KacAutomorphism:
         return plot_dynkin(self, **kwargs)
 
     def summary(self) -> str:
-        """Return a multi-line diagnostic summary of `KacAutomorphism`.
+        """Return a multi-line text summary of `KacAutomorphism`.
 
         Returns:
             str: Formatted ASCII summary of Kac labels, order, twist, and fixed
@@ -1311,7 +1311,7 @@ def kac_automorphism(
     twist: int | None = None,
     slansky: bool | None = None,
 ) -> KacAutomorphism:
-    """Construct a `KacAutomorphism` directly from its Kac label tuple.
+    """Construct a `KacAutomorphism` from its Kac label tuple.
 
     Top-level factory validating `kac_labels = (s_0, ..., s_m)` against the
     affine Kac marks `(a_0, ..., a_m)` of `g^(ell)` and computing its exact
@@ -1394,7 +1394,7 @@ def kac_automorphisms(
     conjugacy: str | GlobalLieGroup = "aut",
     slansky: bool | None = None,
 ) -> list[KacAutomorphism]:
-    """Classify finite-order automorphisms of a simple algebra via Kac labels.
+    """Classify finite-order automorphisms of a simple algebra by Kac labels.
 
     Enumerates non-negative integer tuples `s = (s_0, ..., s_m)` satisfying
     `order == ell * sum_{i=0..m} a_i s_i` on the affine Kac--Moody diagram
@@ -2312,7 +2312,7 @@ class AffineDiagramHomomorphism:
         return sorted(closed.items(), key=lambda item: (len(item[0]), item[0]))
 
     def align_quiver(self, quiver: Any) -> dict[int, int]:
-        """Compute a canonical node bijection from an affine `Quiver` to `self`.
+        """Compute a node bijection from an affine `Quiver` to `self`.
 
         Matches an unframed untwisted affine Dynkin `Quiver` (or uniform integer
         scaling thereof) to the extended Cartan node indices `self.nodes`
@@ -2561,7 +2561,7 @@ class AffineDiagramHomomorphism:
         *,
         quiver: Any | None = None,
     ) -> np.ndarray:
-        """Return the exact `dim(g) x dim(g)` integer matrix `rho_hat(elem)`.
+        """Return the `dim(g) x dim(g)` integer matrix `rho_hat(elem)`.
 
         Args:
             elem (Sequence[Sequence[int]] | dict[int, int]): Diagram
@@ -2608,7 +2608,7 @@ class AffineDiagramHomomorphism:
         *,
         quiver: Any | None = None,
     ) -> bool:
-        """Check whether an element or subgroup lifts entirely into `Inn(g)`.
+        """Check whether an element or subgroup lifts into `Inn(g)`.
 
         Args:
             elem_or_subgroup: Single diagram automorphism element or subgroup.
@@ -3000,7 +3000,7 @@ class AffineDiagramHomomorphism:
         return rows
 
     def summary(self) -> str:
-        """Return multi-line diagnostic summary of `AffineDiagramHomomorphism`.
+        """Return a multi-line text summary of `AffineDiagramHomomorphism`.
 
         Returns:
             str: Formatted ASCII summary of Chevalley dimension, diagram group,

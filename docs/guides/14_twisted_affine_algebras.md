@@ -1,18 +1,18 @@
 # 14. Twisted Affine Algebras, Kac Automorphisms & Chevalley Lifts
 
-Twisted affine Kac--Moody algebras $\mathfrak{g}^{(\ell)}$, Kac's classification of finite-order automorphisms of simple Lie algebras, and Carter's canonical Chevalley lift connect abstract Dynkin diagram symmetries to the global symmetry folding observed in wreathed [`Quiver`](../reference/quiver.md#mqtools.Quiver) Coulomb branch [`SeriesResult`](../reference/series_result.md#mqtools.SeriesResult) expansions.
+In this guide, we study twisted affine Kac--Moody algebras $\mathfrak{g}^{(\ell)}$, Kac's classification of finite-order Lie algebra automorphisms, and Carter's Chevalley lift in `mqtools`. Together, these constructions relate Dynkin diagram symmetries to the global symmetry folding seen in the Coulomb branch [`SeriesResult`](../reference/series_result.md#mqtools.SeriesResult) of a wreathed [`Quiver`](../reference/quiver.md#mqtools.Quiver).
 
 ---
 
 ## 1. Twisted Affine Kac--Moody Algebras $\mathfrak{g}^{(\ell)}$
 
-Given a simple complex Lie algebra $\mathfrak{g}$ and a diagram automorphism $\vartheta \in \mathrm{Out}(\mathfrak{g})$ of order $\ell \in \{1, 2, 3\}$, the $\vartheta$-twisted loop algebra constructs the affine Kac--Moody algebra $\mathfrak{g}^{(\ell)}$. Only simply-laced algebras ($A_n, D_n, E_6$) admit $\ell > 1$:
+Given a simple complex Lie algebra $\mathfrak{g}$ and a diagram automorphism $\vartheta \in \mathrm{Out}(\mathfrak{g})$ of order $\ell \in \{1, 2, 3\}$, the $\vartheta$-twisted loop algebra defines the affine Kac--Moody algebra $\mathfrak{g}^{(\ell)}$. Only simply-laced algebras ($A_n, D_n, E_6$) admit $\ell > 1$:
 
 - **$\ell = 1$ (Untwisted)**: $A_n^{(1)}, B_n^{(1)}, C_n^{(1)}, D_n^{(1)}, E_{6,7,8}^{(1)}, F_4^{(1)}, G_2^{(1)}$.
 - **$\ell = 2$ ($\mathbb{Z}_2$-Twisted)**: $A_{2n}^{(2)}, A_{2n-1}^{(2)}, D_{n+1}^{(2)}, E_6^{(2)}$.
 - **$\ell = 3$ ($\mathbb{Z}_3$-Twisted Triality)**: $D_4^{(3)}$.
 
-The generalized $(p + 1) \times (p + 1)$ affine Cartan matrix $A^{(\ell)}$ possesses a one-dimensional integer left kernel spanned by the coprime Kac marks $a = (a_0, \dots, a_p)$ and right kernel spanned by the dual Kac comarks $a^\vee = (a_0^\vee, \dots, a_p^\vee)$, satisfying
+The generalized $(p + 1) \times (p + 1)$ affine Cartan matrix $A^{(\ell)}$ has a one-dimensional integer left kernel spanned by the coprime Kac marks $a = (a_0, \dots, a_p)$. Its right kernel is spanned by the dual Kac comarks $a^\vee = (a_0^\vee, \dots, a_p^\vee)$, so that
 
 $$
 \sum_{i=0}^{p} a_i\, A_{ij}^{(\ell)} = 0 \, , \qquad \sum_{j=0}^{p} A_{ij}^{(\ell)}\, a_j^\vee = 0 \, . \tag{1}
@@ -20,7 +20,7 @@ $$
 
 ### 1.1 Admissible Twist Orders, Kac Marks & Dual Comarks
 
-[`mq.valid_affine_twists`](../reference/lie_algebras.md#mqtools.valid_affine_twists) returns the admissible twist orders $\ell$ for a simple Lie algebra, while [`mq.kac_marks`](../reference/lie_algebras.md#mqtools.kac_marks) (aliased as [`mq.affine_marks`](../reference/lie_algebras.md#mqtools.affine_marks)) returns the Kac marks (`dual=False`) or dual Kac comarks (`dual=True`) of $\mathfrak{g}^{(\ell)}$.
+Let us first inspect the admissible twist orders $\ell$ of a simple Lie algebra using [`mq.valid_affine_twists`](../reference/lie_algebras.md#mqtools.valid_affine_twists). For each twist, [`mq.kac_marks`](../reference/lie_algebras.md#mqtools.kac_marks) (or [`mq.affine_marks`](../reference/lie_algebras.md#mqtools.affine_marks)) computes the Kac marks when `dual=False` and the dual Kac comarks when `dual=True`.
 
 ```python
 import mqtools as mq
@@ -41,11 +41,11 @@ D4^(3) | marks a=(1, 2, 1) | comarks a^v=(1, 2, 3)
 E6^(2) | marks a=(1, 2, 3, 2, 1) | comarks a^v=(1, 2, 3, 4, 2)
 ```
 
-Throughout `mqtools`, node $0$ of $\mathfrak{g}^{(\ell)}$ is normalized with $a_0 = 1$ so that deleting node $0$ gives the outer fixed-point subalgebra $\mathfrak{g}^\vartheta$. On $A_{2k}^{(2)}$ ($k \ge 1$), this convention sets $a = (1, 2, \dots, 2)$ and $a^\vee = (2, \dots, 2, 1)$ ($a_0 = 1, a_0^\vee = 2$, $\mathfrak{g}^\vartheta = B_k$), following Kac Chapter 8 Theorem 8.6 and reversing nodes $0 \leftrightarrow k$ relative to Kac Chapter 4 Table Aff 2 (where $a_0 = 2, a_0^\vee = 1$ and deleting node $0$ gives $C_k$).
+Throughout `mqtools`, node $0$ of $\mathfrak{g}^{(\ell)}$ is normalized with $a_0 = 1$, so deleting node $0$ gives the fixed-point subalgebra $\mathfrak{g}^\vartheta$. In the case of $A_{2k}^{(2)}$ ($k \ge 1$), this convention sets $a = (1, 2, \dots, 2)$ and $a^\vee = (2, \dots, 2, 1)$ with $\mathfrak{g}^\vartheta = B_k$ (Kac 1990, Chapter 8, Theorem 8.6). Note that this reverses nodes $0 \leftrightarrow k$ compared with the alternative labeling where $a_0 = 2$, $a_0^\vee = 1$, and deleting node $0$ gives $C_k$ (Kac 1990, Chapter 4, Table Aff 2).
 
 ### 1.2 Generalized Twisted Affine Cartan Matrices
 
-[`RootSpace.affine_cartan_matrix`](../reference/lie_algebras.md#mqtools.RootSpace.affine_cartan_matrix) constructs $A^{(\ell)}$ for any admissible twist $\ell$, allowing direct verification of the null-root and dual-comark relations `(1)` on $E_6^{(2)}$.
+The method [`RootSpace.affine_cartan_matrix`](../reference/lie_algebras.md#mqtools.RootSpace.affine_cartan_matrix) constructs $A^{(\ell)}$ for any admissible twist $\ell$. Using $E_6^{(2)}$ as an example, we can check both the left null-root and right dual-comark relations in `(1)`.
 
 ```python
 import mqtools as mq
@@ -84,7 +84,7 @@ where $\mathrm{Out}(\mathfrak{g}) = \mathrm{Aut}(\mathfrak{g}) / \mathrm{Inn}(\m
 
 ### 2.1 Outer Automorphisms vs. Full Affine Diagram Symmetries
 
-[`mq.outer_automorphism_group`](../reference/lie_algebras.md#mqtools.outer_automorphism_group) returns the finite Dynkin diagram symmetry group $\mathrm{Out}(\mathfrak{g})$ ($\mathbb{Z}_2$ for $A_{n \ge 2}, D_{n \ge 5}, E_6$; $S_3$ for $D_4$; trivial otherwise), whereas [`mq.affine_diagram_automorphisms`](../reference/lie_algebras.md#mqtools.affine_diagram_automorphisms) returns the full [`SymmetryGroup`](../reference/core.md#mqtools.SymmetryGroup) $\mathrm{Aut}(\mathfrak{g}^{(1)})$ of order $\lvert Z(\widetilde{G}) \rvert \cdot \lvert \mathrm{Out}(\mathfrak{g}) \rvert$.
+The function [`mq.outer_automorphism_group`](../reference/lie_algebras.md#mqtools.outer_automorphism_group) returns the finite diagram symmetry group $\mathrm{Out}(\mathfrak{g})$, which is $\mathbb{Z}_2$ for $A_{n \ge 2}$, $D_{n \ge 5}$, and $E_6$, $S_3$ for $D_4$, and trivial otherwise. By contrast, [`mq.affine_diagram_automorphisms`](../reference/lie_algebras.md#mqtools.affine_diagram_automorphisms) returns the full [`SymmetryGroup`](../reference/core.md#mqtools.SymmetryGroup) $\mathrm{Aut}(\mathfrak{g}^{(1)})$ of order $\lvert Z(\widetilde{G}) \rvert \cdot \lvert \mathrm{Out}(\mathfrak{g}) \rvert$.
 
 ```python
 import mqtools as mq
@@ -131,17 +131,17 @@ E6 inner shifts Omega(g): Z3      (order 3) | cycles=['id', '(0 1 6)(2 3 5)', '(
 
 ## 3. Kac Classification of Finite-Order Automorphisms
 
-By **Kac's Theorem** (Helgason Chapter X; Kac Chapter 8), every conjugacy class of finite-order automorphisms $\sigma \in \mathrm{Aut}(\mathfrak{g})$ of order $m$ is parameterized up to conjugation by a twist order $\ell \in \{1, 2, 3\}$ and a tuple of non-negative coprime integers $\mathbf{s} = (s_0, s_1, \dots, s_p)$ on the nodes of $\mathfrak{g}^{(\ell)}$ satisfying
+By **Kac's Theorem** (Helgason 1978, Chapter X; Kac 1990, Chapter 8), every conjugacy class of finite-order automorphisms $\sigma \in \mathrm{Aut}(\mathfrak{g})$ of order $m$ is parametrized up to conjugation by a twist order $\ell \in \{1, 2, 3\}$ and coprime non-negative integers $\mathbf{s} = (s_0, s_1, \dots, s_p)$ on the nodes of $\mathfrak{g}^{(\ell)}$ satisfying
 
 $$
 m = \ell \sum_{i=0}^{p} a_i s_i \, , \qquad \gcd(s_0, s_1, \dots, s_p) = 1 \, . \tag{3}
 $$
 
-The fixed-point subalgebra $\mathfrak{g}^\sigma = \{x \in \mathfrak{g} \mid \sigma(x) = x\}$ is read off from the **zero nodes** $\{i \mid s_i = 0\}$: its semisimple part $\mathfrak{g}_{\text{ss}}^\sigma$ has the Dynkin diagram formed by all nodes with $s_i = 0$, while its central $\mathfrak{u}(1)^k$ factor has rank $k = \lvert \{i \mid s_i > 0\} \rvert - 1$, and the eigenspace decomposition $\mathfrak{g} = \bigoplus_{k=0}^{m-1} \mathfrak{g}_k$ ($\sigma\rvert_{\mathfrak{g}_k} = e^{2\pi i k / m}$) has dimensions `.grading_dimensions`.
+From the **zero nodes** $\{i \mid s_i = 0\}$, we read off the fixed-point subalgebra $\mathfrak{g}^\sigma = \{x \in \mathfrak{g} \mid \sigma(x) = x\}$: its semisimple part $\mathfrak{g}_{\text{ss}}^\sigma$ has the Dynkin diagram formed by all nodes with $s_i = 0$, while its central $\mathfrak{u}(1)^k$ factor has rank $k = \lvert \{i \mid s_i > 0\} \rvert - 1$. In addition, `.grading_dimensions` records the dimensions of the eigenspaces in $\mathfrak{g} = \bigoplus_{k=0}^{m-1} \mathfrak{g}_k$, where $\sigma\rvert_{\mathfrak{g}_k} = e^{2\pi i k / m}$.
 
 ### 3.1 Enumerating Finite-Order Conjugacy Classes (`kac_automorphisms`)
 
-[`mq.kac_automorphisms`](../reference/lie_algebras.md#mqtools.kac_automorphisms) enumerates all order-$m$ [`KacAutomorphism`](../reference/lie_algebras.md#mqtools.KacAutomorphism) classes. For $m = 2$ on $\mathfrak{e}_6$, this recovers the four classic involutions: the two inner involutions ($\ell = 1$) fixing $\mathfrak{so}(10) \oplus \mathfrak{u}(1)$ ($\dim = 46$) and $\mathfrak{su}(2) \oplus \mathfrak{su}(6)$ ($\dim = 38$), and the two outer involutions ($\ell = 2$) fixing $\mathfrak{f}_4$ ($\dim = 52$) and $\mathfrak{usp}(8)$ ($\dim = 36$).
+We can list all order-$m$ [`KacAutomorphism`](../reference/lie_algebras.md#mqtools.KacAutomorphism) classes with [`mq.kac_automorphisms`](../reference/lie_algebras.md#mqtools.kac_automorphisms). Setting $m = 2$ on $\mathfrak{e}_6$ reproduces the four standard involutions: two inner involutions ($\ell = 1$) fixing $\mathfrak{so}(10) \oplus \mathfrak{u}(1)$ ($\dim = 46$) and $\mathfrak{su}(2) \oplus \mathfrak{su}(6)$ ($\dim = 38$), and two outer involutions ($\ell = 2$) fixing $\mathfrak{f}_4$ ($\dim = 52$) and $\mathfrak{usp}(8)$ ($\dim = 36$).
 
 ```python
 import mqtools as mq
@@ -164,7 +164,7 @@ twist=2, s=(0, 0, 0, 0, 1) | fixed=C4      | grading=(36, 42)
 
 ### 3.2 Direct Kac Coordinates & $\mathrm{Aut}(\mathfrak{g})$ vs. $\mathrm{Inn}(\mathfrak{g})$ Conjugacy
 
-[`mq.kac_automorphism`](../reference/lie_algebras.md#mqtools.kac_automorphism) constructs a single [`KacAutomorphism`](../reference/lie_algebras.md#mqtools.KacAutomorphism) from its Kac label tuple. By default, `kac_automorphisms(..., conjugacy="aut")` folds Kac tuples by full symmetries of $\mathrm{Aut}(\mathfrak{g}^{(\ell)})$, whereas `conjugacy="inn"` folds untwisted ($\ell = 1$) tuples only by inner minuscule shifts $\Omega(\mathfrak{g})$ (separating all four inner order-$2$ classes in $D_4$, while for $\ell > 1$ it classifies classes within the canonical pinned outer coset $D_4^{(2)}$ rather than enumerating all three $\mathrm{Out}(D_4) \cong S_3$ involution cosets).
+To inspect a single class, [`mq.kac_automorphism`](../reference/lie_algebras.md#mqtools.kac_automorphism) builds a [`KacAutomorphism`](../reference/lie_algebras.md#mqtools.KacAutomorphism) from its Kac label tuple. In `kac_automorphisms`, the default `conjugacy="aut"` identifies Kac tuples under the full group $\mathrm{Aut}(\mathfrak{g}^{(\ell)})$. Setting `conjugacy="inn"` instead folds untwisted ($\ell = 1$) tuples only by the inner minuscule shifts $\Omega(\mathfrak{g})$, separating all four inner order-$2$ classes of $D_4$ (while for $\ell > 1$ it classifies classes within the pinned outer coset $D_4^{(2)}$ rather than listing all three involution cosets of $\mathrm{Out}(D_4) \cong S_3$).
 
 ```python
 import mqtools as mq
@@ -191,9 +191,9 @@ D4 inner-conjugacy labels: [(1, 1, 0, 0, 0), (1, 0, 0, 1, 0), (1, 0, 0, 0, 1), (
 
 ---
 
-## 4. Carter's Canonical Chevalley Lift & Wreathed Coulomb Branches
+## 4. Carter's Chevalley Lift & Wreathed Coulomb Branches
 
-**Carter's canonical Chevalley lift** ([`mq.canonical_automorphism_lift`](../reference/lie_algebras.md#mqtools.canonical_automorphism_lift) / [`AffineDiagramHomomorphism`](../reference/lie_algebras.md#mqtools.AffineDiagramHomomorphism)) constructs an integer matrix representation $\rho : \mathrm{Aut}(\mathfrak{g}^{(1)}) \to \mathrm{GL}(\mathfrak{g})$ on the Chevalley basis $\{H_i, E_\alpha\}$ of $\mathfrak{g}$. For any diagram symmetry subgroup $\Gamma \subset \mathrm{Aut}(\mathfrak{g}^{(1)})$, the Reynolds operator
+**Carter's Chevalley lift** ([`mq.canonical_automorphism_lift`](../reference/lie_algebras.md#mqtools.canonical_automorphism_lift) / [`AffineDiagramHomomorphism`](../reference/lie_algebras.md#mqtools.AffineDiagramHomomorphism)) constructs an integer matrix representation $\rho : \mathrm{Aut}(\mathfrak{g}^{(1)}) \to \mathrm{GL}(\mathfrak{g})$ on the Chevalley basis $\{H_i, E_\alpha\}$ of $\mathfrak{g}$. For any diagram symmetry subgroup $\Gamma \subset \mathrm{Aut}(\mathfrak{g}^{(1)})$, the Reynolds operator
 
 $$
 P_\Gamma = \frac{1}{\lvert \Gamma \rvert} \sum_{\gamma \in \Gamma} \rho(\gamma) \, , \tag{4}
@@ -203,7 +203,7 @@ projects $\mathfrak{g}$ onto the fixed-point subalgebra $\mathfrak{g}^\Gamma = \
 
 ### 4.1 Chevalley Representation Matrices & Subgroup Fixed Algebras
 
-[`AffineDiagramHomomorphism.subgroups_summary`](../reference/lie_algebras.md#mqtools.AffineDiagramHomomorphism.subgroups_summary) classifies all conjugacy classes of subgroups $\Gamma \subseteq \mathrm{Aut}(\mathfrak{g}^{(1)})$, reporting whether each subgroup lifts into $\mathrm{Inn}(\mathfrak{g})$ together with the dimension and Cartan decomposition of $\mathfrak{g}^\Gamma$.
+On any lift object, [`AffineDiagramHomomorphism.subgroups_summary`](../reference/lie_algebras.md#mqtools.AffineDiagramHomomorphism.subgroups_summary) classifies all conjugacy classes of subgroups $\Gamma \subseteq \mathrm{Aut}(\mathfrak{g}^{(1)})$. For each class, it checks whether $\Gamma$ lifts into $\mathrm{Inn}(\mathfrak{g})$ and computes both the dimension and the Cartan label of $\mathfrak{g}^\Gamma$.
 
 ```python
 import mqtools as mq
@@ -227,7 +227,7 @@ order=24 | inner=False | fixed_dim= 8 | fixed_alg=A2
 
 ### 4.2 Matching Wreathed Coulomb Branch Currents to $\mathfrak{g}^\Gamma$
 
-Passing `quiver=q` to [`hom.fixed_point_subalgebra(subgroup, quiver=q)`](../reference/lie_algebras.md#mqtools.AffineDiagramHomomorphism.fixed_point_subalgebra) aligns the quiver node indices with the affine diagram so that `(4)` matches the $\mathcal{O}(t^1)$ spin-$1$ current count of unframed minimal ($k = 1$) ADE affine Dynkin quivers $\mathfrak{g}^{(1)} \rtimes \Gamma$ across $D_4 \to B_3 \to G_2 \to A_2$. On tree-shaped $D_n^{(1)}$ and $E_{6,7,8}^{(1)}$ quivers a central $\Gamma$-invariant node is always available for overall $\mathrm{U}(1)$ decoupling, whereas on unframed $A_n^{(1)}$ cycles matching `wreathed_hs` to $\mathfrak{g}^{\hat{\rho}(H)}$ requires decoupling the overall $\mathrm{U}(1)$ at an $H$-invariant node (`decoupling_node in sg.fixed_nodes`).
+Passing `quiver=q` to [`hom.fixed_point_subalgebra(subgroup, quiver=q)`](../reference/lie_algebras.md#mqtools.AffineDiagramHomomorphism.fixed_point_subalgebra) aligns the quiver node indices with the affine diagram. As a result, the projection `(4)` reproduces the $\mathcal{O}(t^1)$ spin-$1$ current count of unframed minimal ($k = 1$) ADE affine Dynkin quivers $\mathfrak{g}^{(1)} \rtimes \Gamma$ along the folding sequence $D_4 \to B_3 \to G_2 \to A_2$. On tree-shaped $D_n^{(1)}$ and $E_{6,7,8}^{(1)}$ quivers, a central $\Gamma$-invariant node is always available for overall $\mathrm{U}(1)$ decoupling; on unframed $A_n^{(1)}$ cycles, matching `wreathed_hs` to $\mathfrak{g}^{\hat{\rho}(H)}$ requires decoupling the overall $\mathrm{U}(1)$ at an $H$-invariant node (`decoupling_node in sg.fixed_nodes`).
 
 ```python
 import mqtools as mq

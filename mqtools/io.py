@@ -765,7 +765,7 @@ class QuiverRecord:
 
     @property
     def database_category(self) -> str:
-        """Return the structural category tag (alias for `category`).
+        """Return the quiver category tag (alias for `category`).
 
         Returns:
             str: Category string.
@@ -1186,7 +1186,7 @@ class QuiverRecord:
         update: bool = False,
         **kwargs: Any,
     ) -> Any:
-        """Re-evaluate the Hilbert series of `self.quiver` via `mqtools`.
+        """Recompute the Hilbert series of `self.quiver` using `mqtools`.
 
         Automatically inherits all branch, wreathing, refinement, and
         monopole-lattice options stored in `self.quiver.hs_kwargs` unless
@@ -2911,7 +2911,7 @@ class QuiverDatabase:
         return save(self, path, format=format, compact=compact, **kwargs)
 
     def to_mqdb(self, path: str | Path, *, compact: bool = True) -> Path:
-        """Write the database to a compressed `.mqdb` container file.
+        """Write the database to a compressed `.mqdb` archive file.
 
         Args:
             path (str | Path): Destination `.mqdb` path.
@@ -4387,7 +4387,7 @@ def save(
 
 
 def read_mqdb(path: str | Path, *, keep_benchmark_info: bool = False) -> Any:
-    """Read a native `.mqdb` container file and hydrate all `mqtools` objects.
+    """Read a native `.mqdb` archive file and reconstruct `mqtools` objects.
 
     Args:
         path (str | Path): Path to the `.mqdb` file.

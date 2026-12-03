@@ -34,7 +34,7 @@ class DeformerDiagram(BaseDiagram):
         check_hb: bool = True,
         unit_ranks: bool | str = False,
     ) -> DeformerDiagram:
-        """Recursively build the deformation diagram via `QuiverDeformer`.
+        """Build the quiver deformation diagram using `QuiverDeformer`.
 
         Valid transitions are retained when the resulting quiver is connected,
         classified as a `"Good"` 3d N=4 theory, not a non-trivially scaled
@@ -165,7 +165,7 @@ class DeformerDiagram(BaseDiagram):
         return self
 
     def plot(self, **kwargs: Any) -> Any:
-        """Render the directed graph of valid quiver deformations.
+        """Plot the directed graph of valid quiver deformations.
 
         Nodes are labelled by their respective quiver geometries and connected
         by directed edges that correspond to the applied scaled Dynkin

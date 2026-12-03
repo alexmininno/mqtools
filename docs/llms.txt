@@ -1,6 +1,6 @@
 # mqtools LLM API Reference
 This file catalogs the complete public Python (`import mqtools as mq`) API surface of mqtools v0.8.0.
-Import all public classes, functions, warnings, and constants directly from `mqtools` (e.g., `mq.Quiver`, `mq.SeriesResult`, `mq.hilbert_series_coulomb_branch`, `mq.t_su`).
+Import all public classes, functions, warnings, and constants from `mqtools` (e.g., `mq.Quiver`, `mq.SeriesResult`, `mq.hilbert_series_coulomb_branch`, `mq.t_su`).
 
 ## 1. Top-Level Python API (`mqtools.__all__`)
 
@@ -28,10 +28,10 @@ class HighestWeight(coords: tuple | list, name: str = '', dim: int = 0, algebra:
 class KacAutomorphism(algebra: 'str', order: 'int', effective_order: 'int', twist: 'int', kac_labels: 'tuple[int, ...]', slansky: 'bool' = False): Finite-order automorphism of a simple Lie algebra in Kac coordinates.
 class LieGroupCenter(algebra: 'str | RootSpace', slansky: 'bool | None' = None): Center `Z(G_sc) ~= P^v / Q^v` of a compact simply-connected Lie group.
 class LiftingObstruction(global_group: 'GlobalLieGroup', order: 'int', raw_center_element: 'tuple[int, ...] | None', lands_in_group: 'bool', cohomology_group_factors: 'tuple[int, ...]', cohomology_group_name: 'str', obstruction_class: 'tuple[int, ...] | None', lifts_to_simply_connected: 'bool', is_anomaly_free: 'bool | None', inner_subgroup_order: 'int' = 1, outer_quotient_order: 'int' = 1, cyclic_obstructions: 'tuple[LiftingObstruction, ...]' = ()): Cohomological obstruction to lifting `phi: H -> G_sc / Z_quot` to `G_sc`.
-const MQDB_FORMAT_VERSION: str: Envelope format version string ('2.0') for native .mqdb containers.
-const MQDB_MAGIC: bytes: 6-byte binary magic header (b'MQDB\x01\n') for .mqdb containers.
+const MQDB_FORMAT_VERSION: str: Envelope format version string ('2.0') for native .mqdb archives.
+const MQDB_MAGIC: bytes: 6-byte binary magic header (b'MQDB\x01\n') for .mqdb archives.
 const MQDB_SCHEMA: str: Schema identifier ('mqtools_database') for serialized QuiverDatabase envelopes.
-class MqtoolsWarning(UserWarning): Diagnostic warning category for non-fatal `mqtools` conditions.
+class MqtoolsWarning(UserWarning): Warning category for non-fatal `mqtools` consistency checks.
 class NilpotentOrbit(algebra: str, label: str, dim: int, weighted_dynkin: list[int], centralizer: str = '-', partition: list[int] | None = None, spinor: str | None = None): Represents a nilpotent orbit `O_e` in a Lie algebra `g`.
 class NilpotentOrbitCatalog(): Catalog of nilpotent orbits and branching embeddings.
 class NilpotentOrbitList(orbits: list[mqtools.liealgebras.nilpotent_orbits.NilpotentOrbit] | None = None, algebra: str = ''): List subclass holding `NilpotentOrbit` instances with tabular display.
@@ -47,9 +47,9 @@ class QuotientQuivers(rank_limit: int | None = None, min_hb: int | str | list[st
 class RepSum(root_space: Any = None, *args: Any, slansky: bool | None = None, **kwargs: Any): Formal sum of irreducible representations of a semi-simple Lie algebra.
 class Representation(root_space: mqtools.liealgebras.root_space.RootSpace | str, highest_weight: list | tuple | str | int | mqtools.liealgebras.representations.HighestWeight | typing.Any, slansky: bool | None = None): Computes weights, multiplicities, and invariants for Lie algebra irreps.
 class RepresentationList(weights: list[mqtools.liealgebras.representations.HighestWeight] | None = None, algebra: str = '', target_dim: int = 0): Sequence of highest weights returned for a Lie algebra and dimension.
-class ResPoly(data_dict: 'dict[tuple[int, ...], Any] | Any', fugacities: 'Sequence[Any] | str | Any'): Dictionary-backed Laurent polynomial over character fugacities.
+class ResPoly(data_dict: 'dict[tuple[int, ...], Any] | Any', fugacities: 'Sequence[Any] | str | Any'): Laurent polynomial over character fugacities using a dictionary.
 class RootSpace(algebra: 'RootSpace | str', slansky: bool | None = None): Provides algebraic structure of semi-simple Lie algebras.
-class SeriesResult(expr: 'Any', grading_var: 'str | sp.Symbol | None' = None, fugacities: 'Any' = None, order: 'int | float | None' = None, branch: 'str | None' = None, node_fugacities: 'dict[int, tuple[sp.Symbol, ...]] | None' = None, double_charge: 'bool | None' = None, decompositions: 'list | dict | None' = None, algebra: 'str | None' = None, slansky: 'bool' = False): SymPy-compatible power series container for moduli space Hilbert series.
+class SeriesResult(expr: 'Any', grading_var: 'str | sp.Symbol | None' = None, fugacities: 'Any' = None, order: 'int | float | None' = None, branch: 'str | None' = None, node_fugacities: 'dict[int, tuple[sp.Symbol, ...]] | None' = None, double_charge: 'bool | None' = None, decompositions: 'list | dict | None' = None, algebra: 'str | None' = None, slansky: 'bool' = False): SymPy-compatible power series object for moduli space Hilbert series.
 class StarQuiverDatabase(N: int, k: int, min_hb: int | None = None, max_hb: int | None = None, min_cb: int | None = None, max_cb: int | None = None, central_node_type: str = 'U', as_quivers: bool = True, good_only: bool = True, unique: bool = True, ortho_global_form: str | collections.abc.Sequence[str | None] | collections.abc.Mapping[int, str | None] | None = None, central_global_form: str | None = None, central_discrete_theta: str | int | bool | None = None): Generator for creating databases of star-shaped quivers.
 class SubQuiver(quiver: mqtools.quiver.Quiver, node_indices: list[int], graph: networkx.classes.graph.Graph | None = None, mapping: dict[int, int] | None = None): Induced subquiver Q_sub subset Q.
 class SubQuiverIterator(quiver: mqtools.quiver.Quiver, min_nodes: int = 2, max_nodes: int | None = None): Iterate over connected induced subquivers of a parent quiver.
@@ -88,12 +88,12 @@ def coxeter_number(algebra: str | typing.Any) -> int: Return the Coxeter number 
 def database_graph(filename: 'str | None' = None) -> 'DatabaseGraph': Construct an empty `DatabaseGraph` or load an existing JSON graph file.
 def decompose_branches(quiver: mqtools.quiver.Quiver, cut_vertex: int) -> list[set[int]]: Remove the cut vertex and find components of its gauge component.
 def decompose_irrep(source_algebra: str | mqtools.liealgebras.root_space.RootSpace | mqtools.liealgebras.representations.Representation | mqtools.liealgebras.tensor_products.RepSum | typing.Any, target_algebra: str | mqtools.liealgebras.root_space.RootSpace, highest_weight: tuple | list | str | int | mqtools.liealgebras.tensor_products.RepSum | None = None, slansky: bool | None = None, embedding_type: str | None = None, embedding_index: int = 0, rule_index: int | None = None) -> mqtools.liealgebras.tensor_products.RepSum: Computes the branching rule of an irrep or `RepSum` into a subalgebra.
-def decompose_irrep_by_projection(irrep: mqtools.liealgebras.representations.Representation, target_root_space: mqtools.liealgebras.root_space.RootSpace, projection_matrix: numpy.ndarray, slansky: bool | None = None) -> mqtools.liealgebras.tensor_products.RepSum: Branches an irreducible representation via a projection matrix.
-def decompose_product(algebra_or_irrep1: Any, irrep2_or_spec1: Any, spec2_or_slansky: Any = None, slansky: bool | None = None) -> mqtools.liealgebras.tensor_products.RepSum: Computes Clebsch--Gordan decomposition via Klimyk's formula.
+def decompose_irrep_by_projection(irrep: mqtools.liealgebras.representations.Representation, target_root_space: mqtools.liealgebras.root_space.RootSpace, projection_matrix: numpy.ndarray, slansky: bool | None = None) -> mqtools.liealgebras.tensor_products.RepSum: Branch an irreducible representation using a projection matrix.
+def decompose_product(algebra_or_irrep1: Any, irrep2_or_spec1: Any, spec2_or_slansky: Any = None, slansky: bool | None = None) -> mqtools.liealgebras.tensor_products.RepSum: Compute the Clebsch--Gordan decomposition by Klimyk's formula.
 def decompose_series_characters(series: 'Any', fugacities: 'Any' = None, algebra: 'Any' = None, grading_var: 'str | sp.Symbol | None' = None, slansky: 'bool' = False, order: 'int | float | None' = None, max_t: 'int | float | None' = None, max_order: 'int | float | None' = None, _return_deg_pairs: 'bool' = False) -> 'Any': Decompose a graded series order-by-order into Lie algebra irreps.
 def deform_quiver(quiver: 'Quiver | str', target: 'Any' = None, multiplicity: 'int | None' = None, rank_limit: 'int | None' = None, algebra: 'str | list[str] | None' = None, keep_connected: 'bool' = False, include_affine: 'bool' = True, check_hb: 'bool' = True, *, template: 'Quiver | None' = None, mapping: 'dict[int, int] | None' = None, templates: 'Any' = None, fi_nodes: 'Sequence[int] | Mapping[int, int] | None' = None, fi_only: 'bool' = False, freeze_rebalancing: 'bool' = False, allow_bad_quivers: 'bool' = False, allow_bad_leaves: 'bool' = False, unit_ranks: 'bool | str' = False, return_all: 'bool' = False, warn: 'bool' = True) -> 'Quiver | list[Quiver] | None | list[tuple[str, int, Quiver]]': Apply a scaled quiver deformation or multi-node FI flow to `quiver`.
 def deformation_diagram(quiver: 'Quiver | str', build: 'bool' = True, **kwargs: 'Any') -> 'DeformerDiagram': Alias for `deformer_diagram`.
-def deformer_diagram(quiver: 'Quiver | str', build: 'bool' = True, **kwargs: 'Any') -> 'DeformerDiagram': Construct (and optionally build) the quiver deformation diagram.
+def deformer_diagram(quiver: 'Quiver | str', build: 'bool' = True, **kwargs: 'Any') -> 'DeformerDiagram': Construct and build the quiver deformation diagram.
 def delta_contribution(quiver: 'Any', m_map: 'Any', grading_var: 'str | sp.Symbol | None' = None, as_exponent: 'bool' = False) -> 'Any': Computes the monopole conformal dimension `Delta(m)`.
 def dim_cb(quiver: 'Quiver') -> 'int': Compute the quaternionic dimension of the Coulomb branch.
 def dim_hb(quiver: 'Quiver', *, warn: 'bool' = True) -> 'int | None': Compute the quaternionic dimension of the Higgs branch under Higgsing.
@@ -103,8 +103,8 @@ def dim_so(n_or_partition: int | list[int] | tuple[int, ...], partition: list[in
 def dim_su(n_or_partition: int | list[int] | tuple[int, ...], partition: list[int] | tuple[int, ...] | None = None) -> int: Complex dimension of nilpotent orbit for su(n).
 def dim_usp(n_or_partition: int | list[int] | tuple[int, ...], partition: list[int] | tuple[int, ...] | None = None) -> int: Complex dimension of a nilpotent orbit in usp(n).
 def dimension_of(algebra: str | typing.Any) -> int: Return the adjoint dimension of a Lie algebra (alias for `dim_of`).
-def disk_queue(directory: 'str | None' = None, N: 'int | None' = None, hb: 'int' = 0, *, n_val: 'int | None' = None) -> 'DiskQueue': Create an out-of-core two-layer `DiskQueue` for BFS pipelines.
-def dominates_partition(partition_a: list[int] | tuple[int, ...], partition_b: list[int] | tuple[int, ...], *, strict: bool = False) -> bool: Evaluates whether `partition_a` dominates `partition_b`.
+def disk_queue(directory: 'str | None' = None, N: 'int | None' = None, hb: 'int' = 0, *, n_val: 'int | None' = None) -> 'DiskQueue': Create an out-of-core two-layer `DiskQueue` for BFS searches.
+def dominates_partition(partition_a: list[int] | tuple[int, ...], partition_b: list[int] | tuple[int, ...], *, strict: bool = False) -> bool: Check whether `partition_a` dominates `partition_b`.
 def dual_coxeter_number(algebra: str | typing.Any) -> int: Return the dual Coxeter number `h^v = sum_{i=0..r} a_i^v` of `g`.
 def dual_partition(partition: collections.abc.Sequence[int]) -> list[int]: Computes the transpose partition lambda^T of a partition lambda.
 def dynkin_bourbaki_to_slansky(algebra: str | typing.Any, highest_weight: tuple | list) -> tuple: Convert a tuple of Dynkin labels from Bourbaki to Slansky numbering.
@@ -121,35 +121,35 @@ def find_cut_vertices(quiver: mqtools.quiver.Quiver) -> set[int]: Find all cut v
 def find_fugacity_mapping(source_expr, source_fugacities, target_expr, target_fugacities): Determine variable transformation mapping source character to target.
 def find_highest_weights_by_dimension(algebra: str | mqtools.liealgebras.root_space.RootSpace, target_dim: int, slansky: bool | None = None) -> mqtools.liealgebras.representations.RepresentationList: Finds highest weights corresponding to a specified dimension.
 def find_lie_algebras_by_dimension(target_dim: int, target_rank: int | None = None, include_u1: bool = False, allow_combinations: bool = True, max_rank: int | None = None, max_u1: int | None = None, max_factors: int | None = None) -> list[str]: Identify Lie algebra combinations of dimension `target_dim`.
-def find_name_by_highest_weights(algebra: str | mqtools.liealgebras.root_space.RootSpace, highest_weight: tuple, slansky: bool | None = None) -> str: Generates canonical LaTeX string for a given highest weight.
+def find_name_by_highest_weights(algebra: str | mqtools.liealgebras.root_space.RootSpace, highest_weight: tuple, slansky: bool | None = None) -> str: Generate the standard LaTeX label for a given highest weight.
 def frobenius_schur_indicator(algebra: str | mqtools.liealgebras.root_space.RootSpace | mqtools.liealgebras.representations.Representation | mqtools.liealgebras.representations.HighestWeight, highest_weight: Any = None, slansky: bool | None = None) -> int: Compute the Frobenius--Schur indicator (`-1`, `0`, or `+1`) of an irrep.
 def generate_connected_multigraphs(n_nodes: 'int', max_edges: 'int' = 1, *, max_loops: 'int | None' = None, max_total_edges: 'int | None' = None, as_networkx: 'bool' = False) -> 'list[np.ndarray] | list[nx.Graph]': Enumerate all non-isomorphic connected multigraphs on `n_nodes` vertices.
 def generate_fluxes(rank: 'int', max_flux: 'int', *, algebra: 'str' = 'U', N: 'int | None' = None, global_form: 'str | None' = None, half_integer: 'bool' = False) -> 'Iterator[tuple[int | sp.Rational, ...]]': Generate dominant Weyl-chamber magnetic flux tuples `m`.
 def generate_subgroup(generators: 'Sequence[Any]', nodes: 'Sequence[int] | Quiver | None' = None) -> 'SymmetryGroup': Generates the closed subgroup from a list of permutation generators.
 def get_best_cut_vertex(quiver): Identifies the optimal gauge node to factorize the Coulomb branch.
-def get_conjugate_irrep(algebra: str | object, irrep: tuple | object | None = None, slansky: bool | None = None) -> tuple | object: Evaluates conjugation transformation over a representation structure.
+def get_conjugate_irrep(algebra: str | object, irrep: tuple | object | None = None, slansky: bool | None = None) -> tuple | object: Compute the conjugate of a representation specification.
 def get_conjugate_weight(algebra: str | mqtools.liealgebras.root_space.RootSpace, highest_weight: Any, slansky: bool | None = None) -> tuple: Computes highest weight of conjugate representation `bar(lambda)`.
 def get_dynkin(algebra: 'str', rank: 'int | str | None' = None, irrep: 'str' = 'fundamental', slansky: 'bool' = False) -> 'list[int]': Returns the Dynkin labels for a given representation.
 def get_generating_partitions(quiver: 'Quiver') -> 'list[list[int]]': Inverts quiver leg structures to recover generating partitions rho.
 def get_legs_lengths(quiver: 'Quiver') -> 'list[int]': Computes lengths of legs (branches) connected to the central node.
-def get_nilpotent_orbit(algebra: str | mqtools.liealgebras.root_space.RootSpace, label_or_partition: str | list[int] | tuple[int, ...] | mqtools.liealgebras.nilpotent_orbits.NilpotentOrbit, *, spinor: str | int | None = None) -> mqtools.liealgebras.nilpotent_orbits.NilpotentOrbit: Retrieves a `NilpotentOrbit` by Bala-Carter label or partition.
+def get_nilpotent_orbit(algebra: str | mqtools.liealgebras.root_space.RootSpace, label_or_partition: str | list[int] | tuple[int, ...] | mqtools.liealgebras.nilpotent_orbits.NilpotentOrbit, *, spinor: str | int | None = None) -> mqtools.liealgebras.nilpotent_orbits.NilpotentOrbit: Retrieve a `NilpotentOrbit` by Bala--Carter label or partition.
 def get_partitions(n: int | str, algebra: str = 'A') -> list[list[int]]: Generates integer partitions of `n` subject to `algebra` parity rules.
-def get_quiver_id(quiver: 'Quiver', *, include_rebalancing: 'bool' = False, include_free_hypers: 'bool' = True) -> 'str': Compute a canonical Weisfeiler--Lehman hash identifier for `quiver`.
+def get_quiver_id(quiver: 'Quiver', *, include_rebalancing: 'bool' = False, include_free_hypers: 'bool' = True) -> 'str': Compute a standard Weisfeiler--Lehman hash identifier for `quiver`.
 def get_slansky_permutation(comps: list | str | typing.Any) -> list: Return index permutation P mapping Slansky nodes to Bourbaki indices.
 def get_subalgebras(algebra: str | mqtools.liealgebras.root_space.RootSpace, include_details: bool = False, include_types: list[str] | tuple[str, ...] | set[str] | str | None = None) -> list: Returns available maximal subalgebras of `algebra`.
-def get_symmetries(quiver: 'Quiver', include_rebalancing: 'bool' = True) -> 'SymmetryGroup': Computes the structural automorphism group of the quiver.
+def get_symmetries(quiver: 'Quiver', include_rebalancing: 'bool' = True) -> 'SymmetryGroup': Compute the graph automorphism group of the quiver.
 def get_wl_hash(quiver: 'Quiver', include_rebalancing: 'bool' = True, include_free_hypers: 'bool' = True) -> 'str': Computes a Weisfeiler--Lehman graph hash for a magnetic quiver.
 def global_forms(algebra: 'str | RootSpace', *, up_to_isomorphism: 'bool' = False, slansky: 'bool | None' = None) -> 'list[GlobalLieGroup]': Enumerate connected global Lie group forms `G_sc / Z_quot` of `g`.
 def group_isomorphic_branches(quiver: mqtools.quiver.Quiver, branches: list[set[int]], cut_vertex: int | None = None) -> list[tuple[set[int], list[dict[int, int]]]]: Group branches that are structurally identical (isomorphic).
 def haar_measure(algebra: str | mqtools.liealgebras.root_space.RootSpace, rank: int | None = None, epsilon: int = 0, fugacity_prefix: str = 'z', slansky: bool = False): Return Haar measure and variables for the specified algebra.
-def hasse_diagram(quiver: 'Quiver | str', build: 'bool' = True, **kwargs: 'Any') -> 'HasseDiagram': Construct (and optionally build) the Coulomb-branch Hasse diagram.
-def higgs_bifundamental_character(u_algebra: 'str', u_highest_weight: 'Sequence[int] | Mapping[str, Any] | int | str' = 'fundamental', v_algebra: 'str | Any' = None, v_highest_weight: 'Sequence[int] | Mapping[str, Any] | int | str | Any' = None, u_fugacities: 'Sequence[Any] | str | Any' = None, v_fugacities: 'Sequence[Any] | str | Any' = None, slansky: 'bool' = False) -> 'SeriesResult': Evaluates the character polynomial for a bifundamental hypermultiplet.
+def hasse_diagram(quiver: 'Quiver | str', build: 'bool' = True, **kwargs: 'Any') -> 'HasseDiagram': Construct and build the Coulomb-branch Hasse diagram.
+def higgs_bifundamental_character(u_algebra: 'str', u_highest_weight: 'Sequence[int] | Mapping[str, Any] | int | str' = 'fundamental', v_algebra: 'str | Any' = None, v_highest_weight: 'Sequence[int] | Mapping[str, Any] | int | str | Any' = None, u_fugacities: 'Sequence[Any] | str | Any' = None, v_fugacities: 'Sequence[Any] | str | Any' = None, slansky: 'bool' = False) -> 'SeriesResult': Compute the character polynomial for a bifundamental hypermultiplet.
 def highest_weight_generating_function(series: 'Any', hw_fugacities: 'Any' = 'm', grading_var: 'str | sp.Symbol | None' = None, algebra: 'Any' = None, fugacities: 'Any' = None, slansky: 'bool | None' = None, order: 'int | float | None' = None, max_t: 'int | float | None' = None, max_order: 'int | float | None' = None) -> 'SeriesResult': Construct the Highest Weight Generating (HWG) function.
 def highest_weights_from(expr, fugacities=None, algebra='A', slansky: bool = False): Extract highest weights of all irreducible summands in a character.
 def hilbert_series(quiver: 'Quiver', branch: 'str' = 'coulomb', order: 'int | float | None' = 10, refined: 'bool | Sequence[int] | set[int] | None' = None, as_list: 'bool' = False, group: 'str | list | bool | None' = None, subgroup: 'str | list | bool | None' = None, generators: 'list | None' = None, wreathed: 'bool | str | list | None' = False, max_flux: 'int | dict[int, int] | None' = None, decoupling_node: 'int | bool | None' = None, double_charge: 'bool' = False, max_mem_gb: 'float' = 0.0, dp_width_threshold: 'int' = 5, dp_state_threshold: 'int' = 1000000, num_cpus: 'int' = 1, force_dfs: 'bool' = False, max_terms: 'int' = 10000000, verbose: 'bool' = False, slansky: 'bool' = False, unrefine_nodes: 'Sequence[int] | int | None' = None, fugacities: 'dict | Sequence | None' = None, ungauge_mode: 'str' = 'standard', lattice_constraints: 'Sequence[dict] | None' = None, discrete_gauging: 'dict | Sequence[dict] | None' = None, half_integer: 'bool | Sequence[int] | set[int] | frozenset[int] | dict[int, int | bool] | None' = None, warn: 'bool' = True, **kwargs) -> 'list | SeriesResult | tuple | None': Evaluate the Hilbert series of the Coulomb, Higgs, or both branches.
 def hilbert_series_coulomb_branch(quiver: 'Quiver', order: 'int | float | None' = 10, refined: 'bool | Sequence[int] | set[int] | None' = None, as_list: 'bool' = False, max_flux: 'int | dict[int, int] | None' = None, decoupling_node: 'int | bool | None' = None, double_charge: 'bool' = False, max_mem_gb: 'float' = 0.0, dp_width_threshold: 'int' = 5, dp_state_threshold: 'int' = 1000000, num_cpus: 'int' = 1, force_dfs: 'bool' = False, unrefine_nodes: 'Sequence[int] | int | None' = None, fugacities: 'dict | Sequence | None' = None, half_integer: 'bool | Sequence[int] | set[int] | frozenset[int] | dict[int, int | bool] | None' = None, group: 'str | list | bool | None' = None, subgroup: 'str | list | bool | None' = None, generators: 'list | None' = None, wreathed: 'bool | str | list | None' = False, ungauge_mode: 'str' = 'standard', lattice_constraints: 'Sequence[dict[str, Any]] | None' = None, discrete_gauging: 'dict[str, Any] | Sequence[dict[str, Any]] | None' = None, *, warn: 'bool' = True) -> 'list | SeriesResult': Computes the Coulomb Branch Hilbert Series of the given quiver theory.
 def hilbert_series_coulomb_branch_wreathed(quiver: 'Quiver', order: 'int | float | None' = 10, refined: 'bool | Sequence[int] | set[int] | None' = None, as_list: 'bool' = False, group: 'str | list | None' = None, subgroup: 'str | list | None' = None, generators: 'list | None' = None, max_flux: 'int | dict[int, int] | None' = None, decoupling_node: 'int | bool | None' = None, double_charge: 'bool' = False, max_mem_gb: 'float' = 0.0, dp_width_threshold: 'int' = 5, dp_state_threshold: 'int' = 1000000, num_cpus: 'int' = 1, force_dfs: 'bool' = False, unrefine_nodes: 'Sequence[int] | int | None' = None, fugacities: 'dict | Sequence | None' = None, half_integer: 'bool | Sequence[int] | set[int] | frozenset[int] | dict[int, int | bool] | None' = None, ungauge_mode: 'str' = 'standard', lattice_constraints: 'Sequence[dict[str, Any]] | None' = None, discrete_gauging: 'dict[str, Any] | Sequence[dict[str, Any]] | None' = None, *, warn: 'bool' = True) -> 'list | SeriesResult': Computes Wreathed Coulomb Branch Hilbert Series of quiver theory.
-def hilbert_series_higgs_branch(quiver: 'Quiver', order: 'int' = 10, refined: 'bool | list[int] | set[int] | tuple[int, ...] | None' = None, unrefine_nodes: 'list[int] | set[int] | tuple[int, ...] | None' = None, fugacities: 'Any' = None, as_list: 'bool' = False, group: 'Any' = None, subgroup: 'Any' = None, generators: 'list | None' = None, wreathed: 'bool | Any' = False, decoupling_node: 'int | bool | None' = None, double_charge: 'bool' = False, max_mem_gb: 'float' = 0.0, max_terms: 'int' = 10000000, verbose: 'bool' = False, slansky: 'bool' = False, ungauge_mode: 'str' = 'standard', lattice_constraints: 'list[dict[str, Any]] | tuple[dict[str, Any], ...] | None' = None, discrete_gauging: 'dict[str, Any] | Sequence[dict[str, Any]] | None' = None, *, warn: 'bool' = True) -> 'list | SeriesResult | None': Evaluate the Higgs branch Hilbert series via Molien--Weyl integration.
+def hilbert_series_higgs_branch(quiver: 'Quiver', order: 'int' = 10, refined: 'bool | list[int] | set[int] | tuple[int, ...] | None' = None, unrefine_nodes: 'list[int] | set[int] | tuple[int, ...] | None' = None, fugacities: 'Any' = None, as_list: 'bool' = False, group: 'Any' = None, subgroup: 'Any' = None, generators: 'list | None' = None, wreathed: 'bool | Any' = False, decoupling_node: 'int | bool | None' = None, double_charge: 'bool' = False, max_mem_gb: 'float' = 0.0, max_terms: 'int' = 10000000, verbose: 'bool' = False, slansky: 'bool' = False, ungauge_mode: 'str' = 'standard', lattice_constraints: 'list[dict[str, Any]] | tuple[dict[str, Any], ...] | None' = None, discrete_gauging: 'dict[str, Any] | Sequence[dict[str, Any]] | None' = None, *, warn: 'bool' = True) -> 'list | SeriesResult | None': Compute the Higgs branch Hilbert series by Molien--Weyl integration.
 def hilbert_series_higgs_branch_wreathed(quiver: 'Quiver', order: 'int' = 10, refined: 'bool | list[int] | set[int] | tuple[int, ...] | None' = None, unrefine_nodes: 'list[int] | set[int] | tuple[int, ...] | None' = None, fugacities: 'Any' = None, as_list: 'bool' = False, group: 'Any' = None, subgroup: 'Any' = None, generators: 'list | None' = None, decoupling_node: 'int | bool | None' = None, double_charge: 'bool' = False, max_mem_gb: 'float' = 0.0, max_terms: 'int' = 10000000, verbose: 'bool' = False, slansky: 'bool' = False, ungauge_mode: 'str' = 'standard', lattice_constraints: 'list[dict[str, Any]] | tuple[dict[str, Any], ...] | None' = None, discrete_gauging: 'dict[str, Any] | Sequence[dict[str, Any]] | None' = None, *, warn: 'bool' = True) -> 'list | SeriesResult | None': Evaluate the wreathed Higgs branch Hilbert series over `Gamma`.
 def hwg_to_hs(expr: 'Any', algebra: 'Any' = None, hw_fugacities: 'Any' = 'm', fugacities: 'Any' = None, grading_var: 'str | sp.Symbol | None' = None, order: 'int | float | None' = None, as_list: 'bool' = False, max_t: 'int | float | None' = None, max_order: 'int | float | None' = None, slansky: 'bool | None' = None) -> 'SeriesResult | list': Invert an HWG function to reconstruct the refined Hilbert series.
 def identify_algebra(expr, source_fugacities=None, target_fugacities=None, depth: int = 3, nodes=None, allow_inverses: bool = False, return_all: bool = False, verbose: bool = False, power: int | float | None = None, use_pl: bool = False, orthosymplectic: bool = False, _full_series: tuple | None = None, warn: bool = True): Identify Lie algebra and evaluate fugacity isomorphism map.
@@ -157,29 +157,29 @@ def identify_classical(algebra: str, n_or_target_dim: int, target_dim: int | Non
 def identify_nilpotent_orbit(algebra: str | mqtools.liealgebras.root_space.RootSpace, target_dim: int, *, n: int | None = None) -> mqtools.liealgebras.nilpotent_orbits.NilpotentOrbitList: Identifies nilpotent orbits of `algebra` matching complex `target_dim`.
 def index_of(root_space: mqtools.liealgebras.root_space.RootSpace | str | mqtools.liealgebras.representations.Representation | mqtools.liealgebras.representations.HighestWeight | typing.Any, highest_weight: tuple | list | str | int | None = None, slansky: bool | None = None, *, per_factor: bool = False) -> int | tuple[int, ...]: Computes the long-root-normalized integer Dynkin index `l(lambda)`.
 def integrate_series(series: 'SeriesResult | sp.Expr', group: 'str | None' = None, fugacities: 'Any' = None, *, vector_factor: 'bool' = False, vector_power: 'int | float | None' = None, representation: 'str' = 'fundamental', conjugacy_classes: 'list[tuple[int, list[Any]]] | None' = None, irrep_chi: 'list[Any] | None' = None, grading_var: 'str | sp.Symbol | None' = None, slansky: 'bool' = False) -> 'SeriesResult': Project a graded series onto invariants of a group G.
-def interactive_spine_plot(hasse_diagram: 'HasseDiagram', filename: 'str | None' = None, spine_choice: 'int | str | None' = None, side_by_side: 'bool' = False, save_to: 'str | None' = None, **kwargs: 'Any') -> 'Any': Render one or more maximal totally ordered spines from a Hasse diagram.
+def interactive_spine_plot(hasse_diagram: 'HasseDiagram', filename: 'str | None' = None, spine_choice: 'int | str | None' = None, side_by_side: 'bool' = False, save_to: 'str | None' = None, **kwargs: 'Any') -> 'Any': Plot one or more maximal ordered spines from a Hasse diagram.
 def irrep(algebra: str | mqtools.liealgebras.root_space.RootSpace, spec: Any, slansky: bool | None = None) -> mqtools.liealgebras.representations.Representation: Instantiate an irreducible `Representation` of `algebra`.
 def irrep_character(algebra, highest_weight, fugacities=None, slansky: bool = False): Compute representation character polynomial.
 def is_complex_irrep(algebra: str | mqtools.liealgebras.root_space.RootSpace | mqtools.liealgebras.representations.Representation | mqtools.liealgebras.representations.HighestWeight, highest_weight: Any = None, slansky: bool | None = None) -> bool: Assesses whether an irreducible representation is complex.
 def is_e_shaped(quiver: 'Quiver', algebra: 'str') -> 'bool': Checks if quiver leg lengths match an E-series Dynkin diagram.
-def is_partition(partition: list[int], algebra: str = 'A', n: int | None = None, dual: bool = False) -> bool: Evaluates if a sequence is a valid classical or dual partition.
+def is_partition(partition: list[int], algebra: str = 'A', n: int | None = None, dual: bool = False) -> bool: Check whether a sequence is a valid classical or dual partition.
 def is_real_irrep(algebra: str | mqtools.liealgebras.root_space.RootSpace | mqtools.liealgebras.representations.Representation | mqtools.liealgebras.representations.HighestWeight, highest_weight: Any = None, slansky: bool | None = None) -> bool: Assesses whether an irreducible representation is real or pseudo-real.
 def is_scaled_affine(quiver: 'Quiver') -> 'bool': Checks if the quiver is a scaled version of an affine Dynkin diagram.
 def is_star_shaped(quiver: 'Quiver') -> 'bool': Checks if the quiver graph topology forms a valid star shape.
-def kac_automorphism(algebra: 'str | RootSpace', kac_labels: 'Sequence[int]', *, twist: 'int | None' = None, slansky: 'bool | None' = None) -> 'KacAutomorphism': Construct a `KacAutomorphism` directly from its Kac label tuple.
-def kac_automorphisms(algebra: 'str | RootSpace', order: 'int', *, twist: 'int | None' = None, faithful_only: 'bool' = True, adjoint_faithful: 'bool' = False, include_outer: 'bool' = True, conjugacy: 'str | GlobalLieGroup' = 'aut', slansky: 'bool | None' = None) -> 'list[KacAutomorphism]': Classify finite-order automorphisms of a simple algebra via Kac labels.
+def kac_automorphism(algebra: 'str | RootSpace', kac_labels: 'Sequence[int]', *, twist: 'int | None' = None, slansky: 'bool | None' = None) -> 'KacAutomorphism': Construct a `KacAutomorphism` from its Kac label tuple.
+def kac_automorphisms(algebra: 'str | RootSpace', order: 'int', *, twist: 'int | None' = None, faithful_only: 'bool' = True, adjoint_faithful: 'bool' = False, include_outer: 'bool' = True, conjugacy: 'str | GlobalLieGroup' = 'aut', slansky: 'bool | None' = None) -> 'list[KacAutomorphism]': Classify finite-order automorphisms of a simple algebra by Kac labels.
 def kac_marks(algebra: str | typing.Any, *, twist: int | None = None, dual: bool = False, include_affine: bool = True, slansky: bool | None = None) -> tuple[int, ...]: Return the Kac marks or dual Kac comarks of `g^(ell)`.
 def lie_group(algebra_or_name: 'str | RootSpace | GlobalLieGroup', quotient: 'Iterable[Sequence[int]] | str | None' = None, *, name: 'str | None' = None, slansky: 'bool | None' = None) -> 'GlobalLieGroup': Construct a compact connected global Lie group `G = G_sc / Z_quot`.
 def lifting_obstruction(morphism: 'KacAutomorphism | SymmetryGroup | Sequence[Any]', global_group: 'GlobalLieGroup | str | RootSpace | None' = None, *, order: 'int | None' = None, slansky: 'bool | None' = None, quiver: 'Any | None' = None, warn: 'bool' = True) -> 'LiftingObstruction': Compute the Stiefel--Whitney lifting obstruction in `H^2(BH, Z_quot)`.
 def load(path: 'str | Path', format: 'str | None' = None, *, keep_benchmark_info: 'bool' = False) -> 'Any': Load an `mqtools` database, quiver, or Hilbert series from disk.
 def load_database_graph(filename: 'str | os.PathLike[str] | None' = None) -> 'DatabaseGraph': Deserialize a `DatabaseGraph` from a `.json`, `.mqdb`, or `.pkl` file.
 def load_visited_ids(filename: 'str') -> 'set[str]': Load only the visited quiver node IDs from a JSON database graph file.
-def local_monopole_dim_2x(quiver, node_idx, m_vec, flavor_map=None): Evaluates local monopole dimension at a gauge node, rescaled by 2.
+def local_monopole_dim_2x(quiver, node_idx, m_vec, flavor_map=None): Compute the local monopole dimension at a gauge node, rescaled by 2.
 def lowest_orbit(root_space: mqtools.liealgebras.root_space.RootSpace | str, weight: tuple | list | str | int | None = None, slansky: bool | None = None) -> list: Constructs Weyl orbit of highest weight of minimal representation.
 def make_character(configs, fugacities=None, third_arg=None, slansky: bool = False): Evaluate composite characters for algebra configs or weight dicts.
 def mixing_dim_2x(m_u: 'Any', m_v: 'Any', edge_weight: 'Any' = 1, *extra_args: 'Any', u_algebra: 'str' = 'U', v_algebra: 'str' = 'U', u_n: 'int | None' = None, v_n: 'int | None' = None, **kwargs: 'Any') -> 'int | sp.Rational': Compute the `2x` rescaled hypermultiplet mixing dimension on an edge.
 def monomial_coefficient(expr, fugacities, exponents=None): Extract coefficient of monomial from a polynomial expression.
-def mute_warnings(*, permanent: bool = False) -> mqtools.utils._MuteWarningsContext: Suppress diagnostic `MqtoolsWarning` (`UserWarning`) emissions.
+def mute_warnings(*, permanent: bool = False) -> mqtools.utils._MuteWarningsContext: Suppress `MqtoolsWarning` (`UserWarning`) warnings.
 def nilpotent_orbits(algebra: str | mqtools.liealgebras.root_space.RootSpace) -> mqtools.liealgebras.nilpotent_orbits.NilpotentOrbitList: Returns all nilpotent orbits of `algebra` as a `NilpotentOrbitList`.
 def omega_z2_replace(expr: 'Any', omega_var: 'str | sp.Symbol' = 'w') -> 'SeriesResult': Reduce integer powers of a Z_2 fugacity modulo omega^2 = 1.
 def orbit(root_space: mqtools.liealgebras.root_space.RootSpace | str, weight: tuple | list, slansky: bool | None = None) -> list: Generates the complete Weyl orbit of a weight.
@@ -209,15 +209,15 @@ def r_usp(a: int) -> int: Computes the rank shift for unitary symplectic algebra
 def rank_of(algebra: str | typing.Any) -> int: Return the rank of a Lie algebra or direct sum of Lie algebras.
 def read_csv(path: 'str | Path') -> 'QuiverDatabase': Read a CSV file into a `QuiverDatabase`.
 def read_json(path: 'str | Path', *, keep_benchmark_info: 'bool' = False) -> 'Any': Read a JSON file and hydrate embedded `mqtools` objects.
-def read_mqdb(path: 'str | Path', *, keep_benchmark_info: 'bool' = False) -> 'Any': Read a native `.mqdb` container file and hydrate all `mqtools` objects.
+def read_mqdb(path: 'str | Path', *, keep_benchmark_info: 'bool' = False) -> 'Any': Read a native `.mqdb` archive file and reconstruct `mqtools` objects.
 def read_pickle(path: 'str | Path') -> 'Any': Read a Python pickle file (plain `.pkl` or gzip-compressed `.pkl.gz`).
 def resolve_representation(algebra: str | mqtools.liealgebras.root_space.RootSpace, spec: Any, slansky: bool | None = None) -> mqtools.liealgebras.representations.HighestWeight: Resolves a flexible representation specification into a `HighestWeight`.
 def resum_hilbert_series(expr: 'Any', grading_var: 'str | sp.Symbol | None' = None, order: 'int | float | None' = None, max_denom_power: 'int' = 50, strict: 'bool' = False, *, warn: 'bool' = True) -> 'SeriesResult | None': Reconstruct the closed rational form of a truncated Hilbert series.
-def rewrite_in_fugacities(series: 'Any', fugacity_map: 'Any', fugacities: 'Any' = None, target_fugacities: 'Any' = None, slansky: 'bool' = False) -> 'Any': Rewrite a series in new fugacities via a substitution map or algebra.
-def run_bfs_pipeline(seeds: 'list[Quiver]', *, hb: 'int | None' = None, max_tunnel_depth: 'int' = 1, batch_size: 'int' = 32, workers: 'int' = 1, executor: 'str' = 'auto', directory: 'str | None' = None, output_file: 'str | None' = None, rank_limit: 'int | None' = None, algebra: 'str | list[str] | None' = None, include_affine: 'bool' = True, fi_only: 'bool' = False) -> 'DatabaseGraph': Execute an out-of-core layer-wise BFS quiver deformation pipeline.
+def rewrite_in_fugacities(series: 'Any', fugacity_map: 'Any', fugacities: 'Any' = None, target_fugacities: 'Any' = None, slansky: 'bool' = False) -> 'Any': Rewrite a series in new fugacities using a substitution map or algebra.
+def run_bfs_pipeline(seeds: 'list[Quiver]', *, hb: 'int | None' = None, max_tunnel_depth: 'int' = 1, batch_size: 'int' = 32, workers: 'int' = 1, executor: 'str' = 'auto', directory: 'str | None' = None, output_file: 'str | None' = None, rank_limit: 'int | None' = None, algebra: 'str | list[str] | None' = None, include_affine: 'bool' = True, fi_only: 'bool' = False) -> 'DatabaseGraph': Run an out-of-core layer-wise BFS quiver deformation search.
 def save(obj: 'Any', path: 'str | Path', format: 'str | None' = None, *, compact: 'bool' = True, indent: 'int | None' = 2, compress: 'bool' = False) -> 'Path': Save an `mqtools` object or database to disk.
 def save_database_graph(graph: 'nx.DiGraph', filename: 'str') -> 'str': Serialize a directed transition graph to disk in JSON node-link format.
-def set_warnings(enabled: bool = True) -> bool: Set the session-wide `mqtools` diagnostic `UserWarning` state.
+def set_warnings(enabled: bool = True) -> bool: Set the session-wide `mqtools` `UserWarning` state.
 def simply_connected_group(algebra: 'str | RootSpace', *, slansky: 'bool | None' = None) -> 'GlobalLieGroup': Return the simply-connected compact Lie group `G_sc` for `algebra`.
 def sort_algebra_labels(labels: list[str]) -> list[str]: Sort Lie algebra and slice labels by Cartan series and numerical rank.
 def spaltenstein_dual(partition: list[int] | tuple[int, ...], algebra: str = 'A') -> list[int]: Computes the Barbasch--Vogan / Spaltenstein dual `sigma^v`.
@@ -240,10 +240,10 @@ def to_mathematica(expr: 'Any', grading_var: 'str | sp.Symbol | None' = None) ->
 def to_pickle(obj: 'Any', path: 'str | Path', *, compress: 'bool' = False) -> 'Path': Serialize an `mqtools` object to a Python pickle file.
 def to_tikz(quiver: Any, include_preamble: bool = False, baseline: str = '0', font: str = '\\footnotesize', style: str = 'hanany-witten', scale: float = 1.5, show_excess: bool = False, filename: str | None = None, node_color: Any = None, *, layout: str = 'hierarchical', show_dim: bool = True) -> str: Export a Quiver or diagram to a LaTeX TikZ `tikzpicture` code block.
 def unrefine(hs: 'SeriesResult | sp.Expr', *nodes_or_fugacities: 'Any', **subs: 'Any') -> 'SeriesResult': Specialize all or selected global symmetry fugacities in `hs` to `1`.
-def valid_affine_twists(algebra: str | typing.Any) -> tuple[int, ...]: Return admissible Kac-Moody twist orders `ell` for a simple Lie algebra.
+def valid_affine_twists(algebra: str | typing.Any) -> tuple[int, ...]: Return admissible Kac--Moody twist orders `ell` for a simple algebra.
 def validate_excess(quiver: 'Quiver', strict: 'bool' = False) -> 'bool': Validate whether any gauge node in the quiver has negative excess.
 def var(names: str | collections.abc.Sequence[str], positive: bool | None = None, **assumptions: Any) -> Any: Constructs SymPy symbolic variables (alias for `symbols`).
-def weyl_dimension(root_space: mqtools.liealgebras.root_space.RootSpace | str | mqtools.liealgebras.representations.Representation | mqtools.liealgebras.representations.HighestWeight, highest_weight: tuple | list | str | int | None = None, slansky: bool | None = None) -> int: Computes dimension of an irrep via the Weyl dimension formula.
+def weyl_dimension(root_space: mqtools.liealgebras.root_space.RootSpace | str | mqtools.liealgebras.representations.Representation | mqtools.liealgebras.representations.HighestWeight, highest_weight: tuple | list | str | int | None = None, slansky: bool | None = None) -> int: Compute the dimension of an irrep from the Weyl dimension formula.
 
 ## 2. Core Class Methods & Properties
 
@@ -254,13 +254,13 @@ def weyl_dimension(root_space: mqtools.liealgebras.root_space.RootSpace | str | 
   Quiver.add_matter(node: 'int', rep: 'str' = 'adjoint', count: 'int' = 1, charge: 'int' = 1, traceless: 'bool' = False, flavor_algebra: 'str' = 'U') -> Quiver: Attach `count` hypermultiplets in representation `rep` to `node`.
   Quiver.add_node(node_spec: 'QuiverNode | int | str | dict[str, Any]') -> int: Append a gauge or flavor node and refresh excess and connectivity.
   Quiver.adjacency_matrix(absent_value: 'float' = 0.0) -> np.ndarray: Return the adjacency matrix of the quiver as a 2D NumPy array.
-  @classmethod Quiver.affine(label: 'str', rank_or_scale: 'int' = 1, scale: 'int | None' = None, k: 'int | None' = None) -> Quiver: Construct an affine Dynkin quiver (optionally rank-scaled).
+  @classmethod Quiver.affine(label: 'str', rank_or_scale: 'int' = 1, scale: 'int | None' = None, k: 'int | None' = None) -> Quiver: Construct an affine Dynkin quiver with optional rank scaling.
   Quiver.available_deformations(multiplicity: 'int | None' = None, rank_limit: 'int | None' = None, algebra: 'str | list[str] | None' = None, keep_connected: 'bool' = False, include_affine: 'bool' = True, check_hb: 'bool' = True, templates: 'Any' = None, fi_only: 'bool' = False, freeze_rebalancing: 'bool' = False, allow_bad_quivers: 'bool' = False, allow_bad_leaves: 'bool' = False, unit_ranks: 'bool | str' = False, warn: 'bool' = True) -> Any: Return a `SubtractionMatchList` of valid quiver deformations.
   Quiver.available_quotients(templates: 'Any' = None, rank_limit: 'int' = 10, keep_connected: 'bool' = False, algebra: 'str | list[str] | None' = None, warn: 'bool' = True) -> Any: Return a `SubtractionMatchList` of quotient subtractions.
   Quiver.available_subtractions(rank_limit: 'int | None' = None, algebra: 'str | list[str] | None' = None, keep_connected: 'bool' = False, templates: 'Any' = None, include_kleinian: 'bool' = False, allow_bad_quivers: 'bool' = False, warn: 'bool' = True) -> Any: Return a `SubtractionMatchList` of valid affine subtractions.
   @property Quiver.balances: Returns alias for `excess` on gauge nodes.
   @property Quiver.classification: Returns the balance classification alias for `status`.
-  Quiver.classify_quiver() -> str: Classifies quiver balance ('Good', 'Bad', or 'Ugly') via excess.
+  Quiver.classify_quiver() -> str: Classify quiver balance ('Good', 'Bad', or 'Ugly') from excess.
   Quiver.compute_connection() -> int: Assigns cluster IDs to connected components of the quiver graph.
   Quiver.compute_excess() -> dict[int, int | float]: Compute and assign excess numbers to all gauge nodes in the quiver.
   Quiver.connected_components() -> list[Quiver]: Split the quiver into independent `Quiver` connected components.
@@ -270,7 +270,7 @@ def weyl_dimension(root_space: mqtools.liealgebras.root_space.RootSpace | str | 
   Quiver.decompose_branches(cut_vertex: 'int') -> list[set[int]]: Decompose `cut_vertex`'s gauge component into branch node sets.
   Quiver.deform(target: 'Any' = None, multiplicity: 'int | None' = None, rank_limit: 'int | None' = None, algebra: 'str | list[str] | None' = None, keep_connected: 'bool' = False, include_affine: 'bool' = True, check_hb: 'bool' = True, template: 'Quiver | None' = None, mapping: 'dict[int, int] | None' = None, templates: 'Any' = None, fi_nodes: 'Any' = None, fi_only: 'bool' = False, freeze_rebalancing: 'bool' = False, allow_bad_quivers: 'bool' = False, allow_bad_leaves: 'bool' = False, unit_ranks: 'bool | str' = False, return_all: 'bool' = False, warn: 'bool' = True) -> Any: Apply a quiver deformation or FI flow, or return all deformations.
   Quiver.deformation_diagram(build: 'bool' = True, **kwargs: 'Any') -> Any: Alias for `deformer_diagram`.
-  Quiver.deformer_diagram(build: 'bool' = True, **kwargs: 'Any') -> Any: Construct (and optionally build) the DeformerDiagram of this quiver.
+  Quiver.deformer_diagram(build: 'bool' = True, **kwargs: 'Any') -> Any: Construct and build the `DeformerDiagram` of this quiver.
   @property Quiver.dim_cb: Returns the quaternionic dimension of the Coulomb branch.
   @property Quiver.dim_hb: Return the quaternionic dimension of the Higgs branch.
   Quiver.drop_zeros(inplace: 'bool' = True) -> Quiver: Remove nodes with defining dimension N == 0 and re-index the graph.
@@ -290,21 +290,21 @@ def weyl_dimension(root_space: mqtools.liealgebras.root_space.RootSpace | str | 
   @classmethod Quiver.from_string(spec: 'str', strict: 'bool' = False, graph_type: 'str' = 'A', hyperedges: 'Sequence[Any] | None' = None, hs_kwargs: 'dict[str, Any] | None' = None, free_hypers: 'int' = 0) -> Quiver: Construct a Quiver from a concise ASCII string notation.
   @property Quiver.gauge_nodes: Return mapping of gauge node indices to QuiverNode instances.
   @property Quiver.generating_partitions: Return the generating partitions rho for each leg of the quiver.
-  Quiver.get_adj_matrix() -> list[list[float]]: Return the legacy adjacency matrix with `np.inf` for absent edges.
+  Quiver.get_adj_matrix() -> list[list[float]]: Return the original adjacency matrix (`np.inf` for absent edges).
   Quiver.get_best_cut_vertex() -> int | None: Identify the gauge articulation point maximizing branch count.
   Quiver.get_generating_partitions() -> list[list[int]]: Recovers the partitions rho that generate the tails (legs).
   Quiver.get_legs_lengths() -> list[int]: Returns sorted list of leg lengths connected to central node.
   Quiver.get_node_excess(node_idx: 'int') -> int | float | None: Return the excess number of a single gauge node.
-  Quiver.get_subgroups() -> analysis.SubgroupList: Computes structural automorphism subgroups of the quiver.
-  Quiver.get_symmetries(include_rebalancing: 'bool' = True) -> analysis.SymmetryGroup: Computes the structural automorphism group of the quiver.
+  Quiver.get_subgroups() -> analysis.SubgroupList: Compute graph automorphism subgroups of the quiver.
+  Quiver.get_symmetries(include_rebalancing: 'bool' = True) -> analysis.SymmetryGroup: Compute the graph automorphism group of the quiver.
   Quiver.get_wl_hash(include_rebalancing: 'bool' = True, include_free_hypers: 'bool' = True) -> str: Computes the Weisfeiler--Lehman graph hash of the quiver.
   Quiver.group_isomorphic_branches(branches: 'list[set[int]]', cut_vertex: 'int | None' = None) -> list[tuple[set[int], list[dict[int, int]]]]: Group structurally isomorphic branches sharing a cut vertex.
-  Quiver.hasse_diagram(build: 'bool' = True, **kwargs: 'Any') -> Any: Construct (and optionally build) the HasseDiagram of this quiver.
+  Quiver.hasse_diagram(build: 'bool' = True, **kwargs: 'Any') -> Any: Construct and build the `HasseDiagram` of this quiver.
   @property Quiver.higgs_dim: Return the quaternionic dimension of the Higgs branch.
   Quiver.higgs_hs(order: 'int' = 10, refined: 'bool | Sequence[int] | set[int] | None' = None, warn: 'bool' = True, **kwargs: 'Any') -> Any: Evaluate the Higgs branch Hilbert series of this quiver.
   Quiver.hilbert_series(branch: 'str' = 'coulomb', order: 'int | float' = 10, refined: 'bool | Sequence[int] | set[int] | None' = None, warn: 'bool' = True, **kwargs: 'Any') -> Any: Evaluate the Hilbert series of this quiver on the requested branch.
   @property Quiver.hs_kwargs: Return default Hilbert series evaluation options for this quiver.
-  @property Quiver.hyperedges: Return the list of canonical multi-node hyperedge specifications.
+  @property Quiver.hyperedges: Return the list of standard multi-node hyperedge specifications.
   Quiver.interacting_quiver() -> Quiver: Return a deep copy of the quiver with decoupled `free_hypers` zeroed.
   @property Quiver.is_bad: Checks whether the quiver classification is 'Bad'.
   Quiver.is_e_shaped(algebra: 'str') -> bool: Checks if quiver matches the finite E-series Dynkin leg structure.
@@ -330,8 +330,8 @@ def weyl_dimension(root_space: mqtools.liealgebras.root_space.RootSpace | str | 
   @property Quiver.subgroups: Return all closed automorphism subgroups of the quiver.
   Quiver.subquivers(k: 'int | None' = None, connected: 'bool' = True, min_nodes: 'int' = 1, max_nodes: 'int | None' = None) -> list[Any]: Enumerate induced `SubQuiver` instances of this quiver.
   Quiver.subtract(target: 'Any' = None, rank_limit: 'int | None' = None, algebra: 'str | list[str] | None' = None, keep_connected: 'bool' = False, template: 'Quiver | None' = None, mapping: 'dict[int, int] | None' = None, templates: 'Any' = None, include_kleinian: 'bool' = False, allow_bad_quivers: 'bool' = False, warn: 'bool' = True) -> Any: Apply a single affine subtraction or return all valid subtractions.
-  Quiver.summary() -> str: Return a human-readable physical diagnostic summary of the quiver.
-  @property Quiver.symmetries: Returns the structural automorphism group of the quiver.
+  Quiver.summary() -> str: Return a human-readable physical summary of the quiver.
+  @property Quiver.symmetries: Return the graph automorphism group of the quiver.
   @classmethod Quiver.t_rho_sigma(rho: 'list[int] | int | None' = None, sigma: 'list[int] | None' = None, algebra: 'str' = 'SU', n: 'int | None' = None, framed: 'bool' = True, ortho_global_form: 'str | Sequence[str | None] | Mapping[int, str | None] | None' = None, flavor_global_form: 'str | Sequence[str | None] | Mapping[int, str | None] | None' = None) -> Quiver: Construct a T_rho^sigma[G] magnetic quiver for classical G.
   @classmethod Quiver.t_so_even(rho: 'list[int] | int', sigma: 'list[int] | None' = None, _sigma: 'list[int] | None' = None, n: 'int | None' = None, ortho_global_form: 'str | Sequence[str | None] | Mapping[int, str | None] | None' = None, flavor_global_form: 'str | Sequence[str | None] | Mapping[int, str | None] | None' = None) -> Quiver: Construct the T_rho^sigma[SO(2n)] magnetic quiver.
   @classmethod Quiver.t_so_odd(rho: 'list[int] | int', sigma: 'list[int] | None' = None, _sigma: 'list[int] | None' = None, n: 'int | None' = None, ortho_global_form: 'str | Sequence[str | None] | Mapping[int, str | None] | None' = None, flavor_global_form: 'str | Sequence[str | None] | Mapping[int, str | None] | None' = None) -> Quiver: Construct the T_rho^sigma[SO(2n+1)] magnetic quiver.
@@ -362,9 +362,9 @@ def weyl_dimension(root_space: mqtools.liealgebras.root_space.RootSpace | str | 
   @property CoreQuiver.free_hypers: Return the number of decoupled gauge-singlet free hypermultiplets.
   @classmethod CoreQuiver.from_dict(data: 'dict[str, Any]', **kwargs: 'Any') -> CoreQuiver: Construct a quiver instance from a serialized dictionary.
   @property CoreQuiver.gauge_nodes: Return mapping of gauge node indices to QuiverNode instances.
-  CoreQuiver.get_adj_matrix() -> list[list[float]]: Return the legacy adjacency matrix with `np.inf` for absent edges.
+  CoreQuiver.get_adj_matrix() -> list[list[float]]: Return the original adjacency matrix (`np.inf` for absent edges).
   @property CoreQuiver.hs_kwargs: Return default Hilbert series evaluation options for this quiver.
-  @property CoreQuiver.hyperedges: Return the list of canonical multi-node hyperedge specifications.
+  @property CoreQuiver.hyperedges: Return the list of standard multi-node hyperedge specifications.
   @property CoreQuiver.n: Return the total number of nodes currently in the quiver.
   @property CoreQuiver.nodes: Return QuiverNode objects ordered by graph index.
   @property CoreQuiver.nodes_data: Return dynamic compatibility accessor for quiver nodes.
@@ -414,7 +414,7 @@ def weyl_dimension(root_space: mqtools.liealgebras.root_space.RootSpace | str | 
   SeriesResult.decompose_characters(algebra: 'str | Any' = None, fugacities: 'Any' = None, grading_var: 'str | sp.Symbol | None' = None, slansky: 'bool' = False, as_list: 'bool' = False, order: 'int | float | None' = None, max_t: 'int | float | None' = None, max_order: 'int | float | None' = None) -> SeriesResult | list: Decompose each t^k coefficient into characters of `algebra`.
   SeriesResult.decompose_series_characters(algebra: 'str | Any' = None, fugacities: 'Any' = None, grading_var: 'str | sp.Symbol | None' = None, slansky: 'bool' = False, as_list: 'bool' = False, order: 'int | float | None' = None, max_t: 'int | float | None' = None, max_order: 'int | float | None' = None) -> SeriesResult | list: Decompose each t^k coefficient into characters of `algebra`.
   @property SeriesResult.decompositions: Return character decompositions indexed by t-order if computed.
-  SeriesResult.expand(order: 'int | float | None' = None, **kwargs: 'Any') -> SeriesResult: Expand and optionally truncate the series in `self.grading_var`.
+  SeriesResult.expand(order: 'int | float | None' = None, **kwargs: 'Any') -> SeriesResult: Expand and truncate the series in `self.grading_var`.
   @classmethod SeriesResult.from_dict(data: 'dict[str, Any]', **kwargs: 'Any') -> SeriesResult: Construct a `SeriesResult` from a serialized dictionary.
   @classmethod SeriesResult.from_list(coeffs: 'Sequence[Any]', grading_var: 'str | sp.Symbol | None' = None, order: 'int | float | None' = None, double_charge: 'bool' = False, half_steps: 'bool | None' = None, **kwargs: 'Any') -> SeriesResult: Construct a `SeriesResult` polynomial from a coefficient list.
   SeriesResult.identify_algebra(source_fugacities: 'Any' = None, target_fugacities: 'Any' = None, depth: 'int' = 3, nodes: 'Any' = None, allow_inverses: 'bool' = False, return_all: 'bool' = False, verbose: 'bool' = False, power: 'int | float | None' = None, use_pl: 'bool' = False, orthosymplectic: 'bool' = False, warn: 'bool' = True) -> Any: Identify the global symmetry algebra from the spin-1 character.
@@ -444,7 +444,7 @@ def weyl_dimension(root_space: mqtools.liealgebras.root_space.RootSpace | str | 
   @classmethod PolySeries.from_sympy(expr, fugacities, t_power: int = 1, num_vars: int | None = None, order: int = 10, min_free_gb: float = 0.0, max_terms: int = 10000000, max_mem_gb: float = 0.0): Place a Sympy polynomial as the coefficient of `t^t_power`.
   PolySeries.get_constant_term_series() -> list[int | float | complex]: Extract the scalar constant term at `x^0` per `t^n`.
   PolySeries.integrate_vars(var_indices: list[int | sympy.core.symbol.Symbol | str] | tuple[int | sympy.core.symbol.Symbol | str, ...] | set[int | sympy.core.symbol.Symbol | str] | int | sympy.core.symbol.Symbol | str | None = None) -> PolySeries: Project onto the constant term `x_i^0` for given variable axes.
-  @property PolySeries.max_order: Compatibility property for legacy `max_order` attribute.
+  @property PolySeries.max_order: Compatibility property for original `max_order` attribute.
   PolySeries.pe(order: int | None = None) -> PolySeries: Evaluate the bosonic Plethystic Exponential `PE[self]`.
   PolySeries.pef(order: int | None = None) -> PolySeries: Evaluate the fermionic Plethystic Exponential `PEF[self]`.
   PolySeries.pl(order: int | None = None, warn: bool = True) -> PolySeries: Evaluate the bosonic Plethystic Logarithm `PL[self]`.
@@ -453,12 +453,12 @@ def weyl_dimension(root_space: mqtools.liealgebras.root_space.RootSpace | str | 
   PolySeries.to_latex(fugacities: Any = None, grading_var: str | sympy.core.symbol.Symbol = 't') -> <class 'str'>: Convert this `PolySeries` to a LaTeX string in ascending powers.
   PolySeries.to_mathematica(fugacities: Any = None, grading_var: str | sympy.core.symbol.Symbol = 't') -> <class 'str'>: Convert this `PolySeries` to a Mathematica string.
   PolySeries.to_sympy(fugacities: Any = None, grading_var: str | sympy.core.symbol.Symbol = 't') -> <class 'mqtools.hilbert_series.result.SeriesResult'>: Convert this `PolySeries` into a symbolic `SeriesResult`.
-  @classmethod PolySeries.zero(order: int = 10, min_free_gb: float = 0.0, max_terms: int = 10000000, max_mem_gb: float = 0.0) -> PolySeries: Construct the identically zero series up to `t^order`.
+  @classmethod PolySeries.zero(order: int = 10, min_free_gb: float = 0.0, max_terms: int = 10000000, max_mem_gb: float = 0.0) -> PolySeries: Construct the zero power series up to `t^order`.
 
 ### `mqtools.ResPoly`
   @property ResPoly.actual_vars: Alias returning self.fugacities.
-  @classmethod ResPoly.from_sympy(expr: 'Any', fugacities: 'Sequence[Any] | str | Any') -> ResPoly: Construct a `ResPoly` from a symbolic Laurent polynomial.
-  ResPoly.get_constant_term() -> Any: Evaluates and returns the constant term of the polynomial.
+  @classmethod ResPoly.from_sympy(expr: 'Any', fugacities: 'Sequence[Any] | str | Any') -> ResPoly: Construct a residue polynomial from a symbolic Laurent polynomial.
+  ResPoly.get_constant_term() -> Any: Return the constant term of the Laurent polynomial.
   ResPoly.to_latex() -> str: Return LaTeX string of the residue polynomial.
   ResPoly.to_mathematica() -> str: Return Mathematica string of the residue polynomial.
   ResPoly.to_sympy() -> Any: Converts the dictionary-based polynomial into a `sympy` expression.
@@ -466,7 +466,7 @@ def weyl_dimension(root_space: mqtools.liealgebras.root_space.RootSpace | str | 
 
 ### `mqtools.RootSpace`
   RootSpace.affine_cartan_matrix(twist: int = 1) -> <class 'numpy.ndarray'>: Return the generalized Cartan matrix of `self^(twist)`.
-  RootSpace.canonical_automorphism_lift(allow_factor_permutations: bool = True) -> typing.Any: Return the canonical Chevalley lift `AffineDiagramHomomorphism`.
+  RootSpace.canonical_automorphism_lift(allow_factor_permutations: bool = True) -> typing.Any: Return the Chevalley lift `AffineDiagramHomomorphism`.
   RootSpace.center() -> typing.Any: Return the universal-cover center `LieGroupCenter` of `self`.
   @property RootSpace.coxeter_number: Return the Coxeter number `h = sum_{i=0..r} a_i` of `self`.
   RootSpace.decompose_irrep(target_algebra: 'RootSpace | str', highest_weight: tuple[int, ...] | list[int] | str | int, embedding_type: str | None = None, embedding_index: int = 0, slansky: bool | None = None): Branch a representation of `self` into `target_algebra`.
@@ -504,7 +504,7 @@ def weyl_dimension(root_space: mqtools.liealgebras.root_space.RootSpace | str | 
 
 ### `mqtools.HighestWeight`
   HighestWeight.branch_to(target_algebra: str | mqtools.liealgebras.root_space.RootSpace, rule_index: int = 0, slansky: bool | None = None, embedding_type: str | None = None, embedding_index: int | None = None) -> typing.Any: Decompose this representation into irreps of `target_algebra`.
-  @property HighestWeight.casimir: Return the exact quadratic Casimir invariant `C_2(lambda)`.
+  @property HighestWeight.casimir: Return the rational quadratic Casimir invariant `C_2(lambda)`.
   HighestWeight.character(fugacities: list | tuple | None = None, variables: list | tuple | None = None) -> typing.Any: Compute the character polynomial of this representation.
   @property HighestWeight.conjugate: Return the complex-conjugate `HighestWeight`.
   @property HighestWeight.conjugate_weight: Return the `HighestWeight` of the complex-conjugate representation.
@@ -517,7 +517,7 @@ def weyl_dimension(root_space: mqtools.liealgebras.root_space.RootSpace | str | 
   HighestWeight.irrep() -> Representation: Alias for `to_representation` returning a `Representation` instance.
   @property HighestWeight.is_complex: Return True if the representation is complex.
   @property HighestWeight.is_real: Return True if the representation is real or pseudo-real.
-  @property HighestWeight.name: Returns the canonical Slansky representation name.
+  @property HighestWeight.name: Return the standard Slansky representation name.
   @property HighestWeight.orthogonal_weights: Return the full weight system in the orthogonal basis.
   HighestWeight.plot_branching(target_or_chain: Any, embedding_type: Any = None, embedding_index: Any = 0, slansky: bool | None = None, **kwargs: Any) -> typing.Any: Plot a symmetry-breaking decomposition tree starting from `self`.
   HighestWeight.plot_dynkin(slansky: bool | None = None, show_indices: bool = False, highlight_nonzero: bool = True, **kwargs: Any) -> typing.Any: Plot the Dynkin diagram decorated with this highest weight's labels.
@@ -528,15 +528,15 @@ def weyl_dimension(root_space: mqtools.liealgebras.root_space.RootSpace | str | 
   @property HighestWeight.weights: Return the full weight system `{weight_tuple: multiplicity}`.
 
 ### `mqtools.Representation`
-  @property Representation.algebra: Returns the canonical Cartan-Killing label of the Lie algebra.
+  @property Representation.algebra: Return the standard Cartan--Killing label of the Lie algebra.
   Representation.branch_to(target_algebra: str | mqtools.liealgebras.root_space.RootSpace, rule_index: int = 0, slansky: bool | None = None, embedding_type: str | None = None, embedding_index: int | None = None) -> typing.Any: Decomposes the representation into irreps of a subalgebra.
-  @property Representation.casimir: Returns the exact quadratic Casimir invariant `C_2(lambda)`.
+  @property Representation.casimir: Return the rational quadratic Casimir invariant `C_2(lambda)`.
   Representation.character(fugacities: list | tuple | None = None, variables: list | tuple | None = None) -> typing.Any: Computes the character of the representation as a `SeriesResult`.
   @property Representation.conjugate: Returns the complex-conjugate `Representation` instance.
   @property Representation.conjugate_weight: Returns the highest weight of the conjugate representation.
   @property Representation.dim: Returns the dimension of the representation.
   @property Representation.dimension: Alias for `dim` returning the dimension of the representation.
-  Representation.exact_inner_product(weight1: tuple[int, ...] | list[int], weight2: tuple[int, ...] | list[int], slansky: bool | None = None) -> <class 'sympy.core.numbers.Rational'>: Computes exact rational inner product between two weights.
+  Representation.exact_inner_product(weight1: tuple[int, ...] | list[int], weight2: tuple[int, ...] | list[int], slansky: bool | None = None) -> <class 'sympy.core.numbers.Rational'>: Compute the rational inner product between two weights.
   @property Representation.frobenius_schur: Returns the Frobenius--Schur indicator (`-1`, `0`, or `+1`).
   Representation.generate_full_weight_system(slansky: bool | None = None) -> list[tuple[tuple[int, ...], int | sympy.core.numbers.Rational]]: Generates complete set of weights and multiplicities.
   Representation.generate_orthogonal_weight_system() -> list[tuple[tuple[typing.Any, ...], int | sympy.core.numbers.Rational]]: Maps full weight system from Dynkin basis to orthogonal basis.
@@ -544,7 +544,7 @@ def weyl_dimension(root_space: mqtools.liealgebras.root_space.RootSpace | str | 
   Representation.inner_product(weight1: tuple[int, ...] | list[int], weight2: tuple[int, ...] | list[int], slansky: bool | None = None) -> <class 'float'>: Computes inner product between two weights using Cartan metric.
   @property Representation.is_complex: Returns True if the representation is not self-conjugate.
   @property Representation.is_real: Returns True if the representation is real or pseudo-real.
-  @property Representation.name: Returns the canonical Slansky/LaTeX name of the representation.
+  @property Representation.name: Return the standard Slansky/LaTeX name of the representation.
   @property Representation.orthogonal_weights: Returns the full weight system in the orthogonal basis.
   Representation.plot_branching(target_or_chain: Any, embedding_type: Any = None, embedding_index: Any = 0, slansky: bool | None = None, **kwargs: Any) -> typing.Any: Plot a symmetry-breaking decomposition tree starting from `self`.
   Representation.plot_dynkin(slansky: bool | None = None, show_indices: bool = False, highlight_nonzero: bool = True, **kwargs: Any) -> typing.Any: Plot the Dynkin diagram decorated with this representation's labels.
@@ -552,25 +552,25 @@ def weyl_dimension(root_space: mqtools.liealgebras.root_space.RootSpace | str | 
   Representation.reflect_to_dominant(weight: tuple[int, ...] | list[int], slansky: bool | None = None) -> tuple[int, ...]: Reflects a weight into the dominant Weyl chamber.
   @property Representation.slansky: Returns whether `self.root_space` uses Slansky root numbering.
   Representation.weight_multiplicity(weight: tuple[int, ...] | list[int], slansky: bool | None = None) -> <class 'int'>: Returns the multiplicity of any weight (dominant or non-dominant).
-  Representation.weight_multiplicity_dominant(dominant_weight: tuple[int, ...] | list[int], slansky: bool | None = None) -> int | sympy.core.numbers.Rational: Computes multiplicity of a dominant weight via Freudenthal's formula.
+  Representation.weight_multiplicity_dominant(dominant_weight: tuple[int, ...] | list[int], slansky: bool | None = None) -> int | sympy.core.numbers.Rational: Compute dominant weight multiplicity from Freudenthal's formula.
   @property Representation.weights: Returns the full weight system `{weight_tuple: multiplicity}`.
 
 ### `mqtools.RepresentationList`
-  @property RepresentationList.by_name: Maps canonical representation names to highest weight tuples.
-  @property RepresentationList.by_weight: Maps coordinate tuples to canonical representation names.
-  @property RepresentationList.names: Returns list of canonical representation names.
+  @property RepresentationList.by_name: Map standard representation names to highest weight tuples.
+  @property RepresentationList.by_weight: Map coordinate tuples to standard representation names.
+  @property RepresentationList.names: Return the list of standard representation names.
 
 ### `mqtools.RepSum`
   RepSum.branch_to(target_algebra: str | mqtools.liealgebras.root_space.RootSpace, rule_index: int = 0, slansky: bool | None = None, embedding_type: str | None = None, embedding_index: int | None = None) -> RepSum: Decompose every summand of this `RepSum` into `target_algebra`.
   @property RepSum.by_name: Returns a dictionary mapping Slansky names to multiplicities.
-  RepSum.character(fugacities: Any = None, variables: Any = None) -> SeriesResult: Evaluates the character of the direct sum as a `SeriesResult`.
+  RepSum.character(fugacities: Any = None, variables: Any = None) -> SeriesResult: Compute the character of the direct sum as a `SeriesResult`.
   @property RepSum.conjugate: Returns the complex-conjugate `RepSum`.
   @property RepSum.dim: Alias for `total_dimension`.
   @property RepSum.dimension: Alias for `total_dimension`.
   RepSum.format(style: str = 'both') -> <class 'str'>: Formats the representation sum according to `style`.
   RepSum.get(key: Any, default: Any = None) -> typing.Any: Returns multiplicity for `key` if present, else `default`.
   @property RepSum.index: Returns the total long-root-normalized Dynkin index of `self`.
-  @property RepSum.names: Returns canonical Slansky names in sorted display order.
+  @property RepSum.names: Return standard Slansky names in sorted display order.
   RepSum.plot_branching(target_or_chain: Any, embedding_type: Any = None, embedding_index: Any = 0, slansky: bool | None = None, **kwargs: Any) -> typing.Any: Plot a symmetry-breaking decomposition tree starting from `self`.
   RepSum.plot_weights(slansky: bool | None = None, show_shells: bool = True, show_labels: bool | str = 'auto', **kwargs: Any) -> typing.Any: Plot the combined 2D weight diagram of this `RepSum`.
   RepSum.save(path: Any, format: str | None = None, **kwargs: Any) -> typing.Any: Save this `RepSum` to disk in `.mqdb`, `.json`, or `.pkl` format.
@@ -581,10 +581,10 @@ def weyl_dimension(root_space: mqtools.liealgebras.root_space.RootSpace | str | 
 
 ### `mqtools.BranchingEngine`
   @staticmethod BranchingEngine.get_subalgebras(algebra: str | mqtools.liealgebras.root_space.RootSpace, include_types: collections.abc.Sequence[str] | set[str] | str | None = None) -> <class 'list'>: Extracts maximal subalgebras `h subset g`.
-  @classmethod BranchingEngine.get_subalgebras_composite(algebra: str) -> <class 'list'>: Evaluates single-step maximal embeddings for a composite algebra.
+  @classmethod BranchingEngine.get_subalgebras_composite(algebra: str) -> <class 'list'>: Compute single-step maximal embeddings for a composite algebra.
 
 ### `mqtools.AlgebraMatch`
-  @property AlgebraMatch.algebra: Returns the identified canonical parent/true Lie algebra string.
+  @property AlgebraMatch.algebra: Return the identified parent Lie algebra string.
   @property AlgebraMatch.candidates: Returns candidate algebra decompositions for Z_2-graded matches.
   AlgebraMatch.character_decomposition(series: object = None, **kwargs: object) -> <class 'object'>: Rewrites `series` in the identified basis and decomposes characters.
   @property AlgebraMatch.config: Returns the matched configuration string.
@@ -603,13 +603,13 @@ def weyl_dimension(root_space: mqtools.liealgebras.root_space.RootSpace | str | 
   @property AlgebraMatch.specialization_map: Returns the target-to-source specialization map when present.
   @property AlgebraMatch.subalgebra: Returns the branched subalgebra string in Depth 3/4 identifications.
   @property AlgebraMatch.target_fugacities: Returns the target fugacity symbols.
-  AlgebraMatch.to_hwg(series: object = None, **kwargs: object) -> <class 'object'>: Rewrites `series` in the identified basis and evaluates its HWG.
+  AlgebraMatch.to_hwg(series: object = None, **kwargs: object) -> <class 'object'>: Rewrite `series` in the identified basis and compute its HWG.
 
 ### `mqtools.KacAutomorphism`
   @property KacAutomorphism.active_nodes: Return affine diagram node indices `i` with `kac_labels[i] > 0`.
   @property KacAutomorphism.coweight: Return the finite coweight `(s_1, ..., s_r)` for inner morphisms.
   @property KacAutomorphism.fixed_semisimple_part: Return the derived semisimple subalgebra `[g^sigma, g^sigma]`.
-  @property KacAutomorphism.fixed_subalgebra: Return the canonical reductive fixed-point subalgebra `g^sigma`.
+  @property KacAutomorphism.fixed_subalgebra: Return the reductive fixed-point subalgebra `g^sigma`.
   @property KacAutomorphism.fixed_u1_rank: Return the abelian center dimension `dim z(g^sigma)`.
   @property KacAutomorphism.grading_dimensions: Return the Z_N-grading dimensions `(dim g_0, ..., dim g_{N-1})`.
   KacAutomorphism.in_bourbaki() -> KacAutomorphism: Return an equivalent `KacAutomorphism` in Bourbaki node ordering.
@@ -620,29 +620,29 @@ def weyl_dimension(root_space: mqtools.liealgebras.root_space.RootSpace | str | 
   KacAutomorphism.lifting_obstruction(global_group: 'GlobalLieGroup | str | RootSpace | None' = None, order: 'int | None' = None, warn: 'bool' = True) -> LiftingObstruction: Compute the Stiefel--Whitney lifting obstruction for `self`.
   KacAutomorphism.plot_dynkin(**kwargs: 'Any') -> Any: Plot the affine Kac diagram decorated with `self.kac_labels`.
   KacAutomorphism.save(path: 'str | Path', format: 'str | None' = None, **kwargs: 'Any') -> Path: Save this `KacAutomorphism` to disk (`.mqdb`, `.json`, or `.pkl`).
-  KacAutomorphism.summary() -> str: Return a multi-line diagnostic summary of `KacAutomorphism`.
+  KacAutomorphism.summary() -> str: Return a multi-line text summary of `KacAutomorphism`.
   @property KacAutomorphism.zero_nodes: Return affine diagram node indices `i` with `kac_labels[i] == 0`.
 
 ### `mqtools.AffineDiagramHomomorphism`
-  AffineDiagramHomomorphism.align_quiver(quiver: 'Any') -> dict[int, int]: Compute a canonical node bijection from an affine `Quiver` to `self`.
+  AffineDiagramHomomorphism.align_quiver(quiver: 'Any') -> dict[int, int]: Compute a node bijection from an affine `Quiver` to `self`.
   AffineDiagramHomomorphism.conjugacy_classes_of_subgroups() -> list[SymmetryGroup]: Return one `SymmetryGroup` per subgroup conjugacy class.
   AffineDiagramHomomorphism.fixed_point_subalgebra(subgroup: 'SymmetryGroup | Sequence[Sequence[Sequence[int]]] | Sequence[Sequence[int]]', quiver: 'Any | None' = None) -> str: Identify the reductive fixed-point subalgebra `g^{rho_hat(H)}`.
   AffineDiagramHomomorphism.from_quiver_symmetry(quiver: 'Any', subgroup: 'Any') -> SymmetryGroup: Convert a quiver `SymmetryGroup` into Cartan diagram indices.
-  AffineDiagramHomomorphism.is_inner(elem_or_subgroup: 'SymmetryGroup | Sequence[Sequence[Sequence[int]]] | Sequence[Sequence[int]] | dict[int, int]', quiver: 'Any | None' = None) -> bool: Check whether an element or subgroup lifts entirely into `Inn(g)`.
+  AffineDiagramHomomorphism.is_inner(elem_or_subgroup: 'SymmetryGroup | Sequence[Sequence[Sequence[int]]] | Sequence[Sequence[int]] | dict[int, int]', quiver: 'Any | None' = None) -> bool: Check whether an element or subgroup lifts into `Inn(g)`.
   AffineDiagramHomomorphism.lifting_obstruction(subgroup: 'SymmetryGroup | Sequence[Sequence[Sequence[int]]] | Sequence[Sequence[int]]', global_group: 'GlobalLieGroup | str | RootSpace | None' = None, quiver: 'Any | None' = None, warn: 'bool' = True) -> LiftingObstruction: Compute the Stiefel--Whitney lifting obstruction of `subgroup`.
-  AffineDiagramHomomorphism.matrix(elem: 'Sequence[Sequence[int]] | dict[int, int]', quiver: 'Any | None' = None) -> np.ndarray: Return the exact `dim(g) x dim(g)` integer matrix `rho_hat(elem)`.
+  AffineDiagramHomomorphism.matrix(elem: 'Sequence[Sequence[int]] | dict[int, int]', quiver: 'Any | None' = None) -> np.ndarray: Return the `dim(g) x dim(g)` integer matrix `rho_hat(elem)`.
   AffineDiagramHomomorphism.outer_order(elem: 'Sequence[Sequence[int]] | dict[int, int]', quiver: 'Any | None' = None) -> int: Return the order of `[rho_hat(elem)]` in `Out(g) = Aut(g) / Inn(g)`.
   AffineDiagramHomomorphism.projector(subgroup: 'SymmetryGroup | Sequence[Sequence[Sequence[int]]] | Sequence[Sequence[int]]', quiver: 'Any | None' = None) -> np.ndarray: Compute the idempotent `H`-averaging projector `P_H` on `g`.
   AffineDiagramHomomorphism.save(path: 'str | Path', format: 'str | None' = None, **kwargs: 'Any') -> Path: Save this `AffineDiagramHomomorphism` to disk (`.mqdb` or `.json`).
   AffineDiagramHomomorphism.subgroups_summary(up_to_conjugacy: 'bool' = True) -> list[dict[str, Any]]: Summarize fixed-point subalgebras over subgroups of `Aut(tilde_D_g)`.
-  AffineDiagramHomomorphism.summary() -> str: Return multi-line diagnostic summary of `AffineDiagramHomomorphism`.
+  AffineDiagramHomomorphism.summary() -> str: Return a multi-line text summary of `AffineDiagramHomomorphism`.
   AffineDiagramHomomorphism.to_kac_automorphism(elem: 'Sequence[Sequence[int]] | dict[int, int]', conjugacy: 'str' = 'aut', quiver: 'Any | None' = None) -> KacAutomorphism: Convert a simple diagram automorphism into Kac coordinates.
 
 ### `mqtools.LieGroupCenter`
   LieGroupCenter.add(z1: 'Sequence[int]', z2: 'Sequence[int]') -> tuple[int, ...]: Multiply two central elements (written additively in `P^v / Q^v`).
   LieGroupCenter.character_phase(weight: 'Representation | HighestWeight | Sequence[int]', element: 'Sequence[int]', slansky: 'bool | None' = None) -> Fraction: Compute the central character phase `<lambda, z> mod 1` in `[0, 1)`.
   LieGroupCenter.coweight_representative(element: 'Sequence[int]') -> tuple[int, ...]: Return a minimal coweight `(c_1, ..., c_R)` representing `element`.
-  LieGroupCenter.element_order(z: 'Sequence[int]') -> int: Return the exact multiplicative order of `z` in `Z(G_sc)`.
+  LieGroupCenter.element_order(z: 'Sequence[int]') -> int: Return the multiplicative order of `z` in `Z(G_sc)`.
   @property LieGroupCenter.elements: Return all elements of `Z(G_sc)` in lexicographic order.
   LieGroupCenter.generate_subgroup(generators: 'Iterable[Sequence[int]]') -> tuple[tuple[int, ...], ...]: Return the closed subgroup of `Z(G_sc)` generated by `generators`.
   @property LieGroupCenter.identity: Return the identity element `0` of `Z(G_sc)`.
@@ -652,7 +652,7 @@ def weyl_dimension(root_space: mqtools.liealgebras.root_space.RootSpace | str | 
   LieGroupCenter.save(path: 'str | Path', format: 'str | None' = None, **kwargs: 'Any') -> Path: Save this `LieGroupCenter` to disk in `.mqdb`, `.json`, or `.pkl`.
   LieGroupCenter.scale(scalar: 'int', z: 'Sequence[int]') -> tuple[int, ...]: Compute `scalar * z` in the additive group `Z(G_sc)`.
   LieGroupCenter.subgroups() -> tuple[tuple[tuple[int, ...], ...], ...]: Enumerate all closed subgroups `Z_quot subset Z(G_sc)`.
-  LieGroupCenter.summary() -> str: Return a multi-line diagnostic summary of `LieGroupCenter`.
+  LieGroupCenter.summary() -> str: Return a multi-line text summary of `LieGroupCenter`.
 
 ### `mqtools.GlobalLieGroup`
   GlobalLieGroup.admits_representation(rep: 'Representation | HighestWeight | Sequence[Any] | Any', slansky: 'bool | None' = None) -> bool: Check whether a representation of `g` descends to `G`.
@@ -665,7 +665,7 @@ def weyl_dimension(root_space: mqtools.liealgebras.root_space.RootSpace | str | 
   GlobalLieGroup.lifting_obstruction(morphism: 'Any', order: 'int | None' = None, slansky: 'bool | None' = None, quiver: 'Any | None' = None, warn: 'bool' = True) -> LiftingObstruction: Evaluate the Stiefel--Whitney lifting obstruction into `self`.
   GlobalLieGroup.save(path: 'str | Path', format: 'str | None' = None, **kwargs: 'Any') -> Path: Save this `GlobalLieGroup` to disk in `.mqdb`, `.json`, or `.pkl`.
   @property GlobalLieGroup.standard_name: Return the standard physics group label (alias for `self.name`).
-  GlobalLieGroup.summary() -> str: Return a multi-line diagnostic summary of `GlobalLieGroup`.
+  GlobalLieGroup.summary() -> str: Return a multi-line text summary of `GlobalLieGroup`.
   GlobalLieGroup.torsion_homomorphisms(order: 'int', faithful_only: 'bool' = True, adjoint_faithful: 'bool' = False, slansky: 'bool | None' = None) -> list[KacAutomorphism]: Classify `G`-conjugacy classes of homomorphisms `Z_N -> G`.
 
 ### `mqtools.LiftingObstruction`
@@ -673,13 +673,13 @@ def weyl_dimension(root_space: mqtools.liealgebras.root_space.RootSpace | str | 
   @property LiftingObstruction.is_anomalous: Check whether the morphism has a non-zero `H^2` obstruction in `G`.
   @property LiftingObstruction.obstruction_order: Return the multiplicative order of the Stiefel--Whitney class.
   LiftingObstruction.save(path: 'Any', format: 'str | None' = None, **kwargs: 'Any') -> Any: Save this `LiftingObstruction` to disk (`.mqdb`, `.json`, or `.pkl`).
-  LiftingObstruction.summary() -> str: Return a multi-line diagnostic summary of `LiftingObstruction`.
+  LiftingObstruction.summary() -> str: Return a multi-line text summary of `LiftingObstruction`.
 
 ### `mqtools.NilpotentOrbit`
   NilpotentOrbit.branch_sl2_adjoint(slansky: bool = False) -> <class 'mqtools.liealgebras.tensor_products.RepSum'>: Decomposes the adjoint representation under sl(2).
   NilpotentOrbit.branch_sl2_irrep(highest_weight: list | tuple | str | int, slansky: bool = False) -> <class 'mqtools.liealgebras.tensor_products.RepSum'>: Decomposes an irrep under the orbit sl(2) triple.
   @property NilpotentOrbit.centralizer_dim: Returns the Lie centralizer dimension `dim(c_g(e)) = dim(g) - dim`.
-  NilpotentOrbit.dim_from_branching(slansky: bool = False) -> <class 'int'>: Evaluates orbit dimension via adjoint branching.
+  NilpotentOrbit.dim_from_branching(slansky: bool = False) -> <class 'int'>: Compute the orbit dimension from adjoint branching.
   @property NilpotentOrbit.dimension: Alias for `dim` returning the complex dimension of the orbit.
   NilpotentOrbit.dominates(other: 'NilpotentOrbit') -> <class 'bool'>: Return True if the Zariski closure of `self` contains `other`.
   @property NilpotentOrbit.is_even: Returns True if all weighted Dynkin labels lie in `{0, 2}`.
@@ -694,7 +694,7 @@ def weyl_dimension(root_space: mqtools.liealgebras.root_space.RootSpace | str | 
 ### `mqtools.NilpotentOrbitList`
   NilpotentOrbitList.by_dim(target_dim: int) -> NilpotentOrbitList: Filter orbits matching complex dimension `target_dim`.
   @property NilpotentOrbitList.by_label: Maps orbit labels to `NilpotentOrbit` instances.
-  @property NilpotentOrbitList.labels: Returns the list of orbit Bala-Carter or partition labels.
+  @property NilpotentOrbitList.labels: Return the list of orbit Bala--Carter or partition labels.
   @property NilpotentOrbitList.minimal: Returns the minimal non-zero nilpotent orbit.
   @property NilpotentOrbitList.partitions: Returns the list of classical integer partitions.
   @property NilpotentOrbitList.principal: Returns the principal (regular) nilpotent orbit of maximal dimension.
@@ -724,8 +724,8 @@ def weyl_dimension(root_space: mqtools.liealgebras.root_space.RootSpace | str | 
   SubQuiver.get_quiver(ranks: int | list[int] | None = None) -> <class 'mqtools.quiver.Quiver'>: Convert the subgraph into a standalone `Quiver`.
 
 ### `mqtools.SubQuiverIterator`
-  SubQuiverIterator.count() -> <class 'int'>: Evaluates the total number of subquivers generated by the iterator.
-  SubQuiverIterator.get_all_connected_subquivers() -> list[mqtools.deformation.subquiver.SubQuiver]: Return all connected induced subquivers across the configured range.
+  SubQuiverIterator.count() -> <class 'int'>: Compute the total number of subquivers generated by the iterator.
+  SubQuiverIterator.get_all_connected_subquivers() -> list[mqtools.deformation.subquiver.SubQuiver]: Return all connected induced subquivers in the configured range.
   SubQuiverIterator.get_subquivers_of_size(k: int, connected: bool = True) -> list[mqtools.deformation.subquiver.SubQuiver]: Return all induced subquivers with exactly `k` nodes.
   SubQuiverIterator.to_list() -> list[mqtools.deformation.subquiver.SubQuiver]: Materializes the subquiver generator stream into a list.
 
@@ -734,8 +734,8 @@ def weyl_dimension(root_space: mqtools.liealgebras.root_space.RootSpace | str | 
   SubtractionMatch.branches(**kwargs: 'Any') -> list[Quiver]: Return individual cone quivers produced by this subtraction match.
   SubtractionMatch.color_maps(active_color: 'Any' = 'red!65', junction_color: 'Any' = 'green!50', rebalancing_color: 'Any' = 'orange!65') -> tuple[dict[Any, Any], dict[Any, Any]]: Build `(parent_node_color, result_node_color)` dicts for plotting.
   @property SubtractionMatch.deformer: Returns the parent deformation engine.
-  @property SubtractionMatch.delta_cb: Return the Coulomb branch dimension drop across this transition.
-  @property SubtractionMatch.delta_hb: Return the Higgs branch dimension drop across this transition.
+  @property SubtractionMatch.delta_cb: Return the Coulomb branch dimension drop for this transition.
+  @property SubtractionMatch.delta_hb: Return the Higgs branch dimension drop for this transition.
   @property SubtractionMatch.mapping: Returns the node map `{parent_node_idx: template_node_idx}`.
   @property SubtractionMatch.mappings: Returns all branch mappings in a union match.
   @property SubtractionMatch.mode: Returns the transition mode.
@@ -743,7 +743,7 @@ def weyl_dimension(root_space: mqtools.liealgebras.root_space.RootSpace | str | 
   @property SubtractionMatch.multiplier: Alias for `multiplicity`.
   @property SubtractionMatch.name: Returns the slice or template algebra name.
   @property SubtractionMatch.nodes: Returns the matched parent quiver node indices.
-  SubtractionMatch.plot(active_color: 'Any' = 'red!65', junction_color: 'Any' = 'green!50', rebalancing_color: 'Any' = 'orange!65', **kwargs: 'Any') -> Any: Render the parent and resulting daughter quivers side by side.
+  SubtractionMatch.plot(active_color: 'Any' = 'red!65', junction_color: 'Any' = 'green!50', rebalancing_color: 'Any' = 'orange!65', **kwargs: 'Any') -> Any: Plot the parent and resulting daughter quivers side by side.
   @property SubtractionMatch.quiver: Alias for `result` returning the child quiver after subtraction.
   @property SubtractionMatch.result: Returns the resulting quiver after applying the subtraction.
   @property SubtractionMatch.subquiver: Returns the matched subquiver (or union list).
@@ -803,7 +803,7 @@ def weyl_dimension(root_space: mqtools.liealgebras.root_space.RootSpace | str | 
   BaseDiagram.get_minimal_theories() -> list[int]: Return the node IDs of the minimal theories in the diagram.
   @classmethod BaseDiagram.load(path: 'Any', format: 'str | None' = None, **kwargs: 'Any') -> Any: Load a diagram (`BaseDiagram`, `HasseDiagram`, `DeformerDiagram`).
   @property BaseDiagram.nodes: Return the list of node IDs in the diagram.
-  @property BaseDiagram.parent_quiver: Compatibility property for legacy `parent_quiver` access.
+  @property BaseDiagram.parent_quiver: Compatibility property for original `parent_quiver` access.
   BaseDiagram.plot(filename: 'str | None' = None, layout: 'str' = 'hierarchical', draw_quivers: 'bool' = False, quiver_size: 'float' = 0.15, hide_nodes: 'bool' = False, title: 'str' = 'Diagram', node_color: 'Any' = 'lightblue', ax: 'Any' = None, figsize: 'tuple[float, float] | None' = None, save_to: 'str | None' = None, dpi: 'int' = 300, show: 'bool' = True, return_fig: 'bool' = False, node_size: 'int' = 700, quiver_node_size: 'int | float | None' = None, quiver_font_size: 'int | float | None' = None, quiver_label: 'str' = 'N', gauge_shape: 'str' = 'o', flavor_shape: 'str' = 's', quiver_node_color: 'Any' = None, quiver_node_alpha: 'float | None' = None) -> Figure | None: Plot the directed graph diagram of theories.
   BaseDiagram.plot_theory_gallery(cols: 'int' = 3, filename: 'str | None' = None, save_to: 'str | None' = None, figsize: 'tuple[float, float] | None' = None, dpi: 'int' = 300, show: 'bool' = True, return_fig: 'bool' = False, label: 'str' = 'N', node_size: 'int | float' = 350, flavor_node_size: 'int | float | None' = None, font_size: 'int' = 8, layout: 'str | dict[int, tuple[float, float]]' = 'auto', gauge_shape: 'str' = 'o', flavor_shape: 'str' = 's', edge_width: 'float' = 1.5, node_color: 'Any' = None, node_alpha: 'float | None' = None) -> Figure | None: Plot a grid gallery of distinct theory quivers in the diagram.
   BaseDiagram.save(path: 'Any', format: 'str | None' = None, **kwargs: 'Any') -> Any: Save this diagram to disk in `.mqdb`, `.json`, or `.pkl` format.
@@ -813,7 +813,7 @@ def weyl_dimension(root_space: mqtools.liealgebras.root_space.RootSpace | str | 
   BaseDiagram.to_tikz(layout: 'str' = 'dimension', include_preamble: 'bool' = False, baseline: 'str' = '0', font: 'str' = '\\footnotesize', scale: 'float' = 1.5, show_dim: 'bool' = True, filename: 'str | None' = None, node_color: 'Any' = None) -> str: Export the transition diagram to a LaTeX TikZ `tikzpicture` block.
 
 ### `mqtools.HasseDiagram`
-  HasseDiagram.build(rank_limit: 'int | None' = None, algebra: 'str | list[str] | None' = None, max_depth: 'int | None' = None, quotient_templates: 'Any' = None, quotient_depth_limit: 'int' = 0, allowed_transitions: 'list[str] | None' = None, quotients: 'Any' = None, max_quotient_jumps: 'int | None' = 1, include_kleinian: 'bool | None' = None, allow_bad_quivers: 'bool' = False) -> HasseDiagram: Recursively build the Hasse diagram via quiver subtraction.
+  HasseDiagram.build(rank_limit: 'int | None' = None, algebra: 'str | list[str] | None' = None, max_depth: 'int | None' = None, quotient_templates: 'Any' = None, quotient_depth_limit: 'int' = 0, allowed_transitions: 'list[str] | None' = None, quotients: 'Any' = None, max_quotient_jumps: 'int | None' = 1, include_kleinian: 'bool | None' = None, allow_bad_quivers: 'bool' = False) -> HasseDiagram: Build the Coulomb-branch Hasse diagram by quiver subtraction.
   @property HasseDiagram.diagram: Return the underlying NetworkX `DiGraph` (alias for `graph`).
   @property HasseDiagram.edges: Return the list of directed transition edges `(u, v, data)`.
   HasseDiagram.get_minimal_theories() -> list[int]: Return the node IDs of the minimal theories in the diagram.
@@ -821,9 +821,9 @@ def weyl_dimension(root_space: mqtools.liealgebras.root_space.RootSpace | str | 
   HasseDiagram.identify_nilpotent_orbit(algebra: 'str', check_poset: 'bool' = True, warn: 'bool' = True) -> NilpotentOrbitList: Identify nilpotent orbits matching the root Coulomb branch and poset.
   @classmethod HasseDiagram.load(path: 'Any', format: 'str | None' = None, **kwargs: 'Any') -> Any: Load a diagram (`BaseDiagram`, `HasseDiagram`, `DeformerDiagram`).
   @property HasseDiagram.nodes: Return the list of node IDs in the diagram.
-  @property HasseDiagram.parent_quiver: Compatibility property for legacy `parent_quiver` access.
-  HasseDiagram.plot(**kwargs: 'Any') -> Any: Render the topological structure of the computed Hasse diagram.
-  HasseDiagram.plot_spines(filename: 'str | None' = None, spine_choice: 'int | str | None' = None, side_by_side: 'bool' = False, save_to: 'str | None' = None, **kwargs: 'Any') -> Any: Render one or more maximal spines extracted from this Hasse diagram.
+  @property HasseDiagram.parent_quiver: Compatibility property for original `parent_quiver` access.
+  HasseDiagram.plot(**kwargs: 'Any') -> Any: Plot the topological structure of the computed Hasse diagram.
+  HasseDiagram.plot_spines(filename: 'str | None' = None, spine_choice: 'int | str | None' = None, side_by_side: 'bool' = False, save_to: 'str | None' = None, **kwargs: 'Any') -> Any: Plot one or more maximal spines extracted from this Hasse diagram.
   HasseDiagram.plot_theory_gallery(cols: 'int' = 3, filename: 'str | None' = None, save_to: 'str | None' = None, figsize: 'tuple[float, float] | None' = None, dpi: 'int' = 300, show: 'bool' = True, return_fig: 'bool' = False, label: 'str' = 'N', node_size: 'int | float' = 350, flavor_node_size: 'int | float | None' = None, font_size: 'int' = 8, layout: 'str | dict[int, tuple[float, float]]' = 'auto', gauge_shape: 'str' = 'o', flavor_shape: 'str' = 's', edge_width: 'float' = 1.5, node_color: 'Any' = None, node_alpha: 'float | None' = None) -> Figure | None: Plot a grid gallery of distinct theory quivers in the diagram.
   HasseDiagram.save(path: 'Any', format: 'str | None' = None, **kwargs: 'Any') -> Any: Save this diagram to disk in `.mqdb`, `.json`, or `.pkl` format.
   HasseDiagram.summary() -> str: Build the diagram if needed and return a multi-line text summary.
@@ -832,14 +832,14 @@ def weyl_dimension(root_space: mqtools.liealgebras.root_space.RootSpace | str | 
   HasseDiagram.to_tikz(layout: 'str' = 'dimension', include_preamble: 'bool' = False, baseline: 'str' = '0', font: 'str' = '\\footnotesize', scale: 'float' = 1.5, show_dim: 'bool' = True, filename: 'str | None' = None, node_color: 'Any' = None) -> str: Export the transition diagram to a LaTeX TikZ `tikzpicture` block.
 
 ### `mqtools.DeformerDiagram`
-  DeformerDiagram.build(rank_limit: 'int | None' = None, algebra: 'str | list[str] | None' = None, max_depth: 'int | None' = None, include_affine: 'bool' = True, fi_only: 'bool' = False, check_hb: 'bool' = True, unit_ranks: 'bool | str' = False) -> DeformerDiagram: Recursively build the deformation diagram via `QuiverDeformer`.
+  DeformerDiagram.build(rank_limit: 'int | None' = None, algebra: 'str | list[str] | None' = None, max_depth: 'int | None' = None, include_affine: 'bool' = True, fi_only: 'bool' = False, check_hb: 'bool' = True, unit_ranks: 'bool | str' = False) -> DeformerDiagram: Build the quiver deformation diagram using `QuiverDeformer`.
   @property DeformerDiagram.diagram: Return the underlying NetworkX `DiGraph` (alias for `graph`).
   @property DeformerDiagram.edges: Return the list of directed transition edges `(u, v, data)`.
   DeformerDiagram.get_minimal_theories() -> list[int]: Return the node IDs of the minimal theories in the diagram.
   @classmethod DeformerDiagram.load(path: 'Any', format: 'str | None' = None, **kwargs: 'Any') -> Any: Load a diagram (`BaseDiagram`, `HasseDiagram`, `DeformerDiagram`).
   @property DeformerDiagram.nodes: Return the list of node IDs in the diagram.
-  @property DeformerDiagram.parent_quiver: Compatibility property for legacy `parent_quiver` access.
-  DeformerDiagram.plot(**kwargs: 'Any') -> Any: Render the directed graph of valid quiver deformations.
+  @property DeformerDiagram.parent_quiver: Compatibility property for original `parent_quiver` access.
+  DeformerDiagram.plot(**kwargs: 'Any') -> Any: Plot the directed graph of valid quiver deformations.
   DeformerDiagram.plot_theory_gallery(cols: 'int' = 3, filename: 'str | None' = None, save_to: 'str | None' = None, figsize: 'tuple[float, float] | None' = None, dpi: 'int' = 300, show: 'bool' = True, return_fig: 'bool' = False, label: 'str' = 'N', node_size: 'int | float' = 350, flavor_node_size: 'int | float | None' = None, font_size: 'int' = 8, layout: 'str | dict[int, tuple[float, float]]' = 'auto', gauge_shape: 'str' = 'o', flavor_shape: 'str' = 's', edge_width: 'float' = 1.5, node_color: 'Any' = None, node_alpha: 'float | None' = None) -> Figure | None: Plot a grid gallery of distinct theory quivers in the diagram.
   DeformerDiagram.save(path: 'Any', format: 'str | None' = None, **kwargs: 'Any') -> Any: Save this diagram to disk in `.mqdb`, `.json`, or `.pkl` format.
   DeformerDiagram.summary() -> str: Build the diagram if needed and return a multi-line text summary.
@@ -859,10 +859,10 @@ def weyl_dimension(root_space: mqtools.liealgebras.root_space.RootSpace | str | 
   @staticmethod DynkinDiagram.get_e8(unit_ranks: bool = False) -> <class 'mqtools.quiver.Quiver'>: Generate the finite Dynkin quiver of type E8.
   @staticmethod DynkinDiagram.get_f4(unit_ranks: bool = False) -> <class 'mqtools.quiver.Quiver'>: Generate the finite Dynkin quiver of type F4.
   @staticmethod DynkinDiagram.get_g2(unit_ranks: bool = False) -> <class 'mqtools.quiver.Quiver'>: Generate the finite Dynkin quiver of type G2.
-  @classmethod DynkinDiagram.get_templates(rank_limit: int = 8, algebra: str | list[str] | None = None, unit_ranks: bool = False, k: int = 1) -> collections.abc.Generator[tuple[str, mqtools.quiver.Quiver]]: Yield `(name, quiver)` for finite Dynkin templates.
+  @classmethod DynkinDiagram.get_templates(rank_limit: int = 8, algebra: str | list[str] | None = None, unit_ranks: bool = False, k: int = 1) -> collections.abc.Generator[tuple[str, mqtools.quiver.Quiver]]: Generate `(name, quiver)` pairs for finite Dynkin templates.
   DynkinDiagram.items() -> list[tuple[str, mqtools.quiver.Quiver]]: Materialize `(name, quiver)` pairs matching all configured filters.
   @property DynkinDiagram.names: Return template names of all matching finite Dynkin quivers.
-  @property DynkinDiagram.rank_algebra: Compatibility property for legacy rank_algebra attribute.
+  @property DynkinDiagram.rank_algebra: Compatibility property for original `rank_algebra` attribute.
   DynkinDiagram.save(path: str | pathlib._local.Path, format: str | None = None, **kwargs: Any) -> <class 'pathlib._local.Path'>: Save this `DynkinDiagram` descriptor to disk.
   DynkinDiagram.summary(max_rows: int | None = None) -> <class 'str'>: Return a tabular plain-text summary of matching finite quivers.
   DynkinDiagram.to_list() -> list[mqtools.quiver.Quiver]: Materialize the finite Dynkin quiver generator into a list.
@@ -879,10 +879,10 @@ def weyl_dimension(root_space: mqtools.liealgebras.root_space.RootSpace | str | 
   @staticmethod AffineDynkinQuivers.get_e8() -> <class 'mqtools.quiver.Quiver'>: Generate the affine Dynkin quiver of type E8.
   @staticmethod AffineDynkinQuivers.get_f4() -> <class 'mqtools.quiver.Quiver'>: Generate the affine Dynkin quiver of type `F_4^(1)`.
   @staticmethod AffineDynkinQuivers.get_g2() -> <class 'mqtools.quiver.Quiver'>: Generate the affine Dynkin quiver of type `G_2^(1)`.
-  @classmethod AffineDynkinQuivers.get_templates(rank_limit: int = 8, algebra: str | list[str] | None = None, k: int = 1) -> collections.abc.Generator[tuple[str, mqtools.quiver.Quiver]]: Yield `(name, quiver)` for affine Dynkin templates up to rank limit.
+  @classmethod AffineDynkinQuivers.get_templates(rank_limit: int = 8, algebra: str | list[str] | None = None, k: int = 1) -> collections.abc.Generator[tuple[str, mqtools.quiver.Quiver]]: Generate `(name, quiver)` pairs for affine Dynkin templates.
   AffineDynkinQuivers.items() -> list[tuple[str, mqtools.quiver.Quiver]]: Materialize `(name, quiver)` pairs matching all configured filters.
   @property AffineDynkinQuivers.names: Return template names of all matching affine Dynkin quivers.
-  @property AffineDynkinQuivers.rank_algebra: Compatibility property for legacy rank_algebra attribute.
+  @property AffineDynkinQuivers.rank_algebra: Compatibility property for original `rank_algebra` attribute.
   AffineDynkinQuivers.save(path: str | pathlib._local.Path, format: str | None = None, **kwargs: Any) -> <class 'pathlib._local.Path'>: Save this `AffineDynkinQuivers` descriptor to disk.
   AffineDynkinQuivers.summary(max_rows: int | None = None) -> <class 'str'>: Return a tabular plain-text summary of matching affine quivers.
   AffineDynkinQuivers.to_list() -> list[mqtools.quiver.Quiver]: Convert the database generator into a list.
@@ -909,8 +909,8 @@ def weyl_dimension(root_space: mqtools.liealgebras.root_space.RootSpace | str | 
 ### `mqtools.ConnectedQuiverDatabase`
   ConnectedQuiverDatabase.count() -> int: Return the total number of admissible quivers in the database.
   ConnectedQuiverDatabase.generate(as_quivers: 'bool | None' = None) -> list[Quiver] | list[dict[str, Any]]: Materialize the database as `Quiver` objects or specification dicts.
-  ConnectedQuiverDatabase.iter_quivers() -> Generator[Quiver]: Yield `Quiver` instances for all admissible connected quivers.
-  ConnectedQuiverDatabase.iter_specs() -> Generator[dict[str, Any]]: Yield lightweight specification dictionaries for valid quivers.
+  ConnectedQuiverDatabase.iter_quivers() -> Generator[Quiver]: Generate `Quiver` instances for all admissible connected quivers.
+  ConnectedQuiverDatabase.iter_specs() -> Generator[dict[str, Any]]: Generate specification dictionaries for admissible quivers.
   ConnectedQuiverDatabase.save(path: 'str | Path', format: 'str | None' = None, **kwargs: 'Any') -> Path: Save this `ConnectedQuiverDatabase` descriptor to disk.
   ConnectedQuiverDatabase.summary(max_rows: 'int' = 25) -> str: Return a tabular plain-text summary of matching connected quivers.
   ConnectedQuiverDatabase.to_list() -> list[Quiver | dict[str, Any]]: Materialize the database according to `self.as_quivers`.
@@ -920,8 +920,8 @@ def weyl_dimension(root_space: mqtools.liealgebras.root_space.RootSpace | str | 
 ### `mqtools.StarQuiverDatabase`
   StarQuiverDatabase.count() -> <class 'int'>: Return the total number of admissible quivers in this database.
   StarQuiverDatabase.generate(as_quivers: bool | None = None) -> list[mqtools.quiver.Quiver] | list[list[list[int]]]: Materialize the database as `Quiver` objects or partition configs.
-  StarQuiverDatabase.iter_partitions() -> collections.abc.Generator[list[list[int]]]: Yield raw partition configurations `list[list[int]]`.
-  StarQuiverDatabase.iter_quivers() -> collections.abc.Generator[mqtools.quiver.Quiver]: Yield merged `Quiver` instances (with `.generating_partitions`).
+  StarQuiverDatabase.iter_partitions() -> collections.abc.Generator[list[list[int]]]: Generate partition configurations `list[list[int]]`.
+  StarQuiverDatabase.iter_quivers() -> collections.abc.Generator[mqtools.quiver.Quiver]: Generate merged `Quiver` objects (with `.generating_partitions`).
   StarQuiverDatabase.save(path: str | pathlib._local.Path, format: str | None = None, **kwargs: Any) -> <class 'pathlib._local.Path'>: Save this star quiver database descriptor to disk.
   StarQuiverDatabase.summary(max_rows: int | None = None) -> <class 'str'>: Return a tabular plain-text summary of matching star quivers.
   StarQuiverDatabase.to_list() -> list[mqtools.quiver.Quiver | list[list[int]]]: Materialize the database into a list of quivers or configs.
@@ -931,8 +931,8 @@ def weyl_dimension(root_space: mqtools.liealgebras.root_space.RootSpace | str | 
 ### `mqtools.E7QuiverDatabase`
   E7QuiverDatabase.count() -> <class 'int'>: Return the total number of admissible quivers in this database.
   E7QuiverDatabase.generate(as_quivers: bool | None = None) -> list[mqtools.quiver.Quiver] | list[list[list[int]]]: Materialize the database as `Quiver` objects or partition configs.
-  E7QuiverDatabase.iter_partitions() -> collections.abc.Generator[list[list[int]]]: Yield raw partition configurations `list[list[int]]`.
-  E7QuiverDatabase.iter_quivers() -> collections.abc.Generator[mqtools.quiver.Quiver]: Yield merged `Quiver` instances (with `.generating_partitions`).
+  E7QuiverDatabase.iter_partitions() -> collections.abc.Generator[list[list[int]]]: Generate partition configurations `list[list[int]]`.
+  E7QuiverDatabase.iter_quivers() -> collections.abc.Generator[mqtools.quiver.Quiver]: Generate merged `Quiver` objects (with `.generating_partitions`).
   E7QuiverDatabase.save(path: str | pathlib._local.Path, format: str | None = None, **kwargs: Any) -> <class 'pathlib._local.Path'>: Save this star quiver database descriptor to disk.
   E7QuiverDatabase.summary(max_rows: int | None = None) -> <class 'str'>: Return a tabular plain-text summary of matching star quivers.
   E7QuiverDatabase.to_list() -> list[mqtools.quiver.Quiver | list[list[int]]]: Materialize the database into a list of quivers or configs.
@@ -942,8 +942,8 @@ def weyl_dimension(root_space: mqtools.liealgebras.root_space.RootSpace | str | 
 ### `mqtools.E8QuiverDatabase`
   E8QuiverDatabase.count() -> <class 'int'>: Return the total number of admissible quivers in this database.
   E8QuiverDatabase.generate(as_quivers: bool | None = None) -> list[mqtools.quiver.Quiver] | list[list[list[int]]]: Materialize the database as `Quiver` objects or partition configs.
-  E8QuiverDatabase.iter_partitions() -> collections.abc.Generator[list[list[int]]]: Yield raw partition configurations `list[list[int]]`.
-  E8QuiverDatabase.iter_quivers() -> collections.abc.Generator[mqtools.quiver.Quiver]: Yield merged `Quiver` instances (with `.generating_partitions`).
+  E8QuiverDatabase.iter_partitions() -> collections.abc.Generator[list[list[int]]]: Generate partition configurations `list[list[int]]`.
+  E8QuiverDatabase.iter_quivers() -> collections.abc.Generator[mqtools.quiver.Quiver]: Generate merged `Quiver` objects (with `.generating_partitions`).
   E8QuiverDatabase.save(path: str | pathlib._local.Path, format: str | None = None, **kwargs: Any) -> <class 'pathlib._local.Path'>: Save this star quiver database descriptor to disk.
   E8QuiverDatabase.summary(max_rows: int | None = None) -> <class 'str'>: Return a tabular plain-text summary of matching star quivers.
   E8QuiverDatabase.to_list() -> list[mqtools.quiver.Quiver | list[list[int]]]: Materialize the database into a list of quivers or configs.
@@ -974,10 +974,10 @@ def weyl_dimension(root_space: mqtools.liealgebras.root_space.RootSpace | str | 
   @property QuiverRecord.arxiv: Return the arXiv identifier from `paper`, if present.
   @property QuiverRecord.case_id: Return the record identifier (alias for `id`).
   @property QuiverRecord.coefficients: Return the unrefined series coefficients `[c_0, ..., c_{2k}]`.
-  QuiverRecord.compute_hs(order: 'int | float | None' = None, branch: 'str | None' = None, update: 'bool' = False, **kwargs: 'Any') -> Any: Re-evaluate the Hilbert series of `self.quiver` via `mqtools`.
+  QuiverRecord.compute_hs(order: 'int | float | None' = None, branch: 'str | None' = None, update: 'bool' = False, **kwargs: 'Any') -> Any: Recompute the Hilbert series of `self.quiver` using `mqtools`.
   QuiverRecord.copy() -> QuiverRecord: Create an independent clone of this `QuiverRecord`.
   @property QuiverRecord.coulomb_hs: Return the Coulomb-branch `SeriesResult` for this record.
-  @property QuiverRecord.database_category: Return the structural category tag (alias for `category`).
+  @property QuiverRecord.database_category: Return the quiver category tag (alias for `category`).
   @classmethod QuiverRecord.from_dict(data: 'Mapping[str, Any]', keep_benchmark_info: 'bool' = False) -> QuiverRecord: Reconstruct a `QuiverRecord` from a serialized dictionary.
   QuiverRecord.get(key: 'str', default: 'Any' = None) -> Any: Return record attribute or metadata entry `key` if present.
   @property QuiverRecord.higgs_hs: Return the Higgs-branch `SeriesResult` if stored on this record.
@@ -1012,7 +1012,7 @@ def weyl_dimension(root_space: mqtools.liealgebras.root_space.RootSpace | str | 
   QuiverDatabase.to_dataframe() -> Any: Convert the database to a `pandas.DataFrame`.
   QuiverDatabase.to_dict(compact: 'bool' = True) -> dict[str, Any]: Return a JSON-serializable dictionary representation of the database.
   QuiverDatabase.to_json(path: 'str | Path | None' = None, compact: 'bool' = True, indent: 'int | None' = 2) -> str | Path: Serialize the database to JSON, writing to `path` if provided.
-  QuiverDatabase.to_mqdb(path: 'str | Path', compact: 'bool' = True) -> Path: Write the database to a compressed `.mqdb` container file.
+  QuiverDatabase.to_mqdb(path: 'str | Path', compact: 'bool' = True) -> Path: Write the database to a compressed `.mqdb` archive file.
   QuiverDatabase.to_pickle(path: 'str | Path', compress: 'bool' = False) -> Path: Serialize the database to a Python pickle file.
   QuiverDatabase.to_records(compact: 'bool' = True) -> list[dict[str, Any]]: Return the list of serialized record dictionaries.
   QuiverDatabase.unique(by: 'str' = 'quiver') -> QuiverDatabase: Deduplicate records by quiver isomorphism or Hilbert series.

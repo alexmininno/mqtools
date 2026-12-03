@@ -3,31 +3,32 @@
 # %% [markdown]
 # # Tutorial 09: Subalgebra Embeddings and Branching Rules
 #
-# When a gauge group higgses or a flavor symmetry fractures along a
-# renormalization group flow, representations of the parent Lie algebra
-# $\mathfrak{g}$ (introduced in Tutorial 08) decompose into direct sums of
-# irreducible representations of a subalgebra $\mathfrak{h} \subset
+# In this tutorial, we examine subalgebra embeddings and branching rules in
+# `mqtools`. Whenever a gauge group is partially Higgsed or a flavor symmetry
+# is broken along a renormalization group flow, representations of the parent
+# Lie algebra $\mathfrak{g}$ (introduced in Tutorial 08) decompose into direct
+# sums of irreducible representations of a subalgebra $\mathfrak{h} \subset
 # \mathfrak{g}$.
 #
 # ## 1. Dynkin's Classification of Maximal Subalgebras
 #
-# Maximal subalgebras $\mathfrak{h} \subset \mathfrak{g}$ fall into two classes
-# in Dynkin's classification:
+# In Dynkin's classification, maximal subalgebras $\mathfrak{h} \subset
+# \mathfrak{g}$ fall into two classes:
 #
 # 1. **Regular subalgebras (`type="R"`)**: root subsystems of $\mathfrak{g}$,
-#    obtained either via Borel--de Siebenthal deletion of a node with prime Kac
+#    obtained either by Borel--de Siebenthal deletion of a node with prime Kac
 #    mark from the extended diagram $\mathfrak{g}^{(1)}$ (semisimple regular
 #    subalgebras of equal rank) or by deleting a node from the finite Dynkin
-#    diagram of $\mathfrak{g}$ while retaining the orthogonal $\mathfrak{u}(1)$
+#    diagram of $\mathfrak{g}$ while keeping the orthogonal $\mathfrak{u}(1)$
 #    Cartan generator (non-semisimple Levi subalgebras).
-# 2. **Special $S$-subalgebras (`type="S"`)**: embeddings whose simple roots are
-#    linear combinations of simple roots of $\mathfrak{g}$ that do not form a
-#    closed sub-root system, comprising sporadic exceptional embeddings and
+# 2. **Special $S$-subalgebras (`type="S"`)**: embeddings whose simple roots
+#    are linear combinations of simple roots of $\mathfrak{g}$ that do not form
+#    a closed root subsystem, including sporadic exceptional embeddings and
 #    classical tensor, symmetric, and alternating families.
 #
-# In both settings, an $r_{\mathfrak{h}} \times r_{\mathfrak{g}}$ integer
+# In both cases, an $r_{\mathfrak{h}} \times r_{\mathfrak{g}}$ integer
 # projection matrix $P$ maps every weight vector $\mu_{\mathfrak{g}}$ of
-# $\mathfrak{g}$ onto a weight vector of $\mathfrak{h}$ according to
+# $\mathfrak{g}$ to a weight vector of $\mathfrak{h}$ according to
 # $$
 # \mu_{\mathfrak{h}} = P\,\mu_{\mathfrak{g}} \, , \qquad
 # \left. R_\Lambda \right|_{\mathfrak{h}} = \bigoplus_{\lambda}
@@ -58,13 +59,13 @@ rep_27  # noqa: B018
 # %% [markdown]
 # ## 2. Borel--de Siebenthal Regular vs. Special Embeddings in $\mathfrak{e}_6$
 #
-# Removing the trivalent central node $\alpha_4$ (prime Kac mark $a_4 = 3$) from
-# $\mathfrak{e}_6^{(1)}$ leaves the equal-rank regular trinification subalgebra
-# $\mathfrak{a}_2 \oplus \mathfrak{a}_2 \oplus \mathfrak{a}_2$, whereas folding
-# or non-regular root combinations produce the special embeddings
-# $\mathfrak{a}_2 \oplus \mathfrak{g}_2 \subset \mathfrak{e}_6$ and
-# $\mathfrak{f}_4 \subset \mathfrak{e}_6$, under which the fundamental
-# $\mathbf{27}$ branches as
+# Let us first consider $\mathfrak{e}_6$. Removing the trivalent central node
+# $\alpha_4$ (with prime Kac mark $a_4 = 3$) from $\mathfrak{e}_6^{(1)}$ leaves
+# the equal-rank regular trinification subalgebra $\mathfrak{a}_2 \oplus
+# \mathfrak{a}_2 \oplus \mathfrak{a}_2$, whereas diagram folding and
+# non-regular root combinations give the special embeddings $\mathfrak{a}_2
+# \oplus \mathfrak{g}_2 \subset \mathfrak{e}_6$ and $\mathfrak{f}_4 \subset
+# \mathfrak{e}_6$, under which the fundamental $\mathbf{27}$ decomposes as
 # $$
 # \begin{aligned}
 # \mathbf{27}\big|_{\mathfrak{a}_2^{\oplus 3}} &=
@@ -103,17 +104,17 @@ mqtools.plot_dynkin(
 b_trin  # noqa: B018
 
 # %% [markdown]
-# ## 3. Triality-Inequivalent $\mathfrak{d}_4 \supset \mathfrak{b}_3$ Embeddings
+# ## 3. Triality Embeddings of $\mathfrak{b}_3 \subset \mathfrak{d}_4$
 #
-# When $\operatorname{Out}(\mathfrak{g})$ acts non-trivially on the weight
-# lattice, a fixed subalgebra $\mathfrak{h}$ can admit conjugate-distinct
-# embeddings inside $\mathfrak{g}$. For $\mathfrak{d}_4 = \mathfrak{so}(8)$,
-# $S_3$ triality permutes the vector $\mathbf{8}_v = (1, 0, 0, 0)$ and chiral
-# spinors $\mathbf{8}_s = (0, 0, 1, 0)$, $\mathbf{8}_c = (0, 0, 0, 1)$,
-# producing three inequivalent embeddings of $\mathfrak{b}_3 = \mathfrak{so}(7)$
-# (`return_all=True`), each keeping a different member of the triplet
-# irreducible as the spinor $\mathbf{8}$ while splitting the other two into
-# $\mathbf{7} \oplus \mathbf{1}$.
+# Whenever $\operatorname{Out}(\mathfrak{g})$ is non-trivial, a given
+# subalgebra $\mathfrak{h}$ can admit several embeddings inside $\mathfrak{g}$
+# that are not conjugate under inner automorphisms. For $\mathfrak{d}_4 =
+# \mathfrak{so}(8)$, $S_3$ triality permutes the vector $\mathbf{8}_v =
+# (1, 0, 0, 0)$ and the chiral spinors $\mathbf{8}_s = (0, 0, 1, 0)$ and
+# $\mathbf{8}_c = (0, 0, 0, 1)$, producing three inequivalent embeddings of
+# $\mathfrak{b}_3 = \mathfrak{so}(7)$ (`return_all=True`). Each embedding keeps
+# one member of the triality triplet irreducible as the spinor $\mathbf{8}$
+# while splitting the other two into $\mathbf{7} \oplus \mathbf{1}$.
 
 # %%
 d4_all_b3 = mqtools.projection_matrix("D4", "B3", return_all=True)
@@ -138,21 +139,21 @@ b_d4_spinor  # noqa: B018
 # %% [markdown]
 # ## 4. Sporadic $\mathfrak{a}_1$ Embeddings and Dynkin Embedding Indices
 #
-# Distinct embeddings $\mathfrak{h} \hookrightarrow \mathfrak{g}$ are
-# distinguished quantitatively by the Dynkin embedding index
+# Inequivalent embeddings $\mathfrak{h} \hookrightarrow \mathfrak{g}$ are
+# characterized by their Dynkin embedding index
 # $$
 # I_{\mathfrak{h} \hookrightarrow \mathfrak{g}}
 # = \frac{\sum_\lambda c_\Lambda^\lambda\, l_{\mathfrak{h}}(\lambda)}
 # {l_{\mathfrak{g}}(\Lambda)} \, ,
 # \tag{3}
 # $$
-# which is independent of the probe representation $R_\Lambda$. For instance,
-# $\mathfrak{e}_7$ admits two inequivalent maximal special $\mathfrak{a}_1$
-# subalgebras (`embedding_index=0, 1`), while $\mathfrak{su}(3)$ embeds
-# $\mathfrak{su}(2)$ either as a regular root subgroup ($I = 1$, $\mathbf{3}
-# \to \mathbf{2} \oplus \mathbf{1}$) or via the principal symmetric square
-# ($I = 4$, $\mathbf{3} \to \mathbf{3}$ and $\mathbf{8} \to \mathbf{3} \oplus
-# \mathbf{5}$).
+# which is independent of the representation $R_\Lambda$ used to compute it.
+# For instance, $\mathfrak{e}_7$ admits two inequivalent maximal special
+# $\mathfrak{a}_1$ subalgebras (`embedding_index=0, 1`), whereas
+# $\mathfrak{su}(3)$ embeds $\mathfrak{su}(2)$ either as a regular root
+# subalgebra ($I = 1$, $\mathbf{3} \to \mathbf{2} \oplus \mathbf{1}$) or
+# through the principal symmetric-square embedding ($I = 4$, $\mathbf{3} \to
+# \mathbf{3}$ and $\mathbf{8} \to \mathbf{3} \oplus \mathbf{5}$).
 
 # %%
 e7_56 = mqtools.irrep("E7", "56")
@@ -181,11 +182,11 @@ ba  # noqa: B018
 # %% [markdown]
 # ## 5. Classical Tensor-Product Special Families
 #
-# Beyond sporadic exceptional embeddings, classical Lie algebras have infinite
+# Beyond sporadic exceptional cases, classical Lie algebras admit infinite
 # families of maximal $S$-subalgebras induced by tensor-product factorizations
 # $\mathbb{C}^{mn} \cong \mathbb{C}^m \otimes \mathbb{C}^n$. Under
 # $\mathfrak{su}(mn) \supset \mathfrak{su}(m) \oplus \mathfrak{su}(n)$, the
-# defining fundamental and traceless adjoint representations decompose as
+# fundamental and adjoint representations decompose as
 # $$
 # (\mathbf{mn})\big|_{\mathfrak{su}(m) \oplus \mathfrak{su}(n)}
 # = (\mathbf{m}, \mathbf{n}) \, , \qquad
@@ -216,14 +217,14 @@ b_15_adj  # noqa: B018
 # %% [markdown]
 # ## 6. Dynamic High-Rank Classical Special Projections
 #
-# Pre-tabulated branching databases truncate classical series at moderate rank,
-# creating a bottleneck when testing large-$N$ dualities. `BranchingEngine`
-# constructs classical tensor, symmetric, and alternating projection matrices on
-# demand at arbitrary rank: for $\mathfrak{a}_{34} = \mathfrak{su}(35) \supset
-# \mathfrak{su}(7) \oplus \mathfrak{su}(5)$ (rank $34$, above the rank-$30$
-# lookup cache), both the $10 \times 34$ projection matrix and the branching of
-# exterior powers $\Lambda^2(\mathbf{35}) = \mathbf{595}$ are synthesized in
-# exact integer arithmetic.
+# Pre-tabulated branching tables truncate classical series at moderate rank,
+# which becomes a limitation when testing large-$N$ dualities. In `mqtools`,
+# `BranchingEngine` constructs classical tensor, symmetric, and alternating
+# projection matrices at arbitrary rank: for $\mathfrak{a}_{34} =
+# \mathfrak{su}(35) \supset \mathfrak{su}(7) \oplus \mathfrak{su}(5)$ (rank
+# $34$, above the rank-$30$ cache), it computes both the $10 \times 34$
+# projection matrix and the branching of the antisymmetric tensor
+# $\Lambda^2(\mathbf{35}) = \mathbf{595}$ using integer arithmetic.
 
 # %%
 p_a34 = mqtools.projection_matrix("A34", "A6 + A4", embedding_type="S")
@@ -243,8 +244,9 @@ b_a34_asym  # noqa: B018
 # %% [markdown]
 # ## 7. Abelian-Preserving Levi Chains in Grand Unified Breaking
 #
-# Multi-stage symmetry breaking $\mathfrak{g} \to \mathfrak{h}_1 \to \dots \to
-# \mathfrak{h}_k$ composes step-wise projection matrices according to
+# We now turn to multi-stage symmetry breaking $\mathfrak{g} \to \mathfrak{h}_1
+# \to \dots \to \mathfrak{h}_k$, which composes the step-by-step projection
+# matrices as
 # $$
 # P_{\mathfrak{g} \to \mathfrak{h}_k} =
 # P_{\mathfrak{h}_{k-1} \to \mathfrak{h}_k} \cdots
@@ -252,13 +254,12 @@ b_a34_asym  # noqa: B018
 # P_{\mathfrak{g} \to \mathfrak{h}_1} \, ,
 # \tag{5}
 # $$
-# which can be evaluated step by step by calling `.branch_to(...)` on
-# intermediate `RepSum` containers. Along the rank-$6$ Levi chain
-# $\mathfrak{e}_6 \to \mathfrak{so}(10) \oplus \mathfrak{u}(1) \to
-# \mathfrak{su}(5) \oplus \mathfrak{u}(1)^2 \to \mathfrak{su}(3) \oplus
-# \mathfrak{su}(2) \oplus \mathfrak{u}(1)^3$, all three abelian charges are
-# preserved across one chiral generation plus exotic singlets in the
-# $\mathbf{27}$.
+# and can be chained in `mqtools` with `.branch_to(...)` on intermediate
+# `RepSum` objects. Along the rank-$6$ Levi sequence $\mathfrak{e}_6 \to
+# \mathfrak{so}(10) \oplus \mathfrak{u}(1) \to \mathfrak{su}(5) \oplus
+# \mathfrak{u}(1)^2 \to \mathfrak{su}(3) \oplus \mathfrak{su}(2) \oplus
+# \mathfrak{u}(1)^3$, all three abelian charges are preserved for every
+# Standard Model multiplet and singlet inside the $\mathbf{27}$.
 
 # %%
 chain_step1 = rep_27.branch_to("D5 + U1")
@@ -277,15 +278,15 @@ chain_step3  # noqa: B018
 # ## 8. Non-Maximal Semisimple Searches and Path Dependence
 #
 # When `target_algebra` is not maximal inside `source_algebra`, `branch_to`
-# runs a breadth-first search over the subalgebra graph and strips omitted
-# $\mathfrak{u}(1)$ factors (such as $\mathfrak{e}_6 \to \mathfrak{so}(10)$ and
-# $\mathfrak{e}_6 \to \mathfrak{su}(5)$). Care is required when inequivalent
-# multi-step chains connect the same endpoints: a direct call
-# `rep_27.branch_to("SU(3) + SU(2)")` selects the shortest two-step route
+# performs a breadth-first search on the subalgebra graph and drops omitted
+# $\mathfrak{u}(1)$ factors (for example in $\mathfrak{e}_6 \to
+# \mathfrak{so}(10)$ and $\mathfrak{e}_6 \to \mathfrak{su}(5)$). Note that
+# inequivalent multi-step chains can connect the same endpoints:
+# `rep_27.branch_to("SU(3) + SU(2)")` chooses the shortest two-step path
 # $\mathfrak{e}_6 \to \mathfrak{su}(6) \oplus \mathfrak{su}(2) \to
-# \mathfrak{su}(3) \oplus \mathfrak{su}(2)$, which gives $(\mathbf{6},
-# \mathbf{2})$ doublets distinct from the three-step Georgi--Glashow route
-# routed through $\mathfrak{so}(10) \to \mathfrak{su}(5)$.
+# \mathfrak{su}(3) \oplus \mathfrak{su}(2)$, producing $(\mathbf{6},
+# \mathbf{2})$ doublets that differ from the three-step Georgi--Glashow chain
+# through $\mathfrak{so}(10) \to \mathfrak{su}(5)$.
 
 # %%
 e6_to_so10 = rep_27.branch_to("SO(10)")
@@ -302,11 +303,11 @@ e6_to_su5  # noqa: B018
 # %% [markdown]
 # ## 9. Visualizing Multi-Stage Symmetry-Breaking Genealogy Trees
 #
-# Passing an explicit ordered list of intermediate subalgebras to
-# `Representation.plot_branching` (or `mqtools.plot_branching`) locks in the
-# desired physical symmetry-breaking pathway and draws a layered directed
-# genealogy graph showing how each intermediate multiplet splits at subsequent
-# stages.
+# To fix a specific multi-step breaking chain, we can pass an ordered list of
+# intermediate subalgebras to `Representation.plot_branching` (or
+# `mqtools.plot_branching`). This draws a layered directed graph that tracks
+# how each multiplet splits from one breaking stage to the next, while checking
+# total dimension conservation at every level.
 
 # %%
 gut_chain = ["SO(10)", "SU(5)", "SU(3) + SU(2)"]
@@ -322,13 +323,13 @@ rep_27.plot_branching(
 e6_to_so10  # noqa: B018
 
 # %% [markdown]
-# ## 10. Diagonal Contractions Across Composite Algebras
+# ## 10. Diagonal Contractions of Composite Algebras
 #
-# Gauging a common subgroup shared by $k$ identical flavor factors embeds the
-# diagonal subalgebra $\mathfrak{h}_{\text{diag}} \hookrightarrow
-# \mathfrak{h}^{\oplus k}$ (`embedding_type="D"`), summing the weight vectors of
-# the contracted slots so that restricted representations become tensor products
-# on $\mathfrak{h}_{\text{diag}}$, i.e.,
+# Finally, gauging a common subgroup shared by $k$ identical flavor factors
+# embeds the diagonal subalgebra $\mathfrak{h}_{\text{diag}} \hookrightarrow
+# \mathfrak{h}^{\oplus k}$ (`embedding_type="D"`). Since this embedding sums
+# the weight vectors of the contracted factors, restricted representations
+# reduce to tensor products on $\mathfrak{h}_{\text{diag}}$, i.e.,
 # $$
 # \mu_{\mathfrak{h}_{\text{diag}}} = \mu^{(a)} + \mu^{(b)} \, , \qquad
 # (\mathbf{2}, \mathbf{2}, \mathbf{2})\big|_{\mathfrak{su}(2)_{\text{diag}}}

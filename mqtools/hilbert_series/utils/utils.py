@@ -432,7 +432,7 @@ def rewrite_in_fugacities(
     target_fugacities: Any = None,
     slansky: bool = False,
 ) -> Any:
-    """Rewrite a series in new fugacities via a substitution map or algebra.
+    """Rewrite a series in new fugacities using a substitution map or algebra.
 
     Handles lists of coefficients (such as the output of `hilbert_series` or
     `pl` with `as_list=True`), `SeriesResult` instances, or `sympy.Expr`

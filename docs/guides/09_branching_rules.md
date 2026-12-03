@@ -1,6 +1,6 @@
 # 09. Subalgebra Embeddings & Branching Rules
 
-This guide covers subalgebra classification, weight-space projection matrices, and representation branching rules in `mqtools`, corresponding to [`tutorials/09_subalgebra_embeddings_and_branching_rules.py`](https://github.com/alexmininno/mqtools/blob/main/tutorials/09_subalgebra_embeddings_and_branching_rules.py).
+In this guide, we discuss the classification of Lie subalgebras, weight-space projection matrices, and representation branching rules in `mqtools`, following [`tutorials/09_subalgebra_embeddings_and_branching_rules.py`](https://github.com/alexmininno/mqtools/blob/main/tutorials/09_subalgebra_embeddings_and_branching_rules.py).
 
 ---
 
@@ -10,12 +10,12 @@ Following Dynkin's classification of subalgebras of simple Lie algebras, maximal
 
 1. **Regular Subalgebras (`type="R"`)**: The root system $\Phi(\mathfrak{h})$ is a closed subset of $\Phi(\mathfrak{g})$. Regular embeddings arise from the Borel--de Siebenthal construction and finite node deletions:
    - **Semisimple maximal regular subalgebras** arise by extending the Dynkin diagram of $\mathfrak{g}$ to its untwisted affine diagram $\mathfrak{g}^{(1)}$ and deleting a single node $i$ whose Kac mark $a_i$ is prime.
-   - **Corank-$1$ Levi subalgebras** with a $\mathfrak{u}(1)$ factor arise by deleting a single finite node $i \in \{1, \dots, r\}$ from the ordinary Dynkin diagram of $\mathfrak{g}$. In Dynkin's classification, such a Levi subalgebra is maximal in $\mathfrak{g}$ when $a_i = 1$; `mqtools` catalogs all corank-$1$ Levi deletions $i \in \{1, \dots, r\}$ under `type="R"` (for $a_i \ge 2$, the Levi subalgebra sits inside a semisimple Borel--de Siebenthal regular subalgebra).
-2. **Special Subalgebras (`type="S"`)**: Non-regular embeddings where $\Phi(\mathfrak{h})$ is not a subset of $\Phi(\mathfrak{g})$, encompassing classical symmetric/antisymmetric/tensor embeddings together with exceptional special embeddings ($\mathfrak{g}_2 \subset \mathfrak{b}_3$, $\mathfrak{f}_4 \subset \mathfrak{e}_6$, $\mathfrak{a}_2 \oplus \mathfrak{g}_2 \subset \mathfrak{e}_6$).
+   - **Corank-$1$ Levi subalgebras** with a $\mathfrak{u}(1)$ factor arise by deleting a single finite node $i \in \{1, \dots, r\}$ from the ordinary Dynkin diagram of $\mathfrak{g}$. In Dynkin's classification, such a Levi subalgebra is maximal in $\mathfrak{g}$ when $a_i = 1$. In `mqtools`, all corank-$1$ Levi deletions $i \in \{1, \dots, r\}$ are included under `type="R"`; for $a_i \ge 2$, the resulting Levi subalgebra lies inside a semisimple Borel--de Siebenthal subalgebra.
+2. **Special Subalgebras (`type="S"`)**: These are non-regular embeddings in which $\Phi(\mathfrak{h})$ is not a subset of $\Phi(\mathfrak{g})$. They include classical symmetric, antisymmetric, and tensor embeddings, together with exceptional cases such as $\mathfrak{g}_2 \subset \mathfrak{b}_3$, $\mathfrak{f}_4 \subset \mathfrak{e}_6$, and $\mathfrak{a}_2 \oplus \mathfrak{g}_2 \subset \mathfrak{e}_6$.
 
 ### 1.1 Enumerating Maximal Regular & Special Subalgebras (`get_subalgebras`)
 
-Passing `include_details=True` to [`get_subalgebras`](../reference/lie_algebras.md#mqtools.get_subalgebras) lists all cataloged maximal regular (`"R"`) and special (`"S"`) embeddings of a parent algebra $\mathfrak{g}$.
+Let us first inspect the subalgebra catalog of a simple algebra $\mathfrak{g}$ using [`get_subalgebras`](../reference/lie_algebras.md#mqtools.get_subalgebras). Passing `include_details=True` returns the list of maximal regular (`"R"`) and special (`"S"`) embeddings together with their labels.
 
 ```python
 import mqtools as mq
@@ -44,7 +44,7 @@ E6 -> G2                | type = S
 
 ### 1.2 Comparing Regular vs. Special Branching Rules
 
-When both `"R"` and `"S"` embeddings exist between two algebras, `embedding_type` selects the desired embedding: on $\mathfrak{a}_2 \to \mathfrak{a}_1$, the regular $\mathfrak{su}(2)$ splits $\mathbf{8} \to \mathbf{3} \oplus \mathbf{2} \oplus \mathbf{2} \oplus \mathbf{1}$, whereas the principal special $\mathfrak{so}(3) \subset \mathfrak{su}(3)$ branches $\mathbf{8} \to \mathbf{5} \oplus \mathbf{3}$.
+When both `"R"` and `"S"` embeddings exist between two algebras, the argument `embedding_type` selects the desired subalgebra. For instance, in $\mathfrak{a}_2 \to \mathfrak{a}_1$, the regular $\mathfrak{su}(2)$ subalgebra decomposes $\mathbf{8} \to \mathbf{3} \oplus \mathbf{2} \oplus \mathbf{2} \oplus \mathbf{1}$, whereas the principal special $\mathfrak{so}(3) \subset \mathfrak{su}(3)$ embedding gives $\mathbf{8} \to \mathbf{5} \oplus \mathbf{3}$.
 
 ```python
 import mqtools as mq
@@ -79,7 +79,7 @@ E6(27) -> F4   (S):    {'26': 1, '1': 1}
 
 ## 2. Weight Projection Matrices & $\mathfrak{d}_4$ Triality
 
-A Lie algebra embedding $\iota : \mathfrak{h} \hookrightarrow \mathfrak{g}$ induces a linear restriction map $P : \mathfrak{t}_{\mathfrak{g}}^* \to \mathfrak{t}_{\mathfrak{h}}^*$ on weight spaces, mapping every Dynkin weight $w \in \mathbb{Z}^r$ of $\mathfrak{g}$ into $\mathfrak{h}$ (including any $\mathfrak{u}(1)$ charge rows) via
+Any Lie algebra embedding $\iota : \mathfrak{h} \hookrightarrow \mathfrak{g}$ induces a linear restriction map $P : \mathfrak{t}_{\mathfrak{g}}^* \to \mathfrak{t}_{\mathfrak{h}}^*$ between the weight spaces. Every weight $w \in \mathbb{Z}^r$ of $\mathfrak{g}$ is mapped to a weight of $\mathfrak{h}$ (including any $\mathfrak{u}(1)$ charges) according to
 
 $$
 w_{\mathfrak{h}} = P\, w \, , \qquad \left. V(\Lambda) \right|_{\mathfrak{h}} = \bigoplus_{\mu} c_{\Lambda}^{\mu}\, V_{\mathfrak{h}}(\mu) \, . \tag{1}
@@ -87,7 +87,7 @@ $$
 
 ### 2.1 Explicit Weight Projection Matrices (`projection_matrix` & `decompose_irrep_by_projection`)
 
-[`projection_matrix`](../reference/lie_algebras.md#mqtools.projection_matrix) returns the integer or rational matrix $P$ in `(1)`, which [`decompose_irrep_by_projection`](../reference/lie_algebras.md#mqtools.decompose_irrep_by_projection) applies to project the full weight system of $V(\Lambda)$ and peel dominant $\mathfrak{h}$-weights from highest to lowest.
+The function [`projection_matrix`](../reference/lie_algebras.md#mqtools.projection_matrix) returns the integer or rational matrix $P$ appearing in `(1)`. Given $P$, [`decompose_irrep_by_projection`](../reference/lie_algebras.md#mqtools.decompose_irrep_by_projection) projects the weight system of $V(\Lambda)$ onto $\mathfrak{t}_{\mathfrak{h}}^*$ and strips highest weights of $\mathfrak{h}$ in descending order to determine the multiplicities $c_{\Lambda}^{\mu}$.
 
 ```python
 import mqtools as mq
@@ -110,7 +110,7 @@ Branched E6(27) -> A2^3: ['(1, \\overline{3}, \\overline{3})', '(\\overline{3}, 
 
 ### 2.2 Inequivalent Embeddings & $\mathfrak{so}(8)$ Outer Triality
 
-When multiple inequivalent embeddings exist for the same $(\mathfrak{g}, \mathfrak{h})$ pair—such as the three $\mathfrak{b}_3 \subset \mathfrak{d}_4$ embeddings permuted by $\mathfrak{so}(8)$ outer triality—passing `return_all=True` returns every distinct projection matrix; under each embedding, one of $(\mathbf{8}_v, \mathbf{8}_s, \mathbf{8}_c)$ splits as $\mathbf{7}_v \oplus \mathbf{1}$ while the other two restrict to the spinor $\mathbf{8}_s$.
+Multiple inequivalent embeddings can occur for the same pair $(\mathfrak{g}, \mathfrak{h})$, as in the three $\mathfrak{b}_3 \subset \mathfrak{d}_4$ embeddings related by $\mathfrak{so}(8)$ outer triality. Passing `return_all=True` returns all distinct projection matrices; under each choice of `rule_index`, one of $(\mathbf{8}_v, \mathbf{8}_s, \mathbf{8}_c)$ branches as $\mathbf{7}_v \oplus \mathbf{1}$, while the other two restrict to the spinor $\mathbf{8}_s$.
 
 ```python
 import mqtools as mq
@@ -137,7 +137,7 @@ D4(8_{c}) hw=(0, 0, 0, 1) -> [{'8_{s}': 1}, {'8_{s}': 1}, {'7_{v}': 1, '1': 1}]
 
 ## 3. Single-Step & Multi-Step Branching Chains
 
-Across a multi-stage symmetry-breaking chain $\mathfrak{g} \to \mathfrak{h}_1 \to \dots \to \mathfrak{h}_k$, stepwise weight projections compose by matrix multiplication according to
+Along a multi-step symmetry-breaking chain $\mathfrak{g} \to \mathfrak{h}_1 \to \dots \to \mathfrak{h}_k$, the individual weight projections compose by matrix multiplication as
 
 $$
 P_{\mathfrak{g} \to \mathfrak{h}_k} = P_{\mathfrak{h}_{k-1} \to \mathfrak{h}_k} \cdots P_{\mathfrak{h}_1 \to \mathfrak{h}_2}\, P_{\mathfrak{g} \to \mathfrak{h}_1} \, . \tag{2}
@@ -145,7 +145,7 @@ $$
 
 ### 3.1 Grand Unified Symmetry-Breaking Cascade
 
-Because `branch_to` on [`Representation`](../reference/lie_algebras.md#mqtools.Representation) and [`RepSum`](../reference/lie_algebras.md#mqtools.RepSum) (or [`decompose_irrep`](../reference/lie_algebras.md#mqtools.decompose_irrep)) returns a [`RepSum`](../reference/lie_algebras.md#mqtools.RepSum) carrying `.branch_to()`, grand unified cascades such as $\mathfrak{e}_6 \to \mathfrak{so}(10) \oplus \mathfrak{u}(1) \to \mathfrak{su}(5) \oplus \mathfrak{u}(1)^{\oplus 2} \to \mathfrak{su}(3)_C \oplus \mathfrak{su}(2)_L \oplus \mathfrak{u}(1)^{\oplus 3}$ chain step by step while preserving $\dim = 27$.
+Since `branch_to` on [`Representation`](../reference/lie_algebras.md#mqtools.Representation) (as well as [`decompose_irrep`](../reference/lie_algebras.md#mqtools.decompose_irrep)) returns a [`RepSum`](../reference/lie_algebras.md#mqtools.RepSum) object, we can apply `.branch_to()` repeatedly along a sequence of subalgebras. Let us illustrate this on the grand unified chain $\mathfrak{e}_6 \to \mathfrak{so}(10) \oplus \mathfrak{u}(1) \to \mathfrak{su}(5) \oplus \mathfrak{u}(1)^{\oplus 2} \to \mathfrak{su}(3)_C \oplus \mathfrak{su}(2)_L \oplus \mathfrak{u}(1)^{\oplus 3}$, which preserves the total dimension $27$ at each step.
 
 ```python
 import mqtools as mq
@@ -167,7 +167,7 @@ SM summands & dim: 11 irreps, total dim = 27
 
 ### 3.2 Direct Non-Maximal Jumps & Branching Tree Plots
 
-When `target_algebra` is non-maximal or omits $\mathfrak{u}(1)$ factors, `branch_to` searches the subalgebra lattice via `(2)` in a single call, while [`plot_branching`](../reference/lie_algebras.md#mqtools.plot_branching) (or `rep.plot_branching([...])`) renders the layered decomposition tree.
+When `target_algebra` is non-maximal or omits $\mathfrak{u}(1)$ factors, `branch_to` searches the subalgebra lattice and composes the intermediate projections `(2)` in a single step. Furthermore, [`plot_branching`](../reference/lie_algebras.md#mqtools.plot_branching) (or `rep.plot_branching([...])`) draws the resulting decomposition tree over multiple stages.
 
 ```python
 import mqtools as mq
@@ -191,7 +191,7 @@ Direct E6(27) -> SU(5):  ['10', '\\overline{5}', '5', '1'] | plot axes = 1
 
 ### 4.1 Diagonal Subalgebra Contractions (`embedding_type="D"`)
 
-When a semisimple algebra contains multiple identical simple factors $\mathfrak{h} \oplus \mathfrak{h}$, passing `embedding_type="D"` selects the diagonal subalgebra $\mathfrak{h}_{\text{diag}} \hookrightarrow \mathfrak{h} \oplus \mathfrak{h}$, whose projection matrix sums the corresponding Dynkin coordinates and reproduces $(\mathbf{3}, \mathbf{3}) \to \mathbf{6} \oplus \overline{\mathbf{3}}$ on $\mathfrak{su}(3)_{\text{diag}}$.
+We now turn to semisimple algebras that contain repeated identical simple factors $\mathfrak{h} \oplus \mathfrak{h}$. Passing `embedding_type="D"` selects the diagonal subalgebra $\mathfrak{h}_{\text{diag}} \hookrightarrow \mathfrak{h} \oplus \mathfrak{h}$, whose projection matrix sums the Dynkin coordinates of the two factors and gives $(\mathbf{3}, \mathbf{3}) \to \mathbf{6} \oplus \overline{\mathbf{3}}$ for $\mathfrak{su}(3)_{\text{diag}}$.
 
 ```python
 import mqtools as mq
@@ -209,7 +209,7 @@ print("(3, 3) -> SU(3)_diag (names): ", diag_branch.by_name)
 
 ### 4.2 Parametrized Tensor Embeddings at High Rank (`BranchingEngine`)
 
-Beyond fixed low-rank tables, [`BranchingEngine`](../reference/lie_algebras.md#mqtools.BranchingEngine) evaluates arbitrary-rank Borel--de Siebenthal reductions and parametrized special (`"S"`) classical families—including tensor-product embeddings $\mathfrak{su}(m) \oplus \mathfrak{su}(n) \subset \mathfrak{su}(mn)$ such as $\mathfrak{su}(5) \oplus \mathfrak{su}(3) \subset \mathfrak{su}(15)$, where $\mathbf{224} \to (\mathbf{24}, \mathbf{8}) \oplus (\mathbf{24}, \mathbf{1}) \oplus (\mathbf{1}, \mathbf{8})$.
+Beyond fixed low-rank tables, [`BranchingEngine`](../reference/lie_algebras.md#mqtools.BranchingEngine) computes Borel--de Siebenthal reductions at arbitrary rank together with parametrized special (`"S"`) classical families. In particular, for tensor-product embeddings $\mathfrak{su}(m) \oplus \mathfrak{su}(n) \subset \mathfrak{su}(mn)$ such as $\mathfrak{su}(5) \oplus \mathfrak{su}(3) \subset \mathfrak{su}(15)$, the adjoint representation branches as $\mathbf{224} \to (\mathbf{24}, \mathbf{8}) \oplus (\mathbf{24}, \mathbf{1}) \oplus (\mathbf{1}, \mathbf{8})$.
 
 ```python
 import mqtools as mq

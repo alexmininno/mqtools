@@ -1684,7 +1684,7 @@ class PolySeries:
 
     @property
     def max_order(self) -> int:
-        """Compatibility property for legacy `max_order` attribute.
+        """Compatibility property for original `max_order` attribute.
 
         Returns:
             int: Truncation order `self.order`.
@@ -1703,7 +1703,7 @@ class PolySeries:
         max_terms: int = 10_000_000,
         max_mem_gb: float = 0.0,
     ) -> "PolySeries":
-        """Construct the identically zero series up to `t^order`.
+        """Construct the zero power series up to `t^order`.
 
         Args:
             order (int, optional): Truncation order in `t`. Defaults to 10.

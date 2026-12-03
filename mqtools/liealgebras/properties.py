@@ -820,7 +820,7 @@ def _allowed_twists_for_canonical_simple(alg: str) -> tuple[int, ...]:
 
 
 def valid_affine_twists(algebra: str | Any) -> tuple[int, ...]:
-    """Return admissible Kac-Moody twist orders `ell` for a simple Lie algebra.
+    """Return admissible Kac--Moody twist orders `ell` for a simple algebra.
 
     Untwisted `ell = 1` exists for every simple Cartan type. Twisted `ell = 2`
     exists whenever `Out(g)` contains an involution (`A_r` for `r >= 2`, `D_r`

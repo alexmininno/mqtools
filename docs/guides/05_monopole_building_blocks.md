@@ -1,6 +1,6 @@
 # 5. Monopole Building Blocks & Cut-Vertex Decomposition
 
-Rather than treating the Cremonesi--Hanany--Zaffaroni monopole formula as a black box, `mqtools` exposes every low-level building block of the Coulomb-branch evaluation on a [`Quiver`](../reference/quiver.md#mqtools.Quiver): Weyl-ordered GNO flux chambers, node-local and bifundamental monopole conformal dimensions, classical residual gauge dressing factors, and cut-vertex branch factorization.
+In this guide, we examine the individual building blocks that enter the Coulomb-branch monopole formula (`arXiv:1309.2657`) on a [`Quiver`](../reference/quiver.md#mqtools.Quiver). `mqtools` provides functions for generating Weyl-ordered GNO flux chambers, computing node-local and bifundamental monopole conformal dimensions, and obtaining classical residual gauge prefactors. We also show how cut-vertex decomposition factorizes the monopole sum into independent branch partition functions.
 
 ---
 
@@ -8,17 +8,17 @@ Rather than treating the Cremonesi--Hanany--Zaffaroni monopole formula as a blac
 
 ![Monopole Benchmark Quivers](../assets/images/monopole_benchmark_quivers.png)
 
-Across unitary, adjoint-loop, and orthosymplectic quivers, the Coulomb-branch Hilbert series sums over GNO magnetic fluxes $\mathbf{m} = (\mathbf{m}_1, \dots, \mathbf{m}_V)$ in the dominant Weyl chamber $\Lambda_w^{\vee}(G) / \mathcal{W}_G$ according to
+For unitary, adjoint-loop, and orthosymplectic quivers, the Coulomb-branch Hilbert series sums over GNO magnetic fluxes $\mathbf{m} = (\mathbf{m}_1, \dots, \mathbf{m}_V)$ in a Weyl chamber $\Lambda_w^{\vee}(G) / \mathcal{W}_G$ and is given by
 
 $$
 \mathrm{HS}_{\mathcal{C}}(t, \mathbf{z}) = \sum_{\mathbf{m} \in \Lambda_w^\vee / \mathcal{W}_G} P_G(t; \mathbf{m})\, t^{\Delta(\mathbf{m})} \prod_{i} z_i^{\sum_a m_{i,a}} \, . \tag{1}
 $$
 
-The function [`generate_fluxes(rank, max_flux)`](../reference/hilbert_series.md#mqtools.generate_fluxes) enumerates all non-increasing integer tuples $M \ge m_1 \ge m_2 \ge \dots \ge m_r \ge -M$ up to a cutoff $M = \text{max\_flux}$, reducing the $(2M+1)^r$ hypercube to $\binom{2M+r}{r}$ dominant lattice points.
+Here, [`generate_fluxes(rank, max_flux)`](../reference/hilbert_series.md#mqtools.generate_fluxes) enumerates all non-increasing integer tuples $M \ge m_1 \ge m_2 \ge \dots \ge m_r \ge -M$ up to $M = \text{max\_flux}$, reducing the $(2M+1)^r$ hypercube to $\binom{2M+r}{r}$ Weyl-ordered lattice points.
 
 ### 1.1 Unitary and Special Unitary Weyl Chambers
 
-For unitary $\mathrm{U}(N)$, the dominant chamber consists of all ordered tuples $M \ge m_1 \ge \dots \ge m_N \ge -M$, whereas for special unitary $\mathrm{SU}(N)$ the tracelessness condition $\sum_{a=1}^N m_a = 0$ restricts the chamber to zero-sum tuples.
+For $\mathrm{U}(N)$, the Weyl chamber consists of all ordered tuples $M \ge m_1 \ge \dots \ge m_N \ge -M$. For $\mathrm{SU}(N)$, the tracelessness condition $\sum_{a=1}^N m_a = 0$ restricts this set to zero-sum tuples.
 
 ```python
 import mqtools as mq
@@ -36,7 +36,7 @@ SU(2) traceless (max_flux=2): [(2, -2), (1, -1), (0, 0)]
 
 ### 1.2 Symplectic and Orthogonal Weyl Chambers
 
-For symplectic $\mathrm{USp}(2r)$ and odd orthogonal $\mathrm{SO}(2r+1)$, Weyl reflections flip individual signs so the chamber satisfies $m_1 \ge \dots \ge m_r \ge 0$, whereas for even orthogonal $\mathrm{SO}(2r)$ only even-number sign flips belong to $\mathcal{W}_{\mathrm{SO}(2r)}$, leaving $m_1 \ge \dots \ge m_{r-1} \ge \lvert m_r \rvert \ge 0$. Passing keyword arguments `algebra`, `N`, `global_form`, or `half_integer=True` to [`generate_fluxes`](../reference/hilbert_series.md#mqtools.generate_fluxes) enumerates these non-unitary and shifted half-integer Weyl chambers without post-filtering.
+For $\mathrm{USp}(2r)$ and odd orthogonal $\mathrm{SO}(2r+1)$, Weyl reflections flip individual signs, so the chamber is given by $m_1 \ge \dots \ge m_r \ge 0$. For even orthogonal $\mathrm{SO}(2r)$, only even numbers of sign flips belong to $\mathcal{W}_{\mathrm{SO}(2r)}$, leaving $m_1 \ge \dots \ge m_{r-1} \ge \lvert m_r \rvert \ge 0$. Passing `algebra`, `N`, `global_form`, or `half_integer=True` to [`generate_fluxes`](../reference/hilbert_series.md#mqtools.generate_fluxes) generates these non-unitary and half-integer chambers without extra filtering.
 
 ```python
 import mqtools as mq
@@ -56,7 +56,7 @@ SO(4) chamber (M=1)         : [(1, 1), (1, 0), (1, -1), (0, 0)]
 
 ## 2. Additive Decomposition of $2\Delta(\mathbf{m})$
 
-In order to avoid floating-point arithmetic during lattice enumeration, `mqtools` evaluates the doubled conformal dimension $2\Delta(\mathbf{m}) \in \mathbb{Z}$ as a sum of node-local terms and gauge--gauge edge mixing terms:
+In order to avoid floating-point arithmetic during lattice enumeration, `mqtools` computes the doubled conformal dimension $2\Delta(\mathbf{m}) \in \mathbb{Z}$ as a sum of node-local terms and gauge--gauge edge terms,
 
 $$
 2\Delta(\mathbf{m}) = \sum_{u \in V_{\text{gauge}}} 2\Delta_{\text{local}}(u, \mathbf{m}_u) + \sum_{(u, v, w) \in E_{\text{gauge--gauge}}} 2\Delta_{\text{mix}}(\mathbf{m}_u, \mathbf{m}_v; w) \, . \tag{2}
@@ -64,13 +64,13 @@ $$
 
 ### 2.1 Node-Local and Bifundamental Mixing Dimensions (`local_monopole_dim_2x`, `mixing_dim_2x`)
 
-[`local_monopole_dim_2x(quiver, node_idx, m_vec)`](../reference/hilbert_series.md#mqtools.local_monopole_dim_2x) combines attached flavor hypermultiplets, self-loop matter, and the vector-multiplet root contribution $-2 \sum_{\alpha \in \Phi^+_u} \lvert \alpha(\mathbf{m}_u) \rvert$, while [`mixing_dim_2x`](../reference/hilbert_series.md#mqtools.mixing_dim_2x) evaluates the unitary bifundamental term
+Let us inspect the two terms in `(2)`. First, [`local_monopole_dim_2x(quiver, node_idx, m_vec)`](../reference/hilbert_series.md#mqtools.local_monopole_dim_2x) combines attached flavor hypermultiplets, self-loop matter, and the vector-multiplet root contribution $-2 \sum_{\alpha \in \Phi^+_u} \lvert \alpha(\mathbf{m}_u) \rvert$, whereas [`mixing_dim_2x`](../reference/hilbert_series.md#mqtools.mixing_dim_2x) computes the unitary bifundamental contribution
 
 $$
 2\Delta_{\text{mix}}(\mathbf{m}_u, \mathbf{m}_v; w) = w \sum_{a, b} \lvert q_u m_{u,a} - q_v m_{v,b} \rvert \, , \tag{3}
 $$
 
-and also accepts `mixing_dim_2x(quiver, u, v, m_u, m_v)` (or `u_algebra`, `v_algebra`, `u_N`, `v_N` keywords) so `(2)` holds on orthosymplectic half-hypermultiplet and exceptional 2-node edges as well, whereas multi-node hyperedges connecting three or more gauge nodes enter $2\Delta(\mathbf{m})$ through [`delta_contribution`](../reference/hilbert_series.md#mqtools.delta_contribution) rather than pairwise `mixing_dim_2x` terms.
+with `mixing_dim_2x(quiver, u, v, m_u, m_v)` extending `(2)` to orthosymplectic half-hypermultiplet and exceptional two-node edges. Multi-node hyperedges joining three or more gauge vertices enter $2\Delta(\mathbf{m})$ through [`delta_contribution`](../reference/hilbert_series.md#mqtools.delta_contribution) instead.
 
 ```python
 import mqtools as mq
@@ -93,7 +93,7 @@ print(
 
 ### 2.2 Total Conformal Dimension Over the Quiver (`delta_contribution`)
 
-[`delta_contribution(quiver, m_map, grading_var=None)`](../reference/hilbert_series.md#mqtools.delta_contribution) sums `(2)` over the entire quiver for a flux dictionary `{node_id: flux_tuple}`, returning either the exact conformal dimension $\Delta(\mathbf{m}) = (0 + 3 + 3)/2 = 3$ or a [`SeriesResult`](../reference/series_result.md#mqtools.SeriesResult) monomial $t^{\Delta(\mathbf{m})}$ when `grading_var="t"`.
+[`delta_contribution(quiver, m_map, grading_var=None)`](../reference/hilbert_series.md#mqtools.delta_contribution) sums `(2)` over the whole quiver for a flux dictionary `{node_id: flux_tuple}`. It returns the rational conformal dimension $\Delta(\mathbf{m}) = (0 + 3 + 3)/2 = 3$ by default, or the [`SeriesResult`](../reference/series_result.md#mqtools.SeriesResult) monomial $t^{\Delta(\mathbf{m})}$ when `grading_var="t"`.
 
 ```python
 import mqtools as mq
@@ -125,7 +125,7 @@ where $d_k(\mathbf{m}_u)$ are the degrees of the fundamental Casimir invariants 
 
 ### 3.1 Stabilizer Casimir Factors (`prefactor` and `prefactor_series_2x`)
 
-[`prefactor(m_vec, grading_var=None, algebra="U")`](../reference/hilbert_series.md#mqtools.prefactor) returns the closed-form rational `SeriesResult` for `(4)`, while [`prefactor_series_2x(m_vec, order_2x, algebra="U")`](../reference/hilbert_series.md#mqtools.prefactor_series_2x) returns the truncated Taylor dictionary `{2*k: c_k}` in exponents of $t^{1/2}$ up to `order_2x`: on $\mathrm{U}(3)$, fluxes `(0, 0, 0)`, `(1, 1, 0)`, and `(2, 1, 0)` break $\mathrm{U}(3)$ to $\mathrm{U}(3)$, $\mathrm{U}(2) \times \mathrm{U}(1)$, and $\mathrm{U}(1)^3$.
+[`prefactor(m_vec, grading_var=None, algebra="U")`](../reference/hilbert_series.md#mqtools.prefactor) returns the rational `SeriesResult` in `(4)`, whereas [`prefactor_series_2x(m_vec, order_2x, algebra="U")`](../reference/hilbert_series.md#mqtools.prefactor_series_2x) returns the truncated Taylor dictionary `{2*k: c_k}` in powers of $t^{1/2}$. On $\mathrm{U}(3)$, for instance, the fluxes $(0, 0, 0)$, $(1, 1, 0)$, and $(2, 1, 0)$ break the gauge group to $\mathrm{U}(3)$, $\mathrm{U}(2) \times \mathrm{U}(1)$, and $\mathrm{U}(1)^3$, respectively.
 
 ```python
 import mqtools as mq
@@ -146,7 +146,7 @@ m = (2, 1, 0): P_U(3) = 1/(1 - t)**3                       | 2x = {0: 1, 2: 3, 4
 
 ### 3.2 Manual Term-by-Term Assembly of the Monopole Sum
 
-Combining `generate_fluxes`, `delta_contribution`, and `prefactor` reproduces `q.coulomb_hs(refined=True)` term by term according to `(1)`.
+Putting together `generate_fluxes`, `delta_contribution`, and `prefactor`, we can assemble the sum in `(1)` term by term and check that it reproduces `q.coulomb_hs(refined=True)`.
 
 ```python
 import mqtools as mq
@@ -178,7 +178,7 @@ Exact refined ==: True
 
 ## 4. Cut-Vertex Decomposition & Branch Factorization
 
-For a tree or star-shaped quiver, the Cartesian product of all gauge-node flux chambers grows as $\prod_v \binom{2M + r_v}{r_v}$. However, if a gauge node $c \in V_{\text{gauge}}$ is a cut-vertex (removing $c$ splits the gauge subgraph into $B \ge 2$ disconnected branches $\mathcal{B}_1, \dots, \mathcal{B}_B$), then for each fixed flux $\mathbf{m}_c$ on the hub node $c$, the monopole sum factors into a product of independent branch partition functions:
+For a tree or star-shaped quiver, the Cartesian product of all gauge-node flux chambers grows as $\prod_v \binom{2M + r_v}{r_v}$. However, when a gauge node $c \in V_{\text{gauge}}$ is a cut-vertex whose removal splits the gauge subgraph into $B \ge 2$ disconnected branches $\mathcal{B}_1, \dots, \mathcal{B}_B$, fixing $\mathbf{m}_c$ on $c$ factorizes the monopole sum as follows:
 
 $$
 \mathrm{HS}_{\mathcal{C}}(Q; t, \mathbf{z}) = \sum_{\mathbf{m}_c} P_{G_c}(t; \mathbf{m}_c)\, t^{\Delta_{\text{local}}(c, \mathbf{m}_c)} z_c^{\sum m_c} \prod_{\ell=1}^{B} Z_{\mathcal{B}_\ell}\big(t, \mathbf{z}_{\mathcal{B}_\ell} \mid \mathbf{m}_c\big) \, . \tag{5}
@@ -186,9 +186,9 @@ $$
 
 ![Cut-Vertex Branch Topologies](../assets/images/cut_vertex_branch_topologies.png)
 
-### 4.1 Solver Routing Diagnostics (`estimate_hs_complexity` and `find_cut_vertices`)
+### 4.1 Solver Selection & Cut-Vertex Checks (`estimate_hs_complexity` and `find_cut_vertices`)
 
-[`estimate_hs_complexity(quiver, max_flux=10)`](../reference/hilbert_series.md#mqtools.estimate_hs_complexity) returns `False` when the solver selects leaf-peeling Dynamic Programming (DP) and `True` when it selects Depth-First Search (DFS); both engines execute in parallel over `num_cpus` worker threads when `num_cpus > 1` (see [Guide 18](18_parallel_hilbert_series.md)). [`find_cut_vertices(quiver)`](../reference/hilbert_series.md#mqtools.find_cut_vertices) lists all articulation gauge vertices, and [`get_best_cut_vertex(quiver)`](../reference/hilbert_series.md#mqtools.get_best_cut_vertex) selects the hub maximizing branch multiplicity.
+[`estimate_hs_complexity(quiver, max_flux=10)`](../reference/hilbert_series.md#mqtools.estimate_hs_complexity) returns `False` when `mqtools` uses tree Dynamic Programming (DP) and `True` when it uses Depth-First Search (DFS). Both methods run in parallel over multiple worker threads when `num_cpus > 1` (see [Guide 18](18_parallel_hilbert_series.md)). To inspect the graph structure, [`find_cut_vertices(quiver)`](../reference/hilbert_series.md#mqtools.find_cut_vertices) lists all articulation gauge nodes, while [`get_best_cut_vertex(quiver)`](../reference/hilbert_series.md#mqtools.get_best_cut_vertex) selects the hub with the largest number of branches.
 
 ```python
 import mqtools as mq
@@ -209,7 +209,7 @@ Best cut vertex       : 3 with node U(4)
 
 ### 4.2 Branch Decomposition and Leg-Isomorphism Grouping (`decompose_branches`, `group_isomorphic_branches`)
 
-[`decompose_branches(quiver, cut_vertex)`](../reference/hilbert_series.md#mqtools.decompose_branches) returns the node-ID sets of each branch attached to `cut_vertex`, and [`group_isomorphic_branches(quiver, branches)`](../reference/hilbert_series.md#mqtools.group_isomorphic_branches) groups graph-isomorphic legs so `mqtools` evaluates one representative leg per class and maps its fugacities onto the remaining copies.
+[`decompose_branches(quiver, cut_vertex)`](../reference/hilbert_series.md#mqtools.decompose_branches) returns the vertex sets of each branch attached to the hub node. In turn, [`group_isomorphic_branches(quiver, branches)`](../reference/hilbert_series.md#mqtools.group_isomorphic_branches) collects graph-isomorphic legs into equivalence classes, allowing `mqtools` to compute one representative leg per class and map its fugacities onto the remaining copies.
 
 ```python
 import mqtools as mq

@@ -1,6 +1,6 @@
 # API Reference: Lie Algebras, Representations & Global Groups
 
-This reference page documents `73` of the `87` public symbols in `mqtools.liealgebras` (all exported in the top-level `mqtools` namespace), covering root systems, Cartan data, Weyl orbits, irreducible representations, Freudenthal weight systems, Brauer--Klimyk tensor products, subalgebra branching rules, Weyl character decompositions, twisted affine Kac--Moody algebras, Kac automorphisms, Carter's Chevalley lift, universal-cover centers, global compact Lie groups, and Stiefel--Whitney discrete anomaly obstructions; the remaining `14` symbols are the `13` nilpotent-orbit classes, functions, and constants in [API Reference: Nilpotent Orbits](nilpotent_orbits.md) together with [`haar_measure`](hilbert_series.md#mqtools.haar_measure) in [API Reference: Hilbert Series & Plethystics](hilbert_series.md).
+In this reference, we document `73` of the `87` public symbols in `mqtools.liealgebras`, all of which are also available in the top-level `mqtools` namespace. They cover root systems, Cartan data, Weyl orbits, irreducible representations, Freudenthal weight systems, Brauer--Klimyk tensor products, subalgebra branching rules, Weyl character decompositions, twisted affine Kac--Moody algebras, Kac automorphisms, Carter's Chevalley lift, universal-cover centers, global compact Lie groups, and Stiefel--Whitney discrete anomaly obstructions. The remaining `14` symbols consist of the `13` nilpotent-orbit classes, functions, and constants in [API Reference: Nilpotent Orbits](nilpotent_orbits.md) together with [`haar_measure`](hilbert_series.md#mqtools.haar_measure) in [API Reference: Hilbert Series & Plethystics](hilbert_series.md).
 
 For step-by-step derivations and multi-panel figures, see [Guide 8: Lie Algebras, Root Systems & Representations](../guides/08_lie_algebras_and_reps.md), [Guide 9: Subalgebras, Branching Rules & Characters](../guides/09_branching_rules.md), [Guide 10: Global Symmetries, Characters & HWGs](../guides/10_global_symmetries_and_hwg.md), [Guide 14: Twisted Affine Algebras & Kac Automorphisms](../guides/14_twisted_affine_algebras.md), and [Guide 15: Global Lie Groups, Centers & Discrete Anomalies](../guides/15_global_lie_groups.md).
 
@@ -19,7 +19,7 @@ class mqtools.RootSpace(
 )
 ```
 
-Exact root-system, Cartan-matrix, fundamental-weight metric, and Weyl-reflection engine for simple, semisimple, and reductive complex Lie algebras $\mathfrak{g} = \bigoplus_k \mathfrak{g}_k \oplus \mathfrak{u}(1)^m$, where the Cartan matrix is defined as
+`RootSpace` computes root systems, Cartan matrices, fundamental-weight metrics, and Weyl reflections for simple, semisimple, and reductive complex Lie algebras $\mathfrak{g} = \bigoplus_k \mathfrak{g}_k \oplus \mathfrak{u}(1)^m$, where the Cartan matrix is defined as
 
 $$
 A_{ij} = \langle \alpha_i, \alpha_j^\vee \rangle = \frac{2(\alpha_i, \alpha_j)}{(\alpha_j, \alpha_j)} \, .
@@ -27,14 +27,14 @@ $$
 
 #### Parameters
 
-- **`algebra`** (`RootSpace | str`): Cartan--Killing or physics Lie algebra specification (`"A3"`, `"SO(10)"`, `"E6"`, `"A2 + A1 + U1"`) or an existing `RootSpace` instance.
-- **`slansky`** (`bool | None`, default `None`): Numbering convention override (`Phys. Rept. 79 (1981)` vs. Bourbaki). Inherits `algebra.slansky` when `algebra` is a `RootSpace` and `slansky` is `None`, defaulting to `False` for strings.
+- **`algebra`** (`RootSpace | str`): Cartan--Killing or physics Lie algebra string (`"A3"`, `"SO(10)"`, `"E6"`, `"A2 + A1 + U1"`) or an existing `RootSpace` object.
+- **`slansky`** (`bool | None`, default `None`): Simple-root numbering choice (`Phys. Rept. 79 (1981)` vs. Bourbaki). Inherits `algebra.slansky` when `algebra` is a `RootSpace` and `slansky` is `None`, and defaults to `False` for strings.
 
 #### Key Attributes & Methods
 
 | Attribute / Method | Type / Signature | Description |
 | :--- | :--- | :--- |
-| `algebra` / `algebra_id` | `str` | Canonical Cartan--Killing string (`"A3"`, `"E6"`, `"A2 + A1 + U1"`) |
+| `algebra` / `algebra_id` | `str` | Standard Cartan--Killing string (`"A3"`, `"E6"`, `"A2 + A1 + U1"`) |
 | `slansky` | `bool` | Active simple-root numbering convention (`False` for Bourbaki, `True` for Slansky) |
 | `rank` | `int` | Total Cartan rank $r = \mathrm{rk}(\mathfrak{g})$ |
 | `dim` / `dimension` | `int` | Total adjoint dimension $\dim(\mathfrak{g}) = r + \lvert \Phi \rvert$ |
@@ -45,7 +45,7 @@ $$
 | `D_int` | `numpy.ndarray` | Integer symmetrizing diagonal scaling short roots to $(\alpha_{\text{short}}, \alpha_{\text{short}}) = 2$ |
 | `omega_matrix` / `get_omega_matrix()` | `sympy.Matrix` | Fundamental-weight metric matrix $\Omega$ mapping Dynkin labels to an orthogonal basis |
 | `orthogonal_simple_roots` / `get_orthogonal_simple_roots()` | `sympy.Matrix` | Matrix whose rows are the simple roots in a Euclidean orthogonal basis |
-| `orthogonal_positive_roots` / `get_orthogonal_positive_roots()` | `list[tuple[sympy.Expr, ...]]` | Positive root vectors evaluated in the Euclidean orthogonal basis |
+| `orthogonal_positive_roots` / `get_orthogonal_positive_roots()` | `list[tuple[sympy.Expr, ...]]` | Positive root vectors expressed in the Euclidean orthogonal basis |
 | `simple_roots` | `list[tuple[int, ...]]` | Simple roots $\alpha_1, \dots, \alpha_r$ in Dynkin ($\omega$) coordinates |
 | `positive_roots` / `get_positive_roots_dynkin()` | `list[tuple[int, ...]]` | Positive roots $\Phi^+$ in Dynkin ($\omega$) coordinates |
 | `get_positive_roots_simple()` | `get_positive_roots_simple() -> list[tuple[int, ...]]` | Positive roots $\Phi^+$ in the simple-root ($\alpha$) basis |
@@ -60,7 +60,7 @@ $$
 | `orbit(weight, slansky=None)` | `orbit(weight, slansky=None) -> list[tuple[int, ...]]` | Complete Weyl orbit $\mathcal{W} \cdot \lambda$ in descending lexicographic order |
 | `dim_orbit(weight, slansky=None)` | `dim_orbit(weight, slansky=None) -> int` | Cardinality $\lvert \mathcal{W} \cdot \lambda \rvert$ of the Weyl orbit |
 | `lowest_orbit(weight=None, slansky=None)` | `lowest_orbit(weight=None, slansky=None) -> list` | Weyl orbit of the minimal representation (or `weight`) in descending lexicographic order |
-| `irrep(spec, slansky=None)` / `representation(spec, slansky=None)` | `irrep(spec, slansky=None) -> Representation` | Instantiate an irreducible [`Representation`](#mqtools.Representation) on `self` |
+| `irrep(spec, slansky=None)` / `representation(spec, slansky=None)` | `irrep(spec, slansky=None) -> Representation` | Construct an irreducible [`Representation`](#mqtools.Representation) on `self` |
 | `subalgebras(include_types=None)` | `subalgebras(...) -> list[dict]` | Maximal subalgebra dictionaries of `self` |
 | `projection_matrix(target_algebra, embedding_index=0, embedding_type=None, return_all=False, slansky=None)` | `projection_matrix(...) -> numpy.ndarray \| list[numpy.ndarray]` | Weight-projection matrix $P$ from `self` to `target_algebra` |
 | `decompose_irrep(target_algebra, highest_weight, embedding_type=None, embedding_index=0, slansky=None)` | `decompose_irrep(...) -> RepSum` | Branch a representation of `self` into `target_algebra` |
@@ -99,16 +99,16 @@ mqtools.parse_algebra(
 ) -> RootSpace
 ```
 
-Instantiates or coerces a [`RootSpace`](#mqtools.RootSpace) from any Cartan--Killing label, physics Lie group identifier (`"SU(4)"`, `"SO(10)"`, `"USp(6)"`, `"Sp(6)"`, `"U(3)"`), or direct-sum specification.
+`parse_algebra` constructs or converts a [`RootSpace`](#mqtools.RootSpace) from any Cartan--Killing label, physics Lie group name (`"SU(4)"`, `"SO(10)"`, `"USp(6)"`, `"Sp(6)"`, `"U(3)"`), or direct-sum string.
 
 #### Parameters
 
-- **`algebra`** (`str | RootSpace`): Lie algebra string or existing [`RootSpace`](#mqtools.RootSpace) instance.
-- **`slansky`** (`bool | None`, default `None`): Numbering convention override (inheriting `algebra.slansky` when `algebra` is a `RootSpace` and `slansky` is `None`).
+- **`algebra`** (`str | RootSpace`): Lie algebra string or existing [`RootSpace`](#mqtools.RootSpace) object.
+- **`slansky`** (`bool | None`, default `None`): Simple-root numbering choice (inheriting `algebra.slansky` when `algebra` is a `RootSpace` and `slansky` is `None`).
 
 #### Returns
 
-- **`RootSpace`**: Configured root-space engine for `algebra`.
+- **`RootSpace`**: `RootSpace` object for `algebra`.
 
 ```python
 import mqtools as mq
@@ -133,15 +133,15 @@ mqtools.canonicalize_algebra(
 ) -> str
 ```
 
-Normalizes physics group strings (`"SU(N)"`, `"SL(N)"`, `"SO(M)"`, `"USp(2N)"`, `"Sp(2N)"`, `"U(N)"`), case-insensitive Cartan labels (`"e_6"`, `"g2"`), component sequences, or [`RootSpace`](#mqtools.RootSpace) instances into canonical Cartan--Killing strings, expanding $\mathfrak{u}(N) \cong A_{N-1} \oplus \mathfrak{u}(1)$, $B_1 \cong C_1 \to A_1$, $D_1 \cong \mathfrak{so}(2) \to \mathrm{U}_1$, and $\mathrm{SU}(1), \mathrm{SO}(1) \to A_0$ while preserving `"C2"`, `"D2"` ($\mathfrak{so}(4)$), and `"D3"` ($\mathfrak{so}(6)$) and raising `ValueError` on unrecognized identifiers.
+`canonicalize_algebra` converts physics group strings (`"SU(N)"`, `"SL(N)"`, `"SO(M)"`, `"USp(2N)"`, `"Sp(2N)"`, `"U(N)"`), case-insensitive Cartan labels (`"e_6"`, `"g2"`), component sequences, or [`RootSpace`](#mqtools.RootSpace) objects into standard Cartan--Killing strings. In particular, it expands $\mathfrak{u}(N) \cong A_{N-1} \oplus \mathfrak{u}(1)$, maps $B_1 \cong C_1 \to A_1$, $D_1 \cong \mathfrak{so}(2) \to \mathrm{U}_1$, and $\mathrm{SU}(1), \mathrm{SO}(1) \to A_0$, keeps `"C2"`, `"D2"` ($\mathfrak{so}(4)$), and `"D3"` ($\mathfrak{so}(6)$), and raises `ValueError` on unrecognized names.
 
 #### Parameters
 
-- **`algebra`** (`str | Any`): Lie algebra or physics group identifier, direct sum delimited by `"+"`, `"x"`, `r"\oplus"`, or `r"\times"`, sequence of component labels, or [`RootSpace`](#mqtools.RootSpace).
+- **`algebra`** (`str | Any`): Lie algebra or physics group label, direct sum separated by `"+"`, `"x"`, `r"\oplus"`, or `r"\times"`, sequence of component labels, or [`RootSpace`](#mqtools.RootSpace).
 
 #### Returns
 
-- **`str`**: Canonical Cartan--Killing identifier (for instance `"A3"`, `"B3"`, `"C3"`, or `"A2 + U1"`).
+- **`str`**: Standard Cartan--Killing string (for instance `"A3"`, `"B3"`, `"C3"`, or `"A2 + U1"`).
 
 ```python
 import mqtools as mq
@@ -166,11 +166,11 @@ mqtools.rank_of(
 ) -> int
 ```
 
-Computes the total Cartan rank $r = \mathrm{rk}(\mathfrak{g}) = \sum_a \mathrm{rk}(\mathfrak{g}_a) + m$ of a simple, semisimple, or reductive Lie algebra $\mathfrak{g} = \bigoplus_a \mathfrak{g}_a \oplus \mathfrak{u}(1)^m$.
+`rank_of` computes the total Cartan rank $r = \mathrm{rk}(\mathfrak{g}) = \sum_a \mathrm{rk}(\mathfrak{g}_a) + m$ of a simple, semisimple, or reductive Lie algebra $\mathfrak{g} = \bigoplus_a \mathfrak{g}_a \oplus \mathfrak{u}(1)^m$.
 
 #### Parameters
 
-- **`algebra`** (`str | Any`): Lie algebra identifier, direct-sum string, sequence of component strings, or [`RootSpace`](#mqtools.RootSpace).
+- **`algebra`** (`str | Any`): Lie algebra label, direct-sum string, sequence of component strings, or [`RootSpace`](#mqtools.RootSpace).
 
 #### Returns
 
@@ -198,11 +198,11 @@ mqtools.dim_of(
 ) -> int
 ```
 
-Computes the adjoint dimension $\dim(\mathfrak{g}) = \mathrm{rk}(\mathfrak{g}) + \lvert \Phi(\mathfrak{g}) \rvert$ of a simple, semisimple, or reductive Lie algebra.
+`dim_of` computes the adjoint dimension $\dim(\mathfrak{g}) = \mathrm{rk}(\mathfrak{g}) + \lvert \Phi(\mathfrak{g}) \rvert$ of a simple, semisimple, or reductive Lie algebra.
 
 #### Parameters
 
-- **`algebra`** (`str | Any`): Lie algebra identifier, direct-sum string, sequence of component strings, or [`RootSpace`](#mqtools.RootSpace).
+- **`algebra`** (`str | Any`): Lie algebra label, direct-sum string, sequence of component strings, or [`RootSpace`](#mqtools.RootSpace).
 
 #### Returns
 
@@ -230,11 +230,11 @@ mqtools.dimension_of(
 ) -> int
 ```
 
-Alias for [`dim_of`](#mqtools.dim_of) returning the total adjoint dimension $\dim(\mathfrak{g})$ of `algebra`.
+`dimension_of` is an alias for [`dim_of`](#mqtools.dim_of) returning the total adjoint dimension $\dim(\mathfrak{g})$ of `algebra`.
 
 #### Parameters
 
-- **`algebra`** (`str | Any`): Lie algebra identifier, direct-sum string, sequence of component strings, or [`RootSpace`](#mqtools.RootSpace).
+- **`algebra`** (`str | Any`): Lie algebra label, direct-sum string, sequence of component strings, or [`RootSpace`](#mqtools.RootSpace).
 
 #### Returns
 
@@ -262,7 +262,7 @@ mqtools.coxeter_number(
 ) -> int
 ```
 
-Returns the Coxeter number $h(\mathfrak{g}) = \sum_{i=0}^r a_i = 1 + \sum_{i=1}^r a_i$ of a simple Lie algebra $\mathfrak{g}$, equal to the order of a regular Coxeter element in the Weyl group $\mathcal{W}(\mathfrak{g})$.
+`coxeter_number` returns the Coxeter number $h(\mathfrak{g}) = \sum_{i=0}^r a_i = 1 + \sum_{i=1}^r a_i$ of a simple Lie algebra $\mathfrak{g}$, equal to the order of a regular Coxeter element in the Weyl group $\mathcal{W}(\mathfrak{g})$.
 
 #### Parameters
 
@@ -294,7 +294,7 @@ mqtools.dual_coxeter_number(
 ) -> int
 ```
 
-Returns the dual Coxeter number $h^\vee(\mathfrak{g}) = \sum_{i=0}^r a_i^\vee = 1 + \sum_{i=1}^r a_i^\vee$ of a simple Lie algebra $\mathfrak{g}$, governing one-loop beta functions and the long-root-normalized adjoint Dynkin index $l(\mathrm{adj}) = 2h^\vee(\mathfrak{g})$.
+`dual_coxeter_number` returns the dual Coxeter number $h^\vee(\mathfrak{g}) = \sum_{i=0}^r a_i^\vee = 1 + \sum_{i=1}^r a_i^\vee$ of a simple Lie algebra $\mathfrak{g}$, which governs one-loop beta functions and fixes the long-root-normalized adjoint Dynkin index $l(\mathrm{adj}) = 2h^\vee(\mathfrak{g})$.
 
 #### Parameters
 
@@ -331,13 +331,13 @@ mqtools.kac_marks(
 ) -> tuple[int, ...]
 ```
 
-Returns the coprime positive integer Kac marks $\mathbf{a} = (a_0, \dots, a_m)$ or dual Kac comarks $\mathbf{a}^\vee = (a_0^\vee, \dots, a_m^\vee)$ spanning the nullspaces of the generalized Cartan matrix $\widetilde{A}^{(\ell)}$ of $\mathfrak{g}^{(\ell)}$, which satisfy
+`kac_marks` returns the coprime positive integer Kac marks $\mathbf{a} = (a_0, \dots, a_m)$ or dual Kac comarks $\mathbf{a}^\vee = (a_0^\vee, \dots, a_m^\vee)$ spanning the nullspaces of the generalized Cartan matrix $\widetilde{A}^{(\ell)}$ of $\mathfrak{g}^{(\ell)}$, which satisfy
 
 $$
 \sum_{i=0}^m a_i \widetilde{A}_{ij}^{(\ell)} = 0 \, , \qquad \sum_{j=0}^m \widetilde{A}_{ij}^{(\ell)} a_j^\vee = 0 \, ,
 $$
 
-with node `0` normalized so that $a_0 = 1$ (so deleting node `0` gives the outer fixed-point subalgebra $\mathfrak{g}^\vartheta$; on $A_{2k}^{(2)}$ for $k \ge 1$, this sets $\mathbf{a} = (1, 2, \dots, 2)$ and $\mathbf{a}^\vee = (2, \dots, 2, 1)$ with $a_0 = 1, a_0^\vee = 2$, and $\mathfrak{g}^\vartheta = B_k$, reversing nodes $0 \leftrightarrow k$ relative to Kac Table Aff 2).
+where node `0` is normalized so that $a_0 = 1$ and deleting node `0` leaves the outer fixed-point subalgebra $\mathfrak{g}^\vartheta$. On $A_{2k}^{(2)}$ ($k \ge 1$), this choice sets $\mathbf{a} = (1, 2, \dots, 2)$ and $\mathbf{a}^\vee = (2, \dots, 2, 1)$ with $a_0 = 1$, $a_0^\vee = 2$, and $\mathfrak{g}^\vartheta = B_k$, reversing nodes $0 \leftrightarrow k$ relative to Table Aff 2 of Kac.
 
 #### Parameters
 
@@ -382,11 +382,11 @@ mqtools.affine_marks(
 ) -> tuple[int, ...]
 ```
 
-Alias for [`kac_marks`](#mqtools.kac_marks) returning the Kac marks $(a_0, \dots, a_m)$ or dual comarks $(a_0^\vee, \dots, a_m^\vee)$ of the affine Kac--Moody algebra $\mathfrak{g}^{(\ell)}$.
+`affine_marks` is an alias for [`kac_marks`](#mqtools.kac_marks) returning the Kac marks $(a_0, \dots, a_m)$ or dual comarks $(a_0^\vee, \dots, a_m^\vee)$ of the affine Kac--Moody algebra $\mathfrak{g}^{(\ell)}$.
 
 #### Parameters
 
-- **`algebra`** (`str | Any`): Simple Lie algebra identifier or [`RootSpace`](#mqtools.RootSpace).
+- **`algebra`** (`str | Any`): Simple Lie algebra label or [`RootSpace`](#mqtools.RootSpace).
 - **`twist`** (`int | None`, default `None`): Kac--Moody twist order $\ell \in \{1, 2, 3\}$ (or `None` to infer from `algebra`).
 - **`dual`** (`bool`, default `False`): Return dual Kac comarks when `True`.
 - **`include_affine`** (`bool`, default `True`): Include the affine extension node `0` at index `0` when `True`.
@@ -420,7 +420,7 @@ mqtools.valid_affine_twists(
 ) -> tuple[int, ...]
 ```
 
-Returns the sorted tuple of admissible Kac--Moody twist orders $\ell \in \{1, 2, 3\}$ supported by a simple Lie algebra $\mathfrak{g}$, namely `(1, 2, 3)` for $D_4$, `(1, 2)` for $A_{r \ge 2}$, $D_3$, $D_{r \ge 5}$, and $E_6$, and `(1,)` for all remaining simple types.
+`valid_affine_twists` returns the sorted tuple of admissible Kac--Moody twist orders $\ell \in \{1, 2, 3\}$ supported by a simple Lie algebra $\mathfrak{g}$, namely `(1, 2, 3)` for $D_4$, `(1, 2)` for $A_{r \ge 2}$, $D_3$, $D_{r \ge 5}$, and $E_6$, and `(1,)` for all remaining simple types.
 
 #### Parameters
 
@@ -454,12 +454,12 @@ mqtools.orbit(
 ) -> list
 ```
 
-Generates the complete Weyl group orbit $\mathcal{W} \cdot \lambda$ of `weight` in Dynkin ($\omega$) coordinates by breadth-first application of simple Weyl reflections $s_i(\mu) = \mu - \mu_i A_{i,:}$, returning the distinct weights in descending lexicographic order.
+`orbit` generates the full Weyl group orbit $\mathcal{W} \cdot \lambda$ of `weight` in Dynkin ($\omega$) coordinates by breadth-first application of simple Weyl reflections $s_i(\mu) = \mu - \mu_i A_{i,:}$, returning the distinct weights in descending lexicographic order.
 
 #### Parameters
 
 - **`root_space`** (`RootSpace | str`): Target [`RootSpace`](#mqtools.RootSpace) or Lie algebra string.
-- **`weight`** (`tuple | list`): Weight vector in Dynkin coordinates (or representation specification).
+- **`weight`** (`tuple | list`): Weight vector in Dynkin coordinates (or representation label).
 - **`slansky`** (`bool | None`, default `None`): Interpret `weight` and format returned tuples in Slansky ordering when `True` (inheriting `root_space.slansky` when `None`).
 
 #### Returns
@@ -490,12 +490,12 @@ mqtools.dim_orbit(
 ) -> int
 ```
 
-Returns the cardinality $\lvert \mathcal{W} \cdot \lambda \rvert = \lvert \mathcal{W} \rvert / \lvert \mathrm{Stab}_{\mathcal{W}}(\lambda) \rvert$ of the Weyl orbit generated by `weight`.
+`dim_orbit` returns the cardinality $\lvert \mathcal{W} \cdot \lambda \rvert = \lvert \mathcal{W} \rvert / \lvert \mathrm{Stab}_{\mathcal{W}}(\lambda) \rvert$ of the Weyl orbit generated by `weight`.
 
 #### Parameters
 
 - **`root_space`** (`RootSpace | str`): Target [`RootSpace`](#mqtools.RootSpace) or Lie algebra string.
-- **`weight`** (`tuple | list`): Weight vector in Dynkin coordinates (or representation specification).
+- **`weight`** (`tuple | list`): Weight vector in Dynkin coordinates (or representation label).
 - **`slansky`** (`bool | None`, default `None`): Interpret `weight` in Slansky ordering when `True` (inheriting `root_space.slansky` when `None`).
 
 #### Returns
@@ -529,12 +529,12 @@ mqtools.lowest_orbit(
 ) -> list
 ```
 
-Constructs the smallest non-trivial Weyl orbit when `weight=None` ($\omega_1$ on $A_n, B_{n \ge 3}, C_n, D_{n \ge 4}, E_6, G_2, D_2$, $\omega_2$ on $B_2, D_3$, and $\omega_r$ on $E_7, E_8, F_4$ in Bourbaki numbering), or delegates to [`orbit`](#mqtools.orbit) when `weight` is specified.
+`lowest_orbit` constructs the smallest non-trivial Weyl orbit when `weight=None` ($\omega_1$ on $A_n, B_{n \ge 3}, C_n, D_{n \ge 4}, E_6, G_2, D_2$, $\omega_2$ on $B_2, D_3$, and $\omega_r$ on $E_7, E_8, F_4$ in Bourbaki numbering), or calls [`orbit`](#mqtools.orbit) when `weight` is given.
 
 #### Parameters
 
 - **`root_space`** (`RootSpace | str`): Target [`RootSpace`](#mqtools.RootSpace) or Lie algebra string.
-- **`weight`** (`tuple | list | str | int | None`, default `None`): Optional explicit weight or representation specification.
+- **`weight`** (`tuple | list | str | int | None`, default `None`): Weight vector or representation label, or `None` for the minimal orbit.
 - **`slansky`** (`bool | None`, default `None`): Return weights in Slansky node ordering when `True` (inheriting `root_space.slansky` when `None`).
 
 #### Returns
@@ -565,11 +565,11 @@ mqtools.dynkin_bourbaki_to_slansky(
 ) -> tuple
 ```
 
-Converts a Dynkin label tuple from Bourbaki numbering into the Slansky convention (`Phys. Rept. 79 (1981)`), applying the root-index permutations on $E_6, E_7, E_8$, and $G_2$ while leaving $A_n, B_n, C_n, D_n$, and $F_4$ unchanged.
+`dynkin_bourbaki_to_slansky` converts a Dynkin label tuple from Bourbaki numbering into the Slansky convention (`Phys. Rept. 79 (1981)`), applying the root-index permutations on $E_6, E_7, E_8$, and $G_2$ while leaving $A_n, B_n, C_n, D_n$, and $F_4$ unchanged.
 
 #### Parameters
 
-- **`algebra`** (`str | Any`): Simple or direct-sum Lie algebra identifier.
+- **`algebra`** (`str | Any`): Simple or direct-sum Lie algebra label.
 - **`highest_weight`** (`tuple | list`): Dynkin label tuple (flat or per-factor nested) in Bourbaki ordering.
 
 #### Returns
@@ -599,11 +599,11 @@ mqtools.dynkin_slansky_to_bourbaki(
 ) -> tuple
 ```
 
-Converts a Dynkin label tuple from Slansky numbering back into Bourbaki numbering on simple or composite direct-sum Lie algebras.
+`dynkin_slansky_to_bourbaki` converts a Dynkin label tuple from Slansky numbering back into Bourbaki numbering on simple or composite direct-sum Lie algebras.
 
 #### Parameters
 
-- **`algebra`** (`str | Any`): Simple or direct-sum Lie algebra identifier.
+- **`algebra`** (`str | Any`): Simple or direct-sum Lie algebra label.
 - **`highest_weight`** (`tuple | list`): Dynkin label tuple in Slansky ordering.
 
 #### Returns
@@ -632,7 +632,7 @@ mqtools.get_slansky_permutation(
 ) -> list
 ```
 
-Returns the `0`-based index permutation `P` mapping Slansky nodes to Bourbaki indices (`P[i]` is the Bourbaki index of the `i`-th Slansky simple root), shifting component offsets over direct-sum algebras.
+`get_slansky_permutation` returns the `0`-based index permutation `P` mapping Slansky nodes to Bourbaki indices (`P[i]` is the Bourbaki index of the `i`-th Slansky simple root), shifting component offsets on direct-sum algebras.
 
 #### Parameters
 
@@ -675,21 +675,21 @@ mqtools.find_lie_algebras_by_dimension(
 ) -> list[str]
 ```
 
-Enumerates all canonical simple, semisimple, or reductive Lie algebras $\mathfrak{g}$ whose total adjoint dimension equals `target_dim`, subject to optional rank and summand-count constraints.
+`find_lie_algebras_by_dimension` finds all simple, semisimple, or reductive Lie algebras $\mathfrak{g}$ whose total adjoint dimension equals `target_dim`, subject to any requested bounds on the rank and number of summands.
 
 #### Parameters
 
 - **`target_dim`** (`int`): Target total adjoint dimension $\dim(\mathfrak{g})$.
-- **`target_rank`** (`int | None`, default `None`): Exact Cartan rank constraint $\mathrm{rk}(\mathfrak{g}) = \text{target\_rank}$ when provided.
+- **`target_rank`** (`int | None`, default `None`): Required Cartan rank $\mathrm{rk}(\mathfrak{g}) = \text{target\_rank}$ when given.
 - **`include_u1`** (`bool`, default `False`): Admit abelian `"U1"` summands when `True`.
 - **`allow_combinations`** (`bool`, default `True`): Admit multi-factor direct sums when `True`; restrict to single simple (or `"U1"`) algebras when `False`.
-- **`max_rank`** (`int | None`, default `None`): Optional upper bound on $\mathrm{rk}(\mathfrak{g})$.
-- **`max_u1`** (`int | None`, default `None`): Optional upper bound on the number of `"U1"` summands when `include_u1=True`.
-- **`max_factors`** (`int | None`, default `None`): Optional upper bound on the total number of simple and `"U1"` summands.
+- **`max_rank`** (`int | None`, default `None`): Upper bound on $\mathrm{rk}(\mathfrak{g})$, or `None`.
+- **`max_u1`** (`int | None`, default `None`): Upper bound on the number of `"U1"` summands when `include_u1=True`, or `None`.
+- **`max_factors`** (`int | None`, default `None`): Upper bound on the total number of simple and `"U1"` summands, or `None`.
 
 #### Returns
 
-- **`list[str]`**: Canonical Lie algebra strings matching the specified dimension and rank filters.
+- **`list[str]`**: Standard Cartan--Killing strings matching the dimension and rank conditions.
 
 ```python
 import mqtools as mq
@@ -721,13 +721,13 @@ class mqtools.HighestWeight(
 )
 ```
 
-Immutable `tuple` subclass storing dominant Dynkin coordinates $\Lambda = (\lambda_1, \dots, \lambda_r)$ together with representation dimension, canonical Slansky/LaTeX name, and lazy promotion to a full [`Representation`](#mqtools.Representation).
+`HighestWeight` is an immutable `tuple` subclass storing dominant Dynkin coordinates $\Lambda = (\lambda_1, \dots, \lambda_r)$ together with the representation dimension, the standard Slansky or LaTeX label, and on-demand promotion to a [`Representation`](#mqtools.Representation).
 
 #### Parameters
 
 - **`coords`** (`tuple | list`): Dominant Dynkin label sequence $(\lambda_1, \dots, \lambda_r)$.
-- **`name`** (`str`, default `""`): Optional Slansky/LaTeX dimension label (`"27"`, `r"\overline{27}"`, `"16_s"`).
-- **`dim`** (`int`, default `0`): Optional precomputed Weyl dimension $\dim V(\Lambda)$.
+- **`name`** (`str`, default `""`): Slansky or LaTeX dimension label (`"27"`, `r"\overline{27}"`, `"16_s"`), or `""`.
+- **`dim`** (`int`, default `0`): Precomputed Weyl dimension $\dim V(\Lambda)$, or `0` to compute on demand.
 - **`algebra`** (`str`, default `""`): Parent Cartan--Killing Lie algebra label.
 - **`slansky`** (`bool`, default `False`): Whether `coords` are expressed in Slansky node ordering.
 
@@ -736,7 +736,7 @@ Immutable `tuple` subclass storing dominant Dynkin coordinates $\Lambda = (\lamb
 | Attribute / Method | Type / Signature | Description |
 | :--- | :--- | :--- |
 | `dim` / `dimension` | `int` | Weyl dimension $\dim V(\Lambda)$ |
-| `name` | `str` | Canonical Slansky / LaTeX representation label |
+| `name` | `str` | Standard Slansky / LaTeX representation label |
 | `algebra` / `slansky` | `str` / `bool` | Bound parent Cartan--Killing label and root-numbering convention |
 | `highest_weight` | `HighestWeight` | Returns `self` for symmetry with [`Representation`](#mqtools.Representation) |
 | `casimir` / `index` | `sympy.Rational` / `int` | Quadratic Casimir $C_2(\Lambda)$ and integer Dynkin index $l(\Lambda)$ |
@@ -748,10 +748,10 @@ Immutable `tuple` subclass storing dominant Dynkin coordinates $\Lambda = (\lamb
 | `orthogonal_weights` | `dict[tuple, int]` | Full weight system mapped to the Euclidean orthogonal basis |
 | `weight_multiplicity(weight, slansky=None)` | `weight_multiplicity(...) -> int` | Multiplicity $m_\Lambda(\mu)$ of `weight` in $V(\Lambda)$ |
 | `to_representation()` / `irrep()` | `to_representation() -> Representation` | Promote `self` into a full Freudenthal [`Representation`](#mqtools.Representation) |
-| `character(fugacities=None, *, variables=None)` | `character(...) -> SeriesResult` | Evaluate the Weyl character [`SeriesResult`](series_result.md#mqtools.SeriesResult) |
+| `character(fugacities=None, *, variables=None)` | `character(...) -> SeriesResult` | Compute the Weyl character [`SeriesResult`](series_result.md#mqtools.SeriesResult) |
 | `branch_to(target_algebra, ...)` | `branch_to(...) -> RepSum` | Decompose $V(\Lambda)$ into irreps ([`RepSum`](#mqtools.RepSum)) of `target_algebra` |
 | `plot_dynkin(...)` / `plot_weights(...)` / `plot_branching(...)` | `Figure \| None` | Plot the decorated Dynkin diagram, 2D weight diagram, or branching tree |
-| `hw * other` | `tuple` \| `RepSum` | Repeats tuple for `int` `other`, or evaluates Clebsch--Gordan tensor product with a representation |
+| `hw * other` | `tuple` \| `RepSum` | Repeats tuple for `int` `other`, or computes the Clebsch--Gordan tensor product with a representation |
 
 ```python
 import mqtools as mq
@@ -778,19 +778,19 @@ class mqtools.RepresentationList(
 )
 ```
 
-`list` subclass of [`HighestWeight`](#mqtools.HighestWeight) instances returned by [`find_highest_weights_by_dimension`](#mqtools.find_highest_weights_by_dimension), preserving list indexing and tuple comparisons while adding name-based dictionary lookups.
+`RepresentationList` is a `list` subclass of [`HighestWeight`](#mqtools.HighestWeight) objects returned by [`find_highest_weights_by_dimension`](#mqtools.find_highest_weights_by_dimension), preserving list indexing and tuple comparisons while adding name-based dictionary access.
 
 #### Parameters
 
-- **`weights`** (`list[HighestWeight] | None`, default `None`): Sequence of [`HighestWeight`](#mqtools.HighestWeight) entries.
-- **`algebra`** (`str`, default `""`): Canonical Cartan--Killing identifier of the parent Lie algebra.
+- **`weights`** (`list[HighestWeight] | None`, default `None`): Sequence of [`HighestWeight`](#mqtools.HighestWeight) objects.
+- **`algebra`** (`str`, default `""`): Standard Cartan--Killing label of the parent Lie algebra.
 - **`target_dim`** (`int`, default `0`): Common Weyl dimension shared by the listed representations.
 
 #### Key Attributes & Properties
 
-- **`.names`** (`list[str]`): Canonical Slansky representation names in list order.
-- **`.by_name`** (`dict[str, HighestWeight]`): Mapping from canonical representation name (`"8_{v}"`, `"8_{s}"`, `"8_{c}"`) to [`HighestWeight`](#mqtools.HighestWeight) instance.
-- **`.by_weight`** (`dict[tuple[int, ...], str]`): Mapping from Dynkin coordinate tuple to canonical representation name.
+- **`.names`** (`list[str]`): Standard Slansky representation names in list order.
+- **`.by_name`** (`dict[str, HighestWeight]`): Dictionary mapping each representation name (`"8_{v}"`, `"8_{s}"`, `"8_{c}"`) to its [`HighestWeight`](#mqtools.HighestWeight) object.
+- **`.by_weight`** (`dict[tuple[int, ...], str]`): Dictionary mapping each Dynkin coordinate tuple to its representation name.
 
 ```python
 import mqtools as mq
@@ -817,7 +817,7 @@ class mqtools.Representation(
 )
 ```
 
-Finite-dimensional irreducible representation $V(\Lambda)$ of a simple, semisimple, or reductive Lie algebra, evaluating the dominant weight system $P^+(\Lambda)$ and inner weight multiplicities $m_\Lambda(\mu)$ via Freudenthal's recursion formula
+`Representation` models a finite-dimensional irreducible representation $V(\Lambda)$ of a simple, semisimple, or reductive Lie algebra, computing the dominant weight system $P^+(\Lambda)$ and inner weight multiplicities $m_\Lambda(\mu)$ from Freudenthal's recursion formula
 
 $$
 \bigl((\Lambda + \rho, \Lambda + \rho) - (\mu + \rho, \mu + \rho)\bigr)\, m_\Lambda(\mu) = 2 \sum_{\alpha \in \Phi^+} \sum_{k \ge 1} (\mu + k\alpha, \alpha)\, m_\Lambda(\mu + k\alpha) \, ,
@@ -827,18 +827,18 @@ starting from $m_\Lambda(\Lambda) = 1$.
 
 #### Parameters
 
-- **`root_space`** (`RootSpace | str`): Parent [`RootSpace`](#mqtools.RootSpace) or Lie algebra identifier string.
+- **`root_space`** (`RootSpace | str`): Parent [`RootSpace`](#mqtools.RootSpace) or Lie algebra label string.
 - **`highest_weight`** (`list | tuple | str | int | HighestWeight | Any`): Dominant Dynkin tuple, Slansky name (`"27"`, `"8_s"`), symbolic alias (`"fundamental"`, `"adjoint"`, `"spinor"`), or unambiguous integer dimension.
-- **`slansky`** (`bool | None`, default `None`): Numbering convention override; inherits from bound `root_space` or `highest_weight` when `None` (defaulting to `False` for plain strings).
+- **`slansky`** (`bool | None`, default `None`): Root-numbering choice; inherits from bound `root_space` or `highest_weight` when `None` (defaulting to `False` for plain strings).
 
 #### Key Attributes & Methods
 
 | Attribute / Method | Type / Signature | Description |
 | :--- | :--- | :--- |
-| `root_space` / `algebra` / `slansky` | `RootSpace` / `str` / `bool` | Bound [`RootSpace`](#mqtools.RootSpace), canonical Cartan--Killing label, and root-numbering convention |
+| `root_space` / `algebra` / `slansky` | `RootSpace` / `str` / `bool` | Bound [`RootSpace`](#mqtools.RootSpace), standard Cartan--Killing label, and root-numbering convention |
 | `highest_weight` | `HighestWeight` | Dominant highest weight $\Lambda = (\lambda_1, \dots, \lambda_r)$ |
 | `dim` / `dimension` | `int` | Weyl dimension $\dim V(\Lambda)$ |
-| `name` | `str` | Canonical Slansky / LaTeX representation name |
+| `name` | `str` | Standard Slansky / LaTeX representation name |
 | `index` | `int` | Long-root-normalized integer Dynkin index $l(\Lambda) = 2T(\Lambda)$ |
 | `casimir` | `sympy.Rational` | Quadratic Casimir eigenvalue $C_2(\Lambda) = \frac{1}{2}(\Lambda, \Lambda + 2\rho)$ |
 | `frobenius_schur` | `int` | Frobenius--Schur indicator (`+1` real, `-1` pseudoreal, `0` complex) |
@@ -887,25 +887,25 @@ class mqtools.RepSum(
 )
 ```
 
-Dictionary subclass representing a formal direct sum $\bigoplus_a c_a V(\Lambda_a)$ of irreducible representations over a common [`RootSpace`](#mqtools.RootSpace), returned by `r1 * r2`, [`decompose_product`](#mqtools.decompose_product), [`decompose_irrep`](#mqtools.decompose_irrep), [`character_decomposition`](#mqtools.character_decomposition), and [`decompose_series_characters`](hilbert_series.md#mqtools.decompose_series_characters).
+`RepSum` is a dictionary subclass representing a formal direct sum $\bigoplus_a c_a V(\Lambda_a)$ of irreducible representations over a shared [`RootSpace`](#mqtools.RootSpace), as returned by `r1 * r2`, [`decompose_product`](#mqtools.decompose_product), [`decompose_irrep`](#mqtools.decompose_irrep), [`character_decomposition`](#mqtools.character_decomposition), and [`decompose_series_characters`](hilbert_series.md#mqtools.decompose_series_characters).
 
 #### Parameters
 
 - **`root_space`** (`RootSpace | str | dict | None`, default `None`): Underlying [`RootSpace`](#mqtools.RootSpace), Lie algebra string, or `{weight: mult}` mapping.
 - **`*args, **kwargs`** (`Any`): Mapping or iterable of `(HighestWeight, multiplicity)` pairs passed to `dict`.
-- **`slansky`** (`bool | None`, default `None`): Keyword-only root-numbering convention override when configuring `root_space`.
+- **`slansky`** (`bool | None`, default `None`): Keyword-only root-numbering choice when setting up `root_space`.
 
 #### Key Attributes & Methods
 
 - **`.root_space`** (`RootSpace | None`) and **`.slansky`** (`bool`): Bound root space and active root-numbering convention.
 - **`.dim`** / **`.dimension`** / **`.total_dimension`** (`int`) and **`.index`** (`int`): Total dimension $\sum_a c_a \dim V(\Lambda_a)$ and total long-root-normalized Dynkin index $\sum_a c_a l(\Lambda_a)$.
-- **`.by_name`** (`dict[str, int]`), **`.names`** (`list[str]`), and **`.get(key, default=None)`**: Multiplicities keyed by canonical Slansky representation names or coerced Dynkin tuples.
+- **`.by_name`** (`dict[str, int]`), **`.names`** (`list[str]`), and **`.get(key, default=None)`**: Multiplicities indexed by standard Slansky representation names or Dynkin tuples.
 - **`.conjugate`** (`RepSum`): Charge-conjugate direct sum $\bigoplus_a c_a V(\bar{\Lambda}_a)$.
 - **`.branch_to(target_algebra, rule_index=0, slansky=None, *, embedding_type=None, embedding_index=None)`** $\to$ `RepSum`: Branch every summand into `target_algebra` by linearity over multiplicities.
-- **`.character(fugacities=None, *, variables=None)`** $\to$ [`SeriesResult`](series_result.md#mqtools.SeriesResult): Evaluate $\sum_a c_a \chi_{\Lambda_a}(\mathbf{z})$.
+- **`.character(fugacities=None, *, variables=None)`** $\to$ [`SeriesResult`](series_result.md#mqtools.SeriesResult): Compute $\sum_a c_a \chi_{\Lambda_a}(\mathbf{z})$.
 - **`.plot_weights(...)`** and **`.plot_branching(target_or_chain, ...)`** $\to$ `Figure | None`: Plot the combined 2D weight diagram or symmetry-breaking tree of `self`.
 - **`s1 + s2`**, **`s1 - s2`**, **`-s1`**, **`k * s1`**, and **`s1 * s2`** $\to$ `RepSum`: Formal direct sum, difference, negation, integer scaling, and distributive Clebsch--Gordan tensor product.
-- **`.format(style="both")`** (`"both" | "weights" | "dynkin" | "names"`), **`.to_latex()`**, **`.to_mathematica()`**, and **`.save(path, format=None, **kwargs)`**: Export and serialization helpers.
+- **`.format(style="both")`** (`"both" | "weights" | "dynkin" | "names"`), **`.to_latex()`**, **`.to_mathematica()`**, and **`.save(path, format=None, **kwargs)`**: Formatting and file-saving methods.
 
 ```python
 import mqtools as mq
@@ -933,17 +933,17 @@ mqtools.irrep(
 ) -> Representation
 ```
 
-Constructs an irreducible [`Representation`](#mqtools.Representation) of `algebra` from a Dynkin tuple, Slansky dimensional label (`"27"`, `"27*"`, `"16_s"`), symbolic name (`"fundamental"`, `"adjoint"`, `"spinor"`), or unambiguous integer dimension.
+`irrep` constructs an irreducible [`Representation`](#mqtools.Representation) of `algebra` from a Dynkin tuple, Slansky dimensional label (`"27"`, `"27*"`, `"16_s"`), symbolic name (`"fundamental"`, `"adjoint"`, `"spinor"`), or unambiguous integer dimension.
 
 #### Parameters
 
-- **`algebra`** (`str | RootSpace`): Lie algebra identifier or [`RootSpace`](#mqtools.RootSpace).
-- **`spec`** (`Any`): Representation specification (Dynkin labels, string name, or integer dimension).
-- **`slansky`** (`bool | None`, default `None`): Interpret `spec` in Slansky root ordering when `True` (inheriting from bound `algebra` / `spec` when `None`).
+- **`algebra`** (`str | RootSpace`): Lie algebra label or [`RootSpace`](#mqtools.RootSpace).
+- **`spec`** (`Any`): Representation input (Dynkin labels, string name, or integer dimension).
+- **`slansky`** (`bool | None`, default `None`): Interpret `spec` in Slansky root ordering when `True` (inheriting from bound `algebra` or `spec` when `None`).
 
 #### Returns
 
-- **`Representation`**: Instantiated irreducible representation $V(\Lambda)$.
+- **`Representation`**: Irreducible representation $V(\Lambda)$.
 
 ```python
 import mqtools as mq
@@ -970,17 +970,17 @@ mqtools.resolve_representation(
 ) -> HighestWeight
 ```
 
-Resolves any flexible representation specification (Dynkin tuple, Slansky string, symbolic alias, per-factor tuple on composite algebras, or unambiguous integer dimension) into a bound [`HighestWeight`](#mqtools.HighestWeight) without generating the full weight system.
+`resolve_representation` converts any representation input (Dynkin tuple, Slansky string, symbolic alias, per-factor tuple on composite algebras, or unambiguous integer dimension) into a bound [`HighestWeight`](#mqtools.HighestWeight) without building the full weight system.
 
 #### Parameters
 
-- **`algebra`** (`str | RootSpace`): Simple, semisimple, or reductive Lie algebra identifier or [`RootSpace`](#mqtools.RootSpace).
-- **`spec`** (`Any`): Representation specification (`"56"`, `"adjoint"`, `(0, 0, 0, 0, 0, 0, 1)`, etc.).
+- **`algebra`** (`str | RootSpace`): Simple, semisimple, or reductive Lie algebra label or [`RootSpace`](#mqtools.RootSpace).
+- **`spec`** (`Any`): Representation input (`"56"`, `"adjoint"`, `(0, 0, 0, 0, 0, 0, 1)`, etc.).
 - **`slansky`** (`bool | None`, default `None`): Interpret and return Dynkin coordinates in Slansky numbering when `True` (inheriting `algebra.slansky` when `None`).
 
 #### Returns
 
-- **`HighestWeight`**: Resolved dominant weight carrying `.dim`, `.name`, and `.algebra` metadata.
+- **`HighestWeight`**: Dominant weight carrying `.dim`, `.name`, and `.algebra` attributes.
 
 ```python
 import mqtools as mq
@@ -1007,7 +1007,7 @@ mqtools.weyl_dimension(
 ) -> int
 ```
 
-Evaluates the exact dimension of an irreducible representation $V(\Lambda)$ via the Weyl dimension product over positive roots $\Phi^+$, given by
+`weyl_dimension` computes the dimension of an irreducible representation $V(\Lambda)$ from the Weyl dimension product over the positive roots $\Phi^+$, given by
 
 $$
 \dim V(\Lambda) = \prod_{\alpha \in \Phi^+} \frac{(\Lambda + \rho, \alpha)}{(\rho, \alpha)} \, ,
@@ -1017,8 +1017,8 @@ where $\rho = \sum_{i=1}^r \omega_i$ denotes the Weyl vector.
 
 #### Parameters
 
-- **`root_space`** (`RootSpace | str | Representation | HighestWeight`): Lie algebra identifier, [`RootSpace`](#mqtools.RootSpace), [`Representation`](#mqtools.Representation), or bound [`HighestWeight`](#mqtools.HighestWeight).
-- **`highest_weight`** (`tuple | list | str | int | None`, default `None`): Highest-weight Dynkin tuple or representation specification (optional when `root_space` is a `Representation` or bound `HighestWeight`).
+- **`root_space`** (`RootSpace | str | Representation | HighestWeight`): Lie algebra label, [`RootSpace`](#mqtools.RootSpace), [`Representation`](#mqtools.Representation), or bound [`HighestWeight`](#mqtools.HighestWeight).
+- **`highest_weight`** (`tuple | list | str | int | None`, default `None`): Highest-weight Dynkin tuple or representation input (optional when `root_space` is a `Representation` or bound `HighestWeight`).
 - **`slansky`** (`bool | None`, default `None`): Interpret Dynkin coordinates in Slansky ordering when `True` (inheriting from bound `root_space` / `highest_weight` when `None`).
 
 #### Returns
@@ -1053,12 +1053,12 @@ mqtools.index_of(
 ) -> int | tuple[int, ...]
 ```
 
-Computes the long-root-normalized integer Dynkin index $l(\Lambda) = 2T(\Lambda)$ normalized by $(\alpha_{\mathrm{long}}, \alpha_{\mathrm{long}}) = 2$ so that $l(\mathrm{adj}) = 2h^\vee(\mathfrak{g})$ for all simple Cartan--Killing types, evaluates $l_{\mathfrak{g}_a}(V_a) \prod_{b \neq a} \dim(V_b)$ on semisimple direct sums $\bigoplus_a \mathfrak{g}_a$, and sums over [`RepSum`](#mqtools.RepSum) direct sums.
+`index_of` computes the long-root-normalized integer Dynkin index $l(\Lambda) = 2T(\Lambda)$, normalized by $(\alpha_{\mathrm{long}}, \alpha_{\mathrm{long}}) = 2$ so that $l(\mathrm{adj}) = 2h^\vee(\mathfrak{g})$ for all simple Cartan--Killing types. On semisimple direct sums $\bigoplus_a \mathfrak{g}_a$, it gives $l_{\mathfrak{g}_a}(V_a) \prod_{b \neq a} \dim(V_b)$, while on a [`RepSum`](#mqtools.RepSum) it sums the indices over all summands.
 
 #### Parameters
 
-- **`root_space`** (`RootSpace | str | Representation | HighestWeight | RepSum`): Lie algebra identifier, [`RootSpace`](#mqtools.RootSpace), [`Representation`](#mqtools.Representation), bound [`HighestWeight`](#mqtools.HighestWeight), or [`RepSum`](#mqtools.RepSum).
-- **`highest_weight`** (`tuple | list | str | int | None`, default `None`): Highest weight or representation specification.
+- **`root_space`** (`RootSpace | str | Representation | HighestWeight | RepSum`): Lie algebra label, [`RootSpace`](#mqtools.RootSpace), [`Representation`](#mqtools.Representation), bound [`HighestWeight`](#mqtools.HighestWeight), or [`RepSum`](#mqtools.RepSum).
+- **`highest_weight`** (`tuple | list | str | int | None`, default `None`): Highest weight or representation input.
 - **`slansky`** (`bool | None`, default `None`): Interpret Dynkin coordinates in Slansky numbering when `True` (inheriting from bound objects when `None`).
 - **`per_factor`** (`bool`, default `False`): When `True`, returns the tuple of per-ideal Dynkin indices rather than their scalar sum.
 
@@ -1094,12 +1094,12 @@ mqtools.casimir_invariant(
 ) -> sympy.Rational | tuple[sympy.Rational, ...]
 ```
 
-Evaluates the quadratic Casimir invariant $C_2(\Lambda) = \frac{1}{2}(\Lambda, \Lambda + 2\rho)$ as a `sympy.Rational` using the symmetrized Cartan metric $G = A^{-1} D_{\text{int}}$ in short-root normalization $(\alpha_{\text{short}}, \alpha_{\text{short}}) = 2$ (with abelian `"U1"` factors contributing `0`).
+`casimir_invariant` computes the quadratic Casimir invariant $C_2(\Lambda) = \frac{1}{2}(\Lambda, \Lambda + 2\rho)$ as a `sympy.Rational` using the symmetrized Cartan metric $G = A^{-1} D_{\text{int}}$ in short-root normalization $(\alpha_{\text{short}}, \alpha_{\text{short}}) = 2$ (with abelian `"U1"` factors contributing `0`).
 
 #### Parameters
 
-- **`root_space`** (`RootSpace | str | Representation | HighestWeight`): Lie algebra identifier, [`RootSpace`](#mqtools.RootSpace), [`Representation`](#mqtools.Representation), or bound [`HighestWeight`](#mqtools.HighestWeight).
-- **`highest_weight`** (`tuple | list | str | int | None`, default `None`): Highest weight or representation specification.
+- **`root_space`** (`RootSpace | str | Representation | HighestWeight`): Lie algebra label, [`RootSpace`](#mqtools.RootSpace), [`Representation`](#mqtools.Representation), or bound [`HighestWeight`](#mqtools.HighestWeight).
+- **`highest_weight`** (`tuple | list | str | int | None`, default `None`): Highest weight or representation input.
 - **`slansky`** (`bool | None`, default `None`): Interpret Dynkin coordinates in Slansky numbering when `True` (inheriting from bound objects when `None`).
 - **`per_factor`** (`bool`, default `False`): When `True`, returns the tuple of per-ideal `sympy.Rational` Casimir eigenvalues (splitting `"D2"` into `("A1", "A1")`) rather than their scalar sum.
 
@@ -1130,7 +1130,7 @@ mqtools.adjoint_highest_weight(
 ) -> tuple
 ```
 
-Returns the Dynkin label tuple of the highest root $\theta$ defining the adjoint representation of a simple Lie algebra `algebra` (or `(0,)` for `"U1"`), raising `ValueError` on non-simple `"D2"` / `"SO(4)"`, `"A0"`, and direct-sum algebras `"g1 + g2"`.
+`adjoint_highest_weight` returns the Dynkin label tuple of the highest root $\theta$ defining the adjoint representation of a simple Lie algebra `algebra` (or `(0,)` for `"U1"`), raising `ValueError` on non-simple `"D2"` / `"SO(4)"`, `"A0"`, and direct-sum algebras `"g1 + g2"`.
 
 #### Parameters
 
@@ -1167,11 +1167,11 @@ mqtools.find_highest_weights_by_dimension(
 ) -> RepresentationList
 ```
 
-Performs a terminating breadth-first search on the dominant weight lattice $P^+$ (exploiting monotonicity of the Weyl dimension formula along fundamental weights) to find all irreducible representations of `algebra` with dimension `target_dim`.
+`find_highest_weights_by_dimension` performs a terminating breadth-first search on the dominant weight lattice $P^+$ (using the monotonicity of the Weyl dimension formula along fundamental weights) to find all irreducible representations of `algebra` with dimension `target_dim`.
 
 #### Parameters
 
-- **`algebra`** (`str | RootSpace`): Lie algebra identifier or [`RootSpace`](#mqtools.RootSpace).
+- **`algebra`** (`str | RootSpace`): Lie algebra label or [`RootSpace`](#mqtools.RootSpace).
 - **`target_dim`** (`int`): Target Weyl dimension $\dim V(\Lambda) \ge 1$.
 - **`slansky`** (`bool | None`, default `None`): Return [`HighestWeight`](#mqtools.HighestWeight) coordinates in Slansky ordering when `True`; inherits `.slansky` from `algebra` when `None` (defaulting to `False` for plain strings).
 
@@ -1204,17 +1204,17 @@ mqtools.find_name_by_highest_weights(
 ) -> str
 ```
 
-Formats the canonical Slansky / LieART representation string (`"27"`, `r"\overline{27}"`, `"16_{s}"`, `"8_{v}"`, `"(3, 2)"`) for a dominant Dynkin tuple `highest_weight` on simple, semisimple, or reductive Lie algebras.
+`find_name_by_highest_weights` formats the standard Slansky / LieART representation string (`"27"`, `r"\overline{27}"`, `"16_{s}"`, `"8_{v}"`, `"(3, 2)"`) for a dominant Dynkin tuple `highest_weight` on simple, semisimple, or reductive Lie algebras.
 
 #### Parameters
 
-- **`algebra`** (`str | RootSpace`): Lie algebra identifier or [`RootSpace`](#mqtools.RootSpace).
+- **`algebra`** (`str | RootSpace`): Lie algebra label or [`RootSpace`](#mqtools.RootSpace).
 - **`highest_weight`** (`tuple`): Dominant Dynkin coordinate tuple.
 - **`slansky`** (`bool | None`, default `None`): Interpret `highest_weight` in Slansky numbering when `True`; inherits `.slansky` from bound inputs when `None`.
 
 #### Returns
 
-- **`str`**: Canonical dimensional representation label.
+- **`str`**: Standard dimensional representation label.
 
 ```python
 import mqtools as mq
@@ -1242,7 +1242,7 @@ mqtools.get_conjugate_irrep(
 ) -> tuple | object
 ```
 
-Applies the charge-conjugation involution $\Lambda \mapsto \bar{\Lambda} = -w_0(\Lambda)$ to a Dynkin tuple, [`Representation`](#mqtools.Representation), bound [`HighestWeight`](#mqtools.HighestWeight), or [`RepSum`](#mqtools.RepSum) (preserving summand multiplicities).
+`get_conjugate_irrep` applies the charge-conjugation involution $\Lambda \mapsto \bar{\Lambda} = -w_0(\Lambda)$ to a Dynkin tuple, [`Representation`](#mqtools.Representation), bound [`HighestWeight`](#mqtools.HighestWeight), or [`RepSum`](#mqtools.RepSum), preserving summand multiplicities.
 
 #### Parameters
 
@@ -1278,12 +1278,12 @@ mqtools.get_conjugate_weight(
 ) -> tuple
 ```
 
-Computes the highest-weight Dynkin coordinate tuple $\bar{\Lambda} = -w_0(\Lambda)$ of the contragredient representation $V(\Lambda)^*$ on simple or direct-sum Lie algebras.
+`get_conjugate_weight` computes the highest-weight Dynkin coordinate tuple $\bar{\Lambda} = -w_0(\Lambda)$ of the contragredient representation $V(\Lambda)^*$ on simple or direct-sum Lie algebras.
 
 #### Parameters
 
-- **`algebra`** (`str | RootSpace`): Lie algebra identifier or [`RootSpace`](#mqtools.RootSpace).
-- **`highest_weight`** (`Any`): Highest-weight Dynkin tuple or representation specification.
+- **`algebra`** (`str | RootSpace`): Lie algebra label or [`RootSpace`](#mqtools.RootSpace).
+- **`highest_weight`** (`Any`): Highest-weight Dynkin tuple or representation input.
 - **`slansky`** (`bool | None`, default `None`): Interpret and return coordinates in Slansky numbering when `True`; inherits `.slansky` from bound inputs when `None`.
 
 #### Returns
@@ -1317,12 +1317,12 @@ mqtools.is_real_irrep(
 ) -> bool
 ```
 
-Tests whether an irreducible representation $V(\Lambda)$ is self-conjugate ($\bar{\Lambda} = \Lambda$), returning `True` for both orthogonal ($\mathrm{FS} = +1$) and symplectic ($\mathrm{FS} = -1$) representations.
+`is_real_irrep` tests whether an irreducible representation $V(\Lambda)$ is self-conjugate ($\bar{\Lambda} = \Lambda$), returning `True` for both orthogonal ($\mathrm{FS} = +1$) and symplectic ($\mathrm{FS} = -1$) representations.
 
 #### Parameters
 
-- **`algebra`** (`str | RootSpace | Representation | HighestWeight`): Lie algebra identifier, [`RootSpace`](#mqtools.RootSpace), [`Representation`](#mqtools.Representation), or bound [`HighestWeight`](#mqtools.HighestWeight).
-- **`highest_weight`** (`Any`, default `None`): Highest weight or representation specification when `algebra` is a string or `RootSpace`.
+- **`algebra`** (`str | RootSpace | Representation | HighestWeight`): Lie algebra label, [`RootSpace`](#mqtools.RootSpace), [`Representation`](#mqtools.Representation), or bound [`HighestWeight`](#mqtools.HighestWeight).
+- **`highest_weight`** (`Any`, default `None`): Highest weight or representation input when `algebra` is a string or `RootSpace`.
 - **`slansky`** (`bool | None`, default `None`): Interpret Dynkin coordinates in Slansky numbering when `True`; inherits `.slansky` from bound inputs when `None`.
 
 #### Returns
@@ -1353,12 +1353,12 @@ mqtools.is_complex_irrep(
 ) -> bool
 ```
 
-Tests whether an irreducible representation $V(\Lambda)$ is complex ($\bar{\Lambda} \neq \Lambda$), including chiral spinors of $D_{2k+1}$, fundamental representations of $A_{r \ge 2}$ and $E_6$, and representations carrying a non-zero $\mathfrak{u}(1)$ charge.
+`is_complex_irrep` tests whether an irreducible representation $V(\Lambda)$ is complex ($\bar{\Lambda} \neq \Lambda$), including chiral spinors of $D_{2k+1}$, fundamental representations of $A_{r \ge 2}$ and $E_6$, and representations carrying a non-zero $\mathfrak{u}(1)$ charge.
 
 #### Parameters
 
-- **`algebra`** (`str | RootSpace | Representation | HighestWeight`): Lie algebra identifier, [`RootSpace`](#mqtools.RootSpace), [`Representation`](#mqtools.Representation), or bound [`HighestWeight`](#mqtools.HighestWeight).
-- **`highest_weight`** (`Any`, default `None`): Highest weight or representation specification when `algebra` is a string or `RootSpace`.
+- **`algebra`** (`str | RootSpace | Representation | HighestWeight`): Lie algebra label, [`RootSpace`](#mqtools.RootSpace), [`Representation`](#mqtools.Representation), or bound [`HighestWeight`](#mqtools.HighestWeight).
+- **`highest_weight`** (`Any`, default `None`): Highest weight or representation input when `algebra` is a string or `RootSpace`.
 - **`slansky`** (`bool | None`, default `None`): Interpret Dynkin coordinates in Slansky numbering when `True`; inherits `.slansky` from bound inputs when `None`.
 
 #### Returns
@@ -1392,18 +1392,18 @@ mqtools.frobenius_schur_indicator(
 ) -> int
 ```
 
-Computes the Frobenius--Schur indicator $\mathrm{FS}(\Lambda) \in \{+1, 0, -1\}$ distinguishing orthogonal (`+1`), complex (`0`), and symplectic/pseudoreal (`-1`) irreducible representations via
+`frobenius_schur_indicator` computes the Frobenius--Schur indicator $\mathrm{FS}(\Lambda) \in \{+1, 0, -1\}$, which distinguishes orthogonal (`+1`), complex (`0`), and symplectic or pseudoreal (`-1`) irreducible representations according to
 
 $$
 \mathrm{FS}(\Lambda) = \begin{cases} 0 & \text{if } \bar{\Lambda} \neq \Lambda \, , \\ (-1)^{\langle \Lambda, 2\rho^\vee \rangle} & \text{if } \bar{\Lambda} = \Lambda \, , \end{cases}
 $$
 
-and multiplying factor indicators over tensor products on semisimple Lie algebras.
+and multiplies the factor indicators over tensor products on semisimple Lie algebras.
 
 #### Parameters
 
-- **`algebra`** (`str | RootSpace | Representation | HighestWeight`): Lie algebra identifier, [`RootSpace`](#mqtools.RootSpace), [`Representation`](#mqtools.Representation), or bound [`HighestWeight`](#mqtools.HighestWeight).
-- **`highest_weight`** (`Any`, default `None`): Highest weight or representation specification when `algebra` is a string or `RootSpace`.
+- **`algebra`** (`str | RootSpace | Representation | HighestWeight`): Lie algebra label, [`RootSpace`](#mqtools.RootSpace), [`Representation`](#mqtools.Representation), or bound [`HighestWeight`](#mqtools.HighestWeight).
+- **`highest_weight`** (`Any`, default `None`): Highest weight or representation input when `algebra` is a string or `RootSpace`.
 - **`slansky`** (`bool | None`, default `None`): Interpret Dynkin coordinates in Slansky numbering when `True`; inherits `.slansky` from bound inputs when `None`.
 
 #### Returns
@@ -1439,13 +1439,13 @@ mqtools.decompose_product(
 ) -> RepSum
 ```
 
-Evaluates the Clebsch--Gordan tensor product decomposition $V(\Lambda_1) \otimes V(\Lambda_2) = \bigoplus_\mu N_{\Lambda_1 \Lambda_2}^\mu V(\mu)$ via the Brauer--Klimyk formula by reflecting $\Omega(\Lambda_1) + \Lambda_2 + \rho$ into the dominant Weyl chamber with signed reflection parities.
+`decompose_product` computes the Clebsch--Gordan tensor product decomposition $V(\Lambda_1) \otimes V(\Lambda_2) = \bigoplus_\mu N_{\Lambda_1 \Lambda_2}^\mu V(\mu)$ using the Brauer--Klimyk formula, reflecting $\Omega(\Lambda_1) + \Lambda_2 + \rho$ into the dominant Weyl chamber with signed reflection parities.
 
 #### Parameters
 
-- **`algebra_or_irrep1`** (`Any`): First [`Representation`](#mqtools.Representation) / [`RepSum`](#mqtools.RepSum) (in 2-argument calls) or Lie algebra identifier / [`RootSpace`](#mqtools.RootSpace) (in 3-argument calls).
-- **`irrep2_or_spec1`** (`Any`): Second representation/sum (in 2-argument calls) or first representation specification (in 3-argument calls).
-- **`spec2_or_slansky`** (`Any`, default `None`): Second representation specification (in 3-argument calls) or boolean `slansky` flag (in 2-argument calls).
+- **`algebra_or_irrep1`** (`Any`): First [`Representation`](#mqtools.Representation) or [`RepSum`](#mqtools.RepSum) (in two-argument calls), or Lie algebra label / [`RootSpace`](#mqtools.RootSpace) (in three-argument calls).
+- **`irrep2_or_spec1`** (`Any`): Second representation or sum (in two-argument calls), or first representation input (in three-argument calls).
+- **`spec2_or_slansky`** (`Any`, default `None`): Second representation input (in three-argument calls), or boolean `slansky` flag (in two-argument calls).
 - **`slansky`** (`bool | None`, default `None`): Format returned [`RepSum`](#mqtools.RepSum) keys in Slansky ordering when `True`; inherits `.slansky` from bound operands when `None`.
 
 #### Returns
@@ -1475,7 +1475,7 @@ print(dec.dim, dec.by_name)
 class mqtools.BranchingEngine()
 ```
 
-Catalog and weight-projection engine for maximal regular Borel--de Siebenthal subalgebras (constructed via extended Dynkin node deletion and diagram folding) and maximal Dynkin special ($S$) subalgebras on classical and exceptional Lie algebras.
+`BranchingEngine` tabulates maximal regular Borel--de Siebenthal subalgebras (constructed by extended Dynkin node deletion and diagram folding) together with maximal Dynkin special ($S$) subalgebras on classical and exceptional Lie algebras, and builds their weight-projection matrices.
 
 #### Key Static & Class Methods
 
@@ -1507,7 +1507,7 @@ mqtools.get_subalgebras(
 ) -> list
 ```
 
-Returns all cataloged maximal subalgebras $\mathfrak{h} \subset \mathfrak{g}$ of a simple or composite Lie algebra `algebra`, filtered by embedding class when `include_types` is provided.
+`get_subalgebras` returns all maximal subalgebras $\mathfrak{h} \subset \mathfrak{g}$ of a simple or composite Lie algebra `algebra`, restricted to the requested embedding classes when `include_types` is given.
 
 #### Parameters
 
@@ -1548,7 +1548,7 @@ mqtools.projection_matrix(
 ) -> numpy.ndarray | list[numpy.ndarray]
 ```
 
-Computes the $r_{\mathfrak{h}} \times r_{\mathfrak{g}}$ integer weight-projection matrix $P : P(\mathfrak{g}) \to P(\mathfrak{h})$ mapping Dynkin weights via $\mu_{\mathfrak{h}} = P \mu_{\mathfrak{g}}$, chaining multi-step embeddings by breadth-first search when $\mathfrak{h} \subset \mathfrak{g}$ is non-maximal.
+`projection_matrix` computes the $r_{\mathfrak{h}} \times r_{\mathfrak{g}}$ integer weight-projection matrix $P : P(\mathfrak{g}) \to P(\mathfrak{h})$ mapping Dynkin weights as $\mu_{\mathfrak{h}} = P \mu_{\mathfrak{g}}$, chaining multi-step embeddings by breadth-first search whenever $\mathfrak{h} \subset \mathfrak{g}$ is not maximal.
 
 #### Parameters
 
@@ -1592,17 +1592,17 @@ mqtools.decompose_irrep(
 ) -> RepSum
 ```
 
-Evaluates the branching rule $\left. V(\Lambda) \right|_{\mathfrak{h}} = \bigoplus_{\mu} b_{\Lambda}^{\mu} V_{\mathfrak{h}}(\mu)$ of an irreducible representation or [`RepSum`](#mqtools.RepSum) of `source_algebra` into `target_algebra` by projecting the weight system through $P$ and peeling dominant subalgebra characters.
+`decompose_irrep` computes the branching rule $\left. V(\Lambda) \right|_{\mathfrak{h}} = \bigoplus_{\mu} b_{\Lambda}^{\mu} V_{\mathfrak{h}}(\mu)$ of an irreducible representation or [`RepSum`](#mqtools.RepSum) of `source_algebra` into `target_algebra` by projecting the weight system with $P$ and subtracting dominant subalgebra characters.
 
 #### Parameters
 
 - **`source_algebra`** (`str | RootSpace | Representation | RepSum`): Parent Lie algebra, [`RootSpace`](#mqtools.RootSpace), [`Representation`](#mqtools.Representation), bound [`HighestWeight`](#mqtools.HighestWeight), or [`RepSum`](#mqtools.RepSum).
 - **`target_algebra`** (`str | RootSpace`): Target subalgebra $\mathfrak{h}$ or `RootSpace`.
-- **`highest_weight`** (`tuple | list | str | int | RepSum | None`, default `None`): Parent representation specification (optional when `source_algebra` already carries a representation).
+- **`highest_weight`** (`tuple | list | str | int | RepSum | None`, default `None`): Parent representation input (optional when `source_algebra` already carries a representation).
 - **`slansky`** (`bool | None`, default `None`): Interpret input and format output Dynkin labels in Slansky ordering when `True` (inheriting from bound inputs when `None`).
-- **`embedding_type`** (`str | None`, default `None`): Optional embedding filter (`"R"`, `"S"`, `"D"`).
+- **`embedding_type`** (`str | None`, default `None`): Embedding class restriction (`"R"`, `"S"`, `"D"`), or `None`.
 - **`embedding_index`** (`int`, default `0`): Zero-based index among distinct embeddings $\mathfrak{h} \hookrightarrow \mathfrak{g}$.
-- **`rule_index`** (`int | None`, default `None`): Alias overriding `embedding_index` when supplied.
+- **`rule_index`** (`int | None`, default `None`): Alias replacing `embedding_index` when given.
 
 #### Returns
 
@@ -1634,14 +1634,14 @@ mqtools.decompose_irrep_by_projection(
 ) -> RepSum
 ```
 
-Branches an irreducible [`Representation`](#mqtools.Representation) onto `target_root_space` using a custom $r_{\mathfrak{h}} \times r_{\mathfrak{g}}$ integer weight-projection matrix `projection_matrix`.
+`decompose_irrep_by_projection` branches an irreducible [`Representation`](#mqtools.Representation) onto `target_root_space` using a given $r_{\mathfrak{h}} \times r_{\mathfrak{g}}$ integer weight-projection matrix `projection_matrix`.
 
 #### Parameters
 
 - **`irrep`** (`Representation`): Parent irreducible [`Representation`](#mqtools.Representation) $V(\Lambda)$.
 - **`target_root_space`** (`RootSpace`): Target subalgebra [`RootSpace`](#mqtools.RootSpace) $\mathfrak{h}$.
 - **`projection_matrix`** (`numpy.ndarray`): Integer matrix $P$ of shape `(target_root_space.rank, irrep.root_space.rank)`.
-- **`slansky`** (`bool | None`, default `None`): Evaluate and format Dynkin coordinates in Slansky ordering when `True` (inheriting from `irrep` or `target_root_space` when `None`).
+- **`slansky`** (`bool | None`, default `None`): Compute and format Dynkin coordinates in Slansky ordering when `True` (inheriting from `irrep` or `target_root_space` when `None`).
 
 #### Returns
 
@@ -1678,11 +1678,11 @@ class mqtools.AlgebraMatch(
 )
 ```
 
-Dictionary subclass returned by [`identify_algebra`](#mqtools.identify_algebra) and [`SeriesResult.identify_algebra`](series_result.md#mqtools.SeriesResult), storing the identified global symmetry Lie algebra, monomial fugacity isomorphism, and bound [`SeriesResult`](series_result.md#mqtools.SeriesResult) character pipelines.
+`AlgebraMatch` is a dictionary subclass returned by [`identify_algebra`](#mqtools.identify_algebra) and [`SeriesResult.identify_algebra`](series_result.md#mqtools.SeriesResult). It stores the identified global symmetry Lie algebra, the monomial fugacity map, and the parent [`SeriesResult`](series_result.md#mqtools.SeriesResult) used for character decompositions and HWG computations.
 
 #### Parameters
 
-- **`data`** (`dict`): Match dictionary containing `"algebra"`, `"mapping"`, `"depth"`, and optional branching or $\mathbb{Z}_2$-involution metadata.
+- **`data`** (`dict`): Match dictionary containing `"algebra"`, `"mapping"`, `"depth"`, and any branching or $\mathbb{Z}_2$-involution entries.
 - **`source_fugacities`** (`list | None`, default `None`): Original quiver or flavor fugacity symbols.
 - **`target_fugacities`** (`list | None`, default `None`): Target fundamental-weight fugacity symbols.
 - **`series`** (`SeriesResult | None`, default `None`): Bound parent [`SeriesResult`](series_result.md#mqtools.SeriesResult) used by `.rewrite()`, `.decompose()`, and `.to_hwg()`.
@@ -1691,10 +1691,10 @@ Dictionary subclass returned by [`identify_algebra`](#mqtools.identify_algebra) 
 
 - **`.algebra`** (`str`), **`.manifest_algebra`** (`str`), **`.subalgebra`** (`str | None`), **`.depth`** (`int`): Parent global Lie algebra $\mathfrak{g}$, manifest refined subalgebra carried by the active fugacities (differing from `.algebra` on Depth `3`/`4` branchings and $\mathbb{Z}_2$-graded matches), branched subalgebra, and search depth (`1` to `4`).
 - **`.source_fugacities`** (`list`), **`.target_fugacities`** (`list`): Ordered source and target fugacity symbols.
-- **`.mapping`** / **`.forward_map`** (`dict`), **`.inverse_map`** (`dict`), and **`.specialization_map`** (`dict`): Forward substitution map from source fugacities to fundamental-weight fugacities (empty on non-invertible partial unrefinements and $\mathbb{Z}_2$-graded orthosymplectic matches) and its target-to-source inverse/specialization map.
+- **`.mapping`** / **`.forward_map`** (`dict`), **`.inverse_map`** (`dict`), and **`.specialization_map`** (`dict`): Forward substitution map from source fugacities to fundamental-weight fugacities (empty on non-invertible partial unrefinements and $\mathbb{Z}_2$-graded orthosymplectic matches) and its target-to-source inverse or specialization map.
 - **`.rewrite(series=None, *, slansky=False)`** (aliases **`.rewrite_series`**, **`.rewrite_in_fugacities`**) $\to$ [`SeriesResult`](series_result.md#mqtools.SeriesResult): Substitute `.mapping` into `series` (or the bound parent series), permuting target fugacities into Slansky ordering when `slansky=True` and raising `ValueError` on non-invertible partial specializations or $\mathbb{Z}_2$-graded matches.
 - **`.decompose(series=None, **kwargs)`** $\to$ [`SeriesResult`](series_result.md#mqtools.SeriesResult): Rewrite and decompose each $t^k$ coefficient into [`RepSum`](#mqtools.RepSum) characters of `.manifest_algebra` (forwarding `slansky=True` when requested).
-- **`.to_hwg(series=None, **kwargs)`** $\to$ [`SeriesResult`](series_result.md#mqtools.SeriesResult): Evaluate the Highest Weight Generating function in `.manifest_algebra` (forwarding `slansky=True` when requested).
+- **`.to_hwg(series=None, **kwargs)`** $\to$ [`SeriesResult`](series_result.md#mqtools.SeriesResult): Compute the Highest Weight Generating function in `.manifest_algebra` (forwarding `slansky=True` when requested).
 
 ```python
 import mqtools as mq
@@ -1733,23 +1733,25 @@ mqtools.identify_algebra(
 ) -> AlgebraMatch | list[AlgebraMatch] | None
 ```
 
-Identifies the global symmetry Lie algebra $\mathfrak{g}$ from a spin-1 moment-map character $\chi(\mathbf{z})$ or refined [`SeriesResult`](series_result.md#mqtools.SeriesResult) over up to four search depths (simple, semisimple, branched subalgebra, and unrefined assignment), supporting $\mathbb{Z}_2$-graded orthosymplectic decompositions $\mathfrak{g} = \mathfrak{g}_+ \oplus \mathfrak{g}_-$ when `orthosymplectic=True`. When `nodes=None`, candidate parent rank is bounded by `max_rank = max(k + 4, 8)` with `max_u1 = 4`. At `depth=3`, composite parents whose semisimple factors are pairwise distinct are skipped, and the bounded BFS traverses at most $64$ subalgebra states (`len(path) <= 5`), permitting non-diagonal (`"R"`/`"S"`) steps only on the first $2$ steps when a node has $\le 2$ semisimple factors while steps $3$--$4$ (or nodes with $> 2$ semisimple factors) apply only diagonal `"D"` contractions on repeated simple factors, pre-filtering active candidates by $n_{\text{terms}}(\chi_{\text{in}}) \le n_{\text{terms}}(\chi_{\mathfrak{h}})$. At `depth=4`, candidate parents and `depth=3` nodes within $2$ branching steps are tested on specialization pools satisfying $\lvert \text{pool} \rvert^{r_{\text{active}}} \le 2 \times 10^6$.
+`identify_algebra` determines the global symmetry Lie algebra $\mathfrak{g}$ from a spin-1 moment-map character $\chi(\mathbf{z})$ or a refined [`SeriesResult`](series_result.md#mqtools.SeriesResult) over up to four search depths (simple, semisimple, branched subalgebra, and unrefined assignment). When `orthosymplectic=True`, it also matches $\mathbb{Z}_2$-graded orthosymplectic decompositions $\mathfrak{g} = \mathfrak{g}_+ \oplus \mathfrak{g}_-$. If `nodes=None`, the candidate parent rank is bounded by `max_rank = max(k + 4, 8)` with `max_u1 = 4`.
+
+At `depth=3`, composite parents with pairwise distinct semisimple factors are skipped, and a bounded breadth-first search explores at most $64$ subalgebra states (`len(path) <= 5`) subject to $n_{\text{terms}}(\chi_{\text{in}}) \le n_{\text{terms}}(\chi_{\mathfrak{h}})$. Non-diagonal (`"R"` or `"S"`) steps are allowed only on the first $2$ steps when a state has at most $2$ semisimple factors, whereas steps $3$--$4$ (or states with more than $2$ semisimple factors) apply only diagonal `"D"` contractions on repeated simple factors. At `depth=4`, candidate parents and `depth=3` states within $2$ branching steps are tested on specialization pools satisfying $\lvert \text{pool} \rvert^{r_{\text{active}}} \le 2 \times 10^6$.
 
 #### Parameters
 
 - **`expr`** (`sympy.Expr | SeriesResult`): Spin-1 character Laurent polynomial or graded [`SeriesResult`](series_result.md#mqtools.SeriesResult).
-- **`source_fugacities`** (`Sequence | str | None`, default `None`): Source fugacity symbols (auto-detected from `expr` when `None`).
-- **`target_fugacities`** (`Sequence | str | None`, default `None`): Target fugacity symbols or string prefix (defaults to `y_1, ..., y_k`).
+- **`source_fugacities`** (`Sequence | str | None`, default `None`): Source fugacity symbols (detected from `expr` when `None`).
+- **`target_fugacities`** (`Sequence | str | None`, default `None`): Target fugacity symbols or string prefix (`y_1, ..., y_k` when `None`).
 - **`depth`** (`int`, default `3`): Maximum search depth in `{1, 2, 3, 4}`.
-- **`nodes`** (`int | Quiver | None`, default `None`): Optional node count or [`Quiver`](quiver.md#mqtools.Quiver) bounding maximal rank and $\mathfrak{u}(1)$ factors.
+- **`nodes`** (`int | Quiver | None`, default `None`): Node count or [`Quiver`](quiver.md#mqtools.Quiver) bounding maximal rank and $\mathfrak{u}(1)$ factors, or `None`.
 - **`allow_inverses`** (`bool`, default `False`): Include inverse monomials $z_i^{-1}$ in Depth `4` unrefinement pools when `True`.
 - **`return_all`** (`bool`, default `False`): Return all matching [`AlgebraMatch`](#mqtools.AlgebraMatch) candidates when `True`.
-- **`verbose`** (`bool`, default `False`): Print search diagnostics at each depth when `True`.
-- **`power`** (`int | float | None`, default `None`): Explicit $t$-exponent from which to extract the spin-1 character when `expr` is a graded series.
-- **`use_pl`** (`bool`, default `False`): Extract the spin-1 generator character from $\mathrm{PL}[\mathrm{HS}]$ to strip lower-spin free hypermultiplets when `True`.
+- **`verbose`** (`bool`, default `False`): Print search progress at each depth when `True`.
+- **`power`** (`int | float | None`, default `None`): $t$-exponent from which to extract the spin-1 character when `expr` is a graded series, or `None`.
+- **`use_pl`** (`bool`, default `False`): Extract the spin-1 generator character from $\mathrm{PL}[\mathrm{HS}]$ to remove lower-spin free hypermultiplets when `True`.
 - **`orthosymplectic`** (`bool`, default `False`): Match $\mathbb{Z}_2$-graded characters $d_+ + d_- \omega$ ($\omega^2 = 1$) over inner and outer involutions of reductive Lie algebras.
 - **`_full_series`** (`tuple | None`, default `None`): Optional `(series_expr, grading_var, adj_deg)` tuple used to orthogonalize $\mathfrak{u}(1)$ charges at higher order.
-- **`warn`** (`bool`, default `True`): Emit `MqtoolsWarning` on unvalidated Depth `4` matches when `True`.
+- **`warn`** (`bool`, default `True`): Issue `MqtoolsWarning` on Depth `4` specialization matches that have not been checked at higher order when `True`.
 
 #### Returns
 
@@ -1783,7 +1785,7 @@ mqtools.find_fugacity_mapping(
 ) -> dict | None
 ```
 
-Determines the Laurent monomial substitution $z_i \mapsto \prod_j y_j^{M_{ij}}$ mapping a character polynomial `source_expr` in `source_fugacities` onto `target_expr` in `target_fugacities` by matching simple-root exponent bases.
+`find_fugacity_mapping` determines the Laurent monomial substitution $z_i \mapsto \prod_j y_j^{M_{ij}}$ mapping a character polynomial `source_expr` in `source_fugacities` onto `target_expr` in `target_fugacities` by matching simple-root exponent bases.
 
 #### Parameters
 
@@ -1825,7 +1827,7 @@ mqtools.irrep_character(
 ) -> SeriesResult
 ```
 
-Evaluates the Weyl character polynomial of an irreducible representation $V(\Lambda)$ in fundamental-weight fugacities $\mathbf{z} = (z_1, \dots, z_r)$, defined by
+`irrep_character` computes the Weyl character polynomial of an irreducible representation $V(\Lambda)$ in fundamental-weight fugacities $\mathbf{z} = (z_1, \dots, z_r)$, defined by
 
 $$
 \chi_\Lambda^{\mathfrak{g}}(\mathbf{z}) = \sum_{\mu \in \Omega(\Lambda)} m_\Lambda(\mu) \prod_{i=1}^r z_i^{\mu_i} \, ,
@@ -1835,8 +1837,8 @@ and returns it wrapped in a [`SeriesResult`](series_result.md#mqtools.SeriesResu
 
 #### Parameters
 
-- **`algebra`** (`str | RootSpace`): Lie algebra identifier or [`RootSpace`](#mqtools.RootSpace).
-- **`highest_weight`** (`Sequence[int] | str | int`): Highest-weight Dynkin labels or representation specification.
+- **`algebra`** (`str | RootSpace`): Lie algebra label or [`RootSpace`](#mqtools.RootSpace).
+- **`highest_weight`** (`Sequence[int] | str | int`): Highest-weight Dynkin labels or representation input.
 - **`fugacities`** (`Sequence | str | None`, default `None`): Fugacity variables or prefix string (defaults to `z1, ..., zr`).
 - **`slansky`** (`bool`, default `False`): Interpret Dynkin coordinates in Slansky numbering when `True`.
 
@@ -1869,13 +1871,13 @@ mqtools.adjoint_character(
 ) -> SeriesResult
 ```
 
-Evaluates the adjoint representation character $\chi_{\mathrm{adj}}^{\mathfrak{g}}(\mathbf{z}) = \mathrm{rk}(\mathfrak{g}) + \sum_{\alpha \in \Phi(\mathfrak{g})} \mathbf{z}^\alpha$ for a simple, semisimple, or reductive Lie algebra `algebra`, partitioning `fugacities` over direct-sum factors.
+`adjoint_character` computes the adjoint representation character $\chi_{\mathrm{adj}}^{\mathfrak{g}}(\mathbf{z}) = \mathrm{rk}(\mathfrak{g}) + \sum_{\alpha \in \Phi(\mathfrak{g})} \mathbf{z}^\alpha$ for a simple, semisimple, or reductive Lie algebra `algebra`, splitting `fugacities` over direct-sum factors.
 
 #### Parameters
 
 - **`algebra`** (`str | RootSpace`): Simple, semisimple, or reductive Lie algebra string (such as `"A2"`, `"E6"`, or `"A1 + U1"`) or [`RootSpace`](#mqtools.RootSpace).
 - **`fugacities`** (`Sequence | str | None`, default `None`): Fugacity variables of length $\mathrm{rk}(\mathfrak{g})$ or string prefix.
-- **`slansky`** (`bool`, default `False`): Evaluate in Slansky Dynkin coordinates when `True`.
+- **`slansky`** (`bool`, default `False`): Compute in Slansky Dynkin coordinates when `True`.
 
 #### Returns
 
@@ -1907,18 +1909,18 @@ mqtools.make_character(
 ) -> list[SeriesResult] | SeriesResult
 ```
 
-Constructs either a list of adjoint characters for a sequence of algebra configuration strings `configs` or a linear combination $\sum_\Lambda c_\Lambda \chi_\Lambda(\mathbf{z})$ from a highest-weight multiplicity dictionary on a single Lie algebra.
+`make_character` constructs either a list of adjoint characters for a sequence of algebra strings `configs` or a linear combination $\sum_\Lambda c_\Lambda \chi_\Lambda(\mathbf{z})$ from a highest-weight multiplicity dictionary on a single Lie algebra.
 
 #### Parameters
 
 - **`configs`** (`Sequence[str] | str`): Sequence of Lie algebra strings (for batch adjoint characters) or a single Lie algebra string (when `fugacities` is a weight-multiplicity mapping).
-- **`fugacities`** (`Any`, default `None`): Fugacity specification in batch mode, or `{highest_weight: multiplicity}` dictionary in single-algebra mode.
-- **`third_arg`** (`Any`, default `None`): Fugacity specification when `fugacities` holds a weight-multiplicity dictionary.
+- **`fugacities`** (`Any`, default `None`): Fugacity variables in batch mode, or `{highest_weight: multiplicity}` dictionary in single-algebra mode.
+- **`third_arg`** (`Any`, default `None`): Fugacity variables when `fugacities` holds a weight-multiplicity dictionary.
 - **`slansky`** (`bool`, default `False`): Use Slansky root numbering when `True`.
 
 #### Returns
 
-- **`list[SeriesResult] | SeriesResult`**: Evaluated character polynomial(s).
+- **`list[SeriesResult] | SeriesResult`**: Computed character polynomial(s).
 
 ```python
 import mqtools as mq
@@ -1947,14 +1949,14 @@ mqtools.character_decomposition(
 ) -> RepSum
 ```
 
-Decomposes a Weyl-invariant Laurent polynomial `expr` into a [`RepSum`](#mqtools.RepSum) $\bigoplus_\Lambda c_\Lambda V(\Lambda)$ of `algebra` by stripping dominant highest-weight characters until the remainder vanishes.
+`character_decomposition` decomposes a Weyl-invariant Laurent polynomial `expr` into a [`RepSum`](#mqtools.RepSum) $\bigoplus_\Lambda c_\Lambda V(\Lambda)$ of `algebra` by subtracting dominant highest-weight characters until the remainder vanishes.
 
 #### Parameters
 
 - **`expr`** (`sympy.Expr | SeriesResult`): Character polynomial expanded in fundamental-weight fugacities.
-- **`fugacities`** (`Sequence | str | None`, default `None`): Fugacity variables (auto-detected from `expr` when `None`).
-- **`algebra`** (`str | RootSpace`, default `"A"`): Target Lie algebra identifier or [`RootSpace`](#mqtools.RootSpace).
-- **`max_iter`** (`int | None`, default `None`): Optional cap on highest-weight peeling steps.
+- **`fugacities`** (`Sequence | str | None`, default `None`): Fugacity variables (detected from `expr` when `None`).
+- **`algebra`** (`str | RootSpace`, default `"A"`): Target Lie algebra label or [`RootSpace`](#mqtools.RootSpace).
+- **`max_iter`** (`int | None`, default `None`): Upper bound on the number of highest-weight subtraction steps, or `None`.
 - **`slansky`** (`bool`, default `False`): Return [`RepSum`](#mqtools.RepSum) keys in Slansky numbering when `True`.
 
 #### Returns
@@ -1988,13 +1990,13 @@ mqtools.highest_weights_from(
 ) -> list[HighestWeight]
 ```
 
-Decomposes `expr` into irreducible characters of `algebra` via [`character_decomposition`](#mqtools.character_decomposition) and returns the distinct dominant [`HighestWeight`](#mqtools.HighestWeight) tuples of all irreducible summands.
+`highest_weights_from` decomposes `expr` into irreducible characters of `algebra` using [`character_decomposition`](#mqtools.character_decomposition) and returns the distinct dominant [`HighestWeight`](#mqtools.HighestWeight) tuples of all irreducible summands.
 
 #### Parameters
 
 - **`expr`** (`sympy.Expr | SeriesResult`): Character Laurent polynomial in `fugacities`.
 - **`fugacities`** (`Sequence | str | None`, default `None`): Fugacity symbols or prefix string.
-- **`algebra`** (`str | RootSpace`, default `"A"`): Target Lie algebra identifier or [`RootSpace`](#mqtools.RootSpace).
+- **`algebra`** (`str | RootSpace`, default `"A"`): Target Lie algebra label or [`RootSpace`](#mqtools.RootSpace).
 - **`slansky`** (`bool`, default `False`): Interpret and return Dynkin tuples in Slansky ordering when `True`.
 
 #### Returns
@@ -2026,7 +2028,7 @@ mqtools.monomial_coefficient(
 ) -> sp.Expr
 ```
 
-Extracts the coefficient of the target Laurent monomial $\prod_{i=1}^r z_i^{e_i}$ from a multivariate polynomial or [`SeriesResult`](series_result.md#mqtools.SeriesResult) `expr`.
+`monomial_coefficient` extracts the coefficient of the target Laurent monomial $\prod_{i=1}^r z_i^{e_i}$ from a multivariate polynomial or [`SeriesResult`](series_result.md#mqtools.SeriesResult) `expr`.
 
 #### Parameters
 
@@ -2062,7 +2064,7 @@ mqtools.star_product(
 ) -> list[sp.Expr]
 ```
 
-Evaluates the row-wise Laurent monomials $\prod_{j=1}^r z_j^{M_{ij}}$ mapping an iterable of lattice weight or root vectors `matrix` onto symbolic monomials in `fugacities`.
+`star_product` computes the row-wise Laurent monomials $\prod_{j=1}^r z_j^{M_{ij}}$ mapping an iterable of lattice weight or root vectors `matrix` to symbolic monomials in `fugacities`.
 
 #### Parameters
 
@@ -2103,7 +2105,7 @@ class mqtools.KacAutomorphism(
 )
 ```
 
-Finite-order automorphism descriptor $\sigma : \mathbb{Z}_N \to \mathrm{Aut}(\mathfrak{g})$ parameterized by non-negative integer Kac coordinates $\mathbf{s} = (s_0, s_1, \dots, s_m)$ on the affine Kac--Moody diagram $\mathfrak{g}^{(\ell)}$, whose cyclic period satisfies
+`KacAutomorphism` describes a finite-order automorphism $\sigma : \mathbb{Z}_N \to \mathrm{Aut}(\mathfrak{g})$ parametrized by non-negative integer Kac coordinates $\mathbf{s} = (s_0, s_1, \dots, s_m)$ on the affine Kac--Moody diagram $\mathfrak{g}^{(\ell)}$, whose cyclic period satisfies
 
 $$
 N = \ell \sum_{i=0}^m a_i s_i \, ,
@@ -2113,9 +2115,9 @@ with $\ell \in \{1, 2, 3\}$ and adjoint effective order $N / \gcd(s_0, \dots, s_
 
 #### Parameters
 
-- **`algebra`** (`str`): Canonical simple Cartan--Killing identifier (`"A2"`, `"D4"`, `"E6"`).
+- **`algebra`** (`str`): Standard simple Cartan--Killing label (`"A2"`, `"D4"`, `"E6"`).
 - **`order`** (`int`): Cyclic period $N = \ell \sum_{i=0}^m a_i s_i$.
-- **`effective_order`** (`int`): Exact order of the image automorphism in $\mathrm{Aut}(\mathfrak{g})$.
+- **`effective_order`** (`int`): Order of the image automorphism in $\mathrm{Aut}(\mathfrak{g})$.
 - **`twist`** (`int`): Diagram twist order $\ell \in \{1, 2, 3\}$ (`1` for inner automorphisms, `2` or `3` for outer automorphisms).
 - **`kac_labels`** (`tuple[int, ...]`): Non-negative Kac integers $(s_0, \dots, s_m)$ with $s_0$ on the affine node `0`.
 - **`slansky`** (`bool`, default `False`): Whether untwisted finite nodes follow Slansky numbering.
@@ -2124,7 +2126,7 @@ with $\ell \in \{1, 2, 3\}$ and adjoint effective order $N / \gcd(s_0, \dots, s_
 
 | Attribute / Method | Type / Signature | Description |
 | :--- | :--- | :--- |
-| `algebra` / `slansky` | `str` / `bool` | Canonical simple Cartan--Killing identifier and finite-node numbering convention |
+| `algebra` / `slansky` | `str` / `bool` | Standard simple Cartan--Killing label and finite-node numbering convention |
 | `order` / `effective_order` / `twist` | `int` | Cyclic period $N = \ell \sum_{i=0}^m a_i s_i$, adjoint order $N / \gcd(\mathbf{s})$, and twist $\ell \in \{1, 2, 3\}$ |
 | `kac_labels` | `tuple[int, ...]` | Non-negative Kac integers $(s_0, s_1, \dots, s_m)$ with $s_0$ on node `0` |
 | `active_nodes` / `zero_nodes` | `tuple[int, ...]` | Sorted extended node indices with $s_i > 0$ (`active_nodes`) and $s_i = 0$ (`zero_nodes`) |
@@ -2135,7 +2137,7 @@ with $\ell \in \{1, 2, 3\}$ and adjoint effective order $N / \gcd(s_0, \dots, s_
 | `in_bourbaki()` / `in_slansky()` | `() -> KacAutomorphism` | Equivalent `KacAutomorphism` converted to Bourbaki (`slansky=False`) or Slansky (`slansky=True`) ordering |
 | `lifting_obstruction(global_group=None, *, order=None, warn=True)` | `lifting_obstruction(...) -> LiftingObstruction` | Degree-2 Stiefel--Whitney lifting obstruction on `global_group` |
 | `plot_dynkin(**kwargs)` | `plot_dynkin(**kwargs) -> Figure \| None` | Plot the Kac-labeled affine Dynkin diagram |
-| `summary()` / `save(path, format=None, **kwargs)` | `str` / `Path` | Multi-line ASCII diagnostic summary and `.mqdb` / `.json` / `.pkl` serialization |
+| `summary()` / `save(path, format=None, **kwargs)` | `str` / `Path` | Multi-line text summary and `.mqdb` / `.json` / `.pkl` file storage |
 
 ```python
 import mqtools as mq
@@ -2164,7 +2166,7 @@ mqtools.kac_automorphism(
 ) -> KacAutomorphism
 ```
 
-Constructs a validated [`KacAutomorphism`](#mqtools.KacAutomorphism) from its Kac label tuple `kac_labels`, computing $N = \ell \sum_{i=0}^m a_i s_i$ and the adjoint effective order from the Kac marks of $\mathfrak{g}^{(\ell)}$.
+`kac_automorphism` constructs and checks a [`KacAutomorphism`](#mqtools.KacAutomorphism) from its Kac label tuple `kac_labels`, computing $N = \ell \sum_{i=0}^m a_i s_i$ and the adjoint effective order from the Kac marks of $\mathfrak{g}^{(\ell)}$.
 
 #### Parameters
 
@@ -2175,7 +2177,7 @@ Constructs a validated [`KacAutomorphism`](#mqtools.KacAutomorphism) from its Ka
 
 #### Returns
 
-- **`KacAutomorphism`**: Validated finite-order Kac automorphism instance.
+- **`KacAutomorphism`**: Finite-order Kac automorphism object.
 
 ```python
 import mqtools as mq
@@ -2208,22 +2210,22 @@ mqtools.kac_automorphisms(
 ) -> list[KacAutomorphism]
 ```
 
-Classifies finite-order automorphisms of a simple Lie algebra `algebra` of period `order` by enumerating Kac label tuples $\mathbf{s}$ on $\mathfrak{g}^{(\ell)}$ and quotienting by $\mathrm{Aut}(\mathfrak{g})$, $\mathrm{Inn}(\mathfrak{g})$, or $\mathrm{Ad}_G$-conjugacy.
+`kac_automorphisms` classifies finite-order automorphisms of a simple Lie algebra `algebra` of period `order` by enumerating Kac label tuples $\mathbf{s}$ on $\mathfrak{g}^{(\ell)}$ and taking equivalence classes under $\mathrm{Aut}(\mathfrak{g})$, $\mathrm{Inn}(\mathfrak{g})$, or $\mathrm{Ad}_G$-conjugacy.
 
 #### Parameters
 
-- **`algebra`** (`str | RootSpace`): Simple Lie algebra or twisted affine specification.
+- **`algebra`** (`str | RootSpace`): Simple Lie algebra or twisted affine string or [`RootSpace`](#mqtools.RootSpace).
 - **`order`** (`int`): Positive cyclic period $N \ge 1$.
 - **`twist`** (`int | None`, default `None`): Restrict to a single twist $\ell \in \{1, 2, 3\}$ when given.
-- **`faithful_only`** (`bool`, default `True`): Retain actions of exact order `order` in $\mathrm{Aut}(\mathfrak{g})$ ($\gcd(s_0, \dots, s_m) = 1$) for `"aut"`/`"inn"`/`"none"`, or exact order `order` in $G = \widetilde{G}/Z_{\mathrm{quot}}$ when `conjugacy` is a [`GlobalLieGroup`](#mqtools.GlobalLieGroup).
-- **`adjoint_faithful`** (`bool`, default `False`): Require $\gcd(s_0, \dots, s_m) = 1$ (exact order `order` in $G_{\mathrm{ad}}$) even when `conjugacy` is a [`GlobalLieGroup`](#mqtools.GlobalLieGroup).
+- **`faithful_only`** (`bool`, default `True`): Keep only actions whose image has order equal to `order` in $\mathrm{Aut}(\mathfrak{g})$ ($\gcd(s_0, \dots, s_m) = 1$) for `"aut"`/`"inn"`/`"none"`, or order equal to `order` in $G = \widetilde{G}/Z_{\mathrm{quot}}$ when `conjugacy` is a [`GlobalLieGroup`](#mqtools.GlobalLieGroup).
+- **`adjoint_faithful`** (`bool`, default `False`): Require $\gcd(s_0, \dots, s_m) = 1$ (so that the image has order equal to `order` in $G_{\mathrm{ad}}$) even when `conjugacy` is a [`GlobalLieGroup`](#mqtools.GlobalLieGroup).
 - **`include_outer`** (`bool`, default `True`): Include outer twists $\ell \in \{2, 3\}$ dividing `order` when `twist=None`.
-- **`conjugacy`** (`str | GlobalLieGroup`, default `"aut"`): Equivalence relation (`"aut"`, `"inn"`, `"none"`, or a [`GlobalLieGroup`](#mqtools.GlobalLieGroup) / global group string for $G$-conjugacy of $\mathbb{Z}_N \to G$; for $\ell > 1$ on $D_4$, `"inn"` classifies classes within the canonical pinned outer coset $D_4^{(2)}$).
+- **`conjugacy`** (`str | GlobalLieGroup`, default `"aut"`): Equivalence relation (`"aut"`, `"inn"`, `"none"`, or a [`GlobalLieGroup`](#mqtools.GlobalLieGroup) / global group string for $G$-conjugacy of $\mathbb{Z}_N \to G$; for $\ell > 1$ on $D_4$, `"inn"` classifies classes within the standard pinned outer coset $D_4^{(2)}$).
 - **`slansky`** (`bool | None`, default `None`): Slansky numbering convention for untwisted finite nodes.
 
 #### Returns
 
-- **`list[KacAutomorphism]`**: Canonical [`KacAutomorphism`](#mqtools.KacAutomorphism) representatives.
+- **`list[KacAutomorphism]`**: Representative [`KacAutomorphism`](#mqtools.KacAutomorphism) objects.
 
 ```python
 import mqtools as mq
@@ -2251,11 +2253,11 @@ mqtools.outer_automorphism_group(
 ) -> SymmetryGroup
 ```
 
-Returns the finite Dynkin diagram symmetry group $\mathrm{Out}(\mathfrak{g}) \cong \mathrm{Aut}(\mathfrak{g}) / \mathrm{Inn}(\mathfrak{g})$ as a [`SymmetryGroup`](core.md#mqtools.SymmetryGroup) acting on `1`-based finite simple-root indices `[1, ..., r]`.
+`outer_automorphism_group` returns the finite Dynkin diagram symmetry group $\mathrm{Out}(\mathfrak{g}) \cong \mathrm{Aut}(\mathfrak{g}) / \mathrm{Inn}(\mathfrak{g})$ as a [`SymmetryGroup`](core.md#mqtools.SymmetryGroup) acting on `1`-based finite simple-root indices `[1, ..., r]`.
 
 #### Parameters
 
-- **`algebra`** (`str | RootSpace`): Simple or semisimple Lie algebra specification.
+- **`algebra`** (`str | RootSpace`): Simple or semisimple Lie algebra label or [`RootSpace`](#mqtools.RootSpace).
 - **`allow_factor_permutations`** (`bool`, default `True`): Include permutations exchanging isomorphic simple ideals on semisimple algebras when `True`.
 - **`slansky`** (`bool | None`, default `None`): Express node permutations in Slansky numbering when `True`.
 
@@ -2291,11 +2293,11 @@ mqtools.affine_diagram_automorphisms(
 ) -> SymmetryGroup
 ```
 
-Returns the full automorphism group $\mathrm{Aut}(\widetilde{D}(\mathfrak{g}^{(\ell)}))$ of an untwisted or twisted affine Dynkin diagram (or its normal inner subgroup $\Omega(\mathfrak{g}) \cong Z(\widetilde{G})$ when `inner_only=True`) as a [`SymmetryGroup`](core.md#mqtools.SymmetryGroup) on `0`-based extended node indices.
+`affine_diagram_automorphisms` returns the full automorphism group $\mathrm{Aut}(\widetilde{D}(\mathfrak{g}^{(\ell)}))$ of an untwisted or twisted affine Dynkin diagram (or its normal inner subgroup $\Omega(\mathfrak{g}) \cong Z(\widetilde{G})$ when `inner_only=True`) as a [`SymmetryGroup`](core.md#mqtools.SymmetryGroup) on `0`-based extended node indices.
 
 #### Parameters
 
-- **`algebra`** (`str | RootSpace`): Simple or semisimple Lie algebra specification (with optional `"^(ell)"` suffix).
+- **`algebra`** (`str | RootSpace`): Simple or semisimple Lie algebra label (with optional `"^(ell)"` suffix) or [`RootSpace`](#mqtools.RootSpace).
 - **`twist`** (`int | None`, default `None`): Diagram twist $\ell \in \{1, 2, 3\}$ (defaults to `1` or inline suffix).
 - **`inner_only`** (`bool`, default `False`): Restrict to the inner diagram subgroup $\Omega(\mathfrak{g}) \cong Z(\widetilde{G})$ when `True` (requires $\ell = 1$).
 - **`allow_factor_permutations`** (`bool`, default `True`): Allow factor-exchange permutations on semisimple algebras when `True`.
@@ -2332,7 +2334,7 @@ class mqtools.AffineDiagramHomomorphism(
 )
 ```
 
-Implements Carter's canonical Chevalley-basis homomorphism $\hat{\rho} : \mathrm{Aut}(\widetilde{D}(\mathfrak{g})) \to \mathrm{Aut}(\mathfrak{g}) \subset \mathrm{GL}(\mathfrak{g})$ lifting untwisted affine diagram symmetries to exact integer matrices on the $\dim(\mathfrak{g})$-dimensional Chevalley basis and evaluating fixed-point subalgebras $\mathfrak{g}^{\hat{\rho}(H)} = \mathrm{Im}(P_H)$ via the Reynolds projector
+`AffineDiagramHomomorphism` implements Carter's Chevalley-basis homomorphism $\hat{\rho} : \mathrm{Aut}(\widetilde{D}(\mathfrak{g})) \to \mathrm{Aut}(\mathfrak{g}) \subset \mathrm{GL}(\mathfrak{g})$, lifting untwisted affine diagram symmetries to integer matrices on the $\dim(\mathfrak{g})$-dimensional Chevalley basis and computing fixed-point subalgebras $\mathfrak{g}^{\hat{\rho}(H)} = \mathrm{Im}(P_H)$ from the Reynolds projector
 
 $$
 P_H = \frac{1}{\lvert H \rvert} \sum_{h \in H} \hat{\rho}(h) \, ,
@@ -2342,7 +2344,7 @@ for arbitrary (cyclic or non-abelian) diagram subgroups $H \le \mathrm{Aut}(\wid
 
 #### Parameters
 
-- **`algebra`** (`str | RootSpace`): Simple or semisimple Lie algebra specification (`"D4"`, `"E6"`, `"A2 + A2"`).
+- **`algebra`** (`str | RootSpace`): Simple or semisimple Lie algebra string (`"D4"`, `"E6"`, `"A2 + A2"`) or [`RootSpace`](#mqtools.RootSpace).
 - **`allow_factor_permutations`** (`bool`, default `True`): Include symmetries permuting isomorphic simple factors when `True`.
 - **`slansky`** (`bool | None`, default `None`): Use Slansky node numbering when `True`.
 
@@ -2350,22 +2352,22 @@ for arbitrary (cyclic or non-abelian) diagram subgroups $H \le \mathrm{Aut}(\wid
 
 | Attribute / Method | Type / Signature | Description |
 | :--- | :--- | :--- |
-| `algebra` / `components` / `slansky` | `str` / `tuple[str, ...]` / `bool` | Canonical Lie algebra string, simple factor labels, and node-numbering convention |
+| `algebra` / `components` / `slansky` | `str` / `tuple[str, ...]` / `bool` | Standard Lie algebra string, simple factor labels, and node-numbering convention |
 | `dimension` | `int` | Total Chevalley basis dimension $\dim(\mathfrak{g})$ |
 | `nodes` / `component_node_ranges` | `tuple[int, ...]` / `tuple[tuple[int, ...], ...]` | Global `0`-based extended node domain and per-component node slices |
 | `group` / `inner_group` / `outer_group` | `SymmetryGroup` | Full affine diagram group $\mathrm{Aut}(\widetilde{D}(\mathfrak{g}))$, normal inner subgroup $\Omega(\mathfrak{g})$, and outer subgroup |
-| `align_quiver(quiver)` | `align_quiver(quiver) -> dict[int, int]` | Canonical node bijection `{quiver_node: cartan_node}` from an unframed affine [`Quiver`](quiver.md#mqtools.Quiver) |
+| `align_quiver(quiver)` | `align_quiver(quiver) -> dict[int, int]` | Node bijection `{quiver_node: cartan_node}` from an unframed affine [`Quiver`](quiver.md#mqtools.Quiver) |
 | `from_quiver_symmetry(quiver, subgroup)` | `from_quiver_symmetry(...) -> SymmetryGroup` | Translate a quiver-indexed symmetry element or subgroup onto `self.nodes` |
 | `is_inner(elem_or_subgroup, *, quiver=None)` | `is_inner(...) -> bool` | Test whether an element or subgroup lifts into $\mathrm{Inn}(\mathfrak{g})$ ($\Omega(\mathfrak{g})$) |
 | `outer_order(elem, *, quiver=None)` | `outer_order(...) -> int` | Order of $[\hat{\rho}(\text{elem})]$ in $\mathrm{Out}(\mathfrak{g}) = \mathrm{Aut}(\mathfrak{g}) / \mathrm{Inn}(\mathfrak{g})$ |
-| `matrix(elem, *, quiver=None)` | `matrix(...) -> numpy.ndarray` | Exact $\dim(\mathfrak{g}) \times \dim(\mathfrak{g})$ integer Chevalley matrix $\hat{\rho}(\text{elem})$ |
+| `matrix(elem, *, quiver=None)` | `matrix(...) -> numpy.ndarray` | Integer $\dim(\mathfrak{g}) \times \dim(\mathfrak{g})$ Chevalley matrix $\hat{\rho}(\text{elem})$ |
 | `projector(subgroup, *, quiver=None)` | `projector(...) -> numpy.ndarray` | Idempotent Reynolds projector $P_H$ onto $\mathfrak{g}^{\hat{\rho}(H)}$ |
-| `fixed_point_subalgebra(subgroup, *, quiver=None)` | `fixed_point_subalgebra(...) -> str` | Canonical Cartan--Killing string of the reductive fixed-point subalgebra $\mathfrak{g}^{\hat{\rho}(H)}$ |
+| `fixed_point_subalgebra(subgroup, *, quiver=None)` | `fixed_point_subalgebra(...) -> str` | Standard Cartan--Killing string of the reductive fixed-point subalgebra $\mathfrak{g}^{\hat{\rho}(H)}$ |
 | `conjugacy_classes_of_subgroups()` | `() -> list[SymmetryGroup]` | Representatives of all $\mathrm{Aut}(\widetilde{D}(\mathfrak{g}))$-conjugacy classes of subgroups |
 | `subgroups_summary(*, up_to_conjugacy=True)` | `subgroups_summary(...) -> list[dict[str, Any]]` | Tabulate fixed-point subalgebras over subgroup conjugacy classes (or all subgroups) |
 | `to_kac_automorphism(elem, *, conjugacy="aut", quiver=None)` | `to_kac_automorphism(...) -> KacAutomorphism` | Convert a simple diagram element into [`KacAutomorphism`](#mqtools.KacAutomorphism) coordinates |
-| `lifting_obstruction(subgroup, global_group=None, *, quiver=None, warn=True)` | `lifting_obstruction(...) -> LiftingObstruction` | Evaluate the Stiefel--Whitney [`LiftingObstruction`](#mqtools.LiftingObstruction) of `subgroup` |
-| `summary()` / `save(path, format=None, **kwargs)` | `str` / `Path` | Multi-line ASCII diagnostic summary and `.mqdb` / `.json` / `.pkl` serialization |
+| `lifting_obstruction(subgroup, global_group=None, *, quiver=None, warn=True)` | `lifting_obstruction(...) -> LiftingObstruction` | Compute the Stiefel--Whitney [`LiftingObstruction`](#mqtools.LiftingObstruction) of `subgroup` |
+| `summary()` / `save(path, format=None, **kwargs)` | `str` / `Path` | Multi-line text summary and `.mqdb` / `.json` / `.pkl` file storage |
 
 ```python
 import mqtools as mq
@@ -2395,17 +2397,17 @@ mqtools.canonical_automorphism_lift(
 ) -> AffineDiagramHomomorphism
 ```
 
-Factory constructing Carter's canonical Chevalley-basis lift [`AffineDiagramHomomorphism`](#mqtools.AffineDiagramHomomorphism) $\hat{\rho} : \mathrm{Aut}(\widetilde{D}(\mathfrak{g})) \to \mathrm{Aut}(\mathfrak{g})$ for a simple or semisimple Lie algebra `algebra`.
+`canonical_automorphism_lift` constructs Carter's Chevalley-basis lift [`AffineDiagramHomomorphism`](#mqtools.AffineDiagramHomomorphism) $\hat{\rho} : \mathrm{Aut}(\widetilde{D}(\mathfrak{g})) \to \mathrm{Aut}(\mathfrak{g})$ for a simple or semisimple Lie algebra `algebra`.
 
 #### Parameters
 
-- **`algebra`** (`str | RootSpace`): Simple or semisimple Lie algebra specification.
+- **`algebra`** (`str | RootSpace`): Simple or semisimple Lie algebra label or [`RootSpace`](#mqtools.RootSpace).
 - **`allow_factor_permutations`** (`bool`, default `True`): Include factor-exchange diagram symmetries on semisimple algebras when `True`.
 - **`slansky`** (`bool | None`, default `None`): Use Slansky finite-node numbering when `True`.
 
 #### Returns
 
-- **`AffineDiagramHomomorphism`**: Configured Chevalley lift engine.
+- **`AffineDiagramHomomorphism`**: Chevalley lift object for `algebra`.
 
 ```python
 import mqtools as mq
@@ -2436,7 +2438,7 @@ class mqtools.LieGroupCenter(
 )
 ```
 
-Represents the finite abelian center of the compact simply connected universal cover $\widetilde{G}$ of a simple or semisimple Lie algebra $\mathfrak{g}$, computed via the integer Smith normal form $U A V = \mathrm{diag}(d_1, \dots, d_r)$ of the Cartan matrix $A$ according to
+`LieGroupCenter` represents the finite abelian center of the compact simply connected universal cover $\widetilde{G}$ of a simple or semisimple Lie algebra $\mathfrak{g}$, computed from the integer Smith normal form $U A V = \mathrm{diag}(d_1, \dots, d_r)$ of the Cartan matrix $A$ according to
 
 $$
 Z(\widetilde{G}) \cong P^\vee / Q^\vee \cong \mathbb{Z}_{d_1} \times \cdots \times \mathbb{Z}_{d_k} \, .
@@ -2444,23 +2446,23 @@ $$
 
 #### Parameters
 
-- **`algebra`** (`str | RootSpace`): Simple or semisimple Lie algebra specification (`"A3"`, `"D4"`, `"E6"`, `"A2 + A1"`).
+- **`algebra`** (`str | RootSpace`): Simple or semisimple Lie algebra string (`"A3"`, `"D4"`, `"E6"`, `"A2 + A1"`) or [`RootSpace`](#mqtools.RootSpace).
 - **`slansky`** (`bool | None`, default `None`): Fundamental coweight numbering convention.
 
 #### Key Attributes & Methods
 
 | Attribute / Method | Type / Signature | Description |
 | :--- | :--- | :--- |
-| `algebra` / `components` / `rank` / `slansky` | `str` / `tuple[str, ...]` / `int` / `bool` | Canonical semisimple algebra label, simple factor tuple, total rank, and coweight convention |
-| `root_space` | `RootSpace` | Bound [`RootSpace`](#mqtools.RootSpace) instance in `self.slansky` ordering |
+| `algebra` / `components` / `rank` / `slansky` | `str` / `tuple[str, ...]` / `int` / `bool` | Standard semisimple algebra label, simple factor tuple, total rank, and coweight convention |
+| `root_space` | `RootSpace` | Bound [`RootSpace`](#mqtools.RootSpace) object in `self.slansky` ordering |
 | `group_name` / `order` / `invariant_factors` | `str` / `int` / `tuple[int, ...]` | Isomorphism label (`"Z4"`, `"Z2 x Z2"`), group order $\lvert Z(\widetilde{G}) \rvert = \det(A)$, and Smith factors $> 1$ |
-| `elements` / `identity` / `minuscule_nodes` | `tuple[tuple[int, ...], ...]` / `tuple[int, ...]` / `tuple[int, ...]` | Canonical elements of $Z(\widetilde{G})$, neutral element, and `1`-based minuscule coweight indices |
-| `add(z1, z2)` / `scale(scalar, z)` / `element_order(z)` | `tuple[int, ...]` / `tuple[int, ...]` / `int` | Group addition, scalar multiplication $k \cdot z$, and exact multiplicative order in $Z(\widetilde{G})$ |
+| `elements` / `identity` / `minuscule_nodes` | `tuple[tuple[int, ...], ...]` / `tuple[int, ...]` / `tuple[int, ...]` | Elements of $Z(\widetilde{G})$, neutral element, and `1`-based minuscule coweight indices |
+| `add(z1, z2)` / `scale(scalar, z)` / `element_order(z)` | `tuple[int, ...]` / `tuple[int, ...]` / `int` | Group addition, scalar multiplication $k \cdot z$, and element order in $Z(\widetilde{G})$ |
 | `project_coweight(coweight)` / `coweight_representative(element)` | `tuple[int, ...]` | Project a coweight vector onto $P^\vee / Q^\vee$ or lift a central element to a minimal coweight |
 | `character_phase(weight, element, *, slansky=None)` | `character_phase(...) -> fractions.Fraction` | Fractional central character phase $\langle \Lambda, z \rangle \bmod 1 \in [0, 1)$ |
 | `generate_subgroup(generators)` / `subgroups()` | `tuple[tuple[int, ...], ...]` / `tuple[tuple[tuple[int, ...], ...], ...]` | Subgroup generated by `generators` and complete lattice of closed subgroups $Z_{\mathrm{quot}} \subseteq Z(\widetilde{G})$ |
 | `in_bourbaki()` / `in_slansky()` | `() -> LieGroupCenter` | Equivalent `LieGroupCenter` converted to Bourbaki (`slansky=False`) or Slansky (`slansky=True`) ordering |
-| `summary()` / `save(path, format=None, **kwargs)` | `str` / `Path` | Multi-line ASCII diagnostic summary and `.mqdb` / `.json` / `.pkl` serialization |
+| `summary()` / `save(path, format=None, **kwargs)` | `str` / `Path` | Multi-line text summary and `.mqdb` / `.json` / `.pkl` file storage |
 
 ```python
 import mqtools as mq
@@ -2487,16 +2489,16 @@ mqtools.center_of(
 ) -> LieGroupCenter
 ```
 
-Constructs and returns the universal-cover center [`LieGroupCenter`](#mqtools.LieGroupCenter) $Z(\widetilde{G}) \cong P^\vee / Q^\vee$ for a simple or semisimple Lie algebra `algebra`.
+`center_of` constructs and returns the universal-cover center [`LieGroupCenter`](#mqtools.LieGroupCenter) $Z(\widetilde{G}) \cong P^\vee / Q^\vee$ of a simple or semisimple Lie algebra `algebra`.
 
 #### Parameters
 
-- **`algebra`** (`str | RootSpace`): Simple or semisimple Lie algebra specification.
+- **`algebra`** (`str | RootSpace`): Simple or semisimple Lie algebra label or [`RootSpace`](#mqtools.RootSpace).
 - **`slansky`** (`bool | None`, default `None`): Fundamental coweight numbering convention.
 
 #### Returns
 
-- **`LieGroupCenter`**: Smith-normal-form center lattice container.
+- **`LieGroupCenter`**: Smith-normal-form center lattice object.
 
 ```python
 import mqtools as mq
@@ -2529,7 +2531,7 @@ class mqtools.GlobalLieGroup(
 )
 ```
 
-Compact connected semisimple Lie group $G = \widetilde{G} / Z_{\mathrm{quot}}$ with fundamental group $\pi_1(G) \cong Z_{\mathrm{quot}} \subseteq Z(\widetilde{G})$ and center $Z(G) \cong Z(\widetilde{G}) / Z_{\mathrm{quot}}$, where an irreducible representation $V(\Lambda)$ of $\mathfrak{g}$ descends to a single-valued representation of $G$ if and only if
+`GlobalLieGroup` represents a compact connected semisimple Lie group $G = \widetilde{G} / Z_{\mathrm{quot}}$ with fundamental group $\pi_1(G) \cong Z_{\mathrm{quot}} \subseteq Z(\widetilde{G})$ and center $Z(G) \cong Z(\widetilde{G}) / Z_{\mathrm{quot}}$. An irreducible representation $V(\Lambda)$ of $\mathfrak{g}$ descends to a single-valued representation of $G$ if and only if
 
 $$
 \langle \Lambda, z \rangle \equiv 0 \pmod{1} \qquad \forall\, z \in Z_{\mathrm{quot}} \, .
@@ -2539,7 +2541,7 @@ $$
 
 - **`algebra_or_name`** (`str | RootSpace | GlobalLieGroup`): Physics global group name (`"SO(8)"`, `"Ss(8)"`, `"PSU(3)"`, `"E6/Z3"`, `"(SU(6) x SU(4))/Z2"`), Cartan algebra string, [`RootSpace`](#mqtools.RootSpace), or `GlobalLieGroup`.
 - **`quotient`** (`Iterable[Sequence[int]] | str | None`, default `None`): Central subgroup generators in $Z(\widetilde{G})$ or mode string (`"simply_connected"`, `"adjoint"`).
-- **`name`** (`str | None`, default `None`): Optional custom display label override.
+- **`name`** (`str | None`, default `None`): Display label string, or `None` for the standard group name.
 - **`slansky`** (`bool | None`, default `None`): Fundamental coweight numbering convention.
 
 #### Key Attributes & Methods
@@ -2547,17 +2549,17 @@ $$
 | Attribute / Method | Type / Signature | Description |
 | :--- | :--- | :--- |
 | `standard_name` / `name` | `str` | Standard physics Lie group label (`"Spin(8)"`, `"SO(8)"`, `"Ss(8)"`, `"PSO(8)"`) |
-| `algebra` / `components` / `rank` / `slansky` | `str` / `tuple[str, ...]` / `int` / `bool` | Canonical Lie algebra string, simple factor labels, Cartan rank, and coweight convention |
+| `algebra` / `components` / `rank` / `slansky` | `str` / `tuple[str, ...]` / `int` / `bool` | Standard Lie algebra string, simple factor labels, Cartan rank, and coweight convention |
 | `universal_cover_center` / `quotient_subgroup` | `LieGroupCenter` / `tuple[tuple[int, ...], ...]` | Universal-cover center [`LieGroupCenter`](#mqtools.LieGroupCenter) $Z(\widetilde{G})$ and central quotient $Z_{\mathrm{quot}} \subseteq Z(\widetilde{G})$ |
 | `fundamental_group` / `fundamental_group_name` / `fundamental_group_order` | `tuple[int, ...]` / `str` / `int` | Smith invariant factors, label, and order of $\pi_1(G) \cong Z_{\mathrm{quot}}$ |
 | `center_invariant_factors` / `center_name` / `center_order` | `tuple[int, ...]` / `str` / `int` | Smith invariant factors, label, and order of $Z(G) \cong Z(\widetilde{G}) / Z_{\mathrm{quot}}$ |
 | `is_simply_connected` / `is_adjoint` | `bool` | Whether $\pi_1(G) = 1$ (`is_simply_connected`) or $Z(G) = 1$ (`is_adjoint`) |
 | `is_isomorphic_to(other)` | `is_isomorphic_to(other) -> bool` | Abstract compact Lie-group isomorphism test modulo $\mathrm{Out}(\mathfrak{g})$ and low-rank coincidences |
-| `admits_representation(rep, *, slansky=None)` / `allows_representation(rep, *, slansky=None)` | `admits_representation(...) -> bool` | Test whether `rep` (`Representation`, `HighestWeight`, `RepSum`, or spec) is trivial on $Z_{\mathrm{quot}}$ |
+| `admits_representation(rep, *, slansky=None)` / `allows_representation(rep, *, slansky=None)` | `admits_representation(...) -> bool` | Test whether `rep` (`Representation`, `HighestWeight`, `RepSum`, or label) is trivial on $Z_{\mathrm{quot}}$ |
 | `torsion_homomorphisms(order, *, faithful_only=True, adjoint_faithful=False, slansky=None)` | `torsion_homomorphisms(...) -> list[KacAutomorphism]` | Classify $G$-conjugacy classes of inner homomorphisms $\mathbb{Z}_{\text{order}} \to G$ |
-| `lifting_obstruction(morphism, *, order=None, slansky=None, quiver=None, warn=True)` | `lifting_obstruction(...) -> LiftingObstruction` | Evaluate the degree-2 Stiefel--Whitney [`LiftingObstruction`](#mqtools.LiftingObstruction) into `self` |
+| `lifting_obstruction(morphism, *, order=None, slansky=None, quiver=None, warn=True)` | `lifting_obstruction(...) -> LiftingObstruction` | Compute the degree-2 Stiefel--Whitney [`LiftingObstruction`](#mqtools.LiftingObstruction) into `self` |
 | `in_bourbaki()` / `in_slansky()` | `() -> GlobalLieGroup` | Equivalent `GlobalLieGroup` converted to Bourbaki (`slansky=False`) or Slansky (`slansky=True`) ordering |
-| `summary()` / `save(path, format=None, **kwargs)` | `str` / `Path` | Multi-line ASCII diagnostic summary and `.mqdb` / `.json` / `.pkl` serialization |
+| `summary()` / `save(path, format=None, **kwargs)` | `str` / `Path` | Multi-line text summary and `.mqdb` / `.json` / `.pkl` file storage |
 
 ```python
 import mqtools as mq
@@ -2587,18 +2589,18 @@ mqtools.lie_group(
 ) -> GlobalLieGroup
 ```
 
-Factory constructing a compact connected [`GlobalLieGroup`](#mqtools.GlobalLieGroup) $G = \widetilde{G} / Z_{\mathrm{quot}}$ from standard physics group notation (including diagonal semisimple quotients) or an explicit `(algebra, quotient)` pair.
+`lie_group` constructs a compact connected [`GlobalLieGroup`](#mqtools.GlobalLieGroup) $G = \widetilde{G} / Z_{\mathrm{quot}}$ from standard physics group notation (including diagonal semisimple quotients) or an `(algebra, quotient)` pair.
 
 #### Parameters
 
-- **`algebra_or_name`** (`str | RootSpace | GlobalLieGroup`): Global group label, Lie algebra identifier, [`RootSpace`](#mqtools.RootSpace), or `GlobalLieGroup`.
+- **`algebra_or_name`** (`str | RootSpace | GlobalLieGroup`): Global group label, Lie algebra label, [`RootSpace`](#mqtools.RootSpace), or `GlobalLieGroup`.
 - **`quotient`** (`Iterable[Sequence[int]] | str | None`, default `None`): Central quotient generators or `"simply_connected"` / `"adjoint"`.
-- **`name`** (`str | None`, default `None`): Optional custom group name.
+- **`name`** (`str | None`, default `None`): Display label for the group, or `None`.
 - **`slansky`** (`bool | None`, default `None`): Fundamental coweight numbering convention.
 
 #### Returns
 
-- **`GlobalLieGroup`**: Configured compact connected Lie group.
+- **`GlobalLieGroup`**: Compact connected Lie group object.
 
 ```python
 import mqtools as mq
@@ -2628,12 +2630,12 @@ mqtools.global_forms(
 ) -> list[GlobalLieGroup]
 ```
 
-Enumerates all connected compact global Lie groups $G = \widetilde{G} / Z_{\mathrm{quot}}$ sharing Lie algebra `algebra`, ordered from simply connected ($Z_{\mathrm{quot}} = 1$) to adjoint ($Z_{\mathrm{quot}} = Z(\widetilde{G})$).
+`global_forms` enumerates all connected compact global Lie groups $G = \widetilde{G} / Z_{\mathrm{quot}}$ sharing Lie algebra `algebra`, ordered from simply connected ($Z_{\mathrm{quot}} = 1$) to adjoint ($Z_{\mathrm{quot}} = Z(\widetilde{G})$).
 
 #### Parameters
 
-- **`algebra`** (`str | RootSpace`): Simple or semisimple Lie algebra specification.
-- **`up_to_isomorphism`** (`bool`, default `False`): When `True`, retains one representative per abstract compact Lie-group isomorphism class under $\mathrm{Out}(\mathfrak{g})$ (collapsing $\mathrm{SO}(8)$, $\mathrm{Ss}(8)$, and $\mathrm{Sc}(8)$ under $S_3$ triality).
+- **`algebra`** (`str | RootSpace`): Simple or semisimple Lie algebra label or [`RootSpace`](#mqtools.RootSpace).
+- **`up_to_isomorphism`** (`bool`, default `False`): When `True`, keeps one representative per abstract compact Lie-group isomorphism class under $\mathrm{Out}(\mathfrak{g})$ (collapsing $\mathrm{SO}(8)$, $\mathrm{Ss}(8)$, and $\mathrm{Sc}(8)$ under $S_3$ triality).
 - **`slansky`** (`bool | None`, default `None`): Fundamental coweight numbering convention.
 
 #### Returns
@@ -2669,11 +2671,11 @@ mqtools.simply_connected_group(
 ) -> GlobalLieGroup
 ```
 
-Returns the compact simply connected universal cover $\widetilde{G}$ ($\pi_1(\widetilde{G}) = 1$) associated with a simple or semisimple Lie algebra `algebra`.
+`simply_connected_group` returns the compact simply connected universal cover $\widetilde{G}$ ($\pi_1(\widetilde{G}) = 1$) associated with a simple or semisimple Lie algebra `algebra`.
 
 #### Parameters
 
-- **`algebra`** (`str | RootSpace`): Simple or semisimple Lie algebra specification.
+- **`algebra`** (`str | RootSpace`): Simple or semisimple Lie algebra label or [`RootSpace`](#mqtools.RootSpace).
 - **`slansky`** (`bool | None`, default `None`): Fundamental coweight numbering convention.
 
 #### Returns
@@ -2705,11 +2707,11 @@ mqtools.adjoint_group(
 ) -> GlobalLieGroup
 ```
 
-Returns the centerless adjoint Lie group $G_{\mathrm{ad}} = \widetilde{G} / Z(\widetilde{G})$ ($Z(G_{\mathrm{ad}}) = 1$, $\pi_1(G_{\mathrm{ad}}) \cong Z(\widetilde{G})$) associated with `algebra`.
+`adjoint_group` returns the centerless adjoint Lie group $G_{\mathrm{ad}} = \widetilde{G} / Z(\widetilde{G})$ ($Z(G_{\mathrm{ad}}) = 1$, $\pi_1(G_{\mathrm{ad}}) \cong Z(\widetilde{G})$) associated with `algebra`.
 
 #### Parameters
 
-- **`algebra`** (`str | RootSpace`): Simple or semisimple Lie algebra specification.
+- **`algebra`** (`str | RootSpace`): Simple or semisimple Lie algebra label or [`RootSpace`](#mqtools.RootSpace).
 - **`slansky`** (`bool | None`, default `None`): Fundamental coweight numbering convention.
 
 #### Returns
@@ -2750,7 +2752,7 @@ class mqtools.LiftingObstruction(
 )
 ```
 
-Cohomological obstruction record returned by [`lifting_obstruction`](#mqtools.lifting_obstruction) and [`stiefel_whitney_obstruction`](#mqtools.stiefel_whitney_obstruction), testing whether a discrete morphism $\varphi : H \to G = \widetilde{G} / Z_{\mathrm{quot}}$ lifts to $\widetilde{G}$ by evaluating the generalized second Stiefel--Whitney pullback
+`LiftingObstruction` stores the cohomological data returned by [`lifting_obstruction`](#mqtools.lifting_obstruction) and [`stiefel_whitney_obstruction`](#mqtools.stiefel_whitney_obstruction), testing whether a discrete morphism $\varphi : H \to G = \widetilde{G} / Z_{\mathrm{quot}}$ lifts to $\widetilde{G}$ through the generalized second Stiefel--Whitney pullback
 
 $$
 [\varphi^* \widetilde{w}_2] \in H^2(B\mathbb{Z}_N, Z_{\mathrm{quot}}) \cong Z_{\mathrm{quot}} / N\, Z_{\mathrm{quot}} \, .
@@ -2763,16 +2765,16 @@ $$
 - **`raw_center_element`** (`tuple[int, ...] | None`): Universal-cover defect $[c] \in Z(\widetilde{G})$ on cyclic morphisms.
 - **`lands_in_group`** (`bool`): `True` if $[c] \in Z_{\mathrm{quot}}$ so that $\varphi$ closes to the identity inside $G$.
 - **`cohomology_group_factors`** (`tuple[int, ...]`) and **`cohomology_group_name`** (`str`): Smith invariant factors and group label of $H^2(B\mathbb{Z}_N, Z_{\mathrm{quot}})$.
-- **`obstruction_class`** (`tuple[int, ...] | None`): Canonical cohomology class $[\varphi^* \widetilde{w}_2] \in \prod_q \mathbb{Z}_{f_q}$ on cyclic morphisms with `lands_in_group=True`, or `None` when `lands_in_group=False` or $H_{\mathrm{inn}}$ is non-cyclic (in which case element-wise cyclic pullbacks are recorded in `cyclic_obstructions`).
+- **`obstruction_class`** (`tuple[int, ...] | None`): Cohomology class $[\varphi^* \widetilde{w}_2] \in \prod_q \mathbb{Z}_{f_q}$ on cyclic morphisms with `lands_in_group=True`, or `None` when `lands_in_group=False` or $H_{\mathrm{inn}}$ is non-cyclic (in which case element-wise cyclic pullbacks are recorded in `cyclic_obstructions`).
 - **`lifts_to_simply_connected`** (`bool`) and **`is_anomaly_free`** (`bool | None`): `True` when `lands_in_group=True` and every cyclic pullback vanishes, `False` when non-zero, or `None` for `is_anomaly_free` when `lands_in_group=False`.
-- **`inner_subgroup_order`** (`int`, default `1`), **`outer_quotient_order`** (`int`, default `1`), **`cyclic_obstructions`** (`tuple[LiftingObstruction, ...]`, default `()`): Subgroup decomposition metadata on affine diagram symmetries.
+- **`inner_subgroup_order`** (`int`, default `1`), **`outer_quotient_order`** (`int`, default `1`), **`cyclic_obstructions`** (`tuple[LiftingObstruction, ...]`, default `()`): Subgroup decomposition data on affine diagram symmetries.
 
 #### Key Properties & Methods
 
 - **`.has_cohomological_obstruction`** (`bool`): `True` if `lands_in_group=True` and `lifts_to_simply_connected=False`, otherwise `False`.
 - **`.is_anomalous`** (`bool | None`): `not is_anomaly_free` (`bool`) when `lands_in_group=True`, or `None` when `lands_in_group=False`.
-- **`.obstruction_order`** (`int | None`): `1` when `lifts_to_simply_connected=True`, exact cohomological order $\ge 2$ when `lands_in_group=True` and anomalous, or `None` when `lands_in_group=False`.
-- **`.summary()`** $\to$ `str` and **`.save(path, format=None, **kwargs)`** $\to$ `Path`: Multi-line ASCII diagnostic summary and `.mqdb` / `.json` / `.pkl` serialization.
+- **`.obstruction_order`** (`int | None`): `1` when `lifts_to_simply_connected=True`, cohomological order $\ge 2$ when `lands_in_group=True` and anomalous, or `None` when `lands_in_group=False`.
+- **`.summary()`** $\to$ `str` and **`.save(path, format=None, **kwargs)`** $\to$ `Path`: Multi-line text summary and `.mqdb` / `.json` / `.pkl` file storage.
 
 ```python
 import mqtools as mq
@@ -2809,20 +2811,20 @@ mqtools.lifting_obstruction(
 ) -> LiftingObstruction
 ```
 
-Evaluates the degree-2 Stiefel--Whitney / Brauer lifting obstruction $[\varphi^* \widetilde{w}_2] \in H^2(BH, \pi_1(G))$ testing whether a discrete symmetry morphism $\varphi : H \to G = \widetilde{G} / Z_{\mathrm{quot}}$ lifts to the simply connected cover $\widetilde{G}$ (following Sacchi--Sela--Zafrir and Arias-Tamargo et al.).
+`lifting_obstruction` computes the degree-2 Stiefel--Whitney (Brauer) lifting obstruction $[\varphi^* \widetilde{w}_2] \in H^2(BH, \pi_1(G))$, which tests whether a discrete symmetry morphism $\varphi : H \to G = \widetilde{G} / Z_{\mathrm{quot}}$ lifts to the simply connected cover $\widetilde{G}$ (see `arXiv:2305.08185` and `arXiv:2609.20917`).
 
 #### Parameters
 
 - **`morphism`** (`KacAutomorphism | SymmetryGroup | Sequence[Any]`): Inner [`KacAutomorphism`](#mqtools.KacAutomorphism) (or per-factor sequence), raw untwisted Kac tuple, or affine diagram [`SymmetryGroup`](core.md#mqtools.SymmetryGroup).
-- **`global_group`** (`GlobalLieGroup | str | RootSpace | None`, default `None`): Target global Lie group $G$ (resolving a `RootSpace` to its simply connected cover $\widetilde{G}$ and defaulting to `adjoint_group(algebra)` only when `None`).
-- **`order`** (`int | None`, default `None`): Optional cyclic period $N$ when scaling raw Kac tuples or cyclic diagram subgroups.
+- **`global_group`** (`GlobalLieGroup | str | RootSpace | None`, default `None`): Target global Lie group $G$ (mapping a `RootSpace` to its simply connected cover $\widetilde{G}$ and choosing `adjoint_group(algebra)` only when `None`).
+- **`order`** (`int | None`, default `None`): Cyclic period $N$ when scaling raw Kac tuples or cyclic diagram subgroups, or `None`.
 - **`slansky`** (`bool | None`, default `None`): Slansky numbering convention for raw Kac tuples.
-- **`quiver`** (`Quiver | None`, default `None`): Optional unframed affine Dynkin [`Quiver`](quiver.md#mqtools.Quiver) mapping quiver node IDs to extended Cartan indices.
-- **`warn`** (`bool`, default `True`): Emit `MqtoolsWarning` when outer diagram symmetries are quotiented out or $H_{\mathrm{inn}}$ is non-cyclic.
+- **`quiver`** (`Quiver | None`, default `None`): Unframed affine Dynkin [`Quiver`](quiver.md#mqtools.Quiver) mapping quiver node IDs to extended Cartan indices, or `None`.
+- **`warn`** (`bool`, default `True`): Issue `MqtoolsWarning` when outer diagram symmetries are quotiented out or $H_{\mathrm{inn}}$ is non-cyclic.
 
 #### Returns
 
-- **`LiftingObstruction`**: Full cohomological lifting-obstruction record.
+- **`LiftingObstruction`**: Cohomological lifting-obstruction record.
 
 ```python
 import mqtools as mq
@@ -2861,16 +2863,16 @@ mqtools.stiefel_whitney_obstruction(
 ) -> LiftingObstruction
 ```
 
-Alias for [`lifting_obstruction`](#mqtools.lifting_obstruction) computing the degree-2 Stiefel--Whitney pullback $[\varphi^* \widetilde{w}_2] \in H^2(BH, \pi_1(G))$.
+`stiefel_whitney_obstruction` is an alias for [`lifting_obstruction`](#mqtools.lifting_obstruction) computing the degree-2 Stiefel--Whitney pullback $[\varphi^* \widetilde{w}_2] \in H^2(BH, \pi_1(G))$.
 
 #### Parameters
 
 - **`morphism`** (`KacAutomorphism | SymmetryGroup | Sequence[Any]`): Inner [`KacAutomorphism`](#mqtools.KacAutomorphism), raw Kac tuple, or affine diagram [`SymmetryGroup`](core.md#mqtools.SymmetryGroup).
 - **`global_group`** (`GlobalLieGroup | str | RootSpace | None`, default `None`): Target compact global Lie group $G$.
-- **`order`** (`int | None`, default `None`): Optional cyclic period $N$.
+- **`order`** (`int | None`, default `None`): Cyclic period $N$, or `None`.
 - **`slansky`** (`bool | None`, default `None`): Slansky numbering convention for raw Kac tuples.
-- **`quiver`** (`Quiver | None`, default `None`): Optional unframed affine Dynkin [`Quiver`](quiver.md#mqtools.Quiver).
-- **`warn`** (`bool`, default `True`): Emit `MqtoolsWarning` on outer or non-cyclic diagram subgroups.
+- **`quiver`** (`Quiver | None`, default `None`): Unframed affine Dynkin [`Quiver`](quiver.md#mqtools.Quiver), or `None`.
+- **`warn`** (`bool`, default `True`): Issue `MqtoolsWarning` on outer or non-cyclic diagram subgroups.
 
 #### Returns
 
@@ -2937,7 +2939,7 @@ mqtools.plot_dynkin(
 ) -> Figure | None
 ```
 
-Plots a finite, untwisted affine $\mathfrak{g}^{(1)}$, or twisted affine $\mathfrak{g}^{(\ell)}$ ($\ell \in \{2, 3\}$) Dynkin diagram with bond multiplicities $m_{ij} = \max(\lvert A_{ij} \rvert, \lvert A_{ji} \rvert)$ and long-to-short root chevrons derived from the Cartan matrix.
+`plot_dynkin` plots a finite, untwisted affine $\mathfrak{g}^{(1)}$, or twisted affine $\mathfrak{g}^{(\ell)}$ ($\ell \in \{2, 3\}$) Dynkin diagram with bond multiplicities $m_{ij} = \max(\lvert A_{ij} \rvert, \lvert A_{ji} \rvert)$ and long-to-short root chevrons determined from the Cartan matrix.
 
 #### Parameters
 
@@ -3008,7 +3010,7 @@ mqtools.plot_dynkins(
 ) -> Figure | None
 ```
 
-Plots a multi-panel subplot grid of finite, untwisted affine, or twisted affine Dynkin diagrams from an iterable or `{panel_title: spec}` mapping, accepting scalar or per-panel `affine`, `twist`, `slansky`, `marks`, `weights`, and `removed_nodes` options.
+`plot_dynkins` plots a multi-panel subplot grid of finite, untwisted affine, or twisted affine Dynkin diagrams from an iterable or `{panel_title: spec}` mapping, accepting scalar or per-panel `affine`, `twist`, `slansky`, `marks`, `weights`, and `removed_nodes` options.
 
 #### Parameters
 
@@ -3065,7 +3067,7 @@ mqtools.plot_roots(
 ) -> Figure | None
 ```
 
-Plots the root system $\Phi = \Phi^+ \cup \Phi^-$ of `algebra` in exact 2D Euclidean Cartan--Killing geometry for rank $r \le 2$ (with optional fundamental weights and shaded dominant Weyl chamber) or projected onto Steinberg's 2D bipartite Coxeter eigenplane with $h$-fold rotational symmetry for rank $r \ge 3$.
+`plot_roots` plots the root system $\Phi = \Phi^+ \cup \Phi^-$ of `algebra` in 2D Euclidean Cartan--Killing coordinates for rank $r \le 2$ (with optional fundamental weights and shaded dominant Weyl chamber), or projects it onto Steinberg's 2D bipartite Coxeter eigenplane with $h$-fold rotational symmetry for rank $r \ge 3$.
 
 #### Parameters
 
@@ -3125,12 +3127,12 @@ mqtools.plot_weights(
 ) -> Figure | None
 ```
 
-Plots the 2D Euclidean or Coxeter-plane weight diagram $\Omega(\Lambda)$ of a [`Representation`](#mqtools.Representation), [`HighestWeight`](#mqtools.HighestWeight), or [`RepSum`](#mqtools.RepSum), surrounding degenerate weights of Freudenthal multiplicity $m_\Lambda(\mu) > 1$ with concentric multiplicity rings.
+`plot_weights` plots the 2D Euclidean or Coxeter-plane weight diagram $\Omega(\Lambda)$ of a [`Representation`](#mqtools.Representation), [`HighestWeight`](#mqtools.HighestWeight), or [`RepSum`](#mqtools.RepSum), drawing concentric rings around weights of Freudenthal multiplicity $m_\Lambda(\mu) > 1$.
 
 #### Parameters
 
 - **`rep_or_algebra`** (`Any`): [`Representation`](#mqtools.Representation), [`HighestWeight`](#mqtools.HighestWeight), [`RepSum`](#mqtools.RepSum), or Lie algebra string / [`RootSpace`](#mqtools.RootSpace) paired with `highest_weight`.
-- **`highest_weight`** (`Any`, default `None`): Highest-weight Dynkin tuple or representation specification when `rep_or_algebra` is an algebra.
+- **`highest_weight`** (`Any`, default `None`): Highest-weight Dynkin tuple or representation input when `rep_or_algebra` is an algebra.
 - **`ax`** (`Axes | None`, default `None`) and **`algebra`** (`Any`, default `None`): Optional target `Axes` and explicit algebra when `rep_or_algebra` is a raw tuple.
 - **`slansky`** (`bool | None`, default `None`), **`show_shells`** (`bool`, default `True`), **`show_labels`** (`bool | str`, default `"auto"`), **`show_chamber`** (`bool`, default `False`): Control Dynkin label convention, Weyl-orbit shell polygons, weight coordinate labels, and dominant chamber shading.
 - **`title`**, **`figsize`**, **`filename`** / **`save_to`**, **`dpi`**, **`show`**, **`return_fig`**, **`node_size`**, **`font_size`**, **`node_color`**, **`highest_color`**: Figure export, display, and color controls.
@@ -3187,13 +3189,13 @@ mqtools.plot_branching(
 ) -> Figure | None
 ```
 
-Plots a layered directed symmetry-breaking tree along a single-step or multi-step subalgebra chain $\mathfrak{g} \to \mathfrak{h}_1 \to \cdots \to \mathfrak{h}_k$, connecting each irreducible summand at level $\ell$ to the branched summands it generates at level $\ell + 1$.
+`plot_branching` plots a layered directed symmetry-breaking tree along a single-step or multi-step subalgebra chain $\mathfrak{g} \to \mathfrak{h}_1 \to \cdots \to \mathfrak{h}_k$, connecting each irreducible summand at level $\ell$ to the branched summands it produces at level $\ell + 1$.
 
 #### Parameters
 
 - **`algebra_or_rep`** (`Any`): Source [`Representation`](#mqtools.Representation), [`HighestWeight`](#mqtools.HighestWeight), [`RepSum`](#mqtools.RepSum), [`RootSpace`](#mqtools.RootSpace), or Lie algebra string.
-- **`target_or_chain`** (`Any`): Target subalgebra or sequence `["D5 + U1", "A4 + U1 + U1"]` of chain subalgebras (or representation spec in `(algebra, rep_spec, chain)` calls).
-- **`irrep`** (`Any`, default `None`) and **`ax`** (`Axes | None`, default `None`): Representation specification (or chain in 3-argument calls) and optional target `Axes`.
+- **`target_or_chain`** (`Any`): Target subalgebra or sequence `["D5 + U1", "A4 + U1 + U1"]` of chain subalgebras (or representation input in `(algebra, rep_spec, chain)` calls).
+- **`irrep`** (`Any`, default `None`) and **`ax`** (`Axes | None`, default `None`): Representation input (or chain in three-argument calls) and target `Axes`, if any.
 - **`embedding_type`** (`str | Sequence[str | None] | None`, default `None`) and **`embedding_index`** (`int | Sequence[int]`, default `0`): Uniform or per-step embedding type (`"R"`, `"S"`, `"D"`) and index.
 - **`slansky`** (`bool | None`, default `None`), **`orientation`** (`str`, default `"horizontal"`), **`show_dims`** (`bool`, default `False`), **`show_weights`** (`bool`, default `False`): Root-numbering convention, `"horizontal"` vs. `"vertical"` tree layout, and dimension/Dynkin-weight node badges.
 - **`title`**, **`figsize`**, **`filename`** / **`save_to`**, **`dpi`**, **`show`**, **`return_fig`**, **`font_size`**, **`root_color`**, **`branch_color`**, **`edge_color`**: Figure export, display, and box/arrow styling controls.

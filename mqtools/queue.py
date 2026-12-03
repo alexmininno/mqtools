@@ -291,7 +291,7 @@ def disk_queue(
     *,
     n_val: int | None = None,
 ) -> DiskQueue:
-    """Create an out-of-core two-layer `DiskQueue` for BFS pipelines.
+    """Create an out-of-core two-layer `DiskQueue` for BFS searches.
 
     Args:
         directory (str | None, optional): Directory path for serialized queue

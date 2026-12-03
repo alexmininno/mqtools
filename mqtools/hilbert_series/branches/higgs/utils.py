@@ -462,7 +462,7 @@ def _laurent_expr_to_dict(
 
 
 class ResPoly:
-    """Dictionary-backed Laurent polynomial over character fugacities.
+    """Laurent polynomial over character fugacities using a dictionary.
 
     Stores Laurent polynomial expansions as mappings from integer exponent
     tuples `(e_1, ..., e_r)` to numerical coefficients, enabling O(1)
@@ -539,7 +539,7 @@ class ResPoly:
         expr: Any,
         fugacities: Sequence[Any] | str | Any,
     ) -> ResPoly:
-        """Construct a `ResPoly` from a symbolic Laurent polynomial.
+        """Construct a residue polynomial from a symbolic Laurent polynomial.
 
         Args:
             expr (sp.Expr | SeriesResult): Symbolic Laurent polynomial in
@@ -577,7 +577,7 @@ class ResPoly:
         return self.fugacities
 
     def get_constant_term(self) -> Any:
-        """Evaluates and returns the constant term of the polynomial.
+        """Return the constant term of the Laurent polynomial.
 
         Returns the zero-weight coefficient corresponding to the
         gauge-invariant residue evaluated over the maximal torus.
@@ -1074,7 +1074,7 @@ def higgs_bifundamental_character(
     v_fugacities: Sequence[Any] | str | Any = None,
     slansky: bool = False,
 ) -> SeriesResult:
-    """Evaluates the character polynomial for a bifundamental hypermultiplet.
+    """Compute the character polynomial for a bifundamental hypermultiplet.
 
     The character is given by `chi_U chi_{bar(V)} + chi_{bar(U)} chi_V`.
     Supports the explicit 6-argument signature

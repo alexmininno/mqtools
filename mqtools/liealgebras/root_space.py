@@ -1367,7 +1367,7 @@ class RootSpace:
         *,
         allow_factor_permutations: bool = True,
     ) -> Any:
-        """Return the canonical Chevalley lift `AffineDiagramHomomorphism`.
+        """Return the Chevalley lift `AffineDiagramHomomorphism`.
 
         Args:
             allow_factor_permutations (bool, optional): Whether diagram

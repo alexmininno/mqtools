@@ -38,7 +38,7 @@ def decompose_irrep_by_projection(
     projection_matrix: np.ndarray,
     slansky: bool | None = None,
 ) -> RepSum:
-    """Branches an irreducible representation via a projection matrix.
+    """Branch an irreducible representation using a projection matrix.
 
     Projects the full weight system of the representation using the specified
     projection matrix. Iteratively identifies the highest weight in the
@@ -1757,7 +1757,7 @@ class BranchingEngine:
 
     @classmethod
     def get_subalgebras_composite(cls, algebra: str) -> list:
-        """Evaluates single-step maximal embeddings for a composite algebra.
+        """Compute single-step maximal embeddings for a composite algebra.
 
         Decomposes a direct sum `g = sum_i g_i` into single-step maximal
         subalgebras. The procedure evaluates factor-wise branchings (maximal

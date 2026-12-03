@@ -167,7 +167,7 @@ class LiftingObstruction:
         return math.lcm(*sub_ords) if sub_ords else 1
 
     def summary(self) -> str:
-        """Return a multi-line diagnostic summary of `LiftingObstruction`.
+        """Return a multi-line text summary of `LiftingObstruction`.
 
         Returns:
             str: Formatted ASCII summary of target group, cohomology group,

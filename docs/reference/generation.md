@@ -1,6 +1,6 @@
-# API Reference: Catalogs, Star Mergers & Parallel Pipelines
+# API Reference: Catalogs, Star Mergers & Parallel Searches
 
-This reference documents finite, affine, and hyperkähler quotient quiver template catalogs, star-shaped $T_\rho[G]$ quiver mergers, non-isomorphic connected multigraph and Class $\mathcal{S}$ databases, out-of-core two-layer BFS disk queues, and parallel quiver deformation pipelines. For end-to-end workflows, see [17. Catalogs, Star Mergers & Parallel Pipelines](../guides/17_catalogs_and_star_mergers.md), [Quiver Facade](quiver.md#mqtools.Quiver), and [Quiver Subtractions, Deformations & Quotients](deformations.md).
+In this reference page, we document finite, affine, and hyperkähler quotient quiver catalogs, star-shaped $T_\rho[G]$ quiver mergers, non-isomorphic connected multigraph and Class $\mathcal{S}$ databases, disk-buffered breadth-first queues, and parallel quiver deformation searches. For worked examples, see [17. Catalogs, Star Mergers & Parallel Searches](../guides/17_catalogs_and_star_mergers.md), [Quiver Class](quiver.md#mqtools.Quiver), and [Quiver Subtractions, Deformations & Quotients](deformations.md).
 
 ---
 
@@ -25,17 +25,17 @@ class mqtools.DynkinDiagram(
 )
 ```
 
-Filterable, sliceable catalog and factory of finite Dynkin quivers $\mathsf{Q}_{\mathfrak{g}}$ for $A_n, B_n, C_n, D_n, E_6, E_7, E_8, F_4, G_2$, where node ranks default to dual Kac comarks $a_i^\vee$ (or all-unit $\mathrm{U}(1)$ ranks when `unit_ranks=True`), optionally scaled by `k`.
+Filterable, sliceable catalog and builder of finite Dynkin quivers $\mathsf{Q}_{\mathfrak{g}}$ for $A_n, B_n, C_n, D_n, E_6, E_7, E_8, F_4, G_2$, where node ranks default to dual Kac comarks $a_i^\vee$ (or all-unit $\mathrm{U}(1)$ ranks when `unit_ranks=True`), scaled by `k`.
 
-Key methods and properties include `.get(algebra, n=None, k=1, unit_ranks=False)`, `.get_an`..`.get_g2`, `.get_templates(rank_limit=8, algebra=None, unit_ranks=False, k=1)`, `.names`, `.items()`, `.to_list()`, `.count()`, `.summary(max_rows=None)`, `.save(path, format=None)`, and string/integer lookup `cat["E6"]` or `cat[0]`.
+One can build individual quivers with `.get(algebra, n=None, k=1, unit_ranks=False)` or lookup `cat["E6"]`, inspect entries through `.names` and `.to_list()`, or export the catalog with `.save(path)`.
 
 #### Parameters
 
 - **`rank_limit`** (`int | None`, default `None`): Maximum Cartan rank $r$ included in catalog iteration (`8` when `None`).
-- **`min_hb`**, **`max_hb`**, **`min_cb`**, **`max_cb`** (`int | None`, default `None`): Optional Higgs or Coulomb branch quaternionic dimension bounds (`min_hb` also accepts an algebra filter string/list for positional shorthand).
-- **`algebra`** (`str | list[str] | None`, default `None`): Cartan series or ranked label filter (such as `"A"` or `["D", "E"]`).
+- **`min_hb`**, **`max_hb`**, **`min_cb`**, **`max_cb`** (`int | None`, default `None`): Higgs or Coulomb branch quaternionic dimension bounds (`min_hb` also accepts an algebra string or list as positional shorthand).
+- **`algebra`** (`str | list[str] | None`, default `None`): Cartan series or ranked label selection (such as `"A"` or `["D", "E"]`).
 - **`unique`** (`bool`, default `True`): Deduplicate low-rank Cartan isomorphisms (such as $B_1 \cong C_1 \cong A_1$, $D_3 \cong A_3$).
-- **`rank_algebra`** (`int | None`, default `None`): Legacy alias for `rank_limit`.
+- **`rank_algebra`** (`int | None`, default `None`): Compatibility synonym for `rank_limit`.
 - **`unit_ranks`** (`bool`, default `False`): If `True`, assign rank $1$ (scaled by `k`) to all gauge nodes on non-$A$ templates.
 - **`k`** (`int`, default `1`): Positive integer rank multiplier applied to all template node ranks.
 
@@ -72,7 +72,7 @@ mqtools.dynkin_quivers(
 ) -> DynkinDiagram
 ```
 
-Construct a filterable [`DynkinDiagram`](#mqtools.DynkinDiagram) catalog of finite Dynkin quivers.
+Constructs a filterable [`DynkinDiagram`](#mqtools.DynkinDiagram) catalog of finite Dynkin quivers.
 
 #### Parameters
 
@@ -113,17 +113,17 @@ class mqtools.AffineDynkinQuivers(
 )
 ```
 
-Catalog and factory of untwisted affine Dynkin quivers $\mathsf{Q}_{\mathfrak{g}^{(1)}}$ whose gauge node ranks match the dual Kac comarks $(a_0^\vee, a_1^\vee, \dots, a_r^\vee)$ (scaled by `k`) and whose unframed $k = 1$ Coulomb branch realizes the minimal nilpotent orbit closure $\overline{\mathcal{O}}_{\min}(\mathfrak{g})$ of quaternionic dimension $h^\vee(\mathfrak{g}) - 1$.
+Catalog and builder of untwisted affine Dynkin quivers $\mathsf{Q}_{\mathfrak{g}^{(1)}}$ whose gauge node ranks match the dual Kac comarks $(a_0^\vee, a_1^\vee, \dots, a_r^\vee)$ (scaled by `k`). At $k = 1$, the unframed Coulomb branch realizes the minimal nilpotent orbit closure $\overline{\mathcal{O}}_{\min}(\mathfrak{g})$ of quaternionic dimension $h^\vee(\mathfrak{g}) - 1$.
 
-Exposes `.get(algebra, n=None, k=1)`, `.get_an`..`.get_g2`, `.get_templates(rank_limit=8, algebra=None, k=1)`, `.names`, `.items()`, `.to_list()`, `.count()`, `.summary(max_rows=None)`, and `.save(path, format=None)`.
+Provides `.get(algebra, n=None, k=1)`, `.get_templates(...)`, `.names`, `.summary()`, and `.save(path)` together with string or integer indexing.
 
 #### Parameters
 
 - **`rank_limit`** (`int | None`, default `None`): Maximum Cartan rank $r$ (`8` when `None`).
-- **`min_hb`**, **`max_hb`**, **`min_cb`**, **`max_cb`** (`int | None`, default `None`): Optional branch dimension filters (`min_hb` also accepts an algebra filter string/list for positional shorthand).
-- **`algebra`** (`str | list[str] | None`, default `None`): Optional Cartan series or ranked algebra filter.
+- **`min_hb`**, **`max_hb`**, **`min_cb`**, **`max_cb`** (`int | None`, default `None`): Moduli-space branch dimension bounds (`min_hb` also accepts an algebra string or list as positional shorthand).
+- **`algebra`** (`str | list[str] | None`, default `None`): Cartan series or ranked algebra selection.
 - **`unique`** (`bool`, default `True`): Deduplicate low-rank Cartan coincidences.
-- **`rank_algebra`** (`int | None`, default `None`): Legacy alias for `rank_limit`.
+- **`rank_algebra`** (`int | None`, default `None`): Compatibility synonym for `rank_limit`.
 - **`k`** (`int`, default `1`): Positive integer rank multiplier applied to all dual Kac comarks.
 
 ```python
@@ -158,7 +158,7 @@ mqtools.affine_dynkin_quivers(
 ) -> AffineDynkinQuivers
 ```
 
-Construct a filterable [`AffineDynkinQuivers`](#mqtools.AffineDynkinQuivers) catalog of untwisted affine Dynkin quivers $\mathfrak{g}^{(1)}$.
+Constructs a filterable [`AffineDynkinQuivers`](#mqtools.AffineDynkinQuivers) catalog of untwisted affine Dynkin quivers $\mathfrak{g}^{(1)}$.
 
 #### Parameters
 
@@ -200,18 +200,18 @@ class mqtools.QuotientQuivers(
 )
 ```
 
-Catalog and factory of unframed linear quotient quiver templates used in unitary, classical, and orthosymplectic hyperkähler quotient subtractions ($\mathrm{SU}(n)$, $\mathrm{SO}(2n)$, $\mathrm{SO}(2n+1)$, $\mathrm{USp}(2n)$, and orthosymplectic $\mathrm{SU}(2)$, $\mathrm{SU}(3)$, $G_2$, $\mathrm{SO}(7)$).
+Catalog and builder of unframed linear quotient quiver templates used in unitary, classical, and orthosymplectic hyperkähler quotient subtractions ($\mathrm{SU}(n)$, $\mathrm{SO}(2n)$, $\mathrm{SO}(2n+1)$, $\mathrm{USp}(2n)$, and orthosymplectic $\mathrm{SU}(2)$, $\mathrm{SU}(3)$, $G_2$, $\mathrm{SO}(7)$).
 
-Exposes `.get(algebra, n=None, orthosymplectic=False, k=1)`, `.get_su_n(n)`, `.get_so_2n(n)`, `.get_so_2n_plus_1(n)`, `.get_usp_2n(n)`, `.get_orthosymplectic(group)`, `.get_templates(..., k=1)`, `.names`, `.items()`, `.to_list()`, `.count()`, `.summary(max_rows=None)`, and `.save(path, format=None)`.
+Provides `.get(algebra, n=None, orthosymplectic=False, k=1)`, `.get_templates(..., k=1)`, `.names`, `.summary()`, and `.save(path)` together with family-specific builders for unitary, orthogonal, symplectic, and orthosymplectic templates.
 
 #### Parameters
 
 - **`rank_limit`** (`int | None`, default `None`): Maximum template Cartan rank (`10` when `None`).
-- **`min_hb`**, **`max_hb`**, **`min_cb`**, **`max_cb`** (`int | None`, default `None`): Optional branch dimension bounds (`min_hb` also accepts an algebra filter string/list for positional shorthand).
-- **`algebra`** (`str | list[str] | None`, default `None`): Quotient family filter (`"SU"`, `"SO"`, `"USp"`, etc.).
+- **`min_hb`**, **`max_hb`**, **`min_cb`**, **`max_cb`** (`int | None`, default `None`): Moduli-space branch dimension bounds (`min_hb` also accepts an algebra string or list as positional shorthand).
+- **`algebra`** (`str | list[str] | None`, default `None`): Quotient family selection (`"SU"`, `"SO"`, `"USp"`, etc.).
 - **`orthosymplectic`** (`bool`, default `False`): If `True`, catalog alternating $\mathrm{SO}/\mathrm{USp}$ quotient templates.
-- **`unique`** (`bool`, default `True`): Deduplicate isomorphic templates within each quotient engine family (`(family, wl_hash)`), keeping `USp(2n)` and `SO(2n+1)` templates distinct even though both share the linear chain `U(1)-...-U(2n)`.
-- **`rank_algebra`** (`int | None`, default `None`): Legacy alias for `rank_limit`.
+- **`unique`** (`bool`, default `True`): Deduplicate isomorphic templates within each quotient family (`(family, wl_hash)`), keeping `USp(2n)` and `SO(2n+1)` distinct even though both share the linear chain `U(1)-...-U(2n)`.
+- **`rank_algebra`** (`int | None`, default `None`): Compatibility synonym for `rank_limit`.
 - **`k`** (`int`, default `1`): Positive integer rank multiplier applied to all template nodes.
 
 ```python
@@ -247,7 +247,7 @@ mqtools.quotient_quivers(
 ) -> QuotientQuivers
 ```
 
-Construct a filterable [`QuotientQuivers`](#mqtools.QuotientQuivers) catalog of hyperkähler quotient quiver templates.
+Constructs a filterable [`QuotientQuivers`](#mqtools.QuotientQuivers) catalog of hyperkähler quotient quiver templates.
 
 #### Parameters
 
@@ -283,12 +283,12 @@ mqtools.quotient_quiver(
 ) -> Quiver
 ```
 
-Construct a single unframed quotient template [`Quiver`](quiver.md#mqtools.Quiver) by Lie group or Cartan name, with optional uniform rank multiplier `k`.
+Constructs a single unframed quotient template [`Quiver`](quiver.md#mqtools.Quiver) by Lie group or Cartan name, with uniform rank multiplier `k`.
 
 #### Parameters
 
-- **`algebra`** (`str | tuple[str, int]`): Group or Cartan identifier (`"SU(3)"`, `"A2"`, `"SO(4)"`, `"USp(4)"`, `"G2"`, or `("SU", 3)`).
-- **`n`** (`int | None`, default `None`): Optional group parameter when `algebra` is a bare family name (`"SU"`, `"SO"`, `"USp"`).
+- **`algebra`** (`str | tuple[str, int]`): Group or Cartan label (`"SU(3)"`, `"A2"`, `"SO(4)"`, `"USp(4)"`, `"G2"`, or `("SU", 3)`).
+- **`n`** (`int | None`, default `None`): Group parameter when `algebra` is a bare family name (`"SU"`, `"SO"`, `"USp"`).
 - **`orthosymplectic`** (`bool`, default `False`): If `True`, build the alternating $\mathrm{SO}/\mathrm{USp}$ quotient template.
 - **`k`** (`int`, default `1`): Positive integer rank multiplier applied to all template nodes.
 
@@ -324,7 +324,7 @@ mqtools.sort_algebra_labels(
 ) -> list[str]
 ```
 
-Sort Lie algebra, affine Dynkin, or Kraft--Procesi slice labels in canonical Cartan--Killing series order ($A, B, C, D, E, F, G$) and ascending integer rank rather than lexicographic string order (placing `"A2"` before `"A10"`).
+Sorts Lie algebra, affine Dynkin, or Kraft--Procesi slice labels in standard Cartan--Killing series order ($A, B, C, D, E, F, G$) and ascending integer rank rather than lexicographic string order (placing `"A2"` before `"A10"`).
 
 #### Parameters
 
@@ -332,7 +332,7 @@ Sort Lie algebra, affine Dynkin, or Kraft--Procesi slice labels in canonical Car
 
 #### Returns
 
-- **`list[str]`**: Canonically ordered copy of `labels`.
+- **`list[str]`**: Sorted copy of `labels` in Cartan--Killing order.
 
 ```python
 import mqtools as mq
@@ -355,7 +355,7 @@ print(mq.sort_algebra_labels(["E6^(1)", "A10", "A2", "G2", "D4"]))
 class mqtools.TRhoSigmaMerger()
 ```
 
-Stateless merger utility gluing multiple $T_\rho[G]$ boundary tails (or arbitrary framed [`Quiver`](quiver.md#mqtools.Quiver) legs sharing a common flavor group) into a single 3d $\mathcal{N}=4$ star-shaped magnetic quiver by gauging the diagonal flavor symmetry at a central node (`index 0`); also exposed via [`mqtools.star_quiver`](core.md#mqtools.star_quiver) and `Quiver.star_quiver`.
+Merges multiple $T_\rho[G]$ boundary tails (or framed [`Quiver`](quiver.md#mqtools.Quiver) legs sharing a common flavor group) into a single 3d $\mathcal{N}=4$ star-shaped magnetic quiver by gauging the diagonal flavor symmetry at a central node (`index 0`); also available through [`mqtools.star_quiver`](core.md#mqtools.star_quiver) and `Quiver.star_quiver`.
 
 ```python
 import mqtools as mq
@@ -370,7 +370,7 @@ print(
 ['U(3)', 'U(1)', 'U(2)', 'U(1)', 'U(2)', 'U(1)', 'U(2)'] dim_CB: 11 dim_HB: 1
 ```
 
-#### Star Gauging via `TRhoSigmaMerger.merge`
+#### Star Gauging with `TRhoSigmaMerger.merge`
 
 ```python
 TRhoSigmaMerger.merge(
@@ -385,7 +385,7 @@ TRhoSigmaMerger.merge(
 ) -> Quiver
 ```
 
-Gauge the common flavor node over a sequence of partitions $\rho^{(1)}, \dots, \rho^{(k)}$ or pre-built tail [`Quiver`](quiver.md#mqtools.Quiver) instances for unitary (`"U"`) and orthosymplectic (`"SO_even"`, `"SO_odd"`, `"USp"`, `"USp_prime"`, or explicit global-form tokens such as `"Spin(8)"` / `"O+(6)"`, whose defining dimension is validated against the partition flavor dimension) central nodes, preserving [`QuiverNode`](core.md#mqtools.QuiverNode) global forms, discrete theta angles, self-loops, `hyperedges`, `free_hypers`, and compatible `hs_kwargs` dictionaries on pre-built `Quiver` legs (trivial $[N]$ punctures with $0$ gauge tail nodes contribute zero hypermultiplets and are skipped). Legacy low-level tuple helpers `mqtools.generation.t_*_ranks` are deprecated (`DeprecationWarning`) in favor of `t_su`, `t_so_even`, `t_so_odd`, `t_usp`, `t_usp_prime`, and `t_rho_sigma`.
+Gauges the common flavor node over a sequence of partitions $\rho^{(1)}, \dots, \rho^{(k)}$ or tail [`Quiver`](quiver.md#mqtools.Quiver) objects for unitary (`"U"`) and orthosymplectic (`"SO_even"`, `"SO_odd"`, `"USp"`, `"USp_prime"`, or global-form strings such as `"Spin(8)"` and `"O+(6)"` checked against the partition flavor dimension) central nodes. On pre-built `Quiver` legs, it preserves [`QuiverNode`](core.md#mqtools.QuiverNode) global forms, discrete theta angles, self-loops, `hyperedges`, `free_hypers`, and compatible `hs_kwargs` dictionaries (trivial $[N]$ punctures with zero gauge tail nodes contribute no hypermultiplets and are skipped; the older `t_*_ranks` tuple helpers issue a `DeprecationWarning` in favor of `t_rho_sigma`).
 
 ```python
 import mqtools as mq
@@ -424,14 +424,14 @@ mqtools.generate_connected_multigraphs(
 ) -> list[np.ndarray] | list[nx.Graph]
 ```
 
-Enumerate all non-isomorphic connected loop-free undirected multigraphs on `n_nodes` unlabeled vertices with pair edge multiplicity bounded by `max_edges`, optional cycle-rank bound `max_loops`, and optional total edge-multiplicity budget `max_total_edges`.
+Enumerates all non-isomorphic connected loop-free undirected multigraphs on `n_nodes` unlabeled vertices with pair edge multiplicity bounded by `max_edges`, cycle-rank bound `max_loops`, and total edge-multiplicity bound `max_total_edges`.
 
 #### Parameters
 
 - **`n_nodes`** (`int`): Number of vertices ($n \ge 1$).
 - **`max_edges`** (`int`, default `1`): Maximum edge multiplicity between any distinct vertex pair $(u, v)$.
-- **`max_loops`** (`int | None`, default `None`): Maximum cycle rank (first Betti number) $b_1 = |E_{\text{simple}}| - \texttt{n\_nodes} + 1$ on loop-free multigraphs (`0` restricts to trees; `None` allows unbounded cycle rank).
-- **`max_total_edges`** (`int | None`, default `None`): Optional upper bound on total edge multiplicity $\sum_{u < v} A_{uv}$.
+- **`max_loops`** (`int | None`, default `None`): Maximum cycle rank (first Betti number) $b_1 = |E_{\text{simple}}| - \texttt{n\_nodes} + 1$ on loop-free multigraphs (`0` restricts to trees; `None` imposes no cycle-rank bound).
+- **`max_total_edges`** (`int | None`, default `None`): Upper bound on total edge multiplicity $\sum_{u < v} A_{uv}$.
 - **`as_networkx`** (`bool`, default `False`): If `True`, return `networkx.Graph` objects; if `False`, return symmetric `int32` adjacency matrices (`np.ndarray`).
 
 #### Returns
@@ -474,9 +474,9 @@ class mqtools.ConnectedQuiverDatabase(
 ) -> None
 ```
 
-Search database enumerating non-isomorphic connected loop-free 3d $\mathcal{N}=4$ unitary magnetic quivers on `n_nodes` total vertices (gauge nodes only when `with_flavors=False`, or gauge plus flavor vertices when `with_flavors=True`) with node ranks $1 \le N_i \le \text{max\_rank}$, filtered by balance status (`"Good"` by default, plus `"Ugly"` when `include_ugly=True`), optional flavor framing, cycle-rank bounds, and Coulomb/Higgs dimension windows.
+Search database enumerating non-isomorphic connected loop-free 3d $\mathcal{N}=4$ unitary magnetic quivers on `n_nodes` total vertices (gauge nodes only when `with_flavors=False`, or gauge plus flavor vertices when `with_flavors=True`) with node ranks $1 \le N_i \le \text{max\_rank}$. Entries are selected by balance status (`"Good"` by default, plus `"Ugly"` when `include_ugly=True`), flavor framing, cycle-rank bounds, and Coulomb or Higgs dimension bounds.
 
-Exposes `.count()`, `.iter_quivers()`, `.iter_specs()`, `.to_quivers()`, `.to_specs()`, `.to_list()`, `.generate(as_quivers=None)`, `.summary(max_rows=25)`, and `.save(path, format=None)`.
+Provides `.count()`, `.iter_quivers()`, `.to_quivers()`, `.summary()`, and `.save(path)`, as well as specification-tuple iterators.
 
 #### Parameters
 
@@ -484,12 +484,12 @@ Exposes `.count()`, `.iter_quivers()`, `.iter_specs()`, `.to_quivers()`, `.to_sp
 - **`max_rank`** (`int`): Maximum rank $\max_i N_i$ assigned to any gauge or flavor vertex.
 - **`max_edges`** (`int`, default `1`): Maximum bifundamental edge multiplicity between distinct vertices.
 - **`with_flavors`** (`bool`, default `False`): Enumerate mixed gauge and flavor node assignments with no adjacent flavor nodes and connected gauge subgraphs.
-- **`canonical_flavors`** (`bool`, default `True`): When `with_flavors=True`, restrict every flavor vertex to a degree-$1$, unit-weight leaf of rank $\le \text{max\_rank}$ with at most one $\mathrm{U}(F_i)$ flavor leaf attached to each gauge node (`False` also admits bridging flavor vertices of degree $\ge 2$ while unifying degree-$1$ flavor leaves and twin flavor vertices).
-- **`include_ugly`** (`bool`, default `False`): Retain `"Ugly"` quivers together with `"Good"` quivers.
+- **`canonical_flavors`** (`bool`, default `True`): When `with_flavors=True`, restrict every flavor vertex to a degree-$1$, unit-weight leaf of rank $\le \text{max\_rank}$ with at most one $\mathrm{U}(F_i)$ flavor leaf attached to each gauge node (`False` also admits bridging flavor vertices of degree $\ge 2$ while merging degree-$1$ flavor leaves and twin flavor vertices).
+- **`include_ugly`** (`bool`, default `False`): Keep `"Ugly"` quivers together with `"Good"` quivers.
 - **`exclude_scaled_affine`** (`bool`, default `True`): Exclude rank-scaled affine Dynkin quivers ($k \ge 2$).
-- **`max_loops`** (`int | None`, default `None`): Maximum cycle rank (first Betti number) $b_1 = |E_{\text{simple}}| - \texttt{n\_nodes} + 1$ on the loop-free multigraph (`0` for trees; `None` for unbounded cycle rank).
-- **`max_total_edges`** (`int | None`, default `None`): Optional upper bound on total edge multiplicity $\sum_{u < v} A_{uv}$.
-- **`min_hb`**, **`max_hb`**, **`min_cb`**, **`max_cb`** (`int | None`, default `None`): Branch dimension filters.
+- **`max_loops`** (`int | None`, default `None`): Maximum cycle rank (first Betti number) $b_1 = |E_{\text{simple}}| - \texttt{n\_nodes} + 1$ on the loop-free multigraph (`0` for trees; `None` for arbitrary cycle rank).
+- **`max_total_edges`** (`int | None`, default `None`): Upper bound on total edge multiplicity $\sum_{u < v} A_{uv}$.
+- **`min_hb`**, **`max_hb`**, **`min_cb`**, **`max_cb`** (`int | None`, default `None`): Moduli-space branch dimension bounds.
 - **`as_quivers`** (`bool`, default `True`): Default output mode for iteration and `.to_list()`.
 
 ```python
@@ -529,7 +529,7 @@ mqtools.connected_quiver_database(
 ) -> ConnectedQuiverDatabase
 ```
 
-Functional constructor returning a [`ConnectedQuiverDatabase`](#mqtools.ConnectedQuiverDatabase) over connected `n_nodes` unitary magnetic quivers.
+Constructs and returns a [`ConnectedQuiverDatabase`](#mqtools.ConnectedQuiverDatabase) over connected `n_nodes` unitary magnetic quivers.
 
 #### Parameters
 
@@ -576,18 +576,18 @@ class mqtools.StarQuiverDatabase(
 )
 ```
 
-Generator enumerating 3d $\mathcal{N}=4$ Class $\mathcal{S}$ genus-$0$, $k$-punctured star-shaped magnetic quivers obtained by merging $k$ non-trivial $T_{\rho^{(a)}}[G]$ tails at a central gauge node of parameter `N`.
+Enumerates 3d $\mathcal{N}=4$ Class $\mathcal{S}$ genus-$0$, $k$-punctured star-shaped magnetic quivers obtained by merging $k$ non-trivial $T_{\rho^{(a)}}[G]$ tails at a central gauge node of parameter `N`.
 
-Exposes `.count()`, `.iter_quivers()`, `.iter_partitions()`, `.to_quivers()`, `.to_partitions()`, `.to_list()`, `.generate(as_quivers=None)`, `.summary(max_rows=None)`, and `.save(path, format=None)`.
+Provides `.count()`, `.iter_quivers()`, `.to_quivers()`, `.to_partitions()`, and `.save(path)` together with tabular summaries.
 
 #### Parameters
 
 - **`N`** (`int`): Defining dimension of the central gauge node ($N$ for `"U"`, $2n$ for `"SO_even"` / `"USp"` / `"USp_prime"`, $2n + 1$ for `"SO_odd"`).
 - **`k`** (`int`): Number of non-trivial $T_\rho[G]$ tails ($k \ge 1$).
-- **`min_hb`**, **`max_hb`**, **`min_cb`**, **`max_cb`** (`int | None`, default `None`): Optional Higgs and Coulomb branch dimension filters.
-- **`central_node_type`** (`str`, default `"U"`): Central gauge family (`"U"`, `"SO_even"`, `"SO_odd"`, `"USp"`, `"USp_prime"`, or explicit group tokens such as `"Spin(8)"` or `"O+(5)"`, validated against `N`).
-- **`as_quivers`** (`bool`, default `True`): Yield merged [`Quiver`](quiver.md#mqtools.Quiver) objects (`True`) or raw partition tuples `list[list[int]]` (`False`).
-- **`good_only`** (`bool`, default `True`): Retain only `"Good"` star quivers (excluding scaled affine diagrams).
+- **`min_hb`**, **`max_hb`**, **`min_cb`**, **`max_cb`** (`int | None`, default `None`): Higgs and Coulomb branch dimension bounds.
+- **`central_node_type`** (`str`, default `"U"`): Central gauge family (`"U"`, `"SO_even"`, `"SO_odd"`, `"USp"`, `"USp_prime"`, or group strings such as `"Spin(8)"` or `"O+(5)"`, checked against `N`).
+- **`as_quivers`** (`bool`, default `True`): Return merged [`Quiver`](quiver.md#mqtools.Quiver) objects (`True`) or partition tuples `list[list[int]]` (`False`).
+- **`good_only`** (`bool`, default `True`): Keep only `"Good"` star quivers (excluding scaled affine diagrams).
 - **`unique`** (`bool`, default `True`): Deduplicate leg permutations.
 - **`ortho_global_form`** (`OrthoGlobalFormSpec`, default `None`): Global group form forwarded to orthogonal gauge nodes of generated tails.
 - **`central_global_form`** (`str | None`, default `None`): Global group form for the central gauge node (overrides any form inferred from `central_node_type`).
@@ -628,7 +628,7 @@ mqtools.star_quiver_database(
 ) -> StarQuiverDatabase
 ```
 
-Functional constructor returning a [`StarQuiverDatabase`](#mqtools.StarQuiverDatabase) for $k$-punctured Class $\mathcal{S}$ star quivers at rank parameter `N`.
+Constructs and returns a [`StarQuiverDatabase`](#mqtools.StarQuiverDatabase) for $k$-punctured Class $\mathcal{S}$ star quivers at rank parameter `N`.
 
 #### Parameters
 
@@ -672,12 +672,12 @@ class mqtools.E7QuiverDatabase(
 )
 ```
 
-Specialized 3-tail star quiver database enumerating $E_7$-family magnetic quivers whose three $T_\rho[G]$ legs have gauge leg lengths `(1, >= 3, >= 3)` on unitary hubs (`central_node_type="U"`) and `(2, >= 4, >= 4)` on orthosymplectic hubs (`central_node_type != "U"`). Inherited `.summary(max_rows=None)` and `.save(path, format=None)` methods match [`StarQuiverDatabase`](#mqtools.StarQuiverDatabase).
+Three-tail star quiver database enumerating $E_7$-family magnetic quivers whose three $T_\rho[G]$ legs have gauge leg lengths `(1, >= 3, >= 3)` on unitary central nodes (`central_node_type="U"`) and `(2, >= 4, >= 4)` on orthosymplectic central nodes (`central_node_type != "U"`). Inherited `.summary(max_rows=None)` and `.save(path, format=None)` methods match [`StarQuiverDatabase`](#mqtools.StarQuiverDatabase).
 
 #### Parameters
 
 - **`N`** (`int`): Defining central dimension parameter.
-- **`min_hb`**, **`max_hb`**, **`min_cb`**, **`max_cb`**, **`central_node_type`**, **`as_quivers`**, **`good_only`**, **`unique`**, **`ortho_global_form`**, **`central_global_form`**, **`central_discrete_theta`**: Same filtering and global-form controls as [`StarQuiverDatabase`](#mqtools.StarQuiverDatabase).
+- **`min_hb`**, **`max_hb`**, **`min_cb`**, **`max_cb`**, **`central_node_type`**, **`as_quivers`**, **`good_only`**, **`unique`**, **`ortho_global_form`**, **`central_global_form`**, **`central_discrete_theta`**: Same dimension bounds and global-form controls as [`StarQuiverDatabase`](#mqtools.StarQuiverDatabase).
 
 ```python
 import mqtools as mq
@@ -713,7 +713,7 @@ mqtools.e7_quiver_database(
 ) -> E7QuiverDatabase
 ```
 
-Functional constructor returning an [`E7QuiverDatabase`](#mqtools.E7QuiverDatabase) at parameter `N`.
+Constructs and returns an [`E7QuiverDatabase`](#mqtools.E7QuiverDatabase) at parameter `N`.
 
 #### Parameters
 
@@ -757,12 +757,12 @@ class mqtools.E8QuiverDatabase(
 )
 ```
 
-Specialized 3-tail star quiver database enumerating $E_8$-family magnetic quivers whose three $T_\rho[G]$ legs have gauge leg lengths `(1, 2, >= 5)` on unitary hubs (`central_node_type="U"`) and `(1, >= 6, >= 6)` on orthosymplectic hubs (`central_node_type != "U"`). Inherited `.summary(max_rows=None)` and `.save(path, format=None)` methods match [`StarQuiverDatabase`](#mqtools.StarQuiverDatabase).
+Three-tail star quiver database enumerating $E_8$-family magnetic quivers whose three $T_\rho[G]$ legs have gauge leg lengths `(1, 2, >= 5)` on unitary central nodes (`central_node_type="U"`) and `(1, >= 6, >= 6)` on orthosymplectic central nodes (`central_node_type != "U"`). Inherited `.summary(max_rows=None)` and `.save(path, format=None)` methods match [`StarQuiverDatabase`](#mqtools.StarQuiverDatabase).
 
 #### Parameters
 
 - **`N`** (`int`): Defining central dimension parameter.
-- **`min_hb`**, **`max_hb`**, **`min_cb`**, **`max_cb`**, **`central_node_type`**, **`as_quivers`**, **`good_only`**, **`unique`**, **`ortho_global_form`**, **`central_global_form`**, **`central_discrete_theta`**: Same filtering and global-form controls as [`StarQuiverDatabase`](#mqtools.StarQuiverDatabase).
+- **`min_hb`**, **`max_hb`**, **`min_cb`**, **`max_cb`**, **`central_node_type`**, **`as_quivers`**, **`good_only`**, **`unique`**, **`ortho_global_form`**, **`central_global_form`**, **`central_discrete_theta`**: Same dimension bounds and global-form controls as [`StarQuiverDatabase`](#mqtools.StarQuiverDatabase).
 
 ```python
 import mqtools as mq
@@ -798,7 +798,7 @@ mqtools.e8_quiver_database(
 ) -> E8QuiverDatabase
 ```
 
-Functional constructor returning an [`E8QuiverDatabase`](#mqtools.E8QuiverDatabase) at parameter `N`.
+Constructs and returns an [`E8QuiverDatabase`](#mqtools.E8QuiverDatabase) at parameter `N`.
 
 #### Parameters
 
@@ -821,7 +821,7 @@ N=10 count: 2 CB dims: [67, 68]
 
 ---
 
-## 3. Out-of-Core Disk Queue & Parallel BFS Deformation Pipeline
+## 3. Out-of-Core Disk Queue & Parallel BFS Deformation Search
 
 <a id="mqtools.DiskQueue"></a>
 ### `DiskQueue`
@@ -836,16 +836,16 @@ class mqtools.DiskQueue(
 ) -> None
 ```
 
-Out-of-core two-layer pickle stream queue for memory-bounded breadth-first quiver searches, maintaining an active `current` frontier file (`queue_current_n{N}_hb{hb}.pkl`) for batch reads and an output `next` buffer (`queue_next_n{N}_hb{hb}.pkl`) for appended discoveries. Supports `with DiskQueue(...) as dq:` context management for deterministic file handle closure and cleanup.
+Two-file pickle stream queue for memory-bounded breadth-first quiver searches, maintaining a `current` file (`queue_current_n{N}_hb{hb}.pkl`) for batch reads and a `next` file (`queue_next_n{N}_hb{hb}.pkl`) for appended discoveries. Using `with DiskQueue(...) as dq:` closes file handles and cleans up temporary files on exit.
 
-Key methods and properties include `.enqueue(item)`, `.swap_layers() -> bool`, `.fetch_batch(batch_size) -> list[Any]`, `.path_for(filename) -> str`, `.cleanup()`, `len(dq)`, and `.n_val` (compatibility alias for `.N`).
+Provides `.enqueue(item)`, `.swap_layers()`, `.fetch_batch(batch_size)`, `.path_for(filename)`, and `.cleanup()` together with length queries `len(dq)`.
 
 #### Parameters
 
-- **`directory`** (`str | None`, default `None`): Workspace directory for queue layer files (`None` allocates a self-managed temporary directory removed on `cleanup()` or `with`-block exit).
-- **`N`** (`int | None`, default `None`): Stratum rank label in queue filenames (`0` when omitted).
+- **`directory`** (`str | None`, default `None`): Directory for queue files (`None` allocates a temporary directory removed on `cleanup()` or `with`-block exit).
+- **`N`** (`int | None`, default `None`): Rank label in queue filenames (`0` when omitted).
 - **`hb`** (`int`, default `0`): Higgs branch dimension label in queue filenames.
-- **`n_val`** (`int | None`, default `None`): Legacy keyword alias for `N`.
+- **`n_val`** (`int | None`, default `None`): Compatibility keyword synonym for `N`.
 
 ```python
 import tempfile
@@ -878,7 +878,7 @@ mqtools.disk_queue(
 ) -> DiskQueue
 ```
 
-Functional constructor returning an out-of-core two-layer [`DiskQueue`](#mqtools.DiskQueue).
+Constructs and returns an out-of-core [`DiskQueue`](#mqtools.DiskQueue).
 
 #### Parameters
 
@@ -886,7 +886,7 @@ Functional constructor returning an out-of-core two-layer [`DiskQueue`](#mqtools
 
 #### Returns
 
-- **[`DiskQueue`](#mqtools.DiskQueue)**: Configured disk-backed frontier queue.
+- **[`DiskQueue`](#mqtools.DiskQueue)**: Configured two-file disk queue.
 
 ```python
 import os
@@ -964,7 +964,7 @@ DatabaseGraph.save(
 DatabaseGraph.summary() -> str
 ```
 
-Insert [`Quiver`](quiver.md#mqtools.Quiver) nodes (stripping `is_rebalancing` markers before Weisfeiler--Lehman hashing), record directed transitions, reconstruct `Quiver` instances ordered by descending `dim_cb`, and persist to `.json`, `.mqdb`, or `.pkl` files.
+Inserts [`Quiver`](quiver.md#mqtools.Quiver) nodes (stripping `is_rebalancing` markers before Weisfeiler--Lehman hashing), records directed transitions, builds `Quiver` instances ordered by descending `dim_cb`, and saves the graph to `.json`, `.mqdb`, or `.pkl` files.
 
 ```python
 import mqtools as mq
@@ -996,15 +996,15 @@ mqtools.database_graph(
 ) -> DatabaseGraph
 ```
 
-Construct an empty [`DatabaseGraph`](#mqtools.DatabaseGraph) when `filename` is `None` (or does not yet exist on disk), or hydrate an existing transition graph from `filename`.
+Constructs an empty [`DatabaseGraph`](#mqtools.DatabaseGraph) when `filename` is `None` (or does not yet exist on disk), or loads an existing transition graph from `filename`.
 
 #### Parameters
 
-- **`filename`** (`str | None`, default `None`): Optional path to an existing `.json`, `.mqdb`, or `.pkl` transition graph file.
+- **`filename`** (`str | None`, default `None`): Path to an existing `.json`, `.mqdb`, or `.pkl` transition graph file.
 
 #### Returns
 
-- **[`DatabaseGraph`](#mqtools.DatabaseGraph)**: Empty or hydrated transition graph.
+- **[`DatabaseGraph`](#mqtools.DatabaseGraph)**: Empty or loaded transition graph.
 
 ```python
 import mqtools as mq
@@ -1037,15 +1037,15 @@ mqtools.process_hb_seeds(
 ) -> str
 ```
 
-Expand a list of star-shaped seed quivers at fixed quaternionic Higgs branch dimension `hb` via in-memory BFS, tunneling through up to `current_max_depth` consecutive non-star `"Good"` quivers before re-entering the star-shaped landscape, and write `dataquiver_hb{hb}.json` inside `output_dir`.
+Expands a list of star-shaped seed quivers at fixed quaternionic Higgs branch dimension `hb` by in-memory breadth-first search, tunneling through up to `current_max_depth` consecutive non-star `"Good"` quivers before re-entering the star-shaped landscape, and writes `dataquiver_hb{hb}.json` inside `output_dir`.
 
 #### Parameters
 
 - **`hb`** (`int`): Target quaternionic Higgs branch dimension $\dim_{\mathbb{H}}\mathcal{M}_H$.
 - **`seeds`** (`list[Quiver]`): Seed star-shaped quivers with $\dim_{\mathbb{H}}\mathcal{M}_H = \text{hb}$.
 - **`current_max_depth`** (`int`): Maximum consecutive non-star tunnel depth (`0` restricts to direct star-to-star moves).
-- **`output_dir`** (`str | DiskQueue`): Destination directory (or active [`DiskQueue`](#mqtools.DiskQueue) workspace) for `dataquiver_hb{hb}.json`.
-- **`rank_limit`**, **`algebra`**, **`include_affine`**, **`fi_only`**: Deformation template filters forwarded to [`QuiverDeformer`](deformations.md#mqtools.QuiverDeformer).
+- **`output_dir`** (`str | DiskQueue`): Destination directory (or active [`DiskQueue`](#mqtools.DiskQueue)) for `dataquiver_hb{hb}.json`.
+- **`rank_limit`**, **`algebra`**, **`include_affine`**, **`fi_only`**: Deformation template bounds forwarded to [`QuiverDeformer`](deformations.md#mqtools.QuiverDeformer).
 
 #### Returns
 
@@ -1085,11 +1085,11 @@ mqtools.expand_batch(
 ) -> list[dict[str, Any]]
 ```
 
-Stateless multiprocessing worker routine expanding a batch of frontier tuples `(quiver, tunnel_depth, ancestor_id, path_str)` at fixed Higgs branch dimension `hb_val` and returning discovered `"star"` and `"tunnel"` transition dictionaries for [`run_bfs_pipeline`](#mqtools.run_bfs_pipeline).
+Multiprocessing worker routine that expands a batch of tuples `(quiver, tunnel_depth, ancestor_id, path_str)` at fixed Higgs branch dimension `hb_val` and returns discovered `"star"` and `"tunnel"` transition dictionaries for [`run_bfs_pipeline`](#mqtools.run_bfs_pipeline).
 
 #### Parameters
 
-- **`batch_data`** (`tuple`): 4-tuple `(quiver_list, n_val, hb_val, max_depth)` or 5-tuple `(quiver_list, n_val, hb_val, max_depth, deform_opts)` where `deform_opts` supplies keyword filters for `QuiverDeformer.find_subtractions`.
+- **`batch_data`** (`tuple`): 4-tuple `(quiver_list, n_val, hb_val, max_depth)` or 5-tuple `(quiver_list, n_val, hb_val, max_depth, deform_opts)`, where `deform_opts` provides keyword options for `QuiverDeformer.find_subtractions`.
 
 #### Returns
 
@@ -1131,19 +1131,19 @@ mqtools.run_bfs_pipeline(
 ) -> DatabaseGraph
 ```
 
-Execute an out-of-core layer-wise BFS quiver deformation pipeline coupling [`DiskQueue`](#mqtools.DiskQueue) frontier rotation with [`expand_batch`](#mqtools.expand_batch) (in-process when `workers == 1`, or over a process/thread pool when `workers > 1`) to map all `"Good"` star-shaped quivers reachable from `seeds` via direct deformations and non-star tunnels up to `max_tunnel_depth`.
+Runs an out-of-core breadth-first quiver deformation search combining [`DiskQueue`](#mqtools.DiskQueue) file rotation with [`expand_batch`](#mqtools.expand_batch) (in-process when `workers == 1`, or over a process or thread pool when `workers > 1`). It maps all `"Good"` star-shaped quivers reachable from `seeds` through direct deformations and non-star tunnels up to `max_tunnel_depth`.
 
 #### Parameters
 
 - **`seeds`** (`list[Quiver]`): Non-empty list of seed quivers sharing a common Higgs branch dimension.
 - **`hb`** (`int | None`, default `None`): Target Higgs branch dimension (`seeds[0].dim_hb` when `None`).
 - **`max_tunnel_depth`** (`int`, default `1`): Maximum consecutive non-star intermediate steps (`0` for star-to-star moves only).
-- **`batch_size`** (`int`, default `32`): Frontier states dispatched per `expand_batch` call.
+- **`batch_size`** (`int`, default `32`): Number of states processed per `expand_batch` call.
 - **`workers`** (`int`, default `1`): Parallel worker count (`1` runs in-process without pool overhead).
-- **`executor`** (`str`, default `"auto"`): Pool backend when `workers > 1` (`"auto"`, `"process"`, or `"thread"`).
-- **`directory`** (`str | None`, default `None`): Optional workspace directory for `DiskQueue` layer files.
-- **`output_file`** (`str | None`, default `None`): Optional destination path where the resulting `DatabaseGraph` is saved.
-- **`rank_limit`**, **`algebra`**, **`include_affine`**, **`fi_only`**: Deformation template filters.
+- **`executor`** (`str`, default `"auto"`): Pool mode when `workers > 1` (`"auto"`, `"process"`, or `"thread"`).
+- **`directory`** (`str | None`, default `None`): Directory for `DiskQueue` files.
+- **`output_file`** (`str | None`, default `None`): Destination path where the resulting `DatabaseGraph` is saved.
+- **`rank_limit`**, **`algebra`**, **`include_affine`**, **`fi_only`**: Deformation template options.
 
 #### Returns
 
@@ -1179,11 +1179,11 @@ mqtools.save_database_graph(
 ) -> str
 ```
 
-Serialize a `networkx.DiGraph` or [`DatabaseGraph`](#mqtools.DatabaseGraph) to `filename` in JSON node-link format via a process-stamped temporary file (`f"{filename}.tmp.{os.getpid()}"`) followed by atomic `os.replace`.
+Writes a `networkx.DiGraph` or [`DatabaseGraph`](#mqtools.DatabaseGraph) to `filename` in JSON node-link format using a process-stamped temporary file (`f"{filename}.tmp.{os.getpid()}"`) followed by atomic `os.replace`.
 
 #### Parameters
 
-- **`graph`** (`nx.DiGraph`): Directed transition graph to persist.
+- **`graph`** (`nx.DiGraph`): Directed transition graph to save.
 - **`filename`** (`str`): Target JSON path on disk.
 
 #### Returns
@@ -1218,7 +1218,7 @@ mqtools.load_database_graph(
 ) -> DatabaseGraph
 ```
 
-Deserialize a [`DatabaseGraph`](#mqtools.DatabaseGraph) from a `.json`, `.mqdb`, or `.pkl` file on disk, returning an empty `DatabaseGraph` if `filename` is `None` or does not yet exist.
+Loads a [`DatabaseGraph`](#mqtools.DatabaseGraph) from a `.json`, `.mqdb`, or `.pkl` file on disk, returning an empty `DatabaseGraph` if `filename` is `None` or does not yet exist.
 
 #### Parameters
 
@@ -1226,7 +1226,7 @@ Deserialize a [`DatabaseGraph`](#mqtools.DatabaseGraph) from a `.json`, `.mqdb`,
 
 #### Returns
 
-- **[`DatabaseGraph`](#mqtools.DatabaseGraph)**: Reconstructed directed transition graph.
+- **[`DatabaseGraph`](#mqtools.DatabaseGraph)**: Loaded directed transition graph.
 
 ```python
 from pathlib import Path
@@ -1257,7 +1257,7 @@ mqtools.load_visited_ids(
 ) -> set[str]
 ```
 
-Read only the `"id"` strings of stored nodes from a JSON node-link database graph file without constructing the full `networkx.DiGraph` or hydrating [`Quiver`](quiver.md#mqtools.Quiver) instances (returning `set()` if `filename` is absent or malformed).
+Reads only the `"id"` strings of stored nodes from a JSON node-link database graph file without building the full `networkx.DiGraph` or [`Quiver`](quiver.md#mqtools.Quiver) instances (returning `set()` if `filename` is absent or malformed).
 
 #### Parameters
 

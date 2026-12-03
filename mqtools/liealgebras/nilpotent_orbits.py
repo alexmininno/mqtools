@@ -1380,7 +1380,7 @@ class NilpotentOrbit:
         return self.branch_sl2_irrep(adj_hw, slansky=slansky)
 
     def dim_from_branching(self, slansky: bool = False) -> int:
-        """Evaluates orbit dimension via adjoint branching.
+        """Compute the orbit dimension from adjoint branching.
 
         Computes `dim_C(O_e) = dim(g) - dim(c_g(e))`.
 
@@ -1754,7 +1754,7 @@ class NilpotentOrbitList(list):
 
     @property
     def labels(self) -> list[str]:
-        """Returns the list of orbit Bala-Carter or partition labels.
+        """Return the list of orbit Bala--Carter or partition labels.
 
         Returns:
             list[str]: Bala-Carter or partition labels for each orbit.
@@ -2468,7 +2468,7 @@ def get_nilpotent_orbit(
     *,
     spinor: str | int | None = None,
 ) -> NilpotentOrbit:
-    """Retrieves a `NilpotentOrbit` by Bala-Carter label or partition.
+    """Retrieve a `NilpotentOrbit` by Bala--Carter label or partition.
 
     Args:
         algebra (str | RootSpace): Lie algebra identifier or `RootSpace`

@@ -310,7 +310,7 @@ def is_partition(
     n: int | None = None,
     dual: bool = False,
 ) -> bool:
-    """Evaluates if a sequence is a valid classical or dual partition.
+    """Check whether a sequence is a valid classical or dual partition.
 
     For a classical Lie group `G`, nilpotent orbits in `g` are
     labeled by integer partitions `lambda = (lambda_1 >= lambda_2 >= ...
@@ -439,7 +439,7 @@ def dominates_partition(
     *,
     strict: bool = False,
 ) -> bool:
-    """Evaluates whether `partition_a` dominates `partition_b`.
+    """Check whether `partition_a` dominates `partition_b`.
 
     For two non-increasing positive integer partitions `lambda` and `mu` of the
     same integer `N = sum_i lambda_i = sum_i mu_i`, the dominance partial order

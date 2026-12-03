@@ -735,7 +735,7 @@ class Quiver(CoreQuiver):
         *,
         k: int | None = None,
     ) -> Quiver:
-        """Construct an affine Dynkin quiver (optionally rank-scaled).
+        """Construct an affine Dynkin quiver with optional rank scaling.
 
         Supports both `Quiver.affine("D4", scale=2)` and
         `Quiver.affine("D", 4, scale=2)`, as well as physics group names
@@ -1261,7 +1261,7 @@ class Quiver(CoreQuiver):
         return physics.validate_excess(self, strict)
 
     def classify_quiver(self) -> str:
-        """Classifies quiver balance ('Good', 'Bad', or 'Ugly') via excess.
+        """Classify quiver balance ('Good', 'Bad', or 'Ugly') from excess.
 
         Returns:
             str: The classification.
@@ -2133,7 +2133,7 @@ class Quiver(CoreQuiver):
         )
 
     def get_subgroups(self) -> analysis.SubgroupList:
-        """Computes structural automorphism subgroups of the quiver.
+        """Compute graph automorphism subgroups of the quiver.
 
         Each subgroup is represented as a `SymmetryGroup` of
         permutations (disjoint cycle tuples), sorted by subgroup order.
@@ -2167,7 +2167,7 @@ class Quiver(CoreQuiver):
     def get_symmetries(
         self, include_rebalancing: bool = True
     ) -> analysis.SymmetryGroup:
-        """Computes the structural automorphism group of the quiver.
+        """Compute the graph automorphism group of the quiver.
 
         Args:
             include_rebalancing (bool, optional): Whether automorphisms must
@@ -2183,7 +2183,7 @@ class Quiver(CoreQuiver):
 
     @property
     def symmetries(self) -> analysis.SymmetryGroup:
-        """Returns the structural automorphism group of the quiver.
+        """Return the graph automorphism group of the quiver.
 
         Returns:
             SymmetryGroup: Automorphism group of the quiver.
@@ -2458,7 +2458,7 @@ class Quiver(CoreQuiver):
         return (group, order, refined, branch, subgroup, warn, kwargs)
 
     def hasse_diagram(self, build: bool = True, **kwargs: Any) -> Any:
-        """Construct (and optionally build) the HasseDiagram of this quiver.
+        """Construct and build the `HasseDiagram` of this quiver.
 
         Args:
             build (bool): If True, immediately run `hd.build(**kwargs)`.
@@ -2476,7 +2476,7 @@ class Quiver(CoreQuiver):
         return hd
 
     def deformer_diagram(self, build: bool = True, **kwargs: Any) -> Any:
-        """Construct (and optionally build) the DeformerDiagram of this quiver.
+        """Construct and build the `DeformerDiagram` of this quiver.
 
         Args:
             build (bool): If True, immediately run `dd.build(**kwargs)`.
@@ -3603,7 +3603,7 @@ class Quiver(CoreQuiver):
         )
 
     def summary(self) -> str:
-        """Return a human-readable physical diagnostic summary of the quiver.
+        """Return a human-readable physical summary of the quiver.
 
         Returns:
             str: Formatted summary string.

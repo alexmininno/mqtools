@@ -490,7 +490,7 @@ class RepSum(dict):
 
     @property
     def names(self) -> list[str]:
-        """Returns canonical Slansky names in sorted display order.
+        """Return standard Slansky names in sorted display order.
 
         Returns:
             list[str]: Canonical Slansky representation names for each summand.
@@ -568,7 +568,7 @@ class RepSum(dict):
         *,
         variables: Any = None,
     ) -> "SeriesResult":
-        """Evaluates the character of the direct sum as a `SeriesResult`.
+        """Compute the character of the direct sum as a `SeriesResult`.
 
         Args:
             fugacities (Any, optional): Optional sequence of symbolic Cartan
@@ -1244,7 +1244,7 @@ def decompose_product(
     spec2_or_slansky: Any = None,
     slansky: bool | None = None,
 ) -> RepSum:
-    """Computes Clebsch--Gordan decomposition via Klimyk's formula.
+    """Compute the Clebsch--Gordan decomposition by Klimyk's formula.
 
     Supports both two-argument
     `decompose_product(irrep1, irrep2, slansky=...)` and three-argument
