@@ -421,7 +421,8 @@ mqtools.generate_connected_multigraphs(
     max_loops: int | None = None,
     max_total_edges: int | None = None,
     as_networkx: bool = False,
-) -> list[np.ndarray] | list[nx.Graph]
+    as_iterator: bool = False,
+) -> list[np.ndarray] | list[nx.Graph] | Iterator[np.ndarray | nx.Graph]
 ```
 
 Enumerates all non-isomorphic connected loop-free undirected multigraphs on `n_nodes` unlabeled vertices with pair edge multiplicity bounded by `max_edges`, cycle-rank bound `max_loops`, and total edge-multiplicity bound `max_total_edges`.
@@ -433,10 +434,11 @@ Enumerates all non-isomorphic connected loop-free undirected multigraphs on `n_n
 - **`max_loops`** (`int | None`, default `None`): Maximum cycle rank (first Betti number) $b_1 = |E_{\text{simple}}| - \texttt{n\_nodes} + 1$ on loop-free multigraphs (`0` restricts to trees; `None` imposes no cycle-rank bound).
 - **`max_total_edges`** (`int | None`, default `None`): Upper bound on total edge multiplicity $\sum_{u < v} A_{uv}$.
 - **`as_networkx`** (`bool`, default `False`): If `True`, return `networkx.Graph` objects; if `False`, return symmetric `int32` adjacency matrices (`np.ndarray`).
+- **`as_iterator`** (`bool`, default `False`): If `True`, stream topologies depth-first as an iterator in $O(n)$ memory; if `False`, materialize and return a list.
 
 #### Returns
 
-- **`list[np.ndarray] | list[nx.Graph]`**: Complete deduplicated list of non-isomorphic connected multigraphs.
+- **`list[np.ndarray] | list[nx.Graph] | Iterator[np.ndarray | nx.Graph]`**: Non-isomorphic connected multigraphs as a list or depth-first iterator.
 
 ```python
 import mqtools as mq
@@ -471,12 +473,13 @@ class mqtools.ConnectedQuiverDatabase(
     min_cb: int | None = None,
     max_cb: int | None = None,
     as_quivers: bool = True,
+    sort: bool = True,
 ) -> None
 ```
 
 Search database enumerating non-isomorphic connected loop-free 3d $\mathcal{N}=4$ unitary magnetic quivers on `n_nodes` total vertices (gauge nodes only when `with_flavors=False`, or gauge plus flavor vertices when `with_flavors=True`) with node ranks $1 \le N_i \le \text{max\_rank}$. Entries are selected by balance status (`"Good"` by default, plus `"Ugly"` when `include_ugly=True`), flavor framing, cycle-rank bounds, and Coulomb or Higgs dimension bounds.
 
-Provides `.count()`, `.iter_quivers()`, `.to_quivers()`, `.summary()`, and `.save(path)`, as well as specification-tuple iterators.
+One can count and materialize entries with `.count()` and `.to_quivers()`, or inspect tables with `.summary()` and `.save(path)`. For large scans, `.stream_quivers()` and `.stream_specs()` (or setting `sort=False`) stream theories in $O(n)$ memory without caching the catalog.
 
 #### Parameters
 
@@ -491,6 +494,7 @@ Provides `.count()`, `.iter_quivers()`, `.to_quivers()`, `.summary()`, and `.sav
 - **`max_total_edges`** (`int | None`, default `None`): Upper bound on total edge multiplicity $\sum_{u < v} A_{uv}$.
 - **`min_hb`**, **`max_hb`**, **`min_cb`**, **`max_cb`** (`int | None`, default `None`): Moduli-space branch dimension bounds.
 - **`as_quivers`** (`bool`, default `True`): Default output mode for iteration and `.to_list()`.
+- **`sort`** (`bool`, default `True`): If `True`, sort and cache entries by `(dim_cb, dim_hb, ...)`; if `False`, stream entries on demand in $O(n)$ memory without caching.
 
 ```python
 import mqtools as mq
@@ -526,6 +530,7 @@ mqtools.connected_quiver_database(
     min_cb: int | None = None,
     max_cb: int | None = None,
     as_quivers: bool = True,
+    sort: bool = True,
 ) -> ConnectedQuiverDatabase
 ```
 
@@ -533,7 +538,7 @@ Constructs and returns a [`ConnectedQuiverDatabase`](#mqtools.ConnectedQuiverDat
 
 #### Parameters
 
-- **`n_nodes`**, **`max_rank`**, **`max_edges`**, **`with_flavors`**, **`canonical_flavors`**, **`include_ugly`**, **`exclude_scaled_affine`**, **`max_loops`**, **`max_total_edges`**, **`min_hb`**, **`max_hb`**, **`min_cb`**, **`max_cb`**, **`as_quivers`**: Forwarded to [`ConnectedQuiverDatabase`](#mqtools.ConnectedQuiverDatabase).
+- **`n_nodes`**, **`max_rank`**, **`max_edges`**, **`with_flavors`**, **`canonical_flavors`**, **`include_ugly`**, **`exclude_scaled_affine`**, **`max_loops`**, **`max_total_edges`**, **`min_hb`**, **`max_hb`**, **`min_cb`**, **`max_cb`**, **`as_quivers`**, **`sort`**: Forwarded to [`ConnectedQuiverDatabase`](#mqtools.ConnectedQuiverDatabase).
 
 #### Returns
 

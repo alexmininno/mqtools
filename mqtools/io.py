@@ -3508,6 +3508,7 @@ def _encode_mqtools_value(obj: Any, *, compact: bool = True) -> Any:
             "min_cb": obj.min_cb,
             "max_cb": obj.max_cb,
             "as_quivers": bool(obj.as_quivers),
+            "sort": bool(obj.sort),
         }
     if isinstance(obj, StarQuiverDatabase):
         return {
@@ -4163,6 +4164,7 @@ def _decode_mqtools_value(
             min_cb=data.get("min_cb"),
             max_cb=data.get("max_cb"),
             as_quivers=bool(data.get("as_quivers", True)),
+            sort=bool(data.get("sort", True)),
         )
     if mtype in ("StarQuiverDatabase", "E7QuiverDatabase", "E8QuiverDatabase"):
         dec_ogf = (

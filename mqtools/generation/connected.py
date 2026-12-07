@@ -10,7 +10,9 @@ binaries.
 from __future__ import annotations
 
 import html
-from collections.abc import Generator
+import itertools
+import zlib
+from collections.abc import Generator, Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -22,11 +24,11 @@ from ..core import QuiverNode
 from ..quiver import Quiver
 
 
-# Materialize exact automorphism groups up to order 4096 for fast orbit
-# pruning; above order 4096 (e.g., large stars or complete multigraphs), fall
-# back to canonical 1-WL / individualization-refinement certificates so memory
-# stays bounded rather than enumerating all |Aut(G)| permutations.
+# Materialize exact twin-quotient automorphism groups up to order 4096 for fast
+# prefix-orbit pruning; above order 4096, fall back to canonical 1-WL /
+# individualization-refinement certificates so memory stays bounded.
 _MAX_EXACT_GROUP_ORDER = 4096
+_CONFIG_CHUNK_SIZE = 4096
 
 
 @numba.njit(cache=True)
@@ -510,6 +512,115 @@ def _compute_twin_prev_nb(adj: np.ndarray, k: int) -> np.ndarray:
 
 
 @numba.njit(cache=True)
+def _project_gens_twin_quotient_nb(
+    adj: np.ndarray,
+    gens: np.ndarray,
+    n_gens: int,
+    k: int,
+) -> tuple[np.ndarray, int]:
+    """Project `Aut(adj)` generators onto order-preserving twin-class maps.
+
+    Because within-class twin permutations form a normal subgroup `N` of
+    `Aut(adj)` and `twin_prev` enforces non-decreasing vertex assignments inside
+    every twin class, mapping each generator `g` to the unique representative in
+    `N * g` that preserves ascending vertex order on every twin class defines a
+    group endomorphism onto a canonical complement `Q ~= Aut(adj) / N`.
+
+    Args:
+        adj (np.ndarray): Symmetric `(k, k)` `int32` edge-weight matrix.
+        gens (np.ndarray): Generator array of shape `(max_gens, k)`.
+        n_gens (int): Number of active generators.
+        k (int): Number of vertices.
+
+    Returns:
+        tuple[np.ndarray, int]: Deduplicated non-identity projected generators
+        `(proj_gens, proj_n_gens)`.
+    """
+    if n_gens <= 0:
+        return np.empty((0, k), dtype=np.int32), 0
+
+    class_id = np.full(k, -1, dtype=np.int32)
+    class_members = np.empty(k, dtype=np.int32)
+    class_start = np.empty(k + 1, dtype=np.int32)
+    n_classes = 0
+    pos = 0
+    for u in range(k):
+        if class_id[u] >= 0:
+            continue
+        class_start[n_classes] = pos
+        class_id[u] = n_classes
+        class_members[pos] = u
+        pos += 1
+        for v in range(u + 1, k):
+            if class_id[v] >= 0:
+                continue
+            is_twin = True
+            for x in range(k):
+                if x != u and x != v and adj[u, x] != adj[v, x]:
+                    is_twin = False
+                    break
+            if is_twin:
+                class_id[v] = n_classes
+                class_members[pos] = v
+                pos += 1
+        n_classes += 1
+    class_start[n_classes] = pos
+
+    out_gens = np.empty((n_gens, k), dtype=np.int32)
+    out_cnt = 0
+    cand = np.empty(k, dtype=np.int32)
+    img_buf = np.empty(k, dtype=np.int32)
+
+    for g_i in range(n_gens):
+        if n_classes == k:
+            for u in range(k):
+                cand[u] = gens[g_i, u]
+        else:
+            for c_idx in range(n_classes):
+                st = class_start[c_idx]
+                en = class_start[c_idx + 1]
+                sz = en - st
+                if sz == 1:
+                    u0 = class_members[st]
+                    cand[u0] = gens[g_i, u0]
+                else:
+                    for p_i in range(sz):
+                        val = gens[g_i, class_members[st + p_i]]
+                        ins = p_i - 1
+                        while ins >= 0 and img_buf[ins] > val:
+                            img_buf[ins + 1] = img_buf[ins]
+                            ins -= 1
+                        img_buf[ins + 1] = val
+                    for p_i in range(sz):
+                        cand[class_members[st + p_i]] = img_buf[p_i]
+
+        is_id = True
+        for u in range(k):
+            if cand[u] != u:
+                is_id = False
+                break
+        if is_id:
+            continue
+
+        dup = False
+        for prev_i in range(out_cnt):
+            same = True
+            for u in range(k):
+                if out_gens[prev_i, u] != cand[u]:
+                    same = False
+                    break
+            if same:
+                dup = True
+                break
+        if not dup:
+            for u in range(k):
+                out_gens[out_cnt, u] = cand[u]
+            out_cnt += 1
+
+    return out_gens[:out_cnt].copy(), out_cnt
+
+
+@numba.njit(cache=True)
 def _close_group_bounded_nb(
     gens: np.ndarray, n_gens: int, k: int, max_order: int
 ) -> tuple[np.ndarray, int, bool]:
@@ -525,11 +636,15 @@ def _close_group_bounded_nb(
         tuple[np.ndarray, int, bool]: `(elements, count, exact)` where `exact`
         is `True` if closure finished within `max_order`.
     """
+    if n_gens == 0:
+        elems0 = np.empty((1, k), dtype=np.int32)
+        for i in range(k):
+            elems0[0, i] = i
+        return elems0, 1, True
+
     elems = np.empty((max_order, k), dtype=np.int32)
     for i in range(k):
         elems[0, i] = i
-    if n_gens == 0:
-        return elems, 1, True
 
     count = 1
     head = 0
@@ -557,7 +672,39 @@ def _close_group_bounded_nb(
                 count += 1
         head += 1
 
-    return elems, count, True
+    return elems[:count].copy(), count, True
+
+
+@numba.njit(cache=True)
+def _is_prefix_orbit_minimal_nb(
+    vec: np.ndarray,
+    d: int,
+    elems: np.ndarray,
+    n_elems: int,
+) -> bool:
+    """Check whether assigned prefix `vec[:d+1]` can extend to an orbit minimum.
+
+    Args:
+        vec (np.ndarray): Partially assigned integer code vector.
+        d (int): Highest assigned vertex index (`0 <= d < k`).
+        elems (np.ndarray): Closed permutation group array `(n_elems, k)`.
+        n_elems (int): Group order.
+
+    Returns:
+        bool: `False` if some `g` already forces `vec[g] < vec` on `0 .. d`.
+    """
+    for e_i in range(1, n_elems):
+        for idx in range(d + 1):
+            img = elems[e_i, idx]
+            if img > d:
+                break
+            v_orig = vec[idx]
+            v_perm = vec[img]
+            if v_orig != v_perm:
+                if v_perm < v_orig:
+                    return False
+                break
+    return True
 
 
 @numba.njit(cache=True)
@@ -613,7 +760,7 @@ def _is_in_canonical_orbit_nb(
         if non_cut[u] and colors[u] < min_nc_color:
             min_nc_color = colors[u]
 
-    empty_gens = np.empty((1, k), dtype=np.int32)
+    empty_gens = np.empty((0, k), dtype=np.int32)
     if colors[k - 1] != min_nc_color:
         return False, empty_gens, 0
 
@@ -633,7 +780,8 @@ def _is_in_canonical_orbit_nb(
             break
 
     if u_star == k - 1:
-        return True, gens, n_gens
+        trimmed = gens[:n_gens].copy() if n_gens > 0 else empty_gens
+        return True, trimmed, n_gens
     if n_gens == 0:
         return False, empty_gens, 0
 
@@ -651,14 +799,14 @@ def _is_in_canonical_orbit_nb(
             img = gens[g_i, curr]
             if not vis[img]:
                 if img == k - 1:
-                    return True, gens, n_gens
+                    return True, gens[:n_gens].copy(), n_gens
                 vis[img] = True
                 q[tail] = img
                 tail += 1
             for pre_u in range(k):
                 if gens[g_i, pre_u] == curr and not vis[pre_u]:
                     if pre_u == k - 1:
-                        return True, gens, n_gens
+                        return True, gens[:n_gens].copy(), n_gens
                     vis[pre_u] = True
                     q[tail] = pre_u
                     tail += 1
@@ -698,8 +846,11 @@ def _expand_single_parent_nb(
     """
     k_new = k_prev + 1
     twin_prev = _compute_twin_prev_nb(parent_adj, k_prev)
+    q_gens, q_ngens = _project_gens_twin_quotient_nb(
+        parent_adj, parent_gens, parent_n_gens, k_prev
+    )
     elems, n_elems, exact_grp = _close_group_bounded_nb(
-        parent_gens, parent_n_gens, k_prev, _MAX_EXACT_GROUP_ORDER
+        q_gens, q_ngens, k_prev, _MAX_EXACT_GROUP_ORDER
     )
 
     out: list[tuple[np.ndarray, np.ndarray, int, int, int]] = []
@@ -809,6 +960,12 @@ def _expand_single_parent_nb(
             continue
 
         w_vec[d] = val
+        if (
+            exact_grp
+            and n_elems > 1
+            and not _is_prefix_orbit_minimal_nb(w_vec, d, elems, n_elems)
+        ):
+            continue
         deg_stack[d + 1] = new_deg
         wsum_stack[d + 1] = new_wsum
         idx_stack[d + 1] = 0
@@ -993,7 +1150,7 @@ def _check_collective_ugly_unitary_nb(
 
 
 @numba.njit(cache=True)
-def _enumerate_configs_for_topology_nb(
+def _init_topology_config_search_nb(
     adj: np.ndarray,
     gens: np.ndarray,
     n_gens: int,
@@ -1002,15 +1159,8 @@ def _enumerate_configs_for_topology_nb(
     with_flavors: bool,
     canonical_flavors: bool,
     include_ugly: bool,
-    exclude_scaled_affine: bool,
-    min_cb: int,
-    max_cb: int,
-    min_hb: int,
-    max_hb: int,
-) -> list[tuple[np.ndarray, np.ndarray, int, int, int]]:
-    """Enumerate all canonical `(ranks, flavors, dim_cb, dim_hb_code, is_ugly)`.
-
-    `dim_hb_code` encodes `None` (incomplete Higgsing `n_H - n_V < 0`) as `-1`.
+):
+    """Initialize arrays for chunked canonical configuration backtracking.
 
     Args:
         adj (np.ndarray): Symmetric `(n, n)` `int32` edge-weight matrix.
@@ -1019,36 +1169,39 @@ def _enumerate_configs_for_topology_nb(
         n (int): Number of vertices.
         max_rank (int): Maximum node rank `r_max`.
         with_flavors (bool): Whether flavor assignments are allowed.
-        canonical_flavors (bool): If `True` (with `with_flavors`), restricts
-            flavor vertices to degree-1, weight-1 leaves with at most one
-            flavor vertex per gauge node. If `False`, also admits bridging
-            flavor vertices of degree `>= 2` on connected gauge subgraphs while
-            still unifying degree-1 flavor leaves and twin flavor vertices.
-        include_ugly (bool): Whether to retain `'Ugly'` quivers alongside
-            `'Good'` quivers.
-        exclude_scaled_affine (bool): Whether to exclude scaled affine Dynkin
-            diagrams (`gcd(ranks) > 1` with `all(e_i == 0)` and no flavors).
-        min_cb (int): Minimum `dim_cb` (`-1` if unbounded).
-        max_cb (int): Maximum `dim_cb` (`-1` if unbounded).
-        min_hb (int): Minimum `dim_hb` (`-1` if unbounded).
-        max_hb (int): Maximum `dim_hb` (`-1` if unbounded).
+        canonical_flavors (bool): Whether flavors are restricted to degree-1,
+            unit-weight leaves (at most one per gauge node).
+        include_ugly (bool): Whether `'Ugly'` quivers are retained.
 
     Returns:
-        list[tuple[np.ndarray, np.ndarray, int, int, int]]: Canonical tuples
-        `(ranks_copy, flavors_copy, dim_cb, dim_hb_or_neg1, status_code)` where
-        `status_code` is `0` for `'Good'` and `1` for `'Ugly'`.
+        tuple: Initialization flag `is_valid` together with precomputed static
+        and mutable backtracking buffers.
     """
-    results: list[tuple[np.ndarray, np.ndarray, int, int, int]] = []
-    if n <= 1:
-        return results
-
     e_min = -1 if include_ugly else 0
-
-    # Precompute simple degree, weighted degree, and flavor leaf eligibility
-    simple_deg = np.zeros(n, dtype=np.int32)
-    w_deg = np.zeros(n, dtype=np.int32)
     only_nb = np.full(n, -1, dtype=np.int32)
     can_be_flavor = np.zeros(n, dtype=np.bool_)
+    ub = np.full(n, max_rank, dtype=np.int32)
+    twin_prev = np.full(n, -1, dtype=np.int32)
+    empty_elems = np.empty((1, max(1, n)), dtype=np.int32)
+    max_cands = max(1, 2 * max_rank)
+    cands = np.zeros((n, max_cands), dtype=np.int32)
+    cand_lens = np.zeros(n, dtype=np.int32)
+    rem_max_nf = np.zeros(n, dtype=np.int32)
+
+    if n <= 1:
+        return (
+            False,
+            e_min,
+            only_nb,
+            ub,
+            twin_prev,
+            empty_elems,
+            1,
+            True,
+            cands,
+            cand_lens,
+            rem_max_nf,
+        )
 
     for u in range(n):
         d_s = 0
@@ -1060,8 +1213,6 @@ def _enumerate_configs_for_topology_nb(
                 d_s += 1
                 d_w += w
                 last_v = v
-        simple_deg[u] = d_s
-        w_deg[u] = d_w
         if d_s == 1:
             only_nb[u] = last_v
         if with_flavors:
@@ -1071,8 +1222,7 @@ def _enumerate_configs_for_topology_nb(
                 can_be_flavor[u] = (d_s == 1 and d_w == 1) or (d_s >= 2)
 
     # AC-3 fixed-point rank upper-bound tightening:
-    # Vertices that cannot be flavors MUST satisfy 2*r_u + e_min <= sum A_uv U_v
-    ub = np.full(n, max_rank, dtype=np.int32)
+    # Vertices that cannot be flavors must satisfy 2*r_u + e_min <= sum A_uv U_v
     changed = True
     while changed:
         changed = False
@@ -1086,22 +1236,29 @@ def _enumerate_configs_for_topology_nb(
                     max_nf += w * ub[v]
             new_u = (max_nf - e_min) // 2
             if new_u < 1:
-                return results
+                return (
+                    False,
+                    e_min,
+                    only_nb,
+                    ub,
+                    twin_prev,
+                    empty_elems,
+                    1,
+                    True,
+                    cands,
+                    cand_lens,
+                    rem_max_nf,
+                )
             if new_u < ub[u]:
                 ub[u] = new_u
                 changed = True
 
     twin_prev = _compute_twin_prev_nb(adj, n)
+    q_gens, q_ngens = _project_gens_twin_quotient_nb(adj, gens, n_gens, n)
     elems, n_elems, exact_grp = _close_group_bounded_nb(
-        gens, n_gens, n, _MAX_EXACT_GROUP_ORDER
+        q_gens, q_ngens, n, _MAX_EXACT_GROUP_ORDER
     )
-    seen_certs: list[np.ndarray] = []
 
-    # Candidate code list per vertex u: code = 2 * r + f
-    # Matches legacy ordering: (1, False), (1, True), (2, False), (2, True), ...
-    max_cands = 2 * max_rank
-    cands = np.zeros((n, max_cands), dtype=np.int32)
-    cand_lens = np.zeros(n, dtype=np.int32)
     for u in range(n):
         pos = 0
         for r in range(1, max_rank + 1):
@@ -1112,22 +1269,21 @@ def _enumerate_configs_for_topology_nb(
                 cands[u, pos] = 2 * r + 1
                 pos += 1
         if pos == 0:
-            return results
+            return (
+                False,
+                e_min,
+                only_nb,
+                ub,
+                twin_prev,
+                elems,
+                n_elems,
+                exact_grp,
+                cands,
+                cand_lens,
+                rem_max_nf,
+            )
         cand_lens[u] = pos
 
-    ranks = np.zeros(n, dtype=np.int32)
-    flavors = np.zeros(n, dtype=np.uint8)
-    codes = np.zeros(n, dtype=np.int32)
-
-    # Incremental state across depth 0 .. n
-    idx_stack = np.zeros(n + 1, dtype=np.int32)
-    gauge_cnt_stack = np.zeros(n + 1, dtype=np.int32)
-    gauge_rsum_stack = np.zeros(n + 1, dtype=np.int32)
-    has_flavor_stack = np.zeros(n + 1, dtype=np.bool_)
-
-    # Track assigned neighbor rank sum and remaining max neighbor capacity
-    assigned_nf = np.zeros(n, dtype=np.int32)
-    rem_max_nf = np.zeros(n, dtype=np.int32)
     for u in range(n):
         s_rem = 0
         for v in range(n):
@@ -1135,14 +1291,118 @@ def _enumerate_configs_for_topology_nb(
                 s_rem += int(adj[u, v]) * ub[v]
         rem_max_nf[u] = s_rem
 
-    # Count how many degree-1 flavor leaves attach to each gauge node g
-    attached_flavors = np.zeros(n, dtype=np.int32)
-    placed = np.zeros(n, dtype=np.bool_)
+    return (
+        True,
+        e_min,
+        only_nb,
+        ub,
+        twin_prev,
+        elems,
+        n_elems,
+        exact_grp,
+        cands,
+        cand_lens,
+        rem_max_nf,
+    )
+
+
+@numba.njit(cache=True)
+def _next_config_chunk_nb(
+    adj: np.ndarray,
+    n: int,
+    e_min: int,
+    with_flavors: bool,
+    canonical_flavors: bool,
+    include_ugly: bool,
+    exclude_scaled_affine: bool,
+    min_cb: int,
+    max_cb: int,
+    min_hb: int,
+    max_hb: int,
+    only_nb: np.ndarray,
+    ub: np.ndarray,
+    twin_prev: np.ndarray,
+    elems: np.ndarray,
+    n_elems: int,
+    exact_grp: bool,
+    cands: np.ndarray,
+    cand_lens: np.ndarray,
+    d_arr: np.ndarray,
+    ranks: np.ndarray,
+    flavors: np.ndarray,
+    codes: np.ndarray,
+    idx_stack: np.ndarray,
+    gauge_cnt_stack: np.ndarray,
+    gauge_rsum_stack: np.ndarray,
+    has_flavor_stack: np.ndarray,
+    assigned_nf: np.ndarray,
+    rem_max_nf: np.ndarray,
+    attached_flavors: np.ndarray,
+    placed: np.ndarray,
+    seen_certs: np.ndarray,
+    seen_cnt_arr: np.ndarray,
+    out_ranks: np.ndarray,
+    out_flavors: np.ndarray,
+    out_fmask: np.ndarray,
+    out_meta: np.ndarray,
+    chunk_limit: int,
+) -> tuple[int, np.ndarray]:
+    """Advance the configuration backtracker until `chunk_limit` matches or end.
+
+    Args:
+        adj (np.ndarray): Symmetric `(n, n)` `int32` edge-weight matrix.
+        n (int): Number of vertices.
+        e_min (int): Minimum local node excess (`0` or `-1`).
+        with_flavors (bool): Whether flavor assignments are allowed.
+        canonical_flavors (bool): Whether flavors are canonical degree-1 leaves.
+        include_ugly (bool): Whether `'Ugly'` quivers are retained.
+        exclude_scaled_affine (bool): Whether scaled affine diagrams are
+            excluded.
+        min_cb (int): Minimum `dim_cb` (`-1` if unbounded).
+        max_cb (int): Maximum `dim_cb` (`-1` if unbounded).
+        min_hb (int): Minimum `dim_hb` (`-1` if unbounded).
+        max_hb (int): Maximum `dim_hb` (`-1` if unbounded).
+        only_nb (np.ndarray): Unique neighbor index for degree-1 vertices.
+        ub (np.ndarray): Per-vertex AC-3 gauge rank upper bounds.
+        twin_prev (np.ndarray): Predecessor twin vertex indices.
+        elems (np.ndarray): Closed twin-quotient permutation group.
+        n_elems (int): Number of elements in `elems`.
+        exact_grp (bool): Whether `elems` closed within
+            `_MAX_EXACT_GROUP_ORDER`.
+        cands (np.ndarray): Candidate `(2 * r + f)` codes per vertex.
+        cand_lens (np.ndarray): Active candidate count per vertex.
+        d_arr (np.ndarray): 1-element `int32` array storing current depth `d`.
+        ranks (np.ndarray): Active vertex rank buffer.
+        flavors (np.ndarray): Active vertex flavor flag buffer.
+        codes (np.ndarray): Active vertex code buffer.
+        idx_stack (np.ndarray): Per-depth candidate cursor stack.
+        gauge_cnt_stack (np.ndarray): Cumulative gauge node count stack.
+        gauge_rsum_stack (np.ndarray): Cumulative gauge rank sum stack.
+        has_flavor_stack (np.ndarray): Cumulative flavor presence stack.
+        assigned_nf (np.ndarray): Assigned neighbor rank sum per vertex.
+        rem_max_nf (np.ndarray): Remaining maximum neighbor capacity per vertex.
+        attached_flavors (np.ndarray): Attached degree-1 flavor count per node.
+        placed (np.ndarray): Active placement flag per depth.
+        seen_certs (np.ndarray): Fallback canonical certificate table when
+            `not exact_grp`.
+        seen_cnt_arr (np.ndarray): 1-element `int32` counter for `seen_certs`.
+        out_ranks (np.ndarray): Output page `(chunk_limit, n)` for node ranks.
+        out_flavors (np.ndarray): Output page `(chunk_limit, n)` for flavors.
+        out_fmask (np.ndarray): Output page `(chunk_limit,)` `int64` bitmasks
+            when `n <= 62`.
+        out_meta (np.ndarray): Output page `(chunk_limit, 3)` for
+            `(dim_cb, dim_hb_code, status_code)`.
+        chunk_limit (int): Maximum rows to fill (`0` counts without writing).
+
+    Returns:
+        tuple[int, np.ndarray]: Number of matched configurations in this call
+        and the (possibly grown) `seen_certs` buffer.
+    """
     g_vis = np.zeros(n, dtype=np.bool_)
     g_q = np.empty(n, dtype=np.int32)
+    emitted = 0
+    d = int(d_arr[0])
 
-    d = 0
-    idx_stack[0] = 0
     while d >= 0:
         if d == n:
             if gauge_cnt_stack[n] == 0:
@@ -1157,7 +1417,6 @@ def _enumerate_configs_for_topology_nb(
                 d -= 1
                 continue
 
-            # Check node-wise excess and Kac scaled-affine condition
             all_zero_exc = True
             has_local_ugly = False
             bad = False
@@ -1215,7 +1474,6 @@ def _enumerate_configs_for_topology_nb(
                     d -= 1
                     continue
 
-            # Check collective ugly block monopoles
             is_ugly = has_local_ugly
             if not is_ugly and _check_collective_ugly_unitary_nb(
                 adj, ranks, flavors, n
@@ -1225,7 +1483,6 @@ def _enumerate_configs_for_topology_nb(
                     continue
                 is_ugly = True
 
-            # Compute exact Higgs branch dimension under complete Higgsing
             raw_hb = 0 if has_fl else 1
             for u in range(n):
                 ru = ranks[u]
@@ -1244,14 +1501,8 @@ def _enumerate_configs_for_topology_nb(
                 d -= 1
                 continue
 
-            # Automorphism orbit canonical check
             is_canon = True
-            if exact_grp:
-                if n_elems > 1:
-                    is_canon = _is_orbit_minimal_vec_nb(
-                        codes, elems, n_elems, n
-                    )
-            else:
+            if not exact_grp:
                 ord_c, _, _ = _canonicalize_and_aut_colored_nb(adj, codes, n)
                 cert_len = n + n * (n - 1) // 2
                 cert = np.empty(cert_len, dtype=np.int32)
@@ -1263,27 +1514,47 @@ def _enumerate_configs_for_topology_nb(
                     for j_c in range(i_c + 1, n):
                         cert[p_c] = adj[ui, ord_c[j_c]]
                         p_c += 1
-                for prev_cert in seen_certs:
+                n_seen = int(seen_cnt_arr[0])
+                for s_i in range(n_seen):
                     same_c = True
                     for idx_c in range(cert_len):
-                        if prev_cert[idx_c] != cert[idx_c]:
+                        if seen_certs[s_i, idx_c] != cert[idx_c]:
                             same_c = False
                             break
                     if same_c:
                         is_canon = False
                         break
                 if is_canon:
-                    seen_certs.append(cert)
+                    if n_seen >= seen_certs.shape[0]:
+                        new_cap = max(16, seen_certs.shape[0] * 2)
+                        grown = np.empty((new_cap, cert_len), dtype=np.int32)
+                        for r_i in range(n_seen):
+                            for idx_c in range(cert_len):
+                                grown[r_i, idx_c] = seen_certs[r_i, idx_c]
+                        seen_certs = grown
+                    for idx_c in range(cert_len):
+                        seen_certs[n_seen, idx_c] = cert[idx_c]
+                    seen_cnt_arr[0] = n_seen + 1
 
             if is_canon:
-                r_out = np.empty(n, dtype=np.int32)
-                f_out = np.empty(n, dtype=np.uint8)
-                for i_o in range(n):
-                    r_out[i_o] = ranks[i_o]
-                    f_out[i_o] = flavors[i_o]
-                results.append(
-                    (r_out, f_out, cb_val, hb_code, 1 if is_ugly else 0)
-                )
+                if chunk_limit > 0:
+                    fm = np.int64(0)
+                    for i_o in range(n):
+                        out_ranks[emitted, i_o] = ranks[i_o]
+                        fv = flavors[i_o]
+                        out_flavors[emitted, i_o] = fv
+                        if n <= 62 and fv != 0:
+                            fm |= np.int64(1) << np.int64(i_o)
+                    out_fmask[emitted] = fm
+                    out_meta[emitted, 0] = cb_val
+                    out_meta[emitted, 1] = hb_code
+                    out_meta[emitted, 2] = 1 if is_ugly else 0
+                emitted += 1
+                d -= 1
+                if chunk_limit > 0 and emitted >= chunk_limit:
+                    d_arr[0] = d
+                    return emitted, seen_certs
+                continue
 
             d -= 1
             continue
@@ -1310,15 +1581,21 @@ def _enumerate_configs_for_topology_nb(
         code = cands[d, c_idx]
         idx_stack[d] = c_idx + 1
 
-        # Twin-sorting check
         tp = twin_prev[d]
         if tp >= 0 and code < codes[tp]:
+            continue
+
+        codes[d] = code
+        if (
+            exact_grp
+            and n_elems > 1
+            and not _is_prefix_orbit_minimal_nb(codes, d, elems, n_elems)
+        ):
             continue
 
         r_val = code >> 1
         f_val = code & 1
 
-        # Flavor independent-set, leaf-unification, & twin-flavor checks
         if f_val != 0:
             adj_fl = False
             for nb in range(d):
@@ -1348,7 +1625,6 @@ def _enumerate_configs_for_topology_nb(
                 if dup_fl:
                     continue
 
-        # If d is gauge, check its own upper bound using assigned + remaining
         if f_val == 0:
             max_nf_d = assigned_nf[d] + rem_max_nf[d]
             if max_nf_d < 2 * r_val + e_min:
@@ -1358,15 +1634,12 @@ def _enumerate_configs_for_topology_nb(
         new_g_rsum = gauge_rsum_stack[d] + (0 if f_val != 0 else r_val)
         new_has_fl = has_flavor_stack[d] or (f_val != 0)
 
-        # Prune against max_cb: even if all remaining nodes are flavors (or if
-        # not with_flavors, each remaining node contributes >= 1), check bound
         if max_cb >= 0:
             min_future_gauge = 0 if with_flavors else (n - 1 - d)
             dec_ub = 0 if new_has_fl else 1
             if (new_g_rsum + min_future_gauge - dec_ub) > max_cb:
                 continue
 
-        # Forward check already-assigned gauge neighbors nb < d
         ub_d = ub[d]
         fc_ok = True
         for nb in range(d):
@@ -1381,10 +1654,8 @@ def _enumerate_configs_for_topology_nb(
         if not fc_ok:
             continue
 
-        # Commit placement at vertex d and descend to d + 1
         ranks[d] = r_val
         flavors[d] = np.uint8(f_val)
-        codes[d] = code
         for nb in range(n):
             w = int(adj[d, nb])
             if w > 0:
@@ -1402,35 +1673,295 @@ def _enumerate_configs_for_topology_nb(
         idx_stack[d + 1] = 0
         d += 1
 
+    d_arr[0] = -1
+    return emitted, seen_certs
+
+
+@numba.njit(cache=True)
+def _count_configs_for_topology_nb(
+    adj: np.ndarray,
+    gens: np.ndarray,
+    n_gens: int,
+    n: int,
+    max_rank: int,
+    with_flavors: bool,
+    canonical_flavors: bool,
+    include_ugly: bool,
+    exclude_scaled_affine: bool,
+    min_cb: int,
+    max_cb: int,
+    min_hb: int,
+    max_hb: int,
+) -> int:
+    """Count admissible canonical configurations on `adj` without allocations.
+
+    Args:
+        adj (np.ndarray): Symmetric `(n, n)` `int32` edge-weight matrix.
+        gens (np.ndarray): Automorphism generators of `adj`.
+        n_gens (int): Generator count for `adj`.
+        n (int): Number of vertices.
+        max_rank (int): Maximum node rank `r_max`.
+        with_flavors (bool): Whether flavor assignments are allowed.
+        canonical_flavors (bool): Whether flavors are canonical degree-1 leaves.
+        include_ugly (bool): Whether `'Ugly'` quivers are retained.
+        exclude_scaled_affine (bool): Whether scaled affine diagrams are
+            excluded.
+        min_cb (int): Minimum `dim_cb` (`-1` if unbounded).
+        max_cb (int): Maximum `dim_cb` (`-1` if unbounded).
+        min_hb (int): Minimum `dim_hb` (`-1` if unbounded).
+        max_hb (int): Maximum `dim_hb` (`-1` if unbounded).
+
+    Returns:
+        int: Total number of admissible canonical configurations on `adj`.
+    """
+    (
+        is_valid,
+        e_min,
+        only_nb,
+        ub,
+        twin_prev,
+        elems,
+        n_elems,
+        exact_grp,
+        cands,
+        cand_lens,
+        rem_max_nf,
+    ) = _init_topology_config_search_nb(
+        adj,
+        gens,
+        n_gens,
+        n,
+        max_rank,
+        with_flavors,
+        canonical_flavors,
+        include_ugly,
+    )
+    if not is_valid:
+        return 0
+
+    d_arr = np.zeros(1, dtype=np.int32)
+    ranks = np.zeros(n, dtype=np.int32)
+    flavors = np.zeros(n, dtype=np.uint8)
+    codes = np.zeros(n, dtype=np.int32)
+    idx_stack = np.zeros(n + 1, dtype=np.int32)
+    gauge_cnt_stack = np.zeros(n + 1, dtype=np.int32)
+    gauge_rsum_stack = np.zeros(n + 1, dtype=np.int32)
+    has_flavor_stack = np.zeros(n + 1, dtype=np.bool_)
+    assigned_nf = np.zeros(n, dtype=np.int32)
+    attached_flavors = np.zeros(n, dtype=np.int32)
+    placed = np.zeros(n, dtype=np.bool_)
+    cert_len = max(1, n + n * (n - 1) // 2)
+    seen_certs = np.empty((1, cert_len), dtype=np.int32)
+    seen_cnt_arr = np.zeros(1, dtype=np.int32)
+    dummy_r = np.empty((1, n), dtype=np.int32)
+    dummy_f = np.empty((1, n), dtype=np.uint8)
+    dummy_fm = np.empty(1, dtype=np.int64)
+    dummy_m = np.empty((1, 3), dtype=np.int32)
+
+    total, _ = _next_config_chunk_nb(
+        adj,
+        n,
+        e_min,
+        with_flavors,
+        canonical_flavors,
+        include_ugly,
+        exclude_scaled_affine,
+        min_cb,
+        max_cb,
+        min_hb,
+        max_hb,
+        only_nb,
+        ub,
+        twin_prev,
+        elems,
+        n_elems,
+        exact_grp,
+        cands,
+        cand_lens,
+        d_arr,
+        ranks,
+        flavors,
+        codes,
+        idx_stack,
+        gauge_cnt_stack,
+        gauge_rsum_stack,
+        has_flavor_stack,
+        assigned_nf,
+        rem_max_nf,
+        attached_flavors,
+        placed,
+        seen_certs,
+        seen_cnt_arr,
+        dummy_r,
+        dummy_f,
+        dummy_fm,
+        dummy_m,
+        0,
+    )
+    return int(total)
+
+
+@numba.njit(cache=True)
+def _enumerate_configs_for_topology_nb(
+    adj: np.ndarray,
+    gens: np.ndarray,
+    n_gens: int,
+    n: int,
+    max_rank: int,
+    with_flavors: bool,
+    canonical_flavors: bool,
+    include_ugly: bool,
+    exclude_scaled_affine: bool,
+    min_cb: int,
+    max_cb: int,
+    min_hb: int,
+    max_hb: int,
+) -> list[tuple[np.ndarray, np.ndarray, int, int, int]]:
+    """Enumerate all canonical `(ranks, flavors, dim_cb, dim_hb_code, is_ugly)`.
+
+    `dim_hb_code` encodes `None` (incomplete Higgsing `n_H - n_V < 0`) as `-1`.
+
+    Args:
+        adj (np.ndarray): Symmetric `(n, n)` `int32` edge-weight matrix.
+        gens (np.ndarray): Automorphism generators of `adj`.
+        n_gens (int): Generator count for `adj`.
+        n (int): Number of vertices.
+        max_rank (int): Maximum node rank `r_max`.
+        with_flavors (bool): Whether flavor assignments are allowed.
+        canonical_flavors (bool): If `True` (with `with_flavors`), restricts
+            flavor vertices to degree-1, weight-1 leaves with at most one
+            flavor vertex per gauge node. If `False`, also admits bridging
+            flavor vertices of degree `>= 2` on connected gauge subgraphs while
+            still unifying degree-1 flavor leaves and twin flavor vertices.
+        include_ugly (bool): Whether to retain `'Ugly'` quivers alongside
+            `'Good'` quivers.
+        exclude_scaled_affine (bool): Whether to exclude scaled affine Dynkin
+            diagrams (`gcd(ranks) > 1` with `all(e_i == 0)` and no flavors).
+        min_cb (int): Minimum `dim_cb` (`-1` if unbounded).
+        max_cb (int): Maximum `dim_cb` (`-1` if unbounded).
+        min_hb (int): Minimum `dim_hb` (`-1` if unbounded).
+        max_hb (int): Maximum `dim_hb` (`-1` if unbounded).
+
+    Returns:
+        list[tuple[np.ndarray, np.ndarray, int, int, int]]: Canonical tuples
+        `(ranks_copy, flavors_copy, dim_cb, dim_hb_or_neg1, status_code)` where
+        `status_code` is `0` for `'Good'` and `1` for `'Ugly'`.
+    """
+    results: list[tuple[np.ndarray, np.ndarray, int, int, int]] = []
+    (
+        is_valid,
+        e_min,
+        only_nb,
+        ub,
+        twin_prev,
+        elems,
+        n_elems,
+        exact_grp,
+        cands,
+        cand_lens,
+        rem_max_nf,
+    ) = _init_topology_config_search_nb(
+        adj,
+        gens,
+        n_gens,
+        n,
+        max_rank,
+        with_flavors,
+        canonical_flavors,
+        include_ugly,
+    )
+    if not is_valid:
+        return results
+
+    d_arr = np.zeros(1, dtype=np.int32)
+    ranks = np.zeros(n, dtype=np.int32)
+    flavors = np.zeros(n, dtype=np.uint8)
+    codes = np.zeros(n, dtype=np.int32)
+    idx_stack = np.zeros(n + 1, dtype=np.int32)
+    gauge_cnt_stack = np.zeros(n + 1, dtype=np.int32)
+    gauge_rsum_stack = np.zeros(n + 1, dtype=np.int32)
+    has_flavor_stack = np.zeros(n + 1, dtype=np.bool_)
+    assigned_nf = np.zeros(n, dtype=np.int32)
+    attached_flavors = np.zeros(n, dtype=np.int32)
+    placed = np.zeros(n, dtype=np.bool_)
+    cert_len = max(1, n + n * (n - 1) // 2)
+    seen_certs = np.empty((1, cert_len), dtype=np.int32)
+    seen_cnt_arr = np.zeros(1, dtype=np.int32)
+    out_r = np.empty((_CONFIG_CHUNK_SIZE, n), dtype=np.int32)
+    out_f = np.empty((_CONFIG_CHUNK_SIZE, n), dtype=np.uint8)
+    out_fm = np.empty(_CONFIG_CHUNK_SIZE, dtype=np.int64)
+    out_m = np.empty((_CONFIG_CHUNK_SIZE, 3), dtype=np.int32)
+
+    while d_arr[0] >= 0:
+        cnt, seen_certs = _next_config_chunk_nb(
+            adj,
+            n,
+            e_min,
+            with_flavors,
+            canonical_flavors,
+            include_ugly,
+            exclude_scaled_affine,
+            min_cb,
+            max_cb,
+            min_hb,
+            max_hb,
+            only_nb,
+            ub,
+            twin_prev,
+            elems,
+            n_elems,
+            exact_grp,
+            cands,
+            cand_lens,
+            d_arr,
+            ranks,
+            flavors,
+            codes,
+            idx_stack,
+            gauge_cnt_stack,
+            gauge_rsum_stack,
+            has_flavor_stack,
+            assigned_nf,
+            rem_max_nf,
+            attached_flavors,
+            placed,
+            seen_certs,
+            seen_cnt_arr,
+            out_r,
+            out_f,
+            out_fm,
+            out_m,
+            _CONFIG_CHUNK_SIZE,
+        )
+        for i in range(cnt):
+            results.append(
+                (
+                    out_r[i].copy(),
+                    out_f[i].copy(),
+                    int(out_m[i, 0]),
+                    int(out_m[i, 1]),
+                    int(out_m[i, 2]),
+                )
+            )
     return results
 
 
-def _generate_multigraph_states(
+def _validate_multigraph_args(
     n_nodes: int,
-    max_edges: int = 1,
-    *,
-    max_loops: int | None = None,
-    max_total_edges: int | None = None,
-) -> list[tuple[np.ndarray, np.ndarray, int]]:
-    """Generate `(adj, gens, n_gens)` for connected multigraphs on `n_nodes`.
+    max_edges: int,
+    max_loops: int | None,
+    max_total_edges: int | None,
+) -> None:
+    """Validate arguments for connected multigraph generation.
 
     Args:
         n_nodes (int): Number of vertices (`n_nodes >= 1`).
-        max_edges (int, optional): Maximum edge multiplicity per pair of
-            vertices. Defaults to `1`.
-        max_loops (int | None, optional): Optional upper bound on the cycle
-            rank `b_1 = |E_simple| - n_nodes + 1` (`0` restricts to trees).
-            Defaults to `None`.
-        max_total_edges (int | None, optional): Optional upper bound on the sum
-            of all edge multiplicities `sum_{i < j} A_ij`. Defaults to `None`.
-
-    Returns:
-        list[tuple[np.ndarray, np.ndarray, int]]: List of `(adj, gens, n_gens)`
-        tuples representing all pairwise non-isomorphic connected multigraphs.
+        max_edges (int): Maximum edge multiplicity (`max_edges >= 1`).
+        max_loops (int | None): Optional non-negative cycle-rank bound.
+        max_total_edges (int | None): Optional non-negative total weight bound.
 
     Raises:
-        ValueError: If `n_nodes < 1`, `max_edges < 1`, `max_loops < 0`, or
-            `max_total_edges < 0`.
+        ValueError: If any parameter violates integer type or sign bounds.
     """
     if isinstance(n_nodes, bool) or not isinstance(n_nodes, int) or n_nodes < 1:
         raise ValueError(
@@ -1463,45 +1994,158 @@ def _generate_multigraph_states(
             f"{max_total_edges!r}."
         )
 
+
+def _iter_multigraph_states_dfs(
+    n_nodes: int,
+    max_edges: int = 1,
+    *,
+    max_loops: int | None = None,
+    max_total_edges: int | None = None,
+) -> Generator[tuple[np.ndarray, np.ndarray, int]]:
+    """Stream `(adj, gens, n_gens)` via `O(n_nodes)`-memory McKay DFS traversal.
+
+    Because McKay canonical vertex deletion defines a unique parent on `k - 1`
+    vertices for every connected `k`-vertex multigraph, traversing the
+    augmentation tree depth-first retains at most one sibling list per depth
+    `1 <= k < n_nodes` instead of materializing full breadth-first frontiers.
+
+    Args:
+        n_nodes (int): Number of vertices (`n_nodes >= 1`).
+        max_edges (int, optional): Maximum edge multiplicity per pair of
+            vertices. Defaults to `1`.
+        max_loops (int | None, optional): Optional upper bound on the cycle
+            rank `b_1 = |E_simple| - n_nodes + 1` (`0` restricts to trees).
+            Defaults to `None`.
+        max_total_edges (int | None, optional): Optional upper bound on the sum
+            of all edge multiplicities `sum_{i < j} A_ij`. Defaults to `None`.
+
+    Yields:
+        tuple[np.ndarray, np.ndarray, int]: Canonical `(adj, gens, n_gens)`
+        tuples for pairwise non-isomorphic connected multigraphs on `n_nodes`.
+    """
+    _validate_multigraph_args(n_nodes, max_edges, max_loops, max_total_edges)
+
     if max_total_edges is not None and max_total_edges < n_nodes - 1:
-        return []
+        return
 
     adj1 = np.zeros((1, 1), dtype=np.int32)
-    gens1 = np.empty((1, 1), dtype=np.int32)
+    gens1 = np.empty((0, 1), dtype=np.int32)
     if n_nodes == 1:
-        return [(adj1, gens1, 0)]
+        yield (adj1, gens1, 0)
+        return
 
     eff_max_loops = -1 if max_loops is None else int(max_loops)
     eff_max_tot = -1 if max_total_edges is None else int(max_total_edges)
 
-    layer: list[tuple[np.ndarray, np.ndarray, int, int, int]] = [
-        (adj1, gens1, 0, 0, 0)
-    ]
-    for k_prev in range(1, n_nodes):
-        next_layer: list[tuple[np.ndarray, np.ndarray, int, int, int]] = []
-        rem_steps = n_nodes - 1 - k_prev
-        for p_adj, p_gens, p_ngens, p_loops, p_wsum in layer:
-            # Remaining `rem_steps` vertices require at least `rem_steps` weight
-            step_tot_cap = (eff_max_tot - rem_steps) if eff_max_tot >= 0 else -1
-            if eff_max_tot >= 0 and p_wsum > step_tot_cap:
-                continue
-            children = _expand_single_parent_nb(
-                p_adj,
-                p_gens,
-                p_ngens,
-                k_prev,
-                max_edges,
-                p_loops,
-                p_wsum,
-                eff_max_loops,
-                step_tot_cap,
-            )
-            next_layer.extend(children)
-        layer = next_layer
-        if not layer:
-            break
+    # Stack entries: (k_curr, children_list, next_child_idx)
+    root_cap = (eff_max_tot - (n_nodes - 2)) if eff_max_tot >= 0 else -1
+    if eff_max_tot >= 0 and root_cap < 0:
+        return
+    lvl2 = _expand_single_parent_nb(
+        adj1, gens1, 0, 1, max_edges, 0, 0, eff_max_loops, root_cap
+    )
+    if not lvl2:
+        return
+    if n_nodes == 2:
+        for c_adj, c_gens, c_ngens, _, _ in lvl2:
+            yield (c_adj, c_gens, c_ngens)
+        return
 
-    return [(adj, gens, n_gens) for adj, gens, n_gens, _, _ in layer]
+    stack: list[
+        tuple[int, list[tuple[np.ndarray, np.ndarray, int, int, int]], int]
+    ] = [(2, list(lvl2), 0)]
+
+    while stack:
+        k_curr, nodes_k, idx_k = stack[-1]
+        if idx_k >= len(nodes_k):
+            stack.pop()
+            continue
+
+        p_adj, p_gens, p_ngens, p_loops, p_wsum = nodes_k[idx_k]
+        stack[-1] = (k_curr, nodes_k, idx_k + 1)
+
+        rem_steps = n_nodes - 1 - k_curr
+        step_tot_cap = (eff_max_tot - rem_steps) if eff_max_tot >= 0 else -1
+        if eff_max_tot >= 0 and p_wsum > step_tot_cap:
+            continue
+
+        children = _expand_single_parent_nb(
+            p_adj,
+            p_gens,
+            p_ngens,
+            k_curr,
+            max_edges,
+            p_loops,
+            p_wsum,
+            eff_max_loops,
+            step_tot_cap,
+        )
+        if not children:
+            continue
+
+        if k_curr + 1 == n_nodes:
+            for c_adj, c_gens, c_ngens, _, _ in children:
+                yield (c_adj, c_gens, c_ngens)
+        else:
+            stack.append((k_curr + 1, list(children), 0))
+
+
+def _generate_multigraph_states(
+    n_nodes: int,
+    max_edges: int = 1,
+    *,
+    max_loops: int | None = None,
+    max_total_edges: int | None = None,
+) -> list[tuple[np.ndarray, np.ndarray, int]]:
+    """Generate `(adj, gens, n_gens)` for connected multigraphs on `n_nodes`.
+
+    Args:
+        n_nodes (int): Number of vertices (`n_nodes >= 1`).
+        max_edges (int, optional): Maximum edge multiplicity per pair of
+            vertices. Defaults to `1`.
+        max_loops (int | None, optional): Optional upper bound on the cycle
+            rank `b_1 = |E_simple| - n_nodes + 1` (`0` restricts to trees).
+            Defaults to `None`.
+        max_total_edges (int | None, optional): Optional upper bound on the sum
+            of all edge multiplicities `sum_{i < j} A_ij`. Defaults to `None`.
+
+    Returns:
+        list[tuple[np.ndarray, np.ndarray, int]]: List of `(adj, gens, n_gens)`
+        tuples representing all pairwise non-isomorphic connected multigraphs.
+
+    Raises:
+        ValueError: If `n_nodes < 1`, `max_edges < 1`, `max_loops < 0`, or
+            `max_total_edges < 0`.
+    """
+    _validate_multigraph_args(n_nodes, max_edges, max_loops, max_total_edges)
+    return list(
+        _iter_multigraph_states_dfs(
+            n_nodes,
+            max_edges=max_edges,
+            max_loops=max_loops,
+            max_total_edges=max_total_edges,
+        )
+    )
+
+
+def _adj_to_nx_graph(adj: np.ndarray, n_nodes: int) -> nx.Graph:
+    """Build an undirected weighted `networkx.Graph` from an adjacency matrix.
+
+    Args:
+        adj (np.ndarray): Symmetric `(n_nodes, n_nodes)` `int32` matrix.
+        n_nodes (int): Number of vertices.
+
+    Returns:
+        nx.Graph: Undirected weighted graph on `0 .. n_nodes - 1`.
+    """
+    g = nx.Graph()
+    g.add_nodes_from(range(n_nodes))
+    for u in range(n_nodes):
+        for v in range(u + 1, n_nodes):
+            w = int(adj[u, v])
+            if w > 0:
+                g.add_edge(u, v, weight=w)
+    return g
 
 
 def generate_connected_multigraphs(
@@ -1511,14 +2155,15 @@ def generate_connected_multigraphs(
     max_loops: int | None = None,
     max_total_edges: int | None = None,
     as_networkx: bool = False,
-) -> list[np.ndarray] | list[nx.Graph]:
+    as_iterator: bool = False,
+) -> list[np.ndarray] | list[nx.Graph] | Iterator[np.ndarray | nx.Graph]:
     """Enumerate all non-isomorphic connected multigraphs on `n_nodes` vertices.
 
     Constructs pairwise non-isomorphic undirected loop-free connected graphs on
     `{0, ..., n_nodes - 1}` with integer edge weights in `{1, ..., max_edges}`
-    via stateless McKay canonical vertex augmentation and 1-WL partition
+    by stateless McKay canonical vertex augmentation and 1-WL partition
     refinement. Supports arbitrary `n_nodes >= 1` without relying on static
-    graph atlases.
+    graph atlases, and streams in `O(n_nodes)` memory when `as_iterator=True`.
 
     Args:
         n_nodes (int): Number of vertices (`n_nodes >= 1`).
@@ -1530,35 +2175,451 @@ def generate_connected_multigraphs(
             trees and unicyclic multigraphs. Defaults to `None` (unbounded).
         max_total_edges (int | None, optional): Maximum total edge weight sum
             `sum_{i < j} A_ij`. Defaults to `None` (unbounded).
-        as_networkx (bool, optional): If `True`, returns `networkx.Graph`
-            instances with `weight` edge attributes; if `False`, returns
+        as_networkx (bool, optional): If `True`, produces `networkx.Graph`
+            instances with `weight` edge attributes; if `False`, produces
             symmetric `(n_nodes, n_nodes)` `int32` NumPy adjacency matrices.
             Defaults to `False`.
+        as_iterator (bool, optional): If `True`, returns a lazy depth-first
+            iterator using `O(n_nodes)` memory; if `False`, materializes and
+            returns a list. Defaults to `False`.
 
     Returns:
-        list[np.ndarray] | list[nx.Graph]: Pairwise non-isomorphic connected
-        edge-weighted multigraphs.
-    """
-    states = _generate_multigraph_states(
-        n_nodes,
-        max_edges=max_edges,
-        max_loops=max_loops,
-        max_total_edges=max_total_edges,
-    )
-    if not as_networkx:
-        return [adj for adj, _, _ in states]
+        list[np.ndarray] | list[nx.Graph] | Iterator[np.ndarray | nx.Graph]:
+        Pairwise non-isomorphic connected edge-weighted multigraphs.
 
-    graphs: list[nx.Graph] = []
-    for adj, _, _ in states:
-        g = nx.Graph()
-        g.add_nodes_from(range(n_nodes))
-        for u in range(n_nodes):
-            for v in range(u + 1, n_nodes):
+    Raises:
+        ValueError: If `n_nodes < 1`, `max_edges < 1`, `max_loops < 0`,
+            `max_total_edges < 0`, or boolean flags are not `bool`.
+    """
+    _validate_multigraph_args(n_nodes, max_edges, max_loops, max_total_edges)
+    if not isinstance(as_networkx, bool):
+        raise ValueError(
+            f"as_networkx must be a bool, got {as_networkx!r}."
+        )
+    if not isinstance(as_iterator, bool):
+        raise ValueError(
+            f"as_iterator must be a bool, got {as_iterator!r}."
+        )
+
+    def _stream() -> Generator[np.ndarray | nx.Graph]:
+        """Yield connected multigraphs depth-first as matrices or graphs.
+
+        Yields:
+            np.ndarray | nx.Graph: Connected multigraph adjacency matrix or
+            weighted `networkx.Graph`.
+        """
+        for adj, _, _ in _iter_multigraph_states_dfs(
+            n_nodes,
+            max_edges=max_edges,
+            max_loops=max_loops,
+            max_total_edges=max_total_edges,
+        ):
+            if as_networkx:
+                yield _adj_to_nx_graph(adj, n_nodes)
+            else:
+                yield adj
+
+    if as_iterator:
+        return _stream()
+    return list(_stream())
+
+
+def make_compact_quiver_key(
+    configs: Sequence[Sequence[Any]],
+    adj: Sequence[Sequence[int]],
+) -> bytes:
+    """Encode `(configs, adjacency_matrix)` into a compact lossless `bytes` key.
+
+    Args:
+        configs (Sequence[Sequence[Any]]): Sequence of `(rank, is_flavor)`
+            node pairs.
+        adj (Sequence[Sequence[int]]): Symmetric integer adjacency matrix.
+
+    Returns:
+        bytes: Deterministic collision-free binary key (`~46 B` at `n = 8`).
+    """
+    n = len(configs)
+    ranks = [int(c[0]) for c in configs]
+    fmask = 0
+    for idx, c in enumerate(configs):
+        if bool(c[1]):
+            fmask |= 1 << idx
+
+    max_r = max(ranks, default=0)
+    upper: list[int] = []
+    max_w = 0
+    for u in range(n):
+        row_u = adj[u]
+        for v in range(u + 1, n):
+            w = int(row_u[v])
+            upper.append(w)
+            if w > max_w:
+                max_w = w
+
+    if n <= 64 and max_r <= 255 and max_w <= 255:
+        return (
+            b"\x01"
+            + bytes((n,))
+            + fmask.to_bytes(8, "little")
+            + bytes(ranks)
+            + bytes(upper)
+        )
+
+    edges_tok = ",".join(
+        f"{u}-{v}-{int(adj[u][v])}"
+        for u in range(n)
+        for v in range(u + 1, n)
+        if int(adj[u][v]) > 0
+    )
+    ranks_tok = ",".join(str(r) for r in ranks)
+    raw = f"{n}:{fmask}:{ranks_tok}:{edges_tok}".encode("ascii")
+    return b"\x02" + zlib.compress(raw, level=6)
+
+
+class _TopologyShared:
+    """Shared multigraph topology representation reused across rank assignments.
+
+    Attributes:
+        n (int): Number of vertices.
+        edges (tuple[tuple[int, int, int], ...]): Sorted undirected weighted
+            edge tuples `(u, v, w)` with `u < v`.
+        upper_tri_bytes (bytes | None): Upper-triangle byte slice when all
+            weights satisfy `w <= 255` and `n <= 64`, else `None`.
+    """
+
+    __slots__ = ("_adj_list", "edges", "n", "upper_tri_bytes")
+
+    def __init__(self, adj: np.ndarray, n: int) -> None:
+        """Build shared topology data from a symmetric adjacency matrix.
+
+        Args:
+            adj (np.ndarray): Symmetric `(n, n)` `int32` adjacency matrix.
+            n (int): Number of vertices.
+        """
+        self.n: int = n
+        edges_buf: list[tuple[int, int, int]] = []
+        upper_buf: list[int] = []
+        max_w = 0
+        for u in range(n):
+            for v in range(u + 1, n):
                 w = int(adj[u, v])
+                upper_buf.append(w)
                 if w > 0:
-                    g.add_edge(u, v, weight=w)
-        graphs.append(g)
-    return graphs
+                    edges_buf.append((u, v, w))
+                    if w > max_w:
+                        max_w = w
+        self.edges: tuple[tuple[int, int, int], ...] = tuple(edges_buf)
+        self.upper_tri_bytes: bytes | None = (
+            bytes(upper_buf) if (n <= 64 and max_w <= 255) else None
+        )
+        self._adj_list: list[list[int]] | None = None
+
+    @property
+    def adjacency_matrix(self) -> list[list[int]]:
+        """Materialize the symmetric `n x n` Python adjacency matrix on demand.
+
+        Returns:
+            list[list[int]]: Symmetric integer adjacency matrix.
+        """
+        if self._adj_list is None:
+            mat = [[0] * self.n for _ in range(self.n)]
+            for u, v, w in self.edges:
+                mat[u][v] = w
+                mat[v][u] = w
+            self._adj_list = mat
+        return self._adj_list
+
+
+class QuiverSpec(Mapping[str, Any]):
+    """Lightweight slotted flyweight specification of a connected quiver.
+
+    Packs per-quiver vertex ranks and flavor bitmasks in `~144` bytes while
+    sharing a single `_TopologyShared` descriptor across all configurations on
+    the same multigraph. Implements `Mapping[str, Any]` for key-compatible
+    access (`"configs"`, `"edges"`, `"adjacency_matrix"`, `"dim_cb"`,
+    `"dim_hb"`, `"classification"`) and hydrates `Quiver` objects on demand.
+    """
+
+    __slots__ = (
+        "_ranks",
+        "_topo",
+        "dim_cb",
+        "dim_hb",
+        "flavor_mask",
+        "is_ugly",
+    )
+
+    _KEYS: tuple[str, ...] = (
+        "configs",
+        "edges",
+        "adjacency_matrix",
+        "dim_cb",
+        "dim_hb",
+        "classification",
+    )
+
+    def __init__(
+        self,
+        topo: _TopologyShared,
+        ranks: bytes | tuple[int, ...],
+        flavor_mask: int,
+        dim_cb: int,
+        dim_hb: int | None,
+        is_ugly: bool,
+    ) -> None:
+        """Initialize a slotted `QuiverSpec`.
+
+        Args:
+            topo (_TopologyShared): Shared multigraph topology descriptor.
+            ranks (bytes | tuple[int, ...]): Positive node ranks (`bytes` when
+                `max_rank <= 255`, otherwise `tuple[int, ...]`).
+            flavor_mask (int): Bitmask whose `i`-th bit is `1` when vertex `i`
+                is a flavor node.
+            dim_cb (int): Quaternionic Coulomb branch dimension.
+            dim_hb (int | None): Quaternionic Higgs branch dimension, or `None`
+                under incomplete Higgsing.
+            is_ugly (bool): `True` if classified `'Ugly'`, `False` if `'Good'`.
+        """
+        self._topo = topo
+        self._ranks = ranks
+        self.flavor_mask = int(flavor_mask)
+        self.dim_cb = int(dim_cb)
+        self.dim_hb = None if dim_hb is None else int(dim_hb)
+        self.is_ugly = bool(is_ugly)
+
+    @property
+    def n_nodes(self) -> int:
+        """Return the total number of vertices in this quiver specification.
+
+        Returns:
+            int: Vertex count `n`.
+        """
+        return self._topo.n
+
+    @property
+    def configs(self) -> tuple[tuple[int, bool], ...]:
+        """Return `(rank, is_flavor)` pairs for all vertices `0 .. n - 1`.
+
+        Returns:
+            tuple[tuple[int, bool], ...]: Node configuration tuple.
+        """
+        fmask = self.flavor_mask
+        return tuple(
+            (int(r), bool((fmask >> i) & 1))
+            for i, r in enumerate(self._ranks)
+        )
+
+    @property
+    def edges(self) -> list[tuple[int, int, int]]:
+        """Return weighted undirected edge tuples `(u, v, weight)`.
+
+        Returns:
+            list[tuple[int, int, int]]: Weighted edge list.
+        """
+        return list(self._topo.edges)
+
+    @property
+    def adjacency_matrix(self) -> list[list[int]]:
+        """Return the symmetric `n x n` integer adjacency matrix.
+
+        Returns:
+            list[list[int]]: Symmetric adjacency matrix.
+        """
+        return self._topo.adjacency_matrix
+
+    @property
+    def classification(self) -> str:
+        """Return the Gaiotto--Witten balance status (`'Good'` or `'Ugly'`).
+
+        Returns:
+            str: Balance status label.
+        """
+        return "Ugly" if self.is_ugly else "Good"
+
+    def to_quiver(self) -> Quiver:
+        """Hydrate a live `mqtools.Quiver` object from this specification.
+
+        Returns:
+            Quiver: Connected unitary `Quiver` instance.
+        """
+        fmask = self.flavor_mask
+        nodes = [
+            QuiverNode(rank=int(r), is_flavor=bool((fmask >> i) & 1))
+            for i, r in enumerate(self._ranks)
+        ]
+        return Quiver(nodes, list(self._topo.edges))
+
+    def to_dict(self) -> dict[str, Any]:
+        """Materialize a standard 6-key specification dictionary.
+
+        Returns:
+            dict[str, Any]: Specification dictionary with keys `"configs"`,
+            `"edges"`, `"adjacency_matrix"`, `"dim_cb"`, `"dim_hb"`, and
+            `"classification"`.
+        """
+        return {
+            "configs": self.configs,
+            "edges": self.edges,
+            "adjacency_matrix": self.adjacency_matrix,
+            "dim_cb": self.dim_cb,
+            "dim_hb": self.dim_hb,
+            "classification": self.classification,
+        }
+
+    def compact_key(self) -> bytes:
+        """Return the deterministic compact `bytes` key for deduplication.
+
+        Returns:
+            bytes: Collision-free binary key matching `make_compact_quiver_key`.
+        """
+        n = self._topo.n
+        ut = self._topo.upper_tri_bytes
+        if ut is not None and isinstance(self._ranks, bytes) and n <= 64:
+            return (
+                b"\x01"
+                + bytes((n,))
+                + self.flavor_mask.to_bytes(8, "little")
+                + self._ranks
+                + ut
+            )
+        edges_tok = ",".join(f"{u}-{v}-{w}" for u, v, w in self._topo.edges)
+        ranks_tok = ",".join(str(int(r)) for r in self._ranks)
+        raw = f"{n}:{self.flavor_mask}:{ranks_tok}:{edges_tok}".encode("ascii")
+        return b"\x02" + zlib.compress(raw, level=6)
+
+    def _sort_key(
+        self,
+    ) -> tuple[
+        int,
+        int,
+        tuple[tuple[int, bool], ...],
+        tuple[tuple[int, int, int], ...],
+        tuple[tuple[int, bool], ...],
+    ]:
+        """Build the canonical global ordering key used when `sort=True`.
+
+        Returns:
+            tuple: Canonical sort key tuple.
+        """
+        cfgs = self.configs
+        return (
+            self.dim_cb,
+            -1 if self.dim_hb is None else self.dim_hb,
+            tuple(sorted(cfgs)),
+            self._topo.edges,
+            cfgs,
+        )
+
+    def __getitem__(self, key: str) -> Any:
+        """Look up a specification field by dictionary key.
+
+        Args:
+            key (str): Field name (`"configs"`, `"edges"`,
+                `"adjacency_matrix"`, `"dim_cb"`, `"dim_hb"`, or
+                `"classification"`).
+
+        Returns:
+            Any: Requested field value.
+
+        Raises:
+            KeyError: If `key` is not a recognized specification field.
+        """
+        if key == "configs":
+            return self.configs
+        if key == "edges":
+            return self.edges
+        if key == "adjacency_matrix":
+            return self.adjacency_matrix
+        if key == "dim_cb":
+            return self.dim_cb
+        if key == "dim_hb":
+            return self.dim_hb
+        if key == "classification":
+            return self.classification
+        raise KeyError(key)
+
+    def __iter__(self) -> Iterator[str]:
+        """Iterate over the 6 standard specification dictionary keys.
+
+        Returns:
+            Iterator[str]: Key iterator.
+        """
+        return iter(self._KEYS)
+
+    def __len__(self) -> int:
+        """Return the number of specification mapping keys (`6`).
+
+        Returns:
+            int: Mapping key count (`6`).
+        """
+        return 6
+
+    def __getstate__(
+        self,
+    ) -> tuple[
+        int,
+        tuple[tuple[int, int, int], ...],
+        bytes | tuple[int, ...],
+        int,
+        int,
+        int | None,
+        bool,
+    ]:
+        """Serialize compact state for low-overhead multiprocessing IPC.
+
+        Returns:
+            tuple: Compact picklable state tuple.
+        """
+        return (
+            self._topo.n,
+            self._topo.edges,
+            self._ranks,
+            self.flavor_mask,
+            self.dim_cb,
+            self.dim_hb,
+            self.is_ugly,
+        )
+
+    def __setstate__(
+        self,
+        state: tuple[
+            int,
+            tuple[tuple[int, int, int], ...],
+            bytes | tuple[int, ...],
+            int,
+            int,
+            int | None,
+            bool,
+        ],
+    ) -> None:
+        """Restore `QuiverSpec` from a compact pickled state tuple.
+
+        Args:
+            state (tuple): Pickled state produced by `__getstate__`.
+        """
+        n, edges, ranks, fmask, cb_val, hb_val, ugly = state
+        topo = _TopologyShared.__new__(_TopologyShared)
+        topo.n = n
+        topo.edges = edges
+        topo._adj_list = None
+        topo.upper_tri_bytes = None
+        self._topo = topo
+        self._ranks = ranks
+        self.flavor_mask = fmask
+        self.dim_cb = cb_val
+        self.dim_hb = hb_val
+        self.is_ugly = ugly
+
+    def __repr__(self) -> str:
+        """Return a concise summary string for this quiver specification.
+
+        Returns:
+            str: String representation of `QuiverSpec`.
+        """
+        return (
+            f"QuiverSpec(n_nodes={self.n_nodes}, dim_cb={self.dim_cb}, "
+            f"dim_hb={self.dim_hb}, status={self.classification!r})"
+        )
 
 
 class ConnectedQuiverDatabase:
@@ -1569,7 +2630,9 @@ class ConnectedQuiverDatabase:
     multiplicities in `{1, ..., max_edges}` subject to Gaiotto--Witten balance
     and moduli-space dimension bounds. Combines McKay canonical vertex
     augmentation, AC-3 fixed-point rank-bound propagation, and `Aut(G)`-orbit
-    backtracking without instantiating rejected `Quiver` objects.
+    backtracking without instantiating rejected `Quiver` objects. Setting
+    `sort=False` (or using `.stream_quivers()` / `.stream_specs()`) streams
+    entries in `O(n_nodes)` memory without caching the full catalog in RAM.
     """
 
     def __init__(
@@ -1589,6 +2652,7 @@ class ConnectedQuiverDatabase:
         min_cb: int | None = None,
         max_cb: int | None = None,
         as_quivers: bool = True,
+        sort: bool = True,
     ) -> None:
         """Initialize the connected unitary quiver search database.
 
@@ -1632,10 +2696,14 @@ class ConnectedQuiverDatabase:
             as_quivers (bool, optional): If `True`, iterating yields `Quiver`
                 instances; if `False`, yields lightweight specification
                 dictionaries. Defaults to `True`.
+            sort (bool, optional): If `True`, sorts and caches the catalog by
+                `(dim_cb, dim_hb, ...)`; if `False`, streams on demand in
+                `O(n_nodes)` memory without caching. Defaults to `True`.
 
         Raises:
-            ValueError: If `n_nodes < 1`, `max_rank < 1`, `max_edges < 1`, or
-                `max_loops` / `max_total_edges` is negative.
+            ValueError: If `n_nodes < 1`, `max_rank < 1`, `max_edges < 1`,
+                `max_loops` / `max_total_edges` is negative, or `sort` is not
+                a `bool`.
         """
         if (
             isinstance(n_nodes, bool)
@@ -1661,6 +2729,11 @@ class ConnectedQuiverDatabase:
             raise ValueError(
                 f"max_edges must be an integer >= 1, got {max_edges!r}."
             )
+        _validate_multigraph_args(
+            n_nodes, max_edges, max_loops, max_total_edges
+        )
+        if not isinstance(sort, bool):
+            raise ValueError(f"sort must be a bool, got {sort!r}.")
 
         self.n_nodes = n_nodes
         self.max_rank = max_rank
@@ -1676,42 +2749,24 @@ class ConnectedQuiverDatabase:
         self.min_cb = min_cb
         self.max_cb = max_cb
         self.as_quivers = bool(as_quivers)
-        self._specs_cache: list[dict[str, Any]] | None = None
+        self.sort = bool(sort)
+        self._specs_cache: list[QuiverSpec] | None = None
 
-    def _compute_sorted_specs(self) -> list[dict[str, Any]]:
-        """Materialize and canonically sort all valid quiver specifications.
+    def _effective_dim_bounds(self) -> tuple[bool, int, int, int, int]:
+        """Validate dimension bounds and resolve integer sentinel values.
 
         Returns:
-            list[dict[str, Any]]: Sorted list of quiver specification dicts.
+            tuple[bool, int, int, int, int]: `(can_have_matches, eff_min_cb,
+            eff_max_cb, eff_min_hb, eff_max_hb)`.
         """
-        if self._specs_cache is not None:
-            return self._specs_cache
-
         if self.n_nodes == 1:
-            self._specs_cache = []
-            return self._specs_cache
-
-        # Pure-gauge quivers have sum(r_i) >= n_nodes => dim_cb >= n_nodes - 1
+            return False, -1, -1, -1, -1
         if (
             not self.with_flavors
             and self.max_cb is not None
             and self.max_cb < self.n_nodes - 1
         ):
-            self._specs_cache = []
-            return self._specs_cache
-
-        topo_states = _generate_multigraph_states(
-            self.n_nodes,
-            max_edges=self.max_edges,
-            max_loops=self.max_loops,
-            max_total_edges=self.max_total_edges,
-        )
-
-        eff_min_cb = -1 if self.min_cb is None else max(0, int(self.min_cb))
-        eff_max_cb = -1 if self.max_cb is None else int(self.max_cb)
-        eff_min_hb = -1 if self.min_hb is None else max(0, int(self.min_hb))
-        eff_max_hb = -1 if self.max_hb is None else int(self.max_hb)
-
+            return False, -1, -1, -1, -1
         if (
             (self.max_cb is not None and self.max_cb < 0)
             or (self.max_hb is not None and self.max_hb < 0)
@@ -1726,13 +2781,58 @@ class ConnectedQuiverDatabase:
                 and self.min_hb > self.max_hb
             )
         ):
-            self._specs_cache = []
-            return self._specs_cache
+            return False, -1, -1, -1, -1
 
-        specs: list[dict[str, Any]] = []
+        eff_min_cb = -1 if self.min_cb is None else max(0, int(self.min_cb))
+        eff_max_cb = -1 if self.max_cb is None else int(self.max_cb)
+        eff_min_hb = -1 if self.min_hb is None else max(0, int(self.min_hb))
+        eff_max_hb = -1 if self.max_hb is None else int(self.max_hb)
+        return True, eff_min_cb, eff_max_cb, eff_min_hb, eff_max_hb
+
+    def stream_specs(self) -> Generator[QuiverSpec]:
+        """Stream slotted `QuiverSpec` objects on demand in `O(n_nodes)` memory.
+
+        Traverses multigraph topologies depth-first and resumes Numba rank
+        backtracking in fixed-size `4096`-row pages without populating
+        `self._specs_cache`.
+
+        Yields:
+            QuiverSpec: Lightweight flyweight quiver specification object.
+        """
+        ok, eff_min_cb, eff_max_cb, eff_min_hb, eff_max_hb = (
+            self._effective_dim_bounds()
+        )
+        if not ok:
+            return
+
         n = self.n_nodes
-        for adj, gens, n_gens in topo_states:
-            raw_matches = _enumerate_configs_for_topology_nb(
+        use_bytes_ranks = self.max_rank <= 255
+        use_fast_fmask = n <= 62
+        out_r = np.empty((_CONFIG_CHUNK_SIZE, n), dtype=np.int32)
+        out_f = np.empty((_CONFIG_CHUNK_SIZE, n), dtype=np.uint8)
+        out_fm = np.empty(_CONFIG_CHUNK_SIZE, dtype=np.int64)
+        out_m = np.empty((_CONFIG_CHUNK_SIZE, 3), dtype=np.int32)
+        cert_len = max(1, n + n * (n - 1) // 2)
+
+        for adj, gens, n_gens in _iter_multigraph_states_dfs(
+            n,
+            max_edges=self.max_edges,
+            max_loops=self.max_loops,
+            max_total_edges=self.max_total_edges,
+        ):
+            (
+                is_valid,
+                e_min,
+                only_nb,
+                ub,
+                twin_prev,
+                elems,
+                n_elems,
+                exact_grp,
+                cands,
+                cand_lens,
+                rem_max_nf,
+            ) = _init_topology_config_search_nb(
                 adj,
                 gens,
                 n_gens,
@@ -1741,65 +2841,143 @@ class ConnectedQuiverDatabase:
                 self.with_flavors,
                 self.canonical_flavors,
                 self.include_ugly,
-                self.exclude_scaled_affine,
-                eff_min_cb,
-                eff_max_cb,
-                eff_min_hb,
-                eff_max_hb,
             )
-            if not raw_matches:
+            if not is_valid:
                 continue
 
-            edges: list[tuple[int, int, int]] = []
-            adj_list = [[0] * n for _ in range(n)]
-            for u in range(n):
-                for v in range(u + 1, n):
-                    w = int(adj[u, v])
-                    if w > 0:
-                        edges.append((u, v, w))
-                        adj_list[u][v] = w
-                        adj_list[v][u] = w
+            d_arr = np.zeros(1, dtype=np.int32)
+            ranks = np.zeros(n, dtype=np.int32)
+            flavors = np.zeros(n, dtype=np.uint8)
+            codes = np.zeros(n, dtype=np.int32)
+            idx_stack = np.zeros(n + 1, dtype=np.int32)
+            gauge_cnt_stack = np.zeros(n + 1, dtype=np.int32)
+            gauge_rsum_stack = np.zeros(n + 1, dtype=np.int32)
+            has_flavor_stack = np.zeros(n + 1, dtype=np.bool_)
+            assigned_nf = np.zeros(n, dtype=np.int32)
+            attached_flavors = np.zeros(n, dtype=np.int32)
+            placed = np.zeros(n, dtype=np.bool_)
+            seen_certs = np.empty((1, cert_len), dtype=np.int32)
+            seen_cnt_arr = np.zeros(1, dtype=np.int32)
+            topo_shared: _TopologyShared | None = None
 
-            for r_arr, f_arr, cb_val, hb_code, status_code in raw_matches:
-                configs = tuple(
-                    (int(r_arr[i]), bool(f_arr[i])) for i in range(n)
+            while d_arr[0] >= 0:
+                cnt, seen_certs = _next_config_chunk_nb(
+                    adj,
+                    n,
+                    e_min,
+                    self.with_flavors,
+                    self.canonical_flavors,
+                    self.include_ugly,
+                    self.exclude_scaled_affine,
+                    eff_min_cb,
+                    eff_max_cb,
+                    eff_min_hb,
+                    eff_max_hb,
+                    only_nb,
+                    ub,
+                    twin_prev,
+                    elems,
+                    n_elems,
+                    exact_grp,
+                    cands,
+                    cand_lens,
+                    d_arr,
+                    ranks,
+                    flavors,
+                    codes,
+                    idx_stack,
+                    gauge_cnt_stack,
+                    gauge_rsum_stack,
+                    has_flavor_stack,
+                    assigned_nf,
+                    rem_max_nf,
+                    attached_flavors,
+                    placed,
+                    seen_certs,
+                    seen_cnt_arr,
+                    out_r,
+                    out_f,
+                    out_fm,
+                    out_m,
+                    _CONFIG_CHUNK_SIZE,
                 )
-                specs.append(
-                    {
-                        "configs": configs,
-                        "edges": edges,
-                        "adjacency_matrix": adj_list,
-                        "dim_cb": int(cb_val),
-                        "dim_hb": None if hb_code < 0 else int(hb_code),
-                        "classification": (
-                            "Ugly" if status_code == 1 else "Good"
-                        ),
-                    }
-                )
+                if cnt <= 0:
+                    continue
+                if topo_shared is None:
+                    topo_shared = _TopologyShared(adj, n)
+                metas_py = out_m[:cnt].tolist()
+                if use_bytes_ranks:
+                    raw_r_bytes = np.ascontiguousarray(
+                        out_r[:cnt], dtype=np.uint8
+                    ).tobytes()
+                else:
+                    ranks_rows_py = out_r[:cnt].tolist()
+                if use_fast_fmask:
+                    fmasks_py = out_fm[:cnt].tolist()
+                else:
+                    fl_rows_py = out_f[:cnt].tolist()
 
-        specs.sort(
-            key=lambda s: (
-                s["dim_cb"],
-                -1 if s["dim_hb"] is None else s["dim_hb"],
-                tuple(sorted(s["configs"])),
-                s["edges"],
-                s["configs"],
-            )
-        )
+                for i in range(cnt):
+                    if use_bytes_ranks:
+                        st_b = i * n
+                        r_packed: bytes | tuple[int, ...] = raw_r_bytes[
+                            st_b : st_b + n
+                        ]
+                    else:
+                        r_packed = tuple(ranks_rows_py[i])
+                    if use_fast_fmask:
+                        fmask = fmasks_py[i]
+                    else:
+                        fmask = 0
+                        for j, fv in enumerate(fl_rows_py[i]):
+                            if fv:
+                                fmask |= 1 << j
+                    cb_c, hb_c, ug_c = metas_py[i]
+                    yield QuiverSpec(
+                        topo=topo_shared,
+                        ranks=r_packed,
+                        flavor_mask=fmask,
+                        dim_cb=cb_c,
+                        dim_hb=None if hb_c < 0 else hb_c,
+                        is_ugly=bool(ug_c),
+                    )
+
+    def stream_quivers(self) -> Generator[Quiver]:
+        """Stream `Quiver` instances on demand in `O(n_nodes)` memory.
+
+        Yields:
+            Quiver: Connected unitary `Quiver` instance.
+        """
+        for spec in self.stream_specs():
+            yield spec.to_quiver()
+
+    def _compute_sorted_specs(self) -> list[QuiverSpec]:
+        """Materialize and sort all valid `QuiverSpec` objects.
+
+        Returns:
+            list[QuiverSpec]: Sorted list of compact `QuiverSpec` objects.
+        """
+        if self._specs_cache is not None:
+            return self._specs_cache
+
+        specs = list(self.stream_specs())
+        specs.sort(key=QuiverSpec._sort_key)
         self._specs_cache = specs
         return specs
 
     @staticmethod
-    def _spec_to_quiver(spec: dict[str, Any]) -> Quiver:
-        """Instantiate a `Quiver` object from a specification dictionary.
+    def _spec_to_quiver(spec: Mapping[str, Any]) -> Quiver:
+        """Instantiate a `Quiver` object from a specification mapping.
 
         Args:
-            spec (dict[str, Any]): Specification dictionary containing
+            spec (Mapping[str, Any]): `QuiverSpec` or dictionary containing
                 `"configs"` and `"edges"`.
 
         Returns:
             Quiver: Hydrated `Quiver` instance.
         """
+        if isinstance(spec, QuiverSpec):
+            return spec.to_quiver()
         nodes = [
             QuiverNode(rank=r, is_flavor=is_fl) for r, is_fl in spec["configs"]
         ]
@@ -1808,35 +2986,47 @@ class ConnectedQuiverDatabase:
     def iter_specs(self) -> Generator[dict[str, Any]]:
         """Generate specification dictionaries for admissible quivers.
 
+        Streams without caching when `self.sort` is `False`.
+
         Yields:
             dict[str, Any]: Dictionary with keys `"configs"`, `"edges"`,
             `"adjacency_matrix"`, `"dim_cb"`, `"dim_hb"`, and
             `"classification"`.
         """
-        yield from self._compute_sorted_specs()
+        if not self.sort and self._specs_cache is None:
+            for spec in self.stream_specs():
+                yield spec.to_dict()
+            return
+        for spec in self._compute_sorted_specs():
+            yield spec.to_dict()
 
     def to_specs(self) -> list[dict[str, Any]]:
         """Materialize all admissible quiver specification dictionaries.
 
         Returns:
-            list[dict[str, Any]]: Sorted list of specification dictionaries.
+            list[dict[str, Any]]: List of specification dictionaries.
         """
-        return list(self._compute_sorted_specs())
+        return list(self.iter_specs())
 
     def iter_quivers(self) -> Generator[Quiver]:
         """Generate `Quiver` instances for all admissible connected quivers.
 
+        Streams without caching when `self.sort` is `False`.
+
         Yields:
             Quiver: Connected unitary `Quiver` instance.
         """
+        if not self.sort and self._specs_cache is None:
+            yield from self.stream_quivers()
+            return
         for spec in self._compute_sorted_specs():
-            yield self._spec_to_quiver(spec)
+            yield spec.to_quiver()
 
     def to_quivers(self) -> list[Quiver]:
         """Materialize all admissible `Quiver` instances into a list.
 
         Returns:
-            list[Quiver]: Sorted list of connected unitary `Quiver` objects.
+            list[Quiver]: List of connected unitary `Quiver` objects.
         """
         return list(self.iter_quivers())
 
@@ -1866,10 +3056,45 @@ class ConnectedQuiverDatabase:
     def count(self) -> int:
         """Return the total number of admissible quivers in the database.
 
+        Counts in `O(n_nodes)` memory without populating `self._specs_cache`
+        when `self.sort` is `False`.
+
         Returns:
             int: Total count of admissible connected quivers.
         """
-        return len(self._compute_sorted_specs())
+        if self._specs_cache is not None:
+            return len(self._specs_cache)
+        if self.sort:
+            return len(self._compute_sorted_specs())
+
+        ok, eff_min_cb, eff_max_cb, eff_min_hb, eff_max_hb = (
+            self._effective_dim_bounds()
+        )
+        if not ok:
+            return 0
+        total = 0
+        for adj, gens, n_gens in _iter_multigraph_states_dfs(
+            self.n_nodes,
+            max_edges=self.max_edges,
+            max_loops=self.max_loops,
+            max_total_edges=self.max_total_edges,
+        ):
+            total += _count_configs_for_topology_nb(
+                adj,
+                gens,
+                n_gens,
+                self.n_nodes,
+                self.max_rank,
+                self.with_flavors,
+                self.canonical_flavors,
+                self.include_ugly,
+                self.exclude_scaled_affine,
+                eff_min_cb,
+                eff_max_cb,
+                eff_min_hb,
+                eff_max_hb,
+            )
+        return total
 
     def __iter__(self) -> Generator[Quiver | dict[str, Any]]:
         """Iterate over `Quiver` objects or specification dictionaries.
@@ -1894,7 +3119,7 @@ class ConnectedQuiverDatabase:
     def __getitem__(
         self, index: int | slice
     ) -> Quiver | dict[str, Any] | list[Quiver | dict[str, Any]]:
-        """Index or slice into the sorted database without building all quivers.
+        """Index or slice into the database without building all `Quiver`s.
 
         Args:
             index (int | slice): Integer index or slice object.
@@ -1902,16 +3127,67 @@ class ConnectedQuiverDatabase:
         Returns:
             Quiver | dict[str, Any] | list[Quiver | dict[str, Any]]: Selected
             entry or list of entries.
+
+        Raises:
+            IndexError: If an integer `index` is out of range.
         """
+        if not self.sort and self._specs_cache is None:
+            if isinstance(index, int) and index >= 0:
+                chosen = next(
+                    itertools.islice(self.stream_specs(), index, index + 1),
+                    None,
+                )
+                if chosen is None:
+                    raise IndexError(
+                        "ConnectedQuiverDatabase index out of range"
+                    )
+                return (
+                    chosen.to_quiver() if self.as_quivers else chosen.to_dict()
+                )
+            if (
+                isinstance(index, slice)
+                and (index.start is None or index.start >= 0)
+                and (index.stop is not None and index.stop >= 0)
+                and (index.step is None or index.step > 0)
+            ):
+                sliced = list(
+                    itertools.islice(
+                        self.stream_specs(),
+                        index.start,
+                        index.stop,
+                        index.step,
+                    )
+                )
+                if self.as_quivers:
+                    return [s.to_quiver() for s in sliced]
+                return [s.to_dict() for s in sliced]
+
         specs = self._compute_sorted_specs()
         selected = specs[index]
         if isinstance(index, slice):
             if self.as_quivers:
-                return [self._spec_to_quiver(s) for s in selected]
-            return list(selected)
+                return [s.to_quiver() for s in selected]
+            return [s.to_dict() for s in selected]
         if self.as_quivers:
-            return self._spec_to_quiver(selected)
-        return selected
+            return selected.to_quiver()
+        return selected.to_dict()
+
+    def _preview_specs_and_count(
+        self, max_rows: int
+    ) -> tuple[list[QuiverSpec], int]:
+        """Collect up to `max_rows` preview specifications and total count.
+
+        Args:
+            max_rows (int): Maximum number of preview entries.
+
+        Returns:
+            tuple[list[QuiverSpec], int]: `(preview_specs, total_count)`.
+        """
+        if self._specs_cache is not None or self.sort:
+            specs = self._compute_sorted_specs()
+            return specs[:max_rows], len(specs)
+        preview = list(itertools.islice(self.stream_specs(), max_rows))
+        return preview, self.count()
 
     def summary(self, max_rows: int = 25) -> str:
         """Return a tabular plain-text summary of matching connected quivers.
@@ -1923,23 +3199,23 @@ class ConnectedQuiverDatabase:
         Returns:
             str: Formatted ASCII table of generated connected quivers.
         """
-        specs = self._compute_sorted_specs()
+        shown, total_len = self._preview_specs_and_count(max_rows)
         lines = [
-            f"{self!r} ({len(specs)} quivers)",
+            f"{self!r} ({total_len} quivers)",
             f"{'#':>4}  {'Nodes':>5} {'dim_CB':>6} {'dim_HB':>6}  "
             f"{'Status':<6} {'Quiver'}",
             "-" * 74,
         ]
-        for idx, spec in enumerate(specs[:max_rows]):
-            q = self._spec_to_quiver(spec)
-            hb_s = "N/A" if spec["dim_hb"] is None else str(spec["dim_hb"])
+        for idx, spec in enumerate(shown):
+            q = spec.to_quiver()
+            hb_s = "N/A" if spec.dim_hb is None else str(spec.dim_hb)
             q_str = str(q).splitlines()[0]
             lines.append(
-                f"{idx:>4}  {self.n_nodes:>5} {spec['dim_cb']:>6} "
-                f"{hb_s:>6}  {spec['classification']:<6} {q_str}"
+                f"{idx:>4}  {self.n_nodes:>5} {spec.dim_cb:>6} "
+                f"{hb_s:>6}  {spec.classification:<6} {q_str}"
             )
-        if len(specs) > max_rows:
-            lines.append(f"... ({len(specs) - max_rows} more quivers omitted)")
+        if total_len > max_rows:
+            lines.append(f"... ({total_len - max_rows} more quivers omitted)")
         return "\n".join(lines)
 
     def _repr_html_(self) -> str:
@@ -1948,12 +3224,12 @@ class ConnectedQuiverDatabase:
         Returns:
             str: HTML table representation of the database.
         """
-        specs = self._compute_sorted_specs()
-        esc_title = html.escape(repr(self))
         max_rows = 25
+        shown, total_len = self._preview_specs_and_count(max_rows)
+        esc_title = html.escape(repr(self))
         rows = [
             "<div style='margin:4px 0'>",
-            f"<strong>{esc_title}</strong> ({len(specs)} quivers)",
+            f"<strong>{esc_title}</strong> ({total_len} quivers)",
             "<table style='border-collapse:collapse;margin-top:4px'>",
             "<thead><tr>"
             "<th style='padding:3px 8px;text-align:right'>#</th>"
@@ -1964,25 +3240,25 @@ class ConnectedQuiverDatabase:
             "<th style='padding:3px 8px;text-align:left'>Quiver</th>"
             "</tr></thead><tbody>",
         ]
-        for idx, spec in enumerate(specs[:max_rows]):
-            q = self._spec_to_quiver(spec)
-            hb_s = "N/A" if spec["dim_hb"] is None else str(spec["dim_hb"])
+        for idx, spec in enumerate(shown):
+            q = spec.to_quiver()
+            hb_s = "N/A" if spec.dim_hb is None else str(spec.dim_hb)
             esc_q = html.escape(str(q).splitlines()[0])
-            esc_st = html.escape(spec["classification"])
+            esc_st = html.escape(spec.classification)
             rows.append(
                 "<tr>"
                 f"<td style='padding:2px 8px;text-align:right'>{idx}</td>"
                 f"<td style='padding:2px 8px;text-align:right'>"
                 f"{self.n_nodes}</td>"
                 f"<td style='padding:2px 8px;text-align:right'>"
-                f"{spec['dim_cb']}</td>"
+                f"{spec.dim_cb}</td>"
                 f"<td style='padding:2px 8px;text-align:right'>{hb_s}</td>"
                 f"<td style='padding:2px 8px'>{esc_st}</td>"
                 f"<td style='padding:2px 8px'><code>{esc_q}</code></td>"
                 "</tr>"
             )
-        if len(specs) > max_rows:
-            rem = len(specs) - max_rows
+        if total_len > max_rows:
+            rem = total_len - max_rows
             rows.append(
                 "<tr><td colspan='6' style='padding:3px 8px;font-style:italic'>"
                 f"... {rem} more entries omitted ...</td></tr>"
@@ -2027,6 +3303,8 @@ class ConnectedQuiverDatabase:
             extras.append("include_ugly=True")
         if self.max_loops is not None:
             extras.append(f"max_loops={self.max_loops}")
+        if not self.sort:
+            extras.append("sort=False")
         extra_str = (", " + ", ".join(extras)) if extras else ""
         return (
             f"ConnectedQuiverDatabase(n_nodes={self.n_nodes}, "
@@ -2051,6 +3329,7 @@ def connected_quiver_database(
     min_cb: int | None = None,
     max_cb: int | None = None,
     as_quivers: bool = True,
+    sort: bool = True,
 ) -> ConnectedQuiverDatabase:
     """Create a filterable search database of connected 3d N=4 unitary quivers.
 
@@ -2092,6 +3371,9 @@ def connected_quiver_database(
         as_quivers (bool, optional): If `True`, iterating yields `Quiver`
             instances; if `False`, yields specification dictionaries. Defaults
             to `True`.
+        sort (bool, optional): If `True`, sorts and caches the catalog; if
+            `False`, streams on demand in `O(n_nodes)` memory without caching.
+            Defaults to `True`.
 
     Returns:
         ConnectedQuiverDatabase: Iterable and sliceable connected-quiver search
@@ -2112,4 +3394,5 @@ def connected_quiver_database(
         min_cb=min_cb,
         max_cb=max_cb,
         as_quivers=as_quivers,
+        sort=sort,
     )

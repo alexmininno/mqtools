@@ -175,7 +175,7 @@ E7(U(4), CB<=20)=1 (CB=17) | E8(SO(8))=1
 
 ### 2.4 General-$n$ Connected Multigraphs & Framed Unitary Databases (`connected_quiver_database`)
 
-Beyond star-shaped graphs, [`generate_connected_multigraphs`](../reference/generation.md#mqtools.generate_connected_multigraphs) and [`connected_quiver_database`](../reference/generation.md#mqtools.connected_quiver_database) construct pairwise non-isomorphic connected multigraphs and Gaiotto--Witten good $3\text{d}\ \mathcal{N}=4$ unitary quivers for any node count $n \ge 1$. Using McKay vertex augmentation and $\mathrm{Aut}(G)$-orbit pruning, this algorithm avoids the $n \le 7$ vertex limit of fixed graph-atlas tables and attaches unique flavor framing when `canonical_flavors=True`.
+Beyond star-shaped graphs, [`generate_connected_multigraphs`](../reference/generation.md#mqtools.generate_connected_multigraphs) and [`connected_quiver_database`](../reference/generation.md#mqtools.connected_quiver_database) construct pairwise non-isomorphic connected multigraphs and Gaiotto--Witten good $3\text{d}\ \mathcal{N}=4$ unitary quivers for any node count $n \ge 1$. Using McKay vertex augmentation and $\mathrm{Aut}(G)$-orbit pruning, this algorithm avoids the $n \le 7$ vertex limit of fixed graph-atlas tables, attaches unique flavor framing when `canonical_flavors=True`, and streams entries in $O(n)$ memory when `sort=False` (or `as_iterator=True`).
 
 ```python
 import mqtools as mq
