@@ -1,12 +1,12 @@
 # Configuration, Symbolic Variables & Display Protocols
 
-In this guide, we describe the global conventions used throughout `mqtools`. In particular, we cover the top-level package namespace, positive SymPy fugacities (`symbols` and `var`), plain-text and Jupyter display methods, Matplotlib figure options, and warning controls (`MqtoolsWarning`, `mute_warnings`, and `set_warnings`).
+In this guide, we set out the package-wide conventions of `mqtools`. Root-level symbol imports and positive Cartan fugacities (`symbols`) are treated first, followed by terminal or MathJax display methods and `MqtoolsWarning` controls.
 
 ---
 
 ## 1. Root Namespace Hoisting
 
-All public classes, functions, warnings, and constants in `mqtools` are imported into `mqtools/__init__.py`, so one does not need to import internal submodules such as `mqtools.hilbert_series.branches.coulomb` or `mqtools.liealgebras.branching_rules`; a single top-level import provides the full interface:
+Every public class and function in `mqtools` is re-exported in `mqtools/__init__.py`, avoiding deep submodule paths when combining Coulomb branch monopole sums with Lie-algebra branching rules or Hasse diagram reductions in a single script. One top-level import provides the full interface.
 
 ```python
 import mqtools as mq
@@ -26,15 +26,13 @@ print(
 mqtools v0.8.0 | T[SU(2)] dim_CB: 1 | E6 rank: 6
 ```
 
-A complete list of all `240` public top-level symbols is given in [`docs/llms.txt`](../llms.txt). This list covers `50` domain classes plus `MqtoolsWarning` (`51` classes in total), `185` functions, and the `4` constants `EXCEPTIONAL_ORBITS`, `MQDB_FORMAT_VERSION`, `MQDB_MAGIC`, and `MQDB_SCHEMA`, together with the public methods of each class.
+The reference file [`docs/llms.txt`](../llms.txt) indexes all 240 public symbols exported at the root. In v0.8.0, the top-level namespace comprises 51 classes (50 domain classes plus `MqtoolsWarning`) together with 185 functions and 4 global constants.
 
 ---
 
 ## 2. Symbolic Fugacities & Grading Variables (`symbols` and `var`)
 
-Refined Hilbert series, highest weight generating functions (HWGs), and Weyl characters depend on a grading variable $t$ and Cartan fugacities $\vec{z} = (z_1, \dots, z_r)$ and $\vec{x} = (x_1, \dots, x_f)$. In SymPy, variables created with `sympy.Symbol("z")` carry no sign assumptions. As a result, fractional powers such as $(z^2)^{1/2}$ do not simplify to $z$ when computing Weyl characters or plethystic exponentials.
-
-In order to simplify fractional powers unambiguously on the positive real torus $(\mathbb{R}_{>0})^r \subset (\mathbb{C}^*)^r$, `mqtools.symbols` and its alias `mqtools.var` create SymPy symbols with `positive=True` unless overridden:
+Refined Hilbert series and Weyl characters depend on a conformal grading variable $t$ together with gauge or flavor Cartan fugacities $\vec{z} = (z_1, \dots, z_r)$ and $\vec{x} = (x_1, \dots, x_f)$ parametrizing the maximal torus. In SymPy, plain variables created with `sympy.Symbol("z")` carry no sign assumptions on the complex plane. As a consequence, fractional powers such as $(z^2)^{1/2}$ do not simplify to $z$ on unconstrained complex branches, which obstructs plethystic substitutions $\mathrm{PE}[f(t, \vec{z})]$ whenever monopole operators enter at half-integral conformal dimension $\Delta \in \frac{1}{2}\mathbb{Z}$. We resolve this branch-cut ambiguity by restricting fugacities to the positive real torus $(\mathbb{R}_{>0})^r \subset (\mathbb{C}^*)^r$. `mqtools.symbols` and its alias `mqtools.var`, in particular, construct SymPy variables with `positive=True` unless overridden, allowing square-root fugacities in monopole weights and orthogonal spinor characters to simplify without manual domain declarations in user scripts. Here, whitespace or comma delimiters declare several positive variables. When indexing a rank-$r$ Cartan torus, slice syntax such as `"x0:3"` returns an ordered tuple of positive symbols ready for Laurent polynomial multiplication or Weyl character summation over weight lattices. Let us check both single-symbol declarations and range slices in Python below.
 
 ```python
 import mqtools as mq
@@ -65,15 +63,15 @@ Range slice: (x0, x1, x2)
 
 ## 3. Terminal & Jupyter Rich Display Protocols
 
-The main classes in `mqtools` define both plain-text and rich Jupyter display methods. Terminal scripts receive compact ASCII summaries, whereas notebooks render HTML tables or MathJax formulas:
+Domain classes implement dual plain-text and notebook display methods. While command-line scripts print compact ASCII quiver chains and unformatted polynomials, Jupyter sessions invoke `_repr_html_()` or `_repr_latex_()` to display HTML tables of node excesses and MathJax series ordered in ascending powers of the grading variable $t$.
 
 | Class | `repr(obj)` | `str(obj)` / `print(obj)` | Jupyter Rich Display |
 | :--- | :--- | :--- | :--- |
 | [`Quiver`](../reference/quiver.md) | Single-line node/edge/dimension summary | Two-line ASCII quiver chain + moduli dimensions and node excesses | `_repr_html_()`: HTML table of node IDs, labels, roles, Cartan ranks $r_i$, dimensions $N_i$, excesses $e_i$, and incident edges |
 | [`SeriesResult`](../reference/series_result.md) | `SeriesResult(expr=..., order=...)` | Plain-text polynomial / rational expression | `_repr_latex_()`: MathJax-typeset polynomial in ascending powers of $t$ (or rational Padé fraction) |
 | `Representation` / `RepSum` | Dynkin label / direct-sum string | Dynkin label string `[a_1, ..., a_r] (dim)` | `_repr_latex_()`: Typeset highest-weight and dimension decomposition $\bigoplus_i m_i [a_1,\dots,a_r]_{(\dim)}$ |
-| `SymmetryGroup` / `SubgroupList` | Group isomorphism name, order, and disjoint cycles | Multi-line output from `.summary()` | `_repr_html_()`: HTML table of permutation cycle elements and orders |
-| `SubtractionMatchList` | List of `SubtractionMatch` summaries | Multi-line table of slice names, mappings, and target dimensions | `_repr_html_()`: HTML table of available quiver subtractions or deformations |
+| `SymmetryGroup` / `SubgroupList` | Group isomorphism name and disjoint permutation cycles with orders | Multi-line output from `.summary()` | `_repr_html_()`: HTML table of permutation cycle elements and orders |
+| `SubtractionMatchList` | List of `SubtractionMatch` summaries | Multi-line table of slice names and node mappings with target dimensions | `_repr_html_()`: HTML table of available quiver subtractions or deformations |
 
 ```python
 import mqtools as mq
@@ -97,11 +95,11 @@ dim_CB = 3 | dim_HB = 3 | balance = Good (excess: {0:0, 1:0})
 
 ## 4. Headless & Interactive Matplotlib Plotting
 
-Plotting routines such as `mq.plot_quiver`, `mq.plot_quivers`, `RootSpace.plot_roots`, `Representation.plot_weights`, and `HasseDiagram.plot` accept three output arguments:
+Figure routines in `mqtools` (including `plot_quiver` and `HasseDiagram.plot`) share three output keywords:
 
-- `show` (`bool`, default `True`): Calls `plt.show()` whenever a standalone figure is created (`ax=None`). In non-interactive file modes (`MPLBACKEND=Agg`, `pdf`, or `svg`), `mqtools` suppresses the display warning and closes the figure handle to avoid accumulating open figures.
-- `filename` / `save_to` (`str | None`, optional): Saves the generated figure to disk (in `.png`, `.pdf`, or `.svg` format) with `bbox_inches="tight"` at resolution `dpi` (`300` unless specified otherwise).
-- `return_fig` (`bool`, default `False`): Returns the `matplotlib.figure.Figure` object for further customization.
+- `show` (`bool`, `True` unless overridden): Calls `plt.show()` whenever a standalone figure is created (`ax=None`). In non-interactive file modes such as `MPLBACKEND=Agg`, `mqtools` suppresses the display warning and closes the figure handle so open figures do not accumulate.
+- `filename` / `save_to` (`str | None`, optional): Saves the generated figure to disk in raster (`.png`) or vector (`.pdf` and `.svg`) format with `bbox_inches="tight"` at resolution `dpi` (`300` unless specified otherwise).
+- `return_fig` (`bool`, `False` unless requested): Returns the `matplotlib.figure.Figure` object for further customization.
 
 ```python
 import matplotlib.pyplot as plt
@@ -128,16 +126,16 @@ Figure: Figure | axes: 1
 
 ## 5. Warning Controls (`MqtoolsWarning`)
 
-Before computing a moduli-space invariant, `mqtools` checks whether the requested quantity is well-defined for the input quiver. Let us note two common situations in which a warning is raised:
+Before computing a moduli-space invariant, `mqtools` checks whether the requested dimension or Hilbert series is well-defined for the edge charges and Gaiotto--Witten node excesses of $Q$. Let us note two physical regimes that raise `MqtoolsWarning`:
 
-- Computing `dim_hb(q)` or `hilbert_series_higgs_branch(q)` on a non-simply-laced quiver with non-unit charge on a non-abelian node (such as $G_2^{(1)}$ or $F_4^{(1)}$) returns `None` and issues an `MqtoolsWarning`. The same holds when complete Higgsing fails ($n_H - n_V < 0$).
-- Computing a Coulomb branch Hilbert series on an `'Ugly'` ($\Delta_{\min} = 1/2$) or `'Bad'` ($\Delta_{\min} \le 0$) quiver issues an `MqtoolsWarning` indicating free or unitarity-violating monopole operators.
+- On non-simply-laced quivers carrying non-unit charge on a non-abelian node (such as $G_2^{(1)}$ or $F_4^{(1)}$), `dim_hb(q)` and `hilbert_series_higgs_branch(q)` return `None` and issue `MqtoolsWarning`. Incomplete Higgsing ($n_H - n_V < 0$) behaves in the same way.
+- Evaluating the monopole formula on an `'Ugly'` ($\Delta_{\min} = 1/2$) or `'Bad'` ($\Delta_{\min} \le 0$) quiver raises `MqtoolsWarning` to flag decoupled free hypermultiplets or unitarity-violating monopole operators.
 
-`MqtoolsWarning` inherits from Python's built-in `UserWarning`, so we can control it at three levels without changing return values (`None`, `SeriesResult`, and so on) or hiding messages from external packages.
+Since `MqtoolsWarning` subclasses Python's built-in `UserWarning`, silencing it never alters function return values (such as `None` or `SeriesResult`) and leaves unrelated warnings raised by external scientific libraries untouched. We can control these warning messages at three scopes. Individual function calls and scoped `with` blocks handle local checks on single quivers, whereas a session-wide toggle suppresses repeated messages when iterating over thousands of candidate multigraphs during breadth-first catalog or deformation scans. Let us examine each of the three warning controls in turn below.
 
 ### 5.1 Per-Call `warn=False` Keyword
 
-Every moduli-space dimension, Hilbert series, plethystic, and deformation function accepts the keyword `warn=False`:
+Individual dimension and Hilbert series routines (as well as subtraction helpers) accept `warn=False` for a single call:
 
 ```python
 import mqtools as mq
@@ -153,7 +151,7 @@ dim_hb with warn=False: None
 
 ### 5.2 Scoped Context Manager `mute_warnings()`
 
-Using `with mq.mute_warnings():` silences all `MqtoolsWarning` messages inside the `with` block and restores the previous warning state upon exit:
+Wrapping a block in `with mq.mute_warnings():` suppresses `MqtoolsWarning` inside the block and restores the prior warning state on exit:
 
 ```python
 import mqtools as mq
@@ -172,7 +170,7 @@ Scoped results: None None
 
 ### 5.3 Session-Wide Toggle `set_warnings(enabled)`
 
-In large quiver scans or unit tests, one can disable `MqtoolsWarning` messages for the entire session with `mq.set_warnings(False)` (or `mq.mute_warnings(permanent=True)`), and restore them later with `mq.set_warnings(True)`:
+When scanning multigraph catalogs that contain Bad ($\Delta_{\min} \le 0$) or non-simply-laced quivers such as $F_4^{(1)}$, setting `mq.set_warnings(False)` disables `MqtoolsWarning` throughout the active Python session while preserving `None` outputs on ill-defined Higgs or Coulomb branches. Restoring standard warning output afterward requires only `mq.set_warnings(True)`.
 
 ```python
 import warnings

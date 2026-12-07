@@ -1,34 +1,32 @@
 # 18. Parallel Hilbert Series Computation & Consistency Checks
 
-In this guide, we show how passing `num_cpus > 1` to [`hilbert_series`](../reference/hilbert_series.md#mqtools.hilbert_series), [`Quiver.coulomb_hs`](../reference/quiver.md#mqtools.Quiver.coulomb_hs), or [`Quiver.wreathed_hs`](../reference/quiver.md#mqtools.Quiver.wreathed_hs) parallelizes Coulomb-branch [`SeriesResult`](../reference/series_result.md#mqtools.SeriesResult) computations over an in-process Numba thread pool (see [`tutorials/18_parallel_hilbert_series_verification.py`](https://github.com/alexmininno/mqtools/blob/main/tutorials/18_parallel_hilbert_series_verification.py)). Multi-threaded execution covers Dynamic Programming (DP), Depth-First Search (DFS), cut-vertex branch factorization, topological refinement, and discrete wreathing.
+In this guide, we show how [`hilbert_series`](../reference/hilbert_series.md#mqtools.hilbert_series) and the branch methods on [`Quiver`](../reference/quiver.md#mqtools.Quiver) parallelize Coulomb-branch [`SeriesResult`](../reference/series_result.md#mqtools.SeriesResult) computations over multiple CPU cores inside an in-process Numba pool (see [Tutorial 18](https://github.com/alexmininno/mqtools/blob/main/tutorials/18_parallel_hilbert_series_verification.py)). We enable parallel execution by passing `num_cpus > 1`. The same pool accelerates Dynamic Programming (DP) and Depth-First Search (DFS) sums, including cut-vertex factorizations as well as refined or wreathed quivers.
 
 ---
 
 ## 1. Multi-Threaded Monopole Computation (`num_cpus > 1`)
 
-For a $3\text{d}\ \mathcal{N}=4$ gauge theory associated with a [`Quiver`](../reference/quiver.md#mqtools.Quiver) $Q$, the refined Coulomb-branch monopole formula sums over dominant magnetic fluxes $\mathbf{m}$ in the Weyl chamber $\Gamma_{G^\vee} / \mathcal{W}_G$ and is given by
+Let us recall the refined Coulomb-branch monopole sum first. For a $3\text{d}\ \mathcal{N}=4$ gauge theory associated with a [`Quiver`](../reference/quiver.md#mqtools.Quiver) $Q$, summing over dominant magnetic fluxes $\mathbf{m}$ in the Weyl chamber $\Gamma_{G^\vee} / \mathcal{W}_G$ gives the expansion
 
 $$
 \mathrm{HS}_{\mathcal{C}}(Q; t, \mathbf{z}) = \sum_{\mathbf{m} \in \Gamma_{G^\vee} / \mathcal{W}_G} t^{\Delta(\mathbf{m})}\, P_G(t; \mathbf{m})\, \mathbf{z}^{\mathbf{J}(\mathbf{m})} \, . \tag{1}
 $$
 
-When `num_cpus > 1`, `mqtools` parallelizes `(1)` while preserving three algebraic invariants:
+Two distinct engines distribute `(1)` over multiple cores when `num_cpus > 1`. In DP mode, degree-$1$ leaf elimination partitions each parent flux lattice $\Gamma_v$ over `numba.prange` loops, whereas active-frontier transitions $\lvert \mathcal{S}_{i-1} \rvert \times \lvert \Gamma_i \rvert$ accumulate inside contiguous per-core buffers before base-$2^{26}$ carry summation. Base-$2^{26}$ integer carry propagation then merges those partial tables. DFS instead partitions the recursion tree by early flux prefixes. Whenever the first two gauge nodes provide fewer than $\max(16, 8 N_{\text{cpu}})$ pairs (for instance, when node $0$ is gauge-fixed to $\lvert \Gamma_0 \rvert = 1$), the prefix expansion descends to three levels $(f_0, f_1, f_2)$. This distributes the tasks over up to $4 N_{\text{cpu}}$ buckets. We therefore obtain identical polynomial coefficients, term by term, regardless of how many workers run concurrently. Let us also note how `mqtools` treats overall $\mathfrak{u}(1)$ decoupling.
 
-- **Parallel Dynamic Programming**: First, each parent flux lattice $\Gamma_v$ is partitioned over `numba.prange` threads when eliminating degree-$1$ leaves. Next, active-frontier transitions $\lvert \mathcal{S}_{i-1} \rvert \times \lvert \Gamma_i \rvert$ are split into thread-local contiguous arrays and combined by base-$2^{26}$ integer carry propagation.
-- **Parallel Depth-First Search**: Whenever the first two gauge nodes provide fewer than $\max(16, 8 \times \texttt{num\_cpus})$ flux pairs, the search tree expands to three flux levels $(f_0, f_1, f_2)$. This occurs, for instance, when node $0$ is gauge-fixed to $\lvert \Gamma_0 \rvert = 1$, and distributes the tasks over $\min(N_{\text{tasks}}, 4 \times \texttt{num\_cpus})$ worker buckets.
-- **Root-Level $\mathfrak{u}(1)$ Decoupling**: Cut-vertex subtrees accumulate integer $2\Delta$ degree keys without local fugacity shifts and apply the global lacing-weight substitution
+On cut-vertex quivers, each biconnected subtree accumulates integer $2\Delta$ degree keys without local fugacity shifts and applies the global lacing-weight substitution
 
 $$
 z_{\text{dec}} \longmapsto \prod_{u \neq \text{dec}} z_u^{-r_u / r_{\text{dec}}} \, , \tag{2}
 $$
 
-once at the root after all branches recombine, where $r_u = N_u \ell_u$ is the product of the unitary rank $N_u$ and the cleared-denominator integer lacing weight $\ell_u$.
+where $r_u = N_u \ell_u$ denotes the product of the unitary rank $N_u$ and the cleared-denominator integer lacing weight $\ell_u$, once at the root. This keeps fractional fugacity powers out of worker-local integer tables.
 
 ### 1.1 Solver Selection & Thread Count (`estimate_hs_complexity` & `num_cpus`)
 
-[`estimate_hs_complexity`](../reference/hilbert_series.md#mqtools.estimate_hs_complexity) selects DFS (`True`) whenever `force_dfs=True`, topological refinement is enabled, or multi-gauge hyperedges are present. Otherwise, it checks the elimination cutwidth, Weyl-chamber state count, and 62-bit packed key width after stripping degree-$1$ leaves, while `coulomb_hs` first splits cut-vertex quivers into biconnected components using [`decompose_branches`](../reference/hilbert_series.md#mqtools.decompose_branches).
+[`estimate_hs_complexity`](../reference/hilbert_series.md#mqtools.estimate_hs_complexity) selects DFS (`True`) whenever `force_dfs=True`, or when the quiver carries either topological refinement fugacities or multi-gauge hyperedges that couple more than two gauge nodes at once. Otherwise, it measures the elimination width after leaf stripping. After [`decompose_branches`](../reference/hilbert_series.md#mqtools.decompose_branches) splits the gauge subgraph at articulation vertices, the estimator checks whether both the Weyl-chamber state count and its 62-bit packed degree keys fit within the DP cutwidth bound. Memory bounds also control fallback from DP tables to DFS. Whereas a positive memory cap raises an exception once the projected state table exceeds that threshold, leaving the bound non-positive switches over to DFS above $3.5\ \text{GB}$ without interrupting execution. Higgs-branch Molien--Weyl contour integration, however, runs on a single core even when a larger worker count is requested. Here, only Coulomb-branch monopole sums use the parallel Numba pool.
 
-Setting `max_mem_gb > 0` imposes a strict `MemoryError` bound, whereas the default `max_mem_gb <= 0` switches from DP tables to DFS above `3.5 GB` without raising an exception. Note that `num_cpus > 1` accelerates Coulomb-branch monopole sums (while Higgs-branch Molien--Weyl contour integration runs on a single thread) and reproduces the `num_cpus=1` series term by term.
+We check solver selection on a linear tail and a complete $K_4$ graph below. On $T[\mathrm{SU}(3)]$, setting `num_cpus=4` reproduces `num_cpus=1` at every degree.
 
 ```python
 import mqtools as mq
@@ -55,7 +53,7 @@ T[SU(3)] CB (num_cpus=4): 1 + 8*t + 35*t**2 + 111*t**3 + 286*t**4 + 637*t**5 + 1
 
 ### 1.2 Root-Level $\mathfrak{u}(1)$ Decoupling Under Topological Refinement
 
-Since the fugacity substitution `(2)` is applied only at the root after recombining all cut-vertex branches, multi-threaded refined computations match `num_cpus=1` for every choice of `decoupling_node`. We can verify this agreement both on cyclic quivers such as $A_2^{(1)}$ and on star quivers such as $D_4^{(1)}$ when decoupling either the central $\mathrm{U}(2)$ hub or an outer $\mathrm{U}(1)$ leaf.
+Since the fugacity substitution `(2)` acts only at the root after multiplying all cut-vertex branch factors, refined multi-core runs agree with single-core runs for every choice of `decoupling_node`. Let us verify this on cyclic and star-shaped graphs. The snippet below checks all three nodes of $A_2^{(1)}$ and compares central $\mathrm{U}(2)$ hub decoupling (node $0$) against outer $\mathrm{U}(1)$ leaf decoupling on $D_4^{(1)}$.
 
 ```python
 import mqtools as mq
@@ -88,17 +86,17 @@ D4^(1) hub & leaf decoupling match: True True
 
 ## 2. Parallel DP vs. Parallel DFS on Cut-Vertex & Non-Simply-Laced Quivers
 
-Let us consider a gauge subgraph containing an articulation vertex $v_0$. At fixed cut-vertex flux $m_{v_0}$, `mqtools` decomposes the monopole sum into independent branch partition functions $\mathcal{Z}_b(t; m_{v_0})$ according to
+Consider next a gauge subgraph containing an articulation vertex $v_0$, where fixing the cut-vertex flux $m_{v_0}$ factorizes the monopole sum into independent branch partition functions $\mathcal{Z}_b(t; m_{v_0})$ as
 
 $$
 \mathrm{HS}_{\mathcal{C}}(Q; t) = \sum_{m_{v_0} \in \Gamma_{v_0} / \mathcal{W}_{v_0}} t^{\Delta_{\text{loc}}(v_0; m_{v_0})}\, P_{G_{v_0}}(t; m_{v_0}) \prod_{b=1}^{B} \mathcal{Z}_b(t; m_{v_0}) \, , \tag{3}
 $$
 
-where $\Delta_{\text{loc}}(v_0; m_{v_0})$ collects the vector-multiplet root contribution together with any fundamental flavor or tensor self-loop matter localized at $v_0$.
+where $\Delta_{\text{loc}}(v_0; m_{v_0})$ collects the vector-multiplet root contribution at $v_0$ together with any fundamental flavor or tensor self-loop matter attached to that node. Each branch factor $\mathcal{Z}_b(t; m_{v_0})$ can then be summed independently.
 
 ### 2.1 Cut-Vertex Agreement Between Parallel DP & Parallel DFS (`force_dfs`)
 
-Let us compare the two parallel solvers on the star-shaped quiver $D_4^{(1)}$ and the two-junction quiver $D_6^{(1)}$. With `num_cpus > 1`, cut-vertex branch DP (`force_dfs=False`) and three-level branch DFS (`force_dfs=True`) both run in parallel and return identical Hilbert series coefficients.
+Let us compare both parallel engines on the single-hub star $D_4^{(1)}$ and the two-junction affine quiver $D_6^{(1)}$. For `num_cpus=4`, cut-vertex branch DP (`force_dfs=False`) and three-level prefix DFS (`force_dfs=True`) sum the dominant magnetic fluxes in `(3)` through distinct traversal orders while returning identical integer series coefficients. This gives an internal cross-check between the two algorithms.
 
 ```python
 import mqtools as mq
@@ -126,7 +124,7 @@ D4^(1) DP_1==DP_4==DFS_4: True | D6^(1): True
 
 ### 2.2 Non-Simply-Laced Affine & Half-Integer Orthosymplectic Series
 
-Multi-threaded execution preserves non-simply-laced root-length ratios on affine quivers such as $F_4^{(1)}$ and $G_2^{(1)}$. On refined orthosymplectic quivers such as `SO(2) - [USp(4)]`, it also includes both integer and half-integer (`half_integer=True`) spinor flux sectors.
+Non-simply-laced root-length ratios also remain intact under parallel summation. Parallel runs on $F_4^{(1)}$, in particular, preserve relative root lengths, while setting `half_integer=True` on the refined orthosymplectic quiver `SO(2) - [USp(4)]` sums both integer and half-integer spinor flux sectors.
 
 ```python
 import mqtools as mq
@@ -157,15 +155,17 @@ SO(2)-[USp(4)] spinor match: True | unrefined = 1 + 3*t + 5*t**2 + 7*t**3
 
 ## 3. Parallel Wreathed & Exotic Quiver Computations
 
-Given a finite diagram automorphism subgroup $\Gamma \subseteq \mathrm{Aut}(Q)$, [`hilbert_series_coulomb_branch_wreathed`](../reference/hilbert_series.md#mqtools.hilbert_series_coulomb_branch_wreathed) and `Quiver.wreathed_hs` parallelize each $\gamma$-fixed monopole sector in an orbit average of the following form:
+Given a finite diagram automorphism subgroup $\Gamma \subseteq \mathrm{Aut}(Q)$, [`hilbert_series_coulomb_branch_wreathed`](../reference/hilbert_series.md#mqtools.hilbert_series_coulomb_branch_wreathed) and [`Quiver.wreathed_hs`](../reference/quiver.md#mqtools.Quiver.wreathed_hs) parallelize each $\gamma$-fixed monopole sector in an orbit average of the following form:
 
 $$
 \mathrm{HS}_{\mathcal{C}}(Q \rtimes \Gamma; t, \mathbf{z}) = \frac{1}{\lvert \Gamma \rvert} \sum_{\gamma \in \Gamma} \mathrm{HS}_{\mathcal{C}}^{(\gamma)}(Q; t, \mathbf{z}) \, . \tag{4}
 $$
 
+Here, $\mathrm{HS}_{\mathcal{C}}^{(\gamma)}(Q; t, \mathbf{z})$ denotes the monopole sum restricted to magnetic fluxes left invariant by $\gamma \in \Gamma$. All non-invariant flux configurations drop out of that sector.
+
 ### 3.1 Parallel Wreathing Over Automorphism Subgroups ($\Gamma \subseteq \mathrm{Aut}(Q)$)
 
-Computing `(4)` on $D_4^{(1)}$ with `num_cpus=4` for $\Gamma \in \{1, \mathbb{Z}_2, S_3, S_4\}$ reproduces the single-threaded series at each order. In particular, it preserves the folded representation characters of $\mathfrak{so}(8)$, $\mathfrak{so}(7)$, and $\mathfrak{g}_2$ together with their higher-order Casimir invariants.
+Computing `(4)` on $D_4^{(1)}$ for $\Gamma \in \{1, \mathbb{Z}_2, S_3, S_4\}$ on four cores reproduces the single-core series at every order. Folding the four outer $\mathrm{U}(1)$ legs, in particular, preserves the adjoint characters of $\mathfrak{so}(8)$ and its folded subalgebras $\mathfrak{so}(7)$ and $\mathfrak{g}_2$, together with all higher-order Casimir invariants. We print the unrefined reductions for each subgroup below.
 
 ```python
 import mqtools as mq
@@ -192,7 +192,7 @@ D4^(1) wreathed by S4: unrefined=1 + 8*t + 48*t**2 | match=True
 
 ### 3.2 Exceptional, Spin & Discretely Gauged Quivers in Parallel
 
-The same `num_cpus` thread pool applies to simply connected `Spin(N)` gauge groups, exceptional gauge algebras ($G_2$ through $E_8$), and Coulomb-branch `discrete_gauging` projections, matching `num_cpus=1` in every sector.
+The same worker pool handles simply connected `Spin(N)` gauge groups and exceptional gauge algebras from $G_2$ to $E_8$, as well as Coulomb-branch `discrete_gauging` projections, matching `num_cpus=1` in every sector. All three families are checked against single-core runs below.
 
 ```python
 import mqtools as mq

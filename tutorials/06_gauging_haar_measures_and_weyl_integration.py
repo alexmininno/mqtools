@@ -3,19 +3,17 @@
 # %% [markdown]
 # # Tutorial 06: Gauging, Haar Measures, and Molien--Weyl Integration
 #
-# In this tutorial, we study how `mqtools` projects a graded matter series
-# $\mathcal{I}(\vec{z}; t)$, refined by maximal torus fugacities
-# $\vec{z} = (z_1, \dots, z_r)$ of a continuous or finite group $G$, onto its
-# $G$-invariant subring. On the Higgs branch of a 3d $\mathcal{N}=4$ gauge
-# theory, this projection takes the form of a unit-torus Molien--Weyl contour
-# integral weighted by the reduced positive-root Haar measure.
+# In a 3d $\mathcal{N}=4$ gauge theory with continuous or discrete group $G$,
+# projecting a refined matter series onto $G$-singlets computes the Higgs
+# branch Hilbert series.
 #
 # ## 1. Reduced Weyl Haar Measures for Reductive Lie Groups
 #
-# For any Weyl-invariant Laurent series, averaging over the Weyl group
-# $\mathcal{W}_G$ gives the same constant term as integrating against the
-# positive-root Vandermonde product $\Delta_{\text{Haar}}^+(\vec{z})$ without
-# dividing by $|\mathcal{W}_G|$, so that the Molien--Weyl integral reads
+# Since any Weyl-invariant Laurent series has the same constant term against
+# the full group-averaged Haar measure as against the reduced positive-root
+# Vandermonde product $\Delta_{\text{Haar}}^+(\vec{z})$ without dividing by the
+# Weyl-group order $|\mathcal{W}_G|$, the unit-torus Molien--Weyl contour
+# integral reads
 # $$
 # \mathrm{HS}_G(t) =
 # \oint_{|z_i|=1} \prod_{i=1}^r \frac{\mathrm{d}z_i}{2\pi i z_i}\,
@@ -25,13 +23,13 @@
 # \Delta_{\text{Haar}}^+(\vec{z}) =
 # \prod_{\alpha \in \Phi^+(G)} \left(1 - \vec{z}^{\,\alpha}\right) \, . \tag{1}
 # $$
-# Here, `haar_measure(algebra, rank=None, epsilon=0, fugacity_prefix="z",
-# slansky=False)` returns `(measure_series, variables_list)` in fundamental-
-# weight coordinates $z_i = e^{\omega_i}$. It accepts Cartan strings (such as
-# $A_2$, $G_2$, or $E_6$), compact group names (such as $\mathrm{U}(3)$,
-# $\mathrm{SO}(5)$, or $\mathrm{USp}(4)$), two-argument orthogonal parity
-# choices (`epsilon=0` for $D_r$ versus `epsilon=1` for $B_r$), and Slansky
-# node numbering (`slansky=True`).
+# We build this positive-root factor and its fundamental-weight torus variables
+# with `haar_measure`. It returns the pair `(measure_series, variables_list)`
+# expressed in coordinates $z_i = e^{\omega_i}$ for Cartan family strings (such
+# as $A_2$ or $E_6$) as well as compact Lie group names, while two-argument
+# orthogonal calls distinguish even $D_r$ from odd $B_r$ algebras through the
+# parity flag `epsilon`. Passing `slansky=True` permutes the simple-root
+# exponents from the default Bourbaki basis to Slansky numbering.
 
 # %%
 from mqtools import (
@@ -75,13 +73,10 @@ haar_measure("SU(3)")[0]
 # %% [markdown]
 # ## 2. Highest-Weight Dynkin Labels in Bourbaki and Slansky Bases
 #
-# In order to build matter and vector-multiplet characters, we first need the
-# highest-weight Dynkin labels $\lambda = [a_1, \dots, a_r]$ of fundamental,
-# antifundamental, and adjoint representations for classical and exceptional
-# Lie algebras. With `get_dynkin(algebra, rank=None, irrep="fundamental",
-# slansky=False)`, we obtain these weight vectors and permute the simple-root
-# indices when switching between Bourbaki and Slansky conventions. For
-# instance, on $\mathfrak{e}_6$ the adjoint highest weight transforms as
+# `get_dynkin` returns highest-weight Dynkin vectors $\lambda = [a_1, \dots,
+# a_r]$. For classical and exceptional Lie algebras, it provides fundamental or
+# adjoint labels and permutes the simple-root nodes between Bourbaki and
+# Slansky conventions, so that on $\mathfrak{e}_6$ we find
 # $$
 # \lambda_{\text{adj}}^{\text{Bourbaki}}(\mathfrak{e}_6) =
 # [0, 1, 0, 0, 0, 0] \, , \qquad
@@ -111,18 +106,14 @@ adjoint_character("G2")
 # %% [markdown]
 # ## 3. Full Hypermultiplet Bifundamental Characters
 #
-# In a 3d $\mathcal{N}=4$ quiver, a link between nodes $U$ and $V$ represents a
-# full hypermultiplet $(Q, \tilde{Q}) \in (R_U \otimes \bar{R}_V) \oplus
-# (\bar{R}_U \otimes R_V)$, whose character is given by
+# A quiver link between nodes $U$ and $V$ carries a full hypermultiplet
+# $(Q, \tilde{Q}) \in (R_U \otimes \bar{R}_V) \oplus (\bar{R}_U \otimes R_V)$,
+# whose character in `higgs_bifundamental_character` reads
 # $$
 # \chi_{\text{hyp}}^{U \times V}(\vec{u}, \vec{v}) =
 # \chi_{R_U}(\vec{u})\, \chi_{\bar{R}_V}(\vec{v})
 # + \chi_{\bar{R}_U}(\vec{u})\, \chi_{R_V}(\vec{v}) \, . \tag{3}
 # $$
-# In `mqtools`, `higgs_bifundamental_character` computes (3) using either a
-# four-argument fundamental shorthand `(u_alg, v_alg, u_fugs, v_fugs)` or a
-# six-argument form that accepts representation names (such as `"fundamental"`)
-# or explicit Dynkin weight vectors.
 
 # %%
 bif_short = higgs_bifundamental_character("SU(3)", "SU(2)", "y", "z_1")
@@ -147,19 +138,18 @@ bif_short  # noqa: B018
 # %% [markdown]
 # ## 4. Schur Character Orthogonality and Tensor-Product Singlets
 #
-# By Schur orthogonality, we can determine the multiplicity of the trivial
-# representation inside a tensor product $R_1 \otimes \dots \otimes R_k$ by
-# integrating the product of characters against
-# $\Delta_{\text{Haar}}^+(\vec{z})$, namely
+# By Schur orthogonality, integrating a product of irreducible characters
+# against $\Delta_{\text{Haar}}^+(\vec{z})$ counts trivial singlets inside
+# $R_1 \otimes \dots \otimes R_k$,
 # $$
 # \dim\!\left(R_1 \otimes \dots \otimes R_k\right)^G =
 # \oint_{|z_i|=1} \prod_{i=1}^r \frac{\mathrm{d}z_i}{2\pi i z_i}\,
 # \Delta_{\text{Haar}}^+(\vec{z}) \prod_{a=1}^k \chi_{R_a}(\vec{z}) \, . \tag{4}
 # $$
-# Since both `irrep_character` and `haar_measure` return `SeriesResult`
-# objects, one can compute this singlet count either with
-# `.integrate("SU(3)", ...)`, by abelian torus integration on the Haar product,
-# or by extracting the constant term with `.coeff(y_1, 0).coeff(y_2, 0)`.
+# Both `irrep_character` and `haar_measure` return `SeriesResult` objects.
+# Therefore, we can extract this singlet multiplicity either with
+# `.integrate("SU(3)", ...)` or by reading the constant term of the expanded
+# Haar product.
 
 # %%
 haar_su3, y_su3 = haar_measure("SU(3)", fugacity_prefix="y")
@@ -189,17 +179,20 @@ chi_8  # noqa: B018
 # %% [markdown]
 # ## 5. Manual Molien--Weyl Assembly on Non-Abelian SQCD
 #
-# Let us now consider a 3d $\mathcal{N}=4$ gauge theory with gauge group $G$
-# and hypermultiplet representation $\mathcal{R}$, whose Higgs branch chiral
-# ring is generated by half-hypermultiplets subject to complex moment-map
-# $\mathcal{F}$-term relations $\mu_{\mathbb{C}} = 0$ in $\mathfrak{g}$. When
-# `vector_power=None`, `.integrate(..., vector_factor=True)` reads the
-# $\mathcal{F}$-term exponent from `series.double_charge` ($1$ when `False` and
-# $2$ when `True`).
-#
-# Since a standalone plethystic exponential `chi_hyp.pe(order=6)` places chiral
-# multiplets at $t^1$ while keeping `double_charge=False`, we pass
-# `vector_power=2` so that the $\mathcal{F}$-terms enter at $t^2$, obtaining
+# Let us now assemble the Higgs branch integral for non-abelian SQCD from its
+# character factors. Half-hypermultiplets transforming in a symplectic
+# representation $\mathcal{R}$ generate the ambient polynomial ring prior to
+# quotienting by the complex moment-map $\mathcal{F}$-term equations
+# $\mu_{\mathbb{C}} = 0$ in the adjoint representation of the gauge algebra
+# $\mathfrak{g}$. The degree of these $\mathcal{F}$-terms tracks
+# `double_charge`. Whenever the vector-multiplet power is left unspecified,
+# enabling `vector_factor=True` places the adjoint subtraction at degree $t^1$
+# for half-integer R-charge conventions and shifts it to degree $t^2$ whenever
+# doubled R-charge exponents are active on the input series. Because a
+# standalone plethystic exponential `chi_hyp.pe(order=6)` assigns degree $t^1$
+# to the chiral multiplets without setting the doubled-charge flag on the
+# resulting series, we pass `vector_power=2` so that the $\mathcal{F}$-term
+# relations enter at degree $t^2$, obtaining
 # $$
 # \mathrm{HS}_{\mathcal{H}}(t) =
 # \left[\vec{z}^{\,0}\right]\!
@@ -209,9 +202,8 @@ chi_8  # noqa: B018
 #   \mathrm{PE}\!\left[-\chi_{\text{adj}}^G(\vec{z})\, t^2\right]
 # \right) \, , \tag{5}
 # $$
-# which we compare on $\mathrm{SU}(2)-[4]$ ($\overline{\mathcal{O}}_{\min}
-# (\mathfrak{so}_8)$) and $\mathrm{SU}(3)-[5]$ against `pe_matter.integrate`
-# and `Quiver.higgs_hs(double_charge=True)`.
+# which reproduces $\overline{\mathcal{O}}_{\min}(\mathfrak{so}_8)$ on
+# $\mathrm{SU}(2)-[4]$. We check $\mathrm{SU}(3)-[5]$ in the same way.
 
 # %%
 hs_sqcd_last = None
@@ -247,23 +239,20 @@ hs_sqcd_last  # noqa: B018
 # %% [markdown]
 # ## 6. Multi-Edge Refined SQED Assembly and Incomplete-Higgsing Checks
 #
-# On a multi-edge quiver such as split-flavor $\mathrm{SQED}_3$, $[1]_0 -
-# \mathrm{U}(1)_1 - [2]_2$, the total hypermultiplet character is given by the
-# sum of the two link characters,
+# On split-flavor $\mathrm{SQED}_3$ ($[1]_0 - \mathrm{U}(1)_1 - [2]_2$), the
+# total hypermultiplet character is the sum of the two link characters,
 # $$
 # \chi_{\text{matter}}^{\mathrm{SQED}_3}(z; x_{f_0}, y_{f_2,1}, x_{f_2}) =
 # \chi_{\text{hyp}}^{\mathrm{U}(1) \times \mathrm{U}(1)}(x_{f_0}, z)
 # + \chi_{\text{hyp}}^{\mathrm{U}(1) \times \mathrm{U}(2)}(z, \{y_{f_2,1},
 # x_{f_2}\}) \, . \tag{6}
 # $$
-# Applying `.pe(order=4)` and `.integrate("U(1)", ...)` to (6) reproduces the
-# refined Higgs branch series.
 #
-# On the other hand, under-flavored quivers with $n_H - n_V < 0$, such as
-# $\mathrm{SU}(3) - [2]$ where $n_H - n_V = 6 - 8 = -2$, do not admit complete
-# Higgsing. For such quivers, `higgs_hs` returns `None` and issues an
-# `MqtoolsWarning`, which can be suppressed with `warn=False` or
-# `mute_warnings()`.
+# We exponentiate (6) and integrate over $\mathrm{U}(1)_z$ to match `higgs_hs`.
+# On the other hand, under-flavored quivers with $n_H - n_V < 0$ (such as
+# $\mathrm{SU}(3) - [2]$, where $n_H - n_V = -2$) do not admit complete
+# Higgsing. The solver then returns `None` and issues an `MqtoolsWarning`,
+# which one can suppress with `mute_warnings()`.
 
 # %%
 q_sqed3 = Quiver("[1] - 1 - [2]")
@@ -298,19 +287,17 @@ hs_sqed3_manual  # noqa: B018
 # %% [markdown]
 # ## 7. Continuous Gauging of Abelian Flavor Nodes versus Unframing
 #
-# When we compute `q.higgs_hs(..., refined=[node_id])`, the flavor torus
-# fugacities of that node are stored in `hs.node_fugacities[node_id]`. Using
-# `hs.integrate(group, fugacities=node_id, vector_factor=True)` then gauges the
-# corresponding flavor symmetry at the series level and reproduces the graph
-# operation `q.unframe(decouple_node=node_id)`, i.e.,
+# Refining a flavor node $a$ records its torus symbols in `hs.node_fugacities`.
+# The method `hs.integrate` then gauges that flavor symmetry at the series
+# level and reproduces the graph operation `q.unframe(decouple_node=a)`, i.e.,
 # $$
 # \mathrm{HS}_{\mathcal{H}}\!\left(\mathcal{Q}.\texttt{unframe}(a)\right) =
 # \oint_{T_{G_a}} \mathrm{d}\mu_{G_a}(\vec{z}_a)\,
 # \mathrm{PE}\!\left[-\chi_{\text{adj}}^{G_a}(\vec{z}_a)\, t\right]
 # \mathrm{HS}_{\mathcal{H}}\!\left(\mathcal{Q}; t, \vec{z}_a\right) \, , \tag{7}
 # $$
-# where `fugacities` can be passed as an integer node index, a fugacity name
-# string, or a list of SymPy symbols.
+# where `fugacities` accepts either the integer node index $a$ or the
+# corresponding variable names.
 
 # %%
 q_framed_u1 = Quiver("[1] - 2 - [3]")
@@ -339,13 +326,11 @@ q_gauged_u1  # noqa: B018
 # %% [markdown]
 # ## 8. Non-Abelian $\mathrm{U}(2)$ versus Subgroup $\mathrm{SU}(2)$ Gauging
 #
-# Let us consider the framed quiver $[2]_0 - 2_1 - [4]_2$, whose flavor node
-# $0$ carries both an $\mathrm{SU}(2)$ Cartan fugacity `yf0_1` and a baryonic
-# $\mathrm{U}(1)$ fugacity `xf0`. Integrating over node $0$ with `"U(2)"`
-# gauges the full reductive group $\mathrm{U}(2) \cong (\mathrm{SU}(2) \times
-# \mathrm{U}(1)) / \mathbb{Z}_2$ and matches `q.unframe(0)`, whereas setting
-# $x_{f_0} = 1$ and integrating over the Cartan fugacity with `"SU(2)"` gauges
-# only the special unitary subgroup as follows:
+# Let us compare full and subgroup flavor gauging on $[2]_0 - 2_1 - [4]_2$.
+# Node $0$ carries Cartan fugacity `yf0_1` and baryonic `xf0`. Integrating over
+# both variables with `"U(2)"` gauges the full reductive group $\mathrm{U}(2)$,
+# whereas setting $x_{f_0} = 1$ before integrating over `yf0_1` gauges only
+# $\mathrm{SU}(2) \subset \mathrm{U}(2)$,
 # $$
 # \left([2]_0 - 2_1 - [4]_2\right)
 # \;\xlongrightarrow{\text{gauge }\mathrm{U}(2)_0}\;
@@ -354,6 +339,7 @@ q_gauged_u1  # noqa: B018
 # \;\xlongrightarrow{\text{gauge }\mathrm{SU}(2)_0}\;
 # \mathrm{SU}(2)_0 - 2_1 - [4]_2 \, . \tag{8}
 # $$
+# Both integrals agree with the Higgs branches of the unframed quivers.
 
 # %%
 q_framed_u2 = Quiver("[2] - 2 - [4]")
@@ -391,12 +377,8 @@ hs_gauged_u2  # noqa: B018
 # %% [markdown]
 # ## 9. Discrete Molien Averages and McKay ADE Klein Singularities
 #
-# In `mqtools`, discrete quotients arise in three distinct settings: series-
-# level Molien projections with `hs.integrate(group, ...)`, node-internal
-# charge-conjugation `discrete_gauging` (Tutorial 16), and quiver automorphism
-# wreathing `q.wreathed_hs` (Tutorial 07). For a finite subgroup $\Gamma
-# \subset \mathrm{GL}(N, \mathbb{C})$ decomposed into conjugacy classes $C
-# \subset \Gamma$ with eigenvalues $(\lambda_1(g_C), \dots, \lambda_N(g_C))$,
+# For a finite subgroup $\Gamma \subset \mathrm{GL}(N, \mathbb{C})$ split into
+# conjugacy classes $C \subset \Gamma$ with eigenvalues $\lambda_i(g_C)$,
 # `hs.integrate` computes the finite Molien sum
 # $$
 # \mathrm{HS}_{\Gamma, \rho}(t) =
@@ -406,17 +388,20 @@ hs_gauged_u2  # noqa: B018
 # \tag{9}
 # $$
 #
-# Acting on $\mathbb{C}^2$ through $\mathrm{PE}[(z_1 + z_2)\, t]$ (or in Cartan
-# variables $\mathrm{PE}[(z_1 + z_1^{-1})\, t]$), the cyclic groups
-# $\mathbb{Z}_n$ and the binary polyhedral subgroups
-# `("BD2", "BD4", "BT", "BO", "BI")` inside $\mathrm{SU}(2)$ reproduce the
-# McKay ADE Kleinian surface singularities $\mathbb{C}^2 / \Gamma$. When a
-# single $\mathrm{SU}(2)$ fugacity $z_1$ is supplied,
-# `representation="fundamental"` sets $z_1 = \lambda_1$ so that
-# $z_1 + z_1^{-1} = \lambda_1 + \lambda_2$ gives the doublet trace. On the
-# other hand, `representation="torus"` sets $z_1 = \lambda_1 / \lambda_2$ for
-# center-invariant adjoint characters $z_1 + 1 + z_1^{-1}$, while leaving
-# abelian quotients unchanged.
+# We apply (9) to the free $\mathbb{C}^2$ series $\mathrm{PE}[(z_1 + z_2)\,
+# t]$. Cyclic subgroups $\mathbb{Z}_n$ and the non-abelian binary polyhedral
+# subgroups embedded in $\mathrm{SU}(2)$ then reproduce the invariant
+# coordinate rings and hypersurface syzygies of all McKay ADE Kleinian surface
+# singularities $\mathbb{C}^2 / \Gamma$ (complementing quiver automorphism
+# wreathing in Tutorial 07). Single-fugacity $\mathrm{SU}(2)$ characters need
+# an eigenvalue convention. When only a single Cartan variable $z_1$ is passed
+# to the discrete integrator, choosing `representation="fundamental"` sets
+# $z_1 = \lambda_1$ on each group element so that the Laurent sum
+# $z_1 + z_1^{-1} = \lambda_1 + \lambda_2$ matches the fundamental doublet
+# trace. The alternative setting `representation="torus"` assigns the root
+# ratio $z_1 = \lambda_1 / \lambda_2$ suited to center-invariant adjoint
+# characters $z_1 + 1 + z_1^{-1}$ while leaving abelian cyclic quotients
+# unchanged. We verify all seven ADE cases below.
 
 # %%
 c2_fund = pe("(z_1 + z_2) * t", order=12)
@@ -454,13 +439,12 @@ hs_klein  # noqa: B018
 # %% [markdown]
 # ## 10. Symmetric-Group Isotypic Projections and Character Completeness
 #
-# Passing `irrep_chi=[chi(g_1), ..., chi(g_k)]` to `hs.integrate` (or
-# `integrate_series`) projects onto non-trivial $\Gamma$-isotypic sectors in
-# (9), while `conjugacy_classes=[(size, [eig_1, ...]), ...]` allows one to
-# specify arbitrary finite matrix groups. Decomposing the polynomial ring of
-# $\mathbb{C}^3$ over the trivial $[1, 1, 1]$, sign $[1, -1, 1]$, and standard
-# two-dimensional $[2, 0, -1]$ representations of $S_3$ verifies character
-# completeness,
+# Non-trivial $\Gamma$-isotypic components in (9) are selected through the
+# `irrep_chi` character vector (with arbitrary finite matrix groups accepted
+# through `conjugacy_classes`). On $\mathbb{C}^3$, summing the $S_3$
+# projections weighted by $\dim(\rho)$ over the one-dimensional trivial and
+# sign sectors together with the two-dimensional standard representation checks
+# character completeness,
 # $$
 # \sum_{\rho \in \widehat{S_3}} \dim(\rho)\, \mathrm{HS}_{S_3, \rho}(t)
 # = \mathrm{HS}_{S_3, \text{triv}}(t)

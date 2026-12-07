@@ -1,8 +1,8 @@
 # 4. Plethystic Calculus & Rational Resummation
 
-In this guide, we introduce the plethystic operators that relate the single-trace generators and syzygies of a chiral ring to the multi-trace Hilbert series of its moduli space. `mqtools` provides the bosonic and fermionic Plethystic Exponentials ([`pe`](../reference/hilbert_series.md#mqtools.pe) and [`pef`](../reference/hilbert_series.md#mqtools.pef)) together with their Möbius-inverted logarithms ([`pl`](../reference/hilbert_series.md#mqtools.pl) and [`plf`](../reference/hilbert_series.md#mqtools.plf)).
+A Hilbert series counts all multi-trace chiral-ring operators at each $R$-charge degree, yet the underlying coordinate ring of a moduli space is specified far more compactly by its single-trace generators and their polynomial relations. Plethystic operators connect these single-trace and multi-trace descriptions. Acting on a single-particle character, the bosonic Plethystic Exponential [`pe`](../reference/hilbert_series.md#mqtools.pe) builds all symmetric tensor products of commuting chiral fields, while its fermionic counterpart [`pef`](../reference/hilbert_series.md#mqtools.pef) builds exterior powers of anticommuting variables. Each exponential map admits an inverse in closed form. Using Möbius inversion on formal power series, [`pl`](../reference/hilbert_series.md#mqtools.pl) and [`plf`](../reference/hilbert_series.md#mqtools.plf) read off generator characters at positive signs and defining relations at negative signs from any truncated expansion. We use both pairs of operators throughout chiral-ring calculations. Let us write down their generating kernels in explicit form first.
 
-In addition, [`resum_hilbert_series`](../reference/hilbert_series.md#mqtools.resum_hilbert_series) and [`SeriesResult.resum`](../reference/series_result.md#mqtools.SeriesResult) reconstruct palindromic rational generating functions from truncated Taylor expansions.
+For Gorenstein cones, [`resum_hilbert_series`](../reference/hilbert_series.md#mqtools.resum_hilbert_series) and [`SeriesResult.resum`](../reference/series_result.md#mqtools.SeriesResult) also recover closed-form rational generating functions. Their numerators satisfy the palindromic symmetry required by Stanley's theorem.
 
 ---
 
@@ -18,7 +18,7 @@ $$
 \mathrm{PE}\big[f(t, \mathbf{z})\big] = \exp\!\left( \sum_{k=1}^{\infty} \frac{f(t^k, \mathbf{z}^k)}{k} \right) = \prod_{n=1}^{\infty} \prod_{\mathbf{m} \in \mathbb{Z}^r} \frac{1}{\left(1 - t^n \mathbf{z}^{\mathbf{m}}\right)^{a_{n,\mathbf{m}}}} \, . \tag{1}
 $$
 
-Its inverse, the bosonic Plethystic Logarithm, uses the Möbius function $\mu(k)$ to isolate single-trace generators ($+a_{n,\mathbf{m}}$), first-order relations ($-b_{n,\mathbf{m}}$), and higher syzygies as
+This infinite product admits a direct logarithmic inverse on formal series. Weighting the Adams powers by the number-theoretic Möbius function $\mu(k)$, the bosonic Plethystic Logarithm isolates single-trace generators ($+a_{n,\mathbf{m}}$) and defining relations ($-b_{n,\mathbf{m}}$) as
 
 $$
 \mathrm{PL}\big[g(t, \mathbf{z})\big] = \sum_{k=1}^{\infty} \frac{\mu(k)}{k} \log g(t^k, \mathbf{z}^k) \, . \tag{2}
@@ -54,7 +54,7 @@ $$
 \mathrm{PLF}\big[g(t, \mathbf{z})\big] = \sum_{k=1}^{\infty} \frac{h(k)}{k} \log g(t^k, \mathbf{z}^k) \, , \tag{4}
 $$
 
-where $h(m) = \mu(m)$ for odd $m$ and $h(2^a m) = 2^{a-1}\mu(m)$ for $a \ge 1$.
+where $h(m) = \mu(m)$ for odd $m$, while $h(2^a m) = 2^{a-1}\mu(m)$ whenever $a \ge 1$. Notice that $h(k)$ agrees with $\mu(k)$ at odd integers and flips the alternating even-power signs of the fermionic logarithm.
 
 ```python
 import sympy as sp
@@ -76,15 +76,11 @@ Fermionic PLF[PEF[f]]   : 3*t + 2*t**2
 
 ## 2. Chiral Ring Structure from the Plethystic Logarithm
 
-The truncation behavior of $\mathrm{PL}[\mathrm{HS}(t)]$ classifies the coordinate ring of a vacuum moduli space $\mathcal{M}$ into three classes:
-
-1. **Free Space ($\mathbb{C}^{2n}$)**: $\mathrm{PL}[\mathrm{HS}(t)]$ has only positive terms, corresponding to free generators with no relations.
-2. **Complete Intersection**: $\mathrm{PL}[\mathrm{HS}(t)]$ terminates as a finite polynomial whose positive coefficients count generators and negative coefficients count defining relations.
-3. **Non-Complete Intersection**: $\mathrm{PL}[\mathrm{HS}(t)]$ is an infinite alternating series coming from the Koszul syzygy resolution of the relations.
+We can classify the coordinate ring $\mathbb{C}[\mathcal{M}]$ of a vacuum moduli space $\mathcal{M}$ from the truncation pattern of $\mathrm{PL}[\mathrm{HS}(t)]$. Three qualitatively distinct behaviors can occur. On a flat hyperkähler space $\mathbb{C}^{2n}$, the chiral ring is generated freely without relations, so $\mathrm{PL}[\mathrm{HS}(t)]$ reduces to a finite polynomial with positive integer coefficients alone. Singular vacuum cones, by contrast, introduce negative relation terms. Whenever the number of independent defining equations equals the codimension of $\mathcal{M}$ inside the affine space spanned by its minimal generators, $\mathcal{M}$ is a complete intersection and $\mathrm{PL}[\mathrm{HS}(t)]$ still terminates at finite degree. In that case, positive terms count minimal generators while negative terms count irreducible relations. Generic symplectic singularities, however, fail to be complete intersections. Because their defining equations satisfy linear dependencies among themselves, the Koszul complex does not stop at first order and $\mathrm{PL}[\mathrm{HS}(t)]$ continues as an infinite alternating series of higher-order relation corrections.
 
 ### 2.1 Complete Intersections ($\mathbb{C}^2 / \mathbb{Z}_3$ and $T[\mathrm{SU}(3)]$)
 
-For the Kleinian surface $\mathbb{C}^2 / \mathbb{Z}_3$, realized as the Coulomb branch of $\mathrm{U}(1) - [3]$ in $2\Delta$ grading, $\mathrm{PL} = t^2 + 2t^3 - t^6$ shows three generators ($u$ at $2\Delta = 2$ and $v_+, v_-$ at $2\Delta = 3$) subject to $v_+ v_- = u^3$ at $2\Delta = 6$. For $T[\mathrm{SU}(3)]$, we instead obtain $\mathrm{PL} = 8t - t^2 - t^3$, corresponding to the eight generators of $\mathfrak{sl}_3$ subject to the Casimir relations $\mathrm{Tr}(X^2) = 0$ and $\mathrm{Tr}(X^3) = 0$.
+Let us check two standard complete intersections in code first. On the Kleinian surface $\mathbb{C}^2 / \mathbb{Z}_3$, realized as the Coulomb branch of $\mathrm{U}(1) - [3]$ in $2\Delta$ grading, we obtain $\mathrm{PL} = t^2 + 2t^3 - t^6$, which shows three generators ($u$ at $2\Delta = 2$ together with $v_\pm$ at $2\Delta = 3$) subject to the single hypersurface relation $v_+ v_- = u^3$ at $2\Delta = 6$. Moving to $T[\mathrm{SU}(3)]$, i.e., $\mathfrak{u}(1) - \mathfrak{u}(2) - [3]$, the logarithm terminates instead at $\mathrm{PL} = 8t - t^2 - t^3$. Those terms match the eight generators of $\mathfrak{sl}_3$ modulo the quadratic and cubic Casimir constraints $\mathrm{Tr}(X^2) = 0$ and $\mathrm{Tr}(X^3) = 0$.
 
 ```python
 import mqtools as mq
@@ -102,7 +98,7 @@ PL[T[SU(3)]] (maximal A2): 8*t - t**2 - t**3
 
 ### 2.2 Non-Complete Intersections and Syzygy Towers ($\overline{\mathcal{O}}_{\text{min}}(\mathfrak{sl}_3)$)
 
-Let us contrast this with the minimal nilpotent orbit closure $\overline{\mathcal{O}}_{\text{min}}(\mathfrak{sl}_3)$, realized by the affine $A_2^{(1)}$ necklace quiver. Here, the eight adjoint generators at $\mathcal{O}(t)$ satisfy nine Joseph-ideal relations ($\mathbf{8} \oplus \mathbf{1}$) at $\mathcal{O}(t^2)$, followed by an infinite alternating tower of syzygies $+16t^3 - 45t^4 + 144t^5 - \dots$.
+We can contrast this finite polynomial with $\overline{\mathcal{O}}_{\text{min}}(\mathfrak{sl}_3)$ on the affine $A_2^{(1)}$ quiver. Its eight $\mathcal{O}(t)$ generators obey nine Joseph-ideal relations at $\mathcal{O}(t^2)$, producing an infinite alternating syzygy series.
 
 ```python
 import mqtools as mq
@@ -122,7 +118,7 @@ PL[Affine A2^(1)] (min A2): 8*t - 9*t**2 + 16*t**3 - 45*t**4 + 144*t**5 - 456*t*
 
 ### 3.1 Refined Plethystic Logarithms on $T[\mathrm{SU}(3)]$
 
-Both [`pe`](../reference/hilbert_series.md#mqtools.pe) and [`pl`](../reference/hilbert_series.md#mqtools.pl), as well as the [`SeriesResult`](../reference/series_result.md#mqtools.SeriesResult) methods `hs.pe()` and `hs.pl()`, apply the Adams operations $z_i \mapsto z_i^k$ to all Laurent fugacities. On refined $T[\mathrm{SU}(3)]$, the coefficients of $\mathrm{PL}$ at $\mathcal{O}(t^2)$ and $\mathcal{O}(t^3)$ both equal $-1$, confirming that the two Casimir relations are $\mathfrak{su}(3)$ singlets.
+Top-level [`pe`](../reference/hilbert_series.md#mqtools.pe) and [`pl`](../reference/hilbert_series.md#mqtools.pl), like their method counterparts on [`SeriesResult`](../reference/series_result.md#mqtools.SeriesResult), apply the Adams power map $z_i \mapsto z_i^k$ to every active Laurent fugacity. Let us evaluate the refined logarithm on $T[\mathrm{SU}(3)]$. At $\mathcal{O}(t)$, we recover the eight-term $\mathfrak{su}(3)$ adjoint character, whereas the $\mathcal{O}(t^2)$ and $\mathcal{O}(t^3)$ coefficients both reduce to $-1$, confirming that the two Casimir constraints transform as flavor singlets.
 
 ```python
 import mqtools as mq
@@ -140,7 +136,7 @@ Refined PL at O(t^2) & O(t^3)       : (-1, -1)
 ### 3.2 Character-Degree Placement and Dense Coefficient Output
 
 > [!TIP]
-> When passing a character polynomial $\chi(\mathbf{z})$ that does not contain the grading variable $t$, set `degree=k` so that `pe` computes $\mathrm{PE}[\chi(\mathbf{z})\, t^k]$ up to `order`. For univariate inputs, setting `as_list=True` returns the dense list of $2\Delta$-indexed integer coefficients.
+> Character inputs $\chi(\mathbf{z})$ often omit $t$. Passing `degree=k` tells `pe` to evaluate $\mathrm{PE}[\chi(\mathbf{z})\, t^k]$ up to the requested truncation order, while setting `as_list=True` on univariate series returns the dense array of $2\Delta$-graded integer coefficients.
 
 ```python
 import mqtools as mq
@@ -157,7 +153,7 @@ Dense PE[2*t^2] list       : [1, 0, 0, 0, 2, 0, 0, 0, 3]
 
 ### 3.3 Sparse `PolySeries` Kernel & Normalization Checks ($c_0 \neq 1$)
 
-Multi-fugacity Laurent plethystics and Higgs-branch variable elimination are implemented using [`PolySeries`](../reference/hilbert_series.md#mqtools.PolySeries), which stores degree-indexed exponent dictionaries and converts back to [`SeriesResult`](../reference/series_result.md#mqtools.SeriesResult) through `.to_sympy()`. On either class, `pl` and `plf` raise a `ValueError` if the constant term vanishes ($c_0 = 0$). Whenever $c_0 \neq 1$, they issue an [`MqtoolsWarning`](../reference/core.md#mqtools.MqtoolsWarning) before normalizing $g(t, \mathbf{z}) / c_0$, which one can silence by setting `warn=False`.
+Multi-fugacity Laurent plethystics and Higgs-branch contour eliminations run on [`PolySeries`](../reference/hilbert_series.md#mqtools.PolySeries) rather than general symbolic expression trees. Each instance stores a degree-indexed table of integer exponent tuples mapped to rational coefficients, avoiding intermediate expression swell during high-order Adams substitutions before `.to_sympy()` converts the expansion back into a [`SeriesResult`](../reference/series_result.md#mqtools.SeriesResult). Logarithmic inversion requires a non-vanishing vacuum term at degree zero. If the constant coefficient vanishes ($c_0 = 0$), both logarithmic operators raise a ValueError exception. When $c_0$ is non-zero yet differs from unity, however, they issue an [`MqtoolsWarning`](../reference/core.md#mqtools.MqtoolsWarning) and divide out $c_0$ prior to Möbius inversion. Setting `warn=False` silences that normalization notice during batch calculations.
 
 ```python
 import mqtools as mq
@@ -178,17 +174,17 @@ Normalized PL (c_0 = 2)   : (z + 1/z)*t
 
 ## 4. Palindromic Rational Resummation
 
-Since $3\text{d}\ \mathcal{N}=4$ Coulomb and Higgs branches are symplectic singularities (and hence Gorenstein and Calabi--Yau), their unrefined Hilbert series satisfy Stanley's theorem,
+Every $3\text{d}\ \mathcal{N}=4$ symplectic singularity is Gorenstein and Calabi--Yau. By Stanley's theorem, the unrefined Hilbert series of a Coulomb or Higgs branch therefore resums into a rational function with a palindromic numerator,
 
 $$
 \mathrm{HS}(t) = \frac{P(t)}{\prod_{a} (1 - t^{d_a})} \, , \qquad t^{\deg P} P(t^{-1}) = P(t) \, , \tag{5}
 $$
 
-where the pole order at $t = 1$ equals the complex dimension $\dim_{\mathbb{C}} \mathcal{M} = 2\dim_{\mathbb{H}} \mathcal{M}$, and the degree shift $\sum_a d_a - \deg P$ coincides with $\dim_{\mathbb{C}} \mathcal{M}$.
+where the pole order at $t = 1$ matches the complex dimension $\dim_{\mathbb{C}} \mathcal{M} = 2\dim_{\mathbb{H}} \mathcal{M}$ of the cone. Furthermore, the degree difference $\sum_a d_a - \deg P$ equals $\dim_{\mathbb{C}} \mathcal{M}$ as well.
 
 ### 4.1 Reconstructing Palindromic Rational Generating Functions (`resum`)
 
-Using `hs.resum()` (or [`resum_hilbert_series(hs)`](../reference/hilbert_series.md#mqtools.resum_hilbert_series)) extracts candidate denominator factors $(1 - t^{d_a})$ from the positive terms in $\mathrm{PL}[\mathrm{HS}(t)]$ and solves for the minimal palindromic numerator $P(t)$.
+We reconstruct `(5)` from a truncated series using `hs.resum()` or [`resum_hilbert_series(hs)`](../reference/hilbert_series.md#mqtools.resum_hilbert_series). Candidate denominator factors $(1 - t^{d_a})$ come from positive $\mathrm{PL}$ degrees before solving for palindromic $P(t)$.
 
 ```python
 import mqtools as mq
@@ -206,13 +202,13 @@ Affine A2^(1) Rational HS  : (1 + 4*t + t**2)/(1 - t)**4
 
 ### 4.2 High-Order Taylor Extrapolation from Resummed Series (`expand`)
 
-Starting from a low-order monopole computation on $A_2^{(1)}$ up to $t^6$, `resum()` reconstructs the closed-form rational series
+From the first six monopole shells on affine $A_2^{(1)}$, `resum()` recovers the closed-form rational expression
 
 $$
 \mathrm{HS}_{\overline{\mathcal{O}}_{\text{min}}(\mathfrak{sl}_3)}(t) = \frac{1 + 4t + t^2}{(1 - t)^4} = \sum_{k=0}^{\infty} (k + 1)^3\, t^k \, , \tag{6}
 $$
 
-which `rat_min_a2.expand(order=10)` then expands to higher degree without summing higher-flux monopole shells.
+which `rat_min_a2.expand(order=10)` then expands to order ten in $t$. No higher-flux monopole shells need to be summed.
 
 ```python
 import mqtools as mq

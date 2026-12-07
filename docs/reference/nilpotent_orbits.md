@@ -1,6 +1,6 @@
 # API Reference: Nilpotent Orbits & $T_\rho^\sigma[G]$
 
-In this reference, we document the classes and functions for classical and Bala--Carter exceptional nilpotent orbit classifications, Jacobson--Morozov $\mathfrak{sl}(2)$-triple branching, partition combinatorics, Lusztig--Spaltenstein (Barbasch--Vogan) duality, and $T_\rho^\sigma[G]$ linear magnetic quivers. For worked derivations and mirror-symmetry checks, see [11. Nilpotent Orbits & $T_\rho^\sigma[G]$ Theories](../guides/11_nilpotent_orbits.md), [Quiver Class](quiver.md#mqtools.Quiver), and [Lie Algebras, Representations & Global Groups](lie_algebras.md).
+In this reference, we document the classes and functions that classify nilpotent coadjoint orbits $\mathcal{O}_e \subset \mathfrak{g}$ and build 3d $\mathcal{N}=4$ linear magnetic quivers $T_\rho^\sigma[G]$. Let us summarize how the three sections fit together. Section 1 represents classical Jordan-block orbits together with the Bala--Carter tables of all five exceptional simple Lie algebras, computing Jacobson--Morozov $\mathfrak{sl}(2)$-triple embeddings as well as transitive-reduced Zariski closure Hasse diagrams. Very-even $D_{2m}$ partitions split into two distinct spinor orbits. In Section 2, partition combinatorics enforce the Cartan parity multiplicity rules on types $B$--$D$ and implement Collingwood--McGovern partition collapse together with the order-reversing Barbasch--Vogan (Lusztig--Spaltenstein) duality map into $\mathfrak{g}^\vee$. We then turn in Section 3 to the Gaiotto--Witten linear quiver routines (`t_rho_sigma` and its five classical family functions), whose Higgs and Coulomb branches realize transverse Slodowy slice intersections inside dual nilpotent orbit closures. For worked derivations and mirror-symmetry checks, see [11. Nilpotent Orbits & $T_\rho^\sigma[G]$ Theories](../guides/11_nilpotent_orbits.md) and [`Quiver`](quiver.md#mqtools.Quiver) together with [Lie Algebras, Representations & Global Groups](lie_algebras.md).
 
 ---
 
@@ -21,9 +21,18 @@ class mqtools.NilpotentOrbit(
 )
 ```
 
-`NilpotentOrbit` describes a nilpotent coadjoint orbit $\mathcal{O}_e \subset \mathfrak{g}$ in a classical or exceptional simple Lie algebra $\mathfrak{g}$. It stores the Bala--Carter or partition label, the complex dimension $\dim_{\mathbb{C}}\mathcal{O}_e$, the Bourbaki weighted Dynkin diagram $d = [d_1, \dots, d_r]$ with $d_i \in \{0, 1, 2\}$, the reductive part $\mathfrak{f} \subset \mathfrak{c}_{\mathfrak{g}}(e)$ of the centralizer, the classical Jordan block partition $\lambda$, and the spinor label (`"I"` or `"II"`) on very-even $D_{2m}$ orbits.
+`NilpotentOrbit` describes a nilpotent coadjoint orbit $\mathcal{O}_e \subset \mathfrak{g}$ in a classical or exceptional simple Lie algebra $\mathfrak{g}$, characterized by its Bala--Carter or partition label and Bourbaki weighted Dynkin diagram $d = [d_1, \dots, d_r]$ with $d_i \in \{0, 1, 2\}$. Here, $\dim_{\mathbb{H}}\overline{\mathcal{O}}_e = \frac{1}{2}\dim_{\mathbb{C}}\mathcal{O}_e$ gives the quaternionic closure dimension. When $\mathfrak{g} = D_{2m}$ and every part of $\lambda$ is even, `.spinor` distinguishes the two triality-related orbits `"I"` and `"II"`.
 
-Its read-only properties include `.algebra`, `.label`, `.dim` (alias `.dimension`), `.quaternionic_dim` equal to $\dim_{\mathbb{H}}\overline{\mathcal{O}}_e = \frac{1}{2}\dim_{\mathbb{C}}\mathcal{O}_e$, and `.weighted_dynkin`. Furthermore, `.centralizer` and `.centralizer_dim` give $\mathfrak{f}$ and $\dim\mathfrak{c}_{\mathfrak{g}}(e) = \dim\mathfrak{g} - \dim_{\mathbb{C}}\mathcal{O}_e$, while `.partition`, `.spinor`, `.is_even` (`True` when $d_i \in \{0, 2\}$ for all $i$), and `.is_special` (Lusztig specialness) record the remaining invariants; each instance also provides `.plot_dynkin(...)` and `.save(path, format=None)`.
+| Property / Method | Description |
+| :--- | :--- |
+| `.algebra` / `.label` | Standard Cartan--Killing parent string and Bala--Carter or partition label |
+| `.dim` / `.dimension` | Even complex dimension $\dim_{\mathbb{C}}\mathcal{O}_e$ |
+| `.quaternionic_dim` | Quaternionic closure dimension $\dim_{\mathbb{H}}\overline{\mathcal{O}}_e = \frac{1}{2}\dim_{\mathbb{C}}\mathcal{O}_e$ |
+| `.weighted_dynkin` | Bourbaki weighted Dynkin labels $[d_1, \dots, d_r]$ with $d_i \in \{0, 1, 2\}$ |
+| `.centralizer` / `.centralizer_dim` | Reductive centralizer subalgebra $\mathfrak{f} \subset \mathfrak{c}_{\mathfrak{g}}(e)$ and total dimension $\dim\mathfrak{g} - \dim_{\mathbb{C}}\mathcal{O}_e$ |
+| `.partition` / `.spinor` | Classical Jordan block partition $\lambda$ and very-even $D_{2m}$ spinor label (`"I"`, `"II"`, or `None`) |
+| `.is_even` / `.is_special` | Predicates testing $d_i \in \{0, 2\}$ for all $i$ (`.is_even`) and Lusztig specialness (`.is_special`) |
+| `.plot_dynkin(...)` / `.save(path, format=None)` | Plot the weighted Dynkin diagram or export the orbit to disk |
 
 #### Parameters
 
@@ -77,7 +86,7 @@ NilpotentOrbit.spaltenstein_dual() -> NilpotentOrbit
 NilpotentOrbit.dominates(other: NilpotentOrbit) -> bool
 ```
 
-These methods compute the Jacobson--Morozov $\mathfrak{sl}(2)$-triple embedding $\varphi_e : \mathfrak{sl}(2) \hookrightarrow \mathfrak{g}$, branch representations into [`RepSum`](lie_algebras.md#mqtools.RepSum) summands, and map orbits into $\mathfrak{g}^\vee$ under Barbasch--Vogan (Lusztig--Spaltenstein) duality on both classical partitions and exceptional Bala--Carter tables ($G_2, F_4, E_6, E_7, E_8$). In addition, `dominates(other)` tests Zariski closure containment $\mathcal{O}_{\text{other}} \subset \overline{\mathcal{O}}_{\text{self}}$, taking into account very-even $D_{2m}$ spinor parity and the closure posets of exceptional orbits on $G_2, F_4, E_6, E_7, E_8$. Under the branching $\mathfrak{g} \downarrow \mathfrak{sl}(2)_e = \bigoplus_k V_{j_k}$, the complex dimension of the orbit is given by
+We use these methods to construct the Jacobson--Morozov $\mathfrak{sl}(2)$-triple embedding $\varphi_e : \mathfrak{sl}(2) \hookrightarrow \mathfrak{g}$ and decompose any representation of $\mathfrak{g}$ into [`RepSum`](lie_algebras.md#mqtools.RepSum) summands along $\mathfrak{sl}(2)_e$. `spaltenstein_dual()` maps each classical partition or exceptional Bala--Carter label to its special dual orbit inside the Langlands dual algebra $\mathfrak{g}^\vee$. In addition, `dominates(other)` tests Zariski closure containment $\mathcal{O}_{\text{other}} \subset \overline{\mathcal{O}}_{\text{self}}$, accounting for very-even $D_{2m}$ spinor parity on orthogonal families as well as the exceptional closure posets on $G_2$ through $E_8$. Under the adjoint branching $\mathfrak{g} \downarrow \mathfrak{sl}(2)_e = \bigoplus_k V_{j_k}$, the complex dimension of the orbit is given by
 
 $$
 \dim_{\mathbb{C}}\mathcal{O}_e = \dim\mathfrak{g} - \dim\mathfrak{c}_{\mathfrak{g}}(e)\,,
@@ -121,9 +130,10 @@ class mqtools.NilpotentOrbitList(
 )
 ```
 
-`NilpotentOrbitList` is an ordered `list` subclass holding [`NilpotentOrbit`](#mqtools.NilpotentOrbit) objects in insertion order: reverse-lexicographic partition order on classical catalogs and ascending complex dimension on exceptional catalogs returned by [`mq.nilpotent_orbits`](#mqtools.nilpotent_orbits). It supports integer and slice indexing, Bala--Carter string indexing (`orbs["G2(a1)"]`), and partition indexing (`orbs[[3, 1]]`), raising `ValueError` on bare very-even $D_{2k}$ partitions so that `^I` or `^II` is specified unambiguously.
+`NilpotentOrbitList` stores ordered [`NilpotentOrbit`](#mqtools.NilpotentOrbit) catalogs returned by [`mq.nilpotent_orbits`](#mqtools.nilpotent_orbits). Each catalog supports Bala--Carter string lookup and classical partition indexing in addition to integer and slice access, while raising `ValueError` on bare very-even $D_{2k}$ partitions so that the spinor branch is chosen unambiguously.
 
-Its main properties and methods are `.labels`, `.partitions`, `.by_label`, `.zero` ($\dim_{\mathbb{C}} = 0$), `.minimal` (the unique or first minimal non-zero orbit), `.subregular`, `.principal` (alias `.regular`), `.by_dim(target_dim)`, and `.save(path, format=None)`.
+- **Catalog views**: `.labels`, `.partitions`, `.by_label`, `.by_dim(target_dim)`, and `.save(path, format=None)`.
+- **Extremal orbits**: `.zero` ($\dim_{\mathbb{C}} = 0$), `.minimal` (the unique or first minimal non-zero orbit), `.subregular`, and `.principal` (alias `.regular`).
 
 #### Parameters
 
@@ -157,7 +167,7 @@ print(orbs.labels, "minimal:", orbs.minimal.label, "lookup:", orbs["A1"].dim)
 class mqtools.NilpotentOrbitCatalog()
 ```
 
-`NilpotentOrbitCatalog` collects classical partition-based nilpotent orbit constructors, exceptional Bala--Carter tables, $\mathfrak{sl}(2)$-triple projection matrices, and transitive-reduced closure Hasse diagram builders.
+`NilpotentOrbitCatalog` collects classical partition-based nilpotent orbit constructors and exceptional Bala--Carter tables together with $\mathfrak{sl}(2)$-triple projection matrices and transitive-reduced closure Hasse diagrams.
 
 Its class and static methods fall into three groups:
 
@@ -186,7 +196,7 @@ Nodes: 5 Top edge: ('[4]', '[3, 1]', 'A3')
 mqtools.EXCEPTIONAL_ORBITS: dict[str, dict[str, dict[str, Any]]]
 ```
 
-`EXCEPTIONAL_ORBITS` is a read-only dictionary mapping each exceptional simple Lie algebra (`"G2"`, `"F4"`, `"E6"`, `"E7"`, `"E8"`) to an ordered Bala--Carter table `{label: {"dim": complex_dim, "d": weighted_dynkin_bourbaki, "f": centralizer}}`. The five exceptional algebras contain $5$ ($G_2$), $16$ ($F_4$), $21$ ($E_6$), $45$ ($E_7$), and $70$ ($E_8$) nilpotent orbits.
+We store the exceptional Bala--Carter classifications in `EXCEPTIONAL_ORBITS`. From $G_2$ ($5$ orbits) and $F_4$ ($16$ orbits) up to the $E$-series with $21$ ($E_6$), $45$ ($E_7$) plus $70$ ($E_8$) entries, each read-only table maps an orbit label to its complex dimension `"dim"` together with Bourbaki weighted Dynkin labels `"d"` and reductive centralizer `"f"`. Here, entries are ordered by ascending complex dimension.
 
 ```python
 import mqtools as mq
@@ -213,7 +223,7 @@ mqtools.nilpotent_orbits(
 ) -> NilpotentOrbitList
 ```
 
-`nilpotent_orbits` enumerates all nilpotent orbits of a simple classical or exceptional Lie algebra $\mathfrak{g}$. Orbits are ordered by reverse-lexicographic partition order on classical families ($A_r, B_r, C_r, D_r$) and by ascending complex dimension on exceptional families ($G_2, F_4, E_6, E_7, E_8$), with separate `^I` and `^II` spinor orbits for very-even partitions of $\mathfrak{so}(4m)$.
+`nilpotent_orbits` enumerates all nilpotent coadjoint orbits of a simple Lie algebra $\mathfrak{g}$. On classical families ($A_r$--$D_r$), entries follow reverse-lexicographic partition order with separate `^I` and `^II` spinor branches on very-even $\mathfrak{so}(4m)$ partitions, whereas exceptional catalogs ($G_2$--$E_8$) are sorted by ascending complex dimension.
 
 #### Parameters
 
@@ -730,7 +740,7 @@ mqtools.spaltenstein_dual(
 ) -> list[int]
 ```
 
-`spaltenstein_dual` computes the order-reversing Barbasch--Vogan (Lusztig--Spaltenstein) map $d_{\mathrm{BV}} : \mathcal{P}_{\mathcal{X}}(N) \to \mathcal{P}_{\mathcal{X}^\vee}(N^\vee)$ from admissible partitions of $\mathfrak{g}$ to special partitions of the Langlands dual algebra $\mathfrak{g}^\vee$ ($A_{N-1} \leftrightarrow A_{N-1}$, $B_N \to C_N$, $C_N \to B_N$, $D_N \leftrightarrow D_N$). When `algebra="USp_prime"`, it computes the orientifold-shifted map $\mathrm{USp}'(2N) \to \mathrm{USp}(2N)$ sending $\sigma \mapsto d_{B \to C}((\sigma \sqcup \{1\})_B)$.
+`spaltenstein_dual` computes the Barbasch--Vogan (Lusztig--Spaltenstein) duality map $d_{\mathrm{BV}} : \mathcal{P}_{\mathcal{X}}(N) \to \mathcal{P}_{\mathcal{X}^\vee}(N^\vee)$ from admissible partitions of $\mathfrak{g}$ onto special partitions of the Langlands dual algebra $\mathfrak{g}^\vee$ ($A_{N-1} \leftrightarrow A_{N-1}$, $B_N \leftrightarrow C_N$, $D_N \leftrightarrow D_N$). This map reverses the partial dominance order on partitions. When `algebra="USp_prime"`, we instead compute the orientifold-shifted map $\mathrm{USp}'(2N) \to \mathrm{USp}(2N)$ sending $\sigma \mapsto d_{B \to C}((\sigma \sqcup \{1\})_B)$.
 
 #### Parameters
 
@@ -767,7 +777,7 @@ mqtools.r_o_even(
 ) -> int
 ```
 
-`r_o_even` computes the even-orthogonal rank-rounding map $r_{\mathrm{O,even}}(a) = 2\lceil a / 2 \rceil$, i.e., the smallest even integer greater than or equal to `a`. This map assigns $\mathrm{SO}(2k)$ or $\mathrm{O}(2k)$ gauge node dimensions along orthosymplectic $T_\rho^\sigma[G]$ chains.
+`r_o_even` returns the smallest even integer $r_{\mathrm{O,even}}(a) = 2\lceil a / 2 \rceil \ge a$. We use this parity-rounding rule along orthosymplectic $T_\rho^\sigma[\mathrm{SO}(2N)]$ chains to fix the $\mathrm{SO}(2k)$ or $\mathrm{O}(2k)$ vector dimensions at alternating orthogonal gauge nodes from the partial sums of $\rho$ and $\sigma$.
 
 #### Parameters
 
@@ -798,7 +808,7 @@ mqtools.r_o_odd(
 ) -> int
 ```
 
-`r_o_odd` computes the odd-orthogonal rank-rounding map $r_{\mathrm{O,odd}}(a) = 2\lfloor a / 2 \rfloor + 1$, i.e., the smallest odd integer greater than or equal to `a`. It determines the $\mathrm{SO}(2k+1)$ or $\mathrm{O}(2k+1)$ gauge node dimensions along $T_\rho^\sigma[\mathrm{SO}(2N+1)]$, $T_\rho^\sigma[\mathrm{USp}(2N)]$, and $T_\rho^\sigma[\mathrm{USp}'(2N)]$ chains.
+From the odd-orthogonal rounding rule $r_{\mathrm{O,odd}}(a) = 2\lfloor a / 2 \rfloor + 1$, `r_o_odd` gives the smallest odd integer greater than or equal to `a` (`a + 1` for even `a`). This sets odd-orthogonal node dimensions in $B$- and $C$-type $T_\rho^\sigma[G]$ quivers.
 
 #### Parameters
 
@@ -829,7 +839,7 @@ mqtools.r_usp(
 ) -> int
 ```
 
-`r_usp` computes the symplectic rank-rounding map $r_{\mathrm{USp}}(a) = 2\lfloor a / 2 \rfloor$, i.e., the largest even integer less than or equal to `a`. It assigns the $\mathrm{USp}(2k)$ gauge node dimensions along orthosymplectic $T_\rho^\sigma[G]$ chains.
+`r_usp` computes the symplectic rounding map $r_{\mathrm{USp}}(a) = 2\lfloor a / 2 \rfloor \le a$. We apply this downward even projection in every orthosymplectic $T_\rho^\sigma[G]$ linear quiver to determine the $\mathrm{USp}(2k)$ gauge node ranks alternating with the orthogonal nodes.
 
 #### Parameters
 
@@ -869,13 +879,13 @@ mqtools.t_rho_sigma(
 ) -> Quiver
 ```
 
-`t_rho_sigma` builds the 3d $\mathcal{N}=4$ Gaiotto--Witten linear quiver theory $T_\rho^\sigma[G]$ for all five classical families (`"SU"`, `"SO_even"`, `"SO_odd"`, `"USp"`, and `"USp_prime"`), routing to [`t_su`](#mqtools.t_su), [`t_so_even`](#mqtools.t_so_even), [`t_so_odd`](#mqtools.t_so_odd), [`t_usp`](#mqtools.t_usp), or [`t_usp_prime`](#mqtools.t_usp_prime) (and also available as [`Quiver.t_rho_sigma`](quiver.md#mqtools.Quiver.t_rho_sigma)). For a `"Good"` theory, the Higgs and Coulomb branches realize Slodowy slice intersections inside nilpotent orbit closures of $\mathfrak{g}$ and $\mathfrak{g}^\vee$,
+`t_rho_sigma` builds the 3d $\mathcal{N}=4$ Gaiotto--Witten linear quiver theory $T_\rho^\sigma[G]$ for the unitary $\mathrm{SU}(N)$ series together with the four orthosymplectic families $\mathrm{SO}(2N)$--$\mathrm{SO}(2N+1)$ and $\mathrm{USp}(2N)$--$\mathrm{USp}'(2N)$. Here, $\rho$ lives in $G^\vee$ while $\sigma$ lives in $G$. We check both partitions against the Cartan parity multiplicity conditions of their respective algebras before computing the alternating gauge node ranks and flavor framing along the linear chain. Let us recall the moduli-space geometry in the balanced regime. Whenever the resulting quiver is `"Good"` (so that every gauge node has non-negative excess), the Barbasch--Vogan duals $d_{\mathrm{BV}}(\rho)$ and $d_{\mathrm{BV}}(\sigma)$ fix the ambient nilpotent orbit closures in $\mathfrak{g}$ and $\mathfrak{g}^\vee$. On the other hand, the untransposed partitions $\sigma$ and $\rho$ cut out transverse Jacobson--Morozov Slodowy slices $\mathcal{S}_\sigma \subset \mathfrak{g}$ and $\mathcal{S}_\rho \subset \mathfrak{g}^\vee$ inside those two dual Lie algebras. Orthosymplectic realizations also depend on discrete $\mathbb{Z}_2$ gauge choices. With `ortho_global_form="O+"` imposing full $\mathrm{O}(k)$ projections on the Higgs branch, the two hyperkähler moduli spaces take the form
 
 $$
 \mathcal{M}_H\bigl(T_\rho^\sigma[G]\bigr) = \overline{\mathcal{O}}_{d_{\mathrm{BV}}(\rho)} \cap \mathcal{S}_\sigma \subset \mathfrak{g}\,, \qquad \mathcal{M}_C\bigl(T_\rho^\sigma[G]\bigr) = \overline{\mathcal{O}}_{d_{\mathrm{BV}}(\sigma)} \cap \mathcal{S}_\rho \subset \mathfrak{g}^\vee\,,
 $$
 
-provided that orthogonal gauge nodes use `ortho_global_form="O+"` (Variant I) on orthosymplectic families whenever full $\mathrm{O}(k)$ discrete projections are required on $\mathcal{M}_H$.
+where 3d mirror symmetry exchanges $(\rho, \sigma)$ together with electric $\mathrm{O}/\mathrm{SO}$ projections and dual magnetic $\mathbb{Z}_2$ topological gaugings.
 
 #### Parameters
 
@@ -929,7 +939,7 @@ mqtools.t_su(
 ) -> Quiver
 ```
 
-`t_su` constructs the framed unitary linear quiver for $T_\rho^\sigma[\mathrm{SU}(N)]$. Passing an integer `t_su(N)` builds the self-mirror $T[\mathrm{SU}(N)]$ tail $\mathrm{U}(1) - \mathrm{U}(2) - \dots - \mathrm{U}(N-1) - [\mathrm{U}(N)]$ of Coulomb and Higgs quaternionic dimension $\frac{1}{2}N(N-1)$.
+`t_su` builds the framed unitary linear quiver for $T_\rho^\sigma[\mathrm{SU}(N)]$. Passing an integer `t_su(N)` constructs the self-mirror $T[\mathrm{SU}(N)]$ tail $\mathrm{U}(1) - \mathrm{U}(2) - \dots - \mathrm{U}(N-1) - [\mathrm{U}(N)]$, whose Coulomb and Higgs branches both have quaternionic dimension $\frac{1}{2}N(N-1)$.
 
 #### Parameters
 
@@ -1115,7 +1125,7 @@ mqtools.t_usp_prime(
 ) -> Quiver
 ```
 
-`t_usp_prime` constructs the Gaiotto--Witten shifted boundary theory $T_\rho^\sigma[\mathrm{USp}'(2N)]$, where both $\rho$ and $\sigma$ are admissible $C$-partitions of $2N$ (odd parts have even multiplicity). Under 3d $S$-duality, swapping $(\rho, \sigma) \leftrightarrow (\sigma, \rho)$ exchanges discrete electric $\mathrm{O}/\mathrm{SO}$ projections with dual magnetic $\mathbb{Z}_2$ topological gaugings (Variant I $\leftrightarrow$ Variant II of `arXiv:1410.1548`) rather than setting `"O+"` on both quivers at the same time. For small or trivial partitions such as $\rho = \sigma = [1^{2N}]$, the Gaiotto--Witten quiver is `"Bad"` ($e = -1$) and undergoes incomplete Higgsing (`higgs_hs` returns `None`).
+`t_usp_prime` constructs the Gaiotto--Witten shifted boundary theory $T_\rho^\sigma[\mathrm{USp}'(2N)]$, in which both $\rho$ and $\sigma$ are admissible $C$-partitions of $2N$ whose odd parts have even multiplicity. Mirror symmetry acts within the $\mathrm{USp}'(2N)$ family itself. Under 3d $S$-duality, exchanging $(\rho, \sigma) \leftrightarrow (\sigma, \rho)$ swaps discrete electric $\mathrm{O}/\mathrm{SO}$ projections with dual magnetic $\mathbb{Z}_2$ topological gaugings (Variant I $\leftrightarrow$ Variant II of `arXiv:1410.1548`) rather than setting `"O+"` on both sides. For small partitions such as $\rho = \sigma = [1^{2N}]$, however, the quiver is `"Bad"` ($e = -1$) and undergoes incomplete Higgsing.
 
 #### Parameters
 
@@ -1150,4 +1160,4 @@ print(
 ```
 
 > [!NOTE]
-> **Deprecated `t_*_ranks` Helpers**: The low-level tuple-returning helpers `mqtools.generation.t_su_ranks`, `t_so_even_ranks`, `t_so_odd_ranks`, `t_usp_ranks`, and `t_usp_prime_ranks` are deprecated for external calls and issue a `DeprecationWarning`. One should construct [`Quiver`](quiver.md#mqtools.Quiver) objects with [`t_su`](#mqtools.t_su), [`t_so_even`](#mqtools.t_so_even), [`t_so_odd`](#mqtools.t_so_odd), [`t_usp`](#mqtools.t_usp), [`t_usp_prime`](#mqtools.t_usp_prime), or [`t_rho_sigma`](#mqtools.t_rho_sigma) instead.
+> **Deprecated `t_*_ranks` Helpers**: The low-level tuple-returning helpers `t_*_ranks` in `mqtools.generation` are deprecated for external calls and issue a `DeprecationWarning`. One should construct [`Quiver`](quiver.md#mqtools.Quiver) objects with [`t_rho_sigma`](#mqtools.t_rho_sigma) or its five classical family functions above instead.

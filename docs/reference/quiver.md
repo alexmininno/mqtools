@@ -1,8 +1,6 @@
 # API Reference: Quiver Class
 
-In this reference page, we document `mqtools.Quiver`, the main class representing $3\text{d}\ \mathcal{N}=4$ unitary, special-unitary, orthosymplectic, and exceptional magnetic quivers $Q = (V, E, H)$. Each constructor, graph operation, balance check, topological routine, automorphism query, Hilbert-series method, subtraction or deformation interface, diagram builder, and exporter is presented under its own heading with an executable example.
-
-The underlying `CoreQuiver`, `QuiverNode`, `EdgeList`, `SymmetryGroup`, `SubgroupList`, `QuiverRecord`, and `QuiverDatabase` classes and their functional counterparts are documented in [Core Quivers, Topology & Export](core.md). For Hilbert-series routines and result classes, see [SeriesResult Class](series_result.md), [Hilbert Series, Plethystics & Integration](hilbert_series.md), [Nilpotent Orbits & $T_\rho^\sigma[G]$](nilpotent_orbits.md), [Quiver Subtractions, Deformations & Quotients](deformations.md), and [Hasse & Deformation Diagrams](diagrams.md).
+In this reference, we document `mqtools.Quiver`, the central class representing $3\text{d}\ \mathcal{N}=4$ magnetic quivers $Q = (V, E, H)$ with unitary, special-unitary, orthosymplectic, or exceptional gauge and flavor groups. Here, $V$ and $E$ denote vertices and two-node channels. Multi-node matter couplings reside in $H$, while factory constructors assemble finite or affine Dynkin diagrams together with Gaiotto--Witten linear chains $T_\rho^\sigma[G]$ and Sicilian star-shaped quivers from partition data. We track node excesses $e_v$ and moduli dimensions automatically. Since catalog deduplication and discrete gauging rely on graph symmetries, every quiver also provides Weisfeiler--Lehman isomorphism digests together with its finite vertex automorphism lattice $\mathrm{Aut}(Q)$. Monopole and Molien--Weyl solvers return [`SeriesResult`](series_result.md#mqtools.SeriesResult) expansions. Elementary Kraft--Procesi subtractions and Fayet--Iliopoulos flows then populate [`HasseDiagram`](diagrams.md#mqtools.HasseDiagram) and [`DeformerDiagram`](diagrams.md#mqtools.DeformerDiagram) stratifications. Foundational node and database classes are covered in [Core Quivers, Topology & Export](core.md), whereas specialized series and nilpotent-orbit routines appear in [Hilbert Series, Plethystics & Integration](hilbert_series.md) and [Nilpotent Orbits & $T_\rho^\sigma[G]$](nilpotent_orbits.md).
 
 ---
 
@@ -24,13 +22,13 @@ class mqtools.Quiver(
 )
 ```
 
-`Quiver` represents a $3\text{d}\ \mathcal{N}=4$ magnetic quiver and inherits from [`CoreQuiver`](core.md#mqtools.CoreQuiver). On initialization, it builds the underlying `networkx.Graph`, parses string or dictionary node and edge inputs, computes the Gaiotto--Witten node excesses, and partitions the graph into connected components. For a simply-laced unitary gauge vertex $v \in V_{\text{gauge}}$ of rank $N_v$ without self-loops or multi-node hyperedges, the node excess and quaternionic moduli-space dimensions read
+`Quiver` represents an interacting or free-singlet-dressed $3\text{d}\ \mathcal{N}=4$ magnetic quiver and inherits its multigraph storage from [`CoreQuiver`](core.md#mqtools.CoreQuiver). Upon initialization, string or dictionary vertex specifications are parsed into `QuiverNode` instances inside an underlying `networkx.Graph`. At the same time, the constructor computes local Gaiotto--Witten excesses and decomposes the quiver into connected clusters. For a simply-laced unitary gauge vertex $v \in V_{\text{gauge}}$ of rank $N_v$ without self-loops or multi-node hyperedges, the excess and quaternionic moduli-space dimensions read
 
 $$
 e_v = \sum_{u \sim v} w_{uv} N_u - 2 N_v \, , \qquad \dim_{\mathbb{H}}\mathcal{M}_C(Q) = \sum_{v \in V_{\text{gauge}}} \mathrm{rk}(\mathfrak{g}_v) - \delta_{\text{decouple}} \, , \qquad \dim_{\mathbb{H}}\mathcal{M}_H(Q) = n_H - n_V + \delta_{\text{decouple}} + h_{\text{free}} \, ,
 $$
 
-where $w_{uv}$ denotes the bifundamental edge multiplicity, $\delta_{\text{decouple}} \in \{0, 1\}$ accounts for an overall decoupled $\mathrm{U}(1)$ gauge subgroup on unframed all-unitary quivers, and $h_{\text{free}} \ge 0$ counts decoupled gauge-singlet free hypermultiplets.
+where $w_{uv}$ denotes the bifundamental edge multiplicity and $\delta_{\text{decouple}} \in \{0, 1\}$ subtracts an overall decoupled $\mathrm{U}(1)$ factor on unframed all-unitary components. Here, $h_{\text{free}} \ge 0$ counts accompanying gauge-singlet free hypermultiplets.
 
 #### Parameters
 
@@ -45,7 +43,7 @@ where $w_{uv}$ denotes the bifundamental edge multiplicity, $\delta_{\text{decou
 #### Raises
 
 - **`TypeError`**: If an entry of `node_list` cannot be converted into a `QuiverNode`.
-- **`ValueError`**: If `free_hypers < 0`, if `node_list` is a malformed quiver string, or if `strict=True` and any gauge node satisfies $e_v < 0$.
+- **`ValueError`**: Raised when `free_hypers < 0` or `node_list` contains a malformed quiver string (and when `strict=True` encounters an underbalanced vertex with $e_v < 0$).
 
 ```python
 import mqtools as mq
@@ -125,7 +123,7 @@ Quiver.from_string(
 ) -> Quiver
 ```
 
-Parses a concise ASCII quiver string into a `Quiver`. It supports unitary, special-unitary, orthosymplectic (including `Spin`, `O`, and `Pin` global forms), and exceptional gauge or flavor nodes, inline flavor attachments `(2)([3])`, matter self-loops (such as `@adj`, `@asym`, or `@sym`), non-simply-laced or charged edge connectors, and `+ k free hypers` singlet suffixes summed with `free_hypers`.
+We parse compact ASCII quiver specifications with `Quiver.from_string`. Classical or exceptional vertices (including Spin and Pin global forms) combine with unitary chains, inline flavor brackets such as `(2)([3])`, and rank-2 tensor self-loop tags like `@adj` together with non-simply-laced root-length connectors. Trailing free-hypermultiplet suffixes accumulate into `free_hypers`.
 
 ```python
 import mqtools as mq
@@ -155,7 +153,7 @@ Quiver.from_dynkin(
 ) -> Quiver
 ```
 
-Constructs a finite (`affine=False`, matching [`dynkin_quiver`](core.md#mqtools.dynkin_quiver)) or untwisted affine (`affine=True`, or when `algebra` carries a `"^(1)"` suffix) Dynkin quiver from a Cartan--Killing or Lie group label, scaling all node ranks by $k \ge 1$ (or setting uniform rank $k$ on finite Dynkin nodes when `unit_ranks=True`). For $k = 1$ and `affine=True` (or [`Quiver.affine`](#mqtools.Quiver.affine)), $\mathcal{M}_C(\mathfrak{g}^{(1)}) = \overline{\mathcal{O}}_{\min}(\mathfrak{g})$ has quaternionic dimension $h^\vee(\mathfrak{g}) - 1$.
+Given a Cartan--Killing or Lie group label, `Quiver.from_dynkin` builds the finite (`affine=False`) or untwisted affine (`affine=True`) Dynkin quiver with ranks multiplied by $k \ge 1$ (or uniform rank $k$ when `unit_ranks=True`). At $k = 1$, $\mathcal{M}_C(\mathfrak{g}^{(1)}) = \overline{\mathcal{O}}_{\min}(\mathfrak{g})$ has quaternionic dimension $h^\vee(\mathfrak{g}) - 1$.
 
 ```python
 import mqtools as mq
@@ -190,7 +188,7 @@ Quiver.from_adjacency(
 ) -> Quiver
 ```
 
-Constructs a `Quiver` from a square 2D adjacency matrix (`0` or `np.inf` for absent edges, positive integers for multiplicities, or pairs `(q_u, q_v)` for directed charges) and a matching `nodes` list, forwarding `hyperedges`, `hs_kwargs`, and `free_hypers`.
+From a square two-dimensional `adj_matrix` (encoding absent bonds by zero or infinity, integer multiplicities, or directed abelian charge pairs $(q_u, q_v)$) and a matching `nodes` list, `Quiver.from_adjacency` initializes the corresponding multigraph quiver.
 
 ```python
 import mqtools as mq
@@ -217,7 +215,7 @@ Quiver.from_dict(
 ) -> Quiver
 ```
 
-Builds a `Quiver` instance from a JSON-compatible dictionary containing `"nodes"` and `"edges"` (as returned by `Quiver.to_dict`, also accepting `"coulomb_hs_kwargs"` as a compatibility key for `"hs_kwargs"`).
+We reconstruct a quiver from a JSON-compatible `"nodes"` and `"edges"` dictionary with `Quiver.from_dict`.
 
 ```python
 import mqtools as mq
@@ -251,7 +249,7 @@ Quiver.linear(
 ) -> Quiver
 ```
 
-Builds a linear chain quiver along `nodes` with spine edge multiplicities `edges` (of length `len(nodes) - 1`), flavor attachments `flavors` mapping `0`-based spine indices to flavor nodes, and optional `hyperedges`, `hs_kwargs`, and `free_hypers`. A `ValueError` is raised if `len(edges) != len(nodes) - 1` or if a flavor index lies outside `[0, len(nodes) - 1]`.
+`Quiver.linear` links a sequential `nodes` spine using the bond multiplicities in `edges` (requiring one entry per adjacent vertex pair) and attaches background framing nodes at the zero-based positions in `flavors`. Out-of-range flavor positions or mismatched bond counts raise a `ValueError`.
 
 ```python
 import mqtools as mq
@@ -283,7 +281,7 @@ Quiver.star(
 ) -> Quiver
 ```
 
-Builds a star-shaped quiver with `center` placed at vertex index `0` and each sequence in `legs` extending outward from `center` to its leaf with unit-multiplicity edges, forwarding `hyperedges`, `hs_kwargs`, and `free_hypers`.
+`Quiver.star` places `center` at vertex index $0$ and attaches each outward chain in `legs` with unit-multiplicity bifundamental bonds.
 
 ```python
 import mqtools as mq
@@ -312,7 +310,7 @@ Quiver.affine(
 ) -> Quiver
 ```
 
-Constructs the untwisted affine Dynkin quiver $k \cdot \mathfrak{g}^{(1)}$ from either a combined label (`Quiver.affine("D4", scale=2)`) or a series letter and Cartan rank (`Quiver.affine("D", 4, scale=2)`). Raises `ValueError` if `label` or the integer scale factor is invalid.
+We construct the untwisted affine Dynkin quiver $k \cdot \mathfrak{g}^{(1)}$ with node ranks $N_i = k a_i^\vee$ through `Quiver.affine`, accepting either a combined Cartan--Killing string such as `"D4"` or a separate series letter and rank. Invalid algebra labels or non-positive scale factors raise a `ValueError`.
 
 ```python
 import mqtools as mq
@@ -346,9 +344,7 @@ Quiver.t_rho_sigma(
 ) -> Quiver
 ```
 
-Constructs the $3\text{d}\ \mathcal{N}=4$ Gaiotto--Witten linear quiver $T_\rho^\sigma[G]$ for a classical group $G$ (`algebra` in `"SU"`, `"SO_even"`, `"USp"`, `"SO_odd"`, or `"USp_prime"`), electric partition `rho`, and magnetic partition `sigma` (using the trivial partition when `sigma` is `None`). Setting `framed=False` unframes unitary quivers by Crawley--Boevey absorption.
-
-For compatibility with earlier code, module-level lookup on `mqtools` also resolves the deprecated `t_*_ranks` tuple helpers; new code should inspect `.ranks` and `.N_dict` on `Quiver.t_rho_sigma(...)` or the family methods below.
+We construct the $3\text{d}\ \mathcal{N}=4$ Gaiotto--Witten linear quiver $T_\rho^\sigma[G]$ for any classical group $G$ with `Quiver.t_rho_sigma`. Here, $\rho$ and $\sigma$ denote the electric and magnetic nilpotent partitions. When $\sigma$ is omitted, the constructor defaults to the trivial partition $[1^N]$ (or its classical $B/C/D$ counterpart) so that the full $T_\rho[G]$ tail with maximal flavor symmetry is obtained. On type-$A$ theories, the Coulomb branch $\mathcal{M}_C$ realizes the intersection $\mathcal{S}_{\sigma^T} \cap \overline{\mathcal{O}}_{\rho}$ or its mirror Slodowy slice inside $\mathfrak{sl}_N$, whereas orthosymplectic families alternate $\mathrm{SO}$ and $\mathrm{USp}$ gauge nodes subject to Barbasch--Vogan $B/C/D$-partition rules. Global orthogonal forms on dynamical and framing vertices can be selected independently. Setting `framed=False` unframes unitary chains by absorbing all flavor nodes into one $\mathrm{U}(1)$ vertex under Crawley--Boevey addition. Note that node ranks and defining dimensions should be read from `.ranks` and `.N_dict` on the returned quiver rather than the deprecated module-level tuple helpers.
 
 ```python
 import mqtools as mq
@@ -377,7 +373,7 @@ Quiver.t_su(
 ) -> Quiver
 ```
 
-Constructs the unitary linear quiver for $T_\rho^\sigma[\mathrm{SU}(N)]$, whose Coulomb and Higgs branches realize the Slodowy slice $\mathcal{S}_\rho \cap \overline{\mathcal{O}}_{\sigma^T}$ and its symplectic dual in $\mathfrak{sl}_N$ (`_sigma` is a deprecated positional slot kept for compatibility).
+For $G = \mathrm{SU}(N)$, `Quiver.t_su` builds the unitary linear chain $T_\rho^\sigma[\mathrm{SU}(N)]$ whose Coulomb and Higgs branches realize the Slodowy slice $\mathcal{S}_\rho \cap \overline{\mathcal{O}}_{\sigma^T}$ and its symplectic dual in $\mathfrak{sl}_N$.
 
 ```python
 import mqtools as mq
@@ -408,7 +404,7 @@ Quiver.t_so_even(
 ) -> Quiver
 ```
 
-Constructs the alternating orthosymplectic magnetic quiver for $T_\rho^\sigma[\mathrm{SO}(2n)]$ from a $D$-partition `rho` of $2n$ (or an even integer $2n$ for $T[\mathrm{SO}(2n)]$) and an optional $D$-partition `sigma`.
+`Quiver.t_so_even` returns the alternating orthosymplectic chain for $T_\rho^\sigma[\mathrm{SO}(2n)]$ from an even integer $2n$ or $D$-partitions $(\rho, \sigma)$.
 
 ```python
 import mqtools as mq
@@ -439,7 +435,7 @@ Quiver.t_usp(
 ) -> Quiver
 ```
 
-Constructs the orthosymplectic magnetic quiver for $T_\rho^\sigma[\mathrm{USp}(2n)]$ from a $B$-partition `rho` of $2n + 1$ (or integer $2n$ for $T[\mathrm{USp}(2n)]$) and an optional $C$-partition `sigma` of $2n$.
+Given a $B$-partition `rho` of $2n + 1$ (or the even integer $2n$ for $T[\mathrm{USp}(2n)]$) together with an optional $C$-partition `sigma` of $2n$, `Quiver.t_usp` assembles the orthosymplectic magnetic quiver for $T_\rho^\sigma[\mathrm{USp}(2n)]$.
 
 ```python
 import mqtools as mq
@@ -470,7 +466,7 @@ Quiver.t_so_odd(
 ) -> Quiver
 ```
 
-Constructs the orthosymplectic magnetic quiver for $T_\rho^\sigma[\mathrm{SO}(2n + 1)]$ from a $C$-partition `rho` of $2n$ (or integer $2n + 1$ for $T[\mathrm{SO}(2n + 1)]$) and an optional $B$-partition `sigma` of $2n + 1$.
+We build $T_\rho^\sigma[\mathrm{SO}(2n + 1)]$ with `Quiver.t_so_odd` from a $C$-partition `rho` of $2n$ (or integer $2n + 1$).
 
 ```python
 import mqtools as mq
@@ -501,7 +497,7 @@ Quiver.t_usp_prime(
 ) -> Quiver
 ```
 
-Constructs the $S$-dual twisted symplectic magnetic quiver for $T_\rho^\sigma[\mathrm{USp}'(2n)]$ from $C$-partitions `rho` and `sigma` of $2n$ (or an even integer $2n$).
+Under $S$-duality of twisted symplectic boundary conditions, `Quiver.t_usp_prime` constructs the alternating orthosymplectic quiver for $T_\rho^\sigma[\mathrm{USp}'(2n)]$ from a pair of $C$-partitions `rho` and `sigma` of $2n$ (or the even rank $2n$ itself).
 
 ```python
 import mqtools as mq
@@ -533,7 +529,7 @@ Quiver.star_quiver(
 ) -> Quiver
 ```
 
-Constructs a Sicilian star-shaped magnetic quiver by gauging the common flavor node over a sequence of $T_{\rho^{(a)}}[G]$ partitions or tail `Quiver` objects. For three maximal punctures $\rho^{(1)} = \rho^{(2)} = \rho^{(3)} = [1^3]$ of $\mathrm{SU}(3)$, the resulting $3\text{d}$ mirror reproduces the rank-1 $E_6$ Minahan--Nemeschansky Higgs branch $\overline{\mathcal{O}}_{\min}(E_6)$ of quaternionic dimension $11$.
+`Quiver.star_quiver` gauges the common flavor symmetry of a sequence of $T_{\rho^{(a)}}[G]$ tails to form a Sicilian star-shaped magnetic quiver. In the case of three maximal $\mathrm{SU}(3)$ punctures $\rho^{(1)} = \rho^{(2)} = \rho^{(3)} = [1^3]$, the $3\text{d}$ mirror Coulomb branch reproduces the rank-1 $E_6$ Minahan--Nemeschansky Higgs branch $\overline{\mathcal{O}}_{\min}(E_6)$ of quaternionic dimension $11$.
 
 ```python
 import mqtools as mq
@@ -569,7 +565,7 @@ Quiver.add_node(
 ) -> int
 ```
 
-Appends a dynamical gauge or background flavor vertex (`QuiverNode`, integer Cartan rank $r$ for $\mathrm{U}(r)$, string such as `"[SO(4)]"`, or dictionary) at the next contiguous vertex index, updates `excess` and `ncc`, and returns the new vertex ID.
+`Quiver.add_node` appends a new gauge or flavor vertex at the next integer index and refreshes `.excess` and `.ncc`.
 
 ```python
 import mqtools as mq
@@ -599,7 +595,7 @@ Quiver.remove_node(
 ) -> Quiver
 ```
 
-Removes vertex `node_id` (modifying `self` when `inplace=True` or returning a modified copy when `inplace=False`), drops incident two-node edges, self-loops, and multi-node `hyperedges`, relabels the remaining vertices to `0..n-1` when `reindex=True` (or preserves surviving IDs while removing `node_id` from `hs_kwargs` when `reindex=False`), and recomputes `excess` and `ncc`.
+When `node_id` is deleted through `Quiver.remove_node` (in place by default, or on a copy if `inplace=False`), all incident bonds and multi-node hyperedges are stripped before the surviving vertices are relabeled to $0, \dots, n - 1$ (unless `reindex=False`) and node excesses are recomputed.
 
 ```python
 import mqtools as mq
@@ -631,7 +627,7 @@ Quiver.add_edge(
 ) -> Quiver
 ```
 
-Adds or merges a two-node edge `(u, v, weight)`, a single-node self-loop `(u, u, weight)`, or a multi-node hyperedge `([u_1, ..., u_p], multiplicity, ...)` in place, updating node excesses and connected components before returning `self`.
+`Quiver.add_edge` inserts or merges a two-node bond, self-loop, or multi-node hyperedge in place and refreshes `.excess`.
 
 ```python
 import mqtools as mq
@@ -662,7 +658,7 @@ Quiver.add_hyperedge(
 ) -> Quiver
 ```
 
-Attaches `multiplicity` copies of a multi-node hypermultiplet (`matter="full"`) or pseudoreal half-hypermultiplet (`matter="half"` or `kind="half"`, checked using the product of Frobenius--Schur indicators $\prod_a \mathrm{FS}(R_a) = -1$) on the vertices `nodes`, updates node excesses and connectivity, and returns `self`.
+To couple three or more gauge and flavor factors, `Quiver.add_hyperedge` attaches `multiplicity` copies of a full hypermultiplet (`matter="full"`) or a pseudoreal half-hypermultiplet (`matter="half"`, verified against the Frobenius--Schur product $\prod_a \mathrm{FS}(R_a) = -1$) on `nodes` and updates the connected clusters.
 
 ```python
 import mqtools as mq
@@ -699,7 +695,7 @@ Quiver.add_matter(
 ) -> Quiver
 ```
 
-Attaches `count` hypermultiplets in representation `rep` (adjoint, antisymmetric, symmetric, determinant, fundamental, or antifundamental) with abelian charge `charge` to vertex `node`. Rank-2 and determinant channels are stored as self-loops on `(node, node)`, whereas fundamental channels append a `[flavor_algebra(count)]` flavor vertex.
+`Quiver.add_matter` attaches `count` hypermultiplets in representation `rep` (such as adjoint, rank-2 tensor, or fundamental matter) with the chosen abelian charge to a dynamical gauge vertex `node` of the quiver. Rank-2 tensor and determinant channels become self-loops. Fundamental or antifundamental matter, on the other hand, appends a new framing vertex whose dimension matches the flavor multiplicity.
 
 ```python
 import mqtools as mq
@@ -730,7 +726,7 @@ edges: [(0, 0, (1, 1, 'adjoint')), (0, 1, 1)] status: Good dims: (2, 4)
 Quiver.copy() -> Quiver
 ```
 
-Returns an independent deep copy of `self`, duplicating the underlying `networkx.Graph`, `QuiverNode` data, `hyperedges`, `hs_kwargs`, and `free_hypers`.
+We duplicate a quiver together with its node attributes and hyperedges via `Quiver.copy`.
 
 ```python
 import mqtools as mq
@@ -755,7 +751,7 @@ q1 free_hypers: 0 | q2 free_hypers: 3
 Quiver.drop_zeros(inplace: bool = True) -> Quiver
 ```
 
-Removes all vertices with defining dimension `N == 0` (keeping orthogonal $\mathrm{SO}(1)$ and $\mathrm{O}^+(1)$ vertices, which have `rank == 0` and `N == 1`), relabels the remaining vertices from `0` to `n - 1` in edges, hyperedges, and `hs_kwargs`, and recomputes node excesses and connected components.
+`Quiver.drop_zeros` prunes every vertex whose defining dimension vanishes (`N == 0`, while preserving rank-$0$ $\mathrm{SO}(1)$ and $\mathrm{O}^+(1)$ vertices with $N = 1$), reindexes surviving vertices to $0, \dots, n - 1$ throughout edges and `hs_kwargs`, and recomputes node excesses.
 
 ```python
 import mqtools as mq
@@ -782,7 +778,7 @@ Quiver.frame(
 ) -> Quiver
 ```
 
-Converts one or more gauge vertices given by `node_ids` into background flavor vertices (`is_flavor = True`, `excess_number = None`), updating gauge excesses on the returned copy (or on `self` when `inplace=True`). Raises `KeyError` if an index is absent.
+`Quiver.frame` converts one or more dynamical gauge vertices specified by `node_ids` into background flavor vertices (`is_flavor=True`), recomputing local Gaiotto--Witten excesses on the returned copy (or in place whenever `inplace=True`). Missing vertex indices raise a `KeyError`.
 
 ```python
 import mqtools as mq
@@ -813,7 +809,7 @@ gauge: [1, 2] flavor: [0] dim_cb: 2
 Quiver.unframe(decouple_node: int | None = None) -> Quiver
 ```
 
-Maps a framed unitary quiver with $\mathrm{U}(F_i)$ flavor nodes to its unframed Crawley--Boevey form by absorbing all flavor nodes into a single $\mathrm{U}(1)$ gauge vertex with root-length-preserving edge weights, or converts the single flavor vertex `decouple_node` into a gauge vertex. Raises `ValueError` when called with `decouple_node=None` on orthosymplectic or non-unitary framed quivers.
+On a framed unitary quiver, `Quiver.unframe` absorbs all $\mathrm{U}(F_i)$ framing vertices into one $\mathrm{U}(1)$ gauge vertex under Crawley--Boevey addition with root-length-preserving weights (or gauges the single flavor vertex `decouple_node`). Orthosymplectic or non-unitary framed quivers raise a `ValueError` when `decouple_node` is `None`.
 
 ```python
 import mqtools as mq
@@ -839,7 +835,7 @@ nodes: ['U(1)', 'U(2)', 'U(1)'] edges: [(0, 1, 1), (1, 2, 3)]
 Quiver.reset_rebalancing(inplace: bool = False) -> Quiver
 ```
 
-Clears `is_rebalancing` markers on all vertices so that $\mathrm{U}(m)$ nodes inserted during Fayet--Iliopoulos (FI) deformations participate as ordinary gauge nodes in later transitions.
+After an FI deformation, `Quiver.reset_rebalancing` clears `is_rebalancing` flags so that inserted $\mathrm{U}(m)$ nodes act as ordinary gauge vertices in later transitions.
 
 ```python
 import mqtools as mq
@@ -865,7 +861,7 @@ after: [False, False, False, False, False]
 Quiver.interacting_quiver() -> Quiver
 ```
 
-Returns an independent copy of `self` with `free_hypers` reset to `0`, isolating the interacting gauge sector while leaving `dim_cb` unchanged.
+`Quiver.interacting_quiver` copies the quiver with `free_hypers` set to zero, isolating the interacting gauge sector.
 
 ```python
 import mqtools as mq
@@ -898,7 +894,7 @@ full dim_hb: 5 | interacting dim_hb: 1 free_hypers: 0
 Quiver.classify_quiver() -> str
 ```
 
-Classifies `self` as `'Good'`, `'Ugly'`, or `'Bad'` from its gauge node excesses $e_v$ and collective unitary block-monopole conformal dimensions $2\Delta(\mathbf{m})$.
+From the local gauge excesses $e_v$ and collective unitary block-monopole conformal dimensions $2\Delta(\mathbf{m})$, `Quiver.classify_quiver` determines whether the theory is `"Good"`, `"Ugly"`, or `"Bad"` (see [`classify_quiver`](core.md#mqtools.classify_quiver)).
 
 ```python
 import mqtools as mq
@@ -923,7 +919,7 @@ for spec in ["(1)-[2]", "(1)-[1]", "(2)-[2]"]:
 Quiver.compute_excess() -> dict[int, int | float]
 ```
 
-Recomputes and stores `node.excess_number` on every gauge node of `self` (`None` on flavor nodes) and returns `{gauge_node_id: e_v}`.
+We recompute `node.excess_number` on all dynamical vertices with `Quiver.compute_excess`, returning `{gauge_node_id: e_v}`.
 
 ```python
 import mqtools as mq
@@ -946,7 +942,7 @@ print(q.compute_excess())
 Quiver.get_node_excess(node_idx: int) -> int | float | None
 ```
 
-Computes and returns the Gaiotto--Witten excess $e_v$ of vertex `node_idx`, or `None` if `node_idx` is a flavor vertex.
+For a single vertex index `node_idx`, `Quiver.get_node_excess` returns the local Gaiotto--Witten excess $e_v$ on a dynamical gauge node and `None` on a background flavor node.
 
 ```python
 import mqtools as mq
@@ -969,7 +965,7 @@ node 1: 1 | flavor node 2: None
 Quiver.validate_excess(strict: bool = False) -> bool
 ```
 
-Returns `True` if every gauge vertex satisfies $e_v \ge 0$, and `False` otherwise. When `strict=True`, raises a `ValueError` listing all underbalanced gauge vertex indices.
+`Quiver.validate_excess` tests whether $e_v \ge 0$ holds on every dynamical vertex of the quiver. Passing `strict=True` raises a `ValueError` whenever underbalanced vertices exist.
 
 ```python
 import mqtools as mq
@@ -992,7 +988,7 @@ valid: False excess: {0: -1}
 Quiver.compute_connection() -> int
 ```
 
-Assigns string component labels (`"0"`, `"1"`, $\dots$) to `node.cluster` on every vertex of `self` (accounting for multi-node hyperedges), updates `self.ncc`, and returns the number of connected components.
+`Quiver.compute_connection` assigns cluster tags (`"0"`, `"1"`, $\dots$) on `node.cluster` (merging hyperedge-coupled vertices) and updates `.ncc`.
 
 ```python
 import mqtools as mq
@@ -1020,7 +1016,7 @@ components: 2 clusters: ['0', '0', '1', '1']
 Quiver.connected_components() -> list[Quiver]
 ```
 
-Splits a disconnected quiver into independent `Quiver` objects ordered by smallest original vertex index, relabeling each component from `0` to `k - 1` while preserving node data, edges, and hyperedges.
+When a quiver contains multiple disconnected clusters, `Quiver.connected_components` splits it into standalone `Quiver` instances sorted by smallest original vertex index and relabeled from $0$ to $k - 1$.
 
 ```python
 import mqtools as mq
@@ -1044,7 +1040,7 @@ print(len(comps), [c.ranks for c in comps])
 Quiver.adjacency_matrix(absent_value: float = 0.0) -> np.ndarray
 ```
 
-Returns the $n \times n$ `float64` NumPy adjacency matrix with `absent_value` on disconnected off-diagonal entries and directed charge sums $\sum_c m_c q_u^{(c)}$ at `(u, v)`.
+`Quiver.adjacency_matrix` returns the $n \times n$ `float64` NumPy matrix of directed charge sums $\sum_c m_c q_u^{(c)}$.
 
 ```python
 import mqtools as mq
@@ -1067,7 +1063,7 @@ print(q.adjacency_matrix().astype(int).tolist())
 Quiver.get_adj_matrix() -> list[list[float]]
 ```
 
-Returns the $n \times n$ nested Python list adjacency matrix with `0.0` on the diagonal and `inf` for absent off-diagonal edges.
+For pure-Python graph routines without NumPy arrays, `Quiver.get_adj_matrix` builds an $n \times n$ nested list containing `0.0` along the diagonal and `inf` on absent off-diagonal bonds.
 
 ```python
 import mqtools as mq
@@ -1092,7 +1088,7 @@ print(q.get_adj_matrix())
 Quiver.is_star_shaped() -> bool
 ```
 
-Returns `True` if `self` is a connected, acyclic, simply-laced tree without hyperedges or `free_hypers` and has at most one branching vertex of degree $\ge 3$.
+`Quiver.is_star_shaped` checks for a connected simply-laced tree without hyperedges or free singlets and at most one degree-$\ge 3$ vertex.
 
 ```python
 import mqtools as mq
@@ -1119,7 +1115,7 @@ D4^(1): True | A2^(1): False
 Quiver.find_center_node() -> int | None
 ```
 
-Returns the vertex index of the unique branching node of degree $\ge 3$ (or the highest-dimension node on a linear chain), or `None` if multiple vertices have degree $\ge 3$.
+On a star-shaped or linear quiver, `Quiver.find_center_node` locates the unique branching vertex of degree $\ge 3$ (or the vertex of largest defining dimension $N_v$ along a chain, returning `None` if multiple branching vertices occur).
 
 ```python
 import mqtools as mq
@@ -1143,7 +1139,7 @@ center idx: 2 label: U(3)
 Quiver.get_legs_lengths() -> list[int]
 ```
 
-Removes `find_center_node()` from `self` and returns the sorted vertex counts of the resulting connected leg subtrees (`[]` if no unique center exists).
+We obtain the sorted leg vertex counts outward from the center with `Quiver.get_legs_lengths`.
 
 ```python
 import mqtools as mq
@@ -1170,7 +1166,7 @@ E7 finite legs: [1, 2, 3]
 Quiver.is_e_shaped(algebra: str) -> bool
 ```
 
-Checks whether `get_legs_lengths()` matches the finite exceptional Dynkin leg lengths `[1, 2, 2]` (`"E6"`), `[1, 2, 3]` (`"E7"`), or `[1, 2, 4]` (`"E8"`).
+For $E_6$, $E_7$, or $E_8$, `Quiver.is_e_shaped` tests whether the sorted leg lengths reproduce the finite exceptional Dynkin triple $(1, 2, 2)$, $(1, 2, 3)$, or $(1, 2, 4)$, respectively.
 
 ```python
 import mqtools as mq
@@ -1193,7 +1189,7 @@ E8: True | E7: False
 Quiver.is_scaled_affine() -> bool
 ```
 
-Returns `True` if $\gcd_{v \in V}(N_v) > 1$ and dividing all node ranks by that greatest common divisor gives a quiver isomorphic to an untwisted affine Dynkin quiver $\mathfrak{g}^{(1)}$.
+`Quiver.is_scaled_affine` checks whether $\gcd_{v \in V}(N_v) > 1$ divides all node ranks down to an untwisted affine Dynkin quiver $\mathfrak{g}^{(1)}$.
 
 ```python
 import mqtools as mq
@@ -1217,7 +1213,7 @@ k=3: True
 Quiver.get_generating_partitions() -> list[list[int]]
 ```
 
-Inverts the outward rank profiles along each leg of a unitary or orthosymplectic star-shaped quiver to recover the integer partitions $\rho^{(a)}$ defining its $T_{\rho^{(a)}}[G]$ tails.
+Along each leg of a unitary or orthosymplectic star-shaped quiver, `Quiver.get_generating_partitions` inverts the outward rank profile to recover the integer partitions $\rho^{(a)}$ defining the $T_{\rho^{(a)}}[G]$ tails.
 
 ```python
 import mqtools as mq
@@ -1240,7 +1236,7 @@ print(q.get_generating_partitions())
 Quiver.find_cut_vertices() -> set[int]
 ```
 
-Identifies all gauge articulation points (cut vertices) in the gauge subgraph of `self`, taking multi-node hyperedge connectivity into account.
+`Quiver.find_cut_vertices` returns the set of gauge cut vertices in the hyperedge-augmented gauge subgraph.
 
 ```python
 import mqtools as mq
@@ -1263,7 +1259,7 @@ print(sorted(q.find_cut_vertices()))
 Quiver.get_best_cut_vertex() -> int | None
 ```
 
-Returns the gauge articulation point whose removal splits its connected gauge component into the largest number of branches, or `None` when no gauge articulation point exists.
+To optimize tree-like monopole summation, `Quiver.get_best_cut_vertex` selects the gauge cut vertex whose removal separates its connected component into the largest number of independent branches (or returns `None` when the gauge subgraph is biconnected).
 
 ```python
 import mqtools as mq
@@ -1286,7 +1282,7 @@ best cut vertex: 2
 Quiver.decompose_branches(cut_vertex: int) -> list[set[int]]
 ```
 
-Decomposes the connected gauge component containing `cut_vertex` into branch node-index sets, each containing `cut_vertex` together with its branch gauge and attached flavor vertices.
+Around a chosen `cut_vertex`, `Quiver.decompose_branches` splits the connected component into branch vertex-index sets.
 
 ```python
 import mqtools as mq
@@ -1313,7 +1309,7 @@ Quiver.group_isomorphic_branches(
 ) -> list[tuple[set[int], list[dict[int, int]]]]
 ```
 
-Groups isomorphic branch node sets sharing `cut_vertex` into `(representative_branch, mappings)` equivalence classes so that identical legs are computed only once during Coulomb-branch factorization.
+Whenever several legs attached to `cut_vertex` are graph-isomorphic, `Quiver.group_isomorphic_branches` collects their node sets into `(representative_branch, mappings)` equivalence classes so that Coulomb-branch factorization computes identical leg dressing factors only once.
 
 ```python
 import mqtools as mq
@@ -1342,7 +1338,7 @@ Quiver.get_wl_hash(
 ) -> str
 ```
 
-Computes a relabeling-invariant hexadecimal Weisfeiler--Lehman graph hash encoding node algebras, global forms, dimensions, ranks, flavor and rebalancing flags, `free_hypers`, edge charges, and hyperedges.
+`Quiver.get_wl_hash` returns the 32-character hexadecimal Weisfeiler--Lehman isomorphism digest of the quiver.
 
 ```python
 import mqtools as mq
@@ -1375,7 +1371,7 @@ Quiver.is_isomorphic(
 ) -> bool
 ```
 
-Checks whether `self` and `other` are isomorphic as graphs using the VF2 algorithm on charge-oriented directed multigraphs.
+Using VF2 graph matching on charge-oriented directed multigraphs, `Quiver.is_isomorphic` checks whether `self` and `other` coincide up to a permutation of vertex indices (respecting `include_rebalancing` and `include_free_hypers`).
 
 ```python
 import mqtools as mq
@@ -1402,7 +1398,7 @@ Quiver.equals(
 ) -> bool
 ```
 
-Compares `self` against `other` either up to vertex relabeling (`up_to_isomorphism=True`) or by direct vertex-index, edge, and hyperedge equality (`up_to_isomorphism=False`).
+`Quiver.equals` tests equality either modulo relabeling (`up_to_isomorphism=True`) or by labeled vertex and edge indices.
 
 ```python
 import mqtools as mq
@@ -1433,7 +1429,7 @@ Quiver.get_symmetries(
 ) -> SymmetryGroup
 ```
 
-Computes the vertex automorphism group $\mathrm{Aut}(Q)$ as a [`SymmetryGroup`](core.md#mqtools.SymmetryGroup) of disjoint cycle permutations (set `include_rebalancing=False` to ignore `is_rebalancing` markers during matching).
+From the full graph structure, `Quiver.get_symmetries` computes the vertex automorphism group $\mathrm{Aut}(Q)$ as a [`SymmetryGroup`](core.md#mqtools.SymmetryGroup) of disjoint cycle permutations, ignoring temporary FI markers whenever `include_rebalancing=False`.
 
 ```python
 import mqtools as mq
@@ -1456,7 +1452,7 @@ group: S3 order: 6 cycles: ['id', '(0 4)(1 3)', '(0 4 6)(1 3 5)', '(0 6)(1 5)', 
 Quiver.get_subgroups() -> SubgroupList
 ```
 
-Enumerates all closed subgroups $H \subseteq \mathrm{Aut}(Q)$ sorted by order as a [`SubgroupList`](core.md#mqtools.SubgroupList).
+We enumerate all closed subgroups $H \subseteq \mathrm{Aut}(Q)$ sorted by order with `Quiver.get_subgroups`.
 
 ```python
 import mqtools as mq
@@ -1479,7 +1475,7 @@ count: 6 names: ['1', 'Z2', 'Z2', 'Z2', 'Z3', 'S3']
 Quiver.find_all_subgroups() -> SubgroupList
 ```
 
-Shorthand for [`Quiver.get_subgroups`](#mqtools.Quiver.get_subgroups) returning all closed automorphism subgroups of `self`.
+As a convenience alias for [`Quiver.get_subgroups`](#mqtools.Quiver.get_subgroups), `Quiver.find_all_subgroups` returns the full [`SubgroupList`](core.md#mqtools.SubgroupList) of closed automorphism subgroups of the quiver.
 
 ```python
 import mqtools as mq
@@ -1511,7 +1507,7 @@ Quiver.hilbert_series(
 ) -> Any
 ```
 
-Computes the Hilbert series of `self` up to degree `order` in $t$ on `branch` (Coulomb, Higgs, wreathed Coulomb/Higgs, or `"both"`), inheriting defaults from `self.hs_kwargs`. For $3\text{d}$ SQED with $N_f = 2$ (`"(1)-[2]"`), 3d mirror symmetry identifies both branches with $\mathbb{C}^2 / \mathbb{Z}_2$, giving $\mathrm{HS}(t) = (1 + t)/(1 - t)^2 = 1 + 3t + 5t^2 + \dots$.
+`Quiver.hilbert_series` computes the truncated Hilbert series up to degree `order` in $t$ on the chosen `branch` (Coulomb, Higgs, wreathed, or `"both"`), inheriting any stored default solver settings from `self.hs_kwargs`. Here, unrefined and fugacity-refined expansions share one entry point. In $3\text{d}$ SQED with $N_f = 2$, mirror symmetry equates both moduli branches with the Kleinian surface $\mathbb{C}^2 / \mathbb{Z}_2$, giving $\mathrm{HS}(t) = (1 + t)/(1 - t)^2 = 1 + 3t + 5t^2 + \dots$.
 
 ```python
 import mqtools as mq
@@ -1541,7 +1537,7 @@ Quiver.coulomb_hs(
 ) -> Any
 ```
 
-Computes the Coulomb-branch Hilbert series $\mathrm{HS}[\mathcal{M}_C(Q)](t, \mathbf{z})$ from the monopole formula. See [`hilbert_series_coulomb_branch`](hilbert_series.md#mqtools.hilbert_series_coulomb_branch) for solver-selection and magnetic-lattice options.
+We compute the Coulomb-branch Hilbert series $\mathrm{HS}[\mathcal{M}_C(Q)](t, \mathbf{z})$ up to truncation degree `order` from the monopole formula using `Quiver.coulomb_hs`, supporting both unrefined gradings and topological fugacity refinements. Magnetic-lattice options are documented under [`hilbert_series_coulomb_branch`](hilbert_series.md#mqtools.hilbert_series_coulomb_branch).
 
 ```python
 import mqtools as mq
@@ -1570,7 +1566,7 @@ Quiver.higgs_hs(
 ) -> Any
 ```
 
-Computes the Higgs-branch Hilbert series $\mathrm{HS}[\mathcal{M}_H(Q)](t, \mathbf{x})$ by Molien--Weyl residue integration over the complexified gauge group. If the quiver is non-Lagrangian or under-Higgsed, `higgs_hs` returns `None` and issues an `MqtoolsWarning` when `warn=True`.
+`Quiver.higgs_hs` obtains the Higgs-branch Hilbert series $\mathrm{HS}[\mathcal{M}_H(Q)](t, \mathbf{x})$ up to degree `order` by evaluating the Molien--Weyl residue integral over the complexified gauge group and flavor fugacities. Non-Lagrangian or under-Higgsed quivers return `None` (with an `MqtoolsWarning` if `warn=True`).
 
 ```python
 import mqtools as mq
@@ -1602,9 +1598,7 @@ Quiver.wreathed_hs(
 ) -> Any
 ```
 
-Computes the wreathed Coulomb- or Higgs-branch Hilbert series over a discrete permutation subgroup $\Gamma \subseteq \mathrm{Aut}(Q)$. Passing `group=None` selects the full automorphism group, whereas isomorphism labels such as `"Z2"` or `"S3"` look up `self.subgroups[group]`, and passing a number positionally as `q.wreathed_hs(order)` sets `order` while keeping `group=None` (`"wreathing"` and `"wreath_group"` are also accepted as compatibility keys).
-
-On the Coulomb branch, `wreathed_hs` raises a `ValueError` if $\Gamma$ carries a discrete wreathing anomaly in $H^2(\Gamma, \mathrm{Hom}(\Lambda_{\text{top}}, \mathbb{Z}_2))$ (see [`hilbert_series_coulomb_branch_wreathed`](hilbert_series.md#mqtools.hilbert_series_coulomb_branch_wreathed)). For instance, wreathing $D_4^{(1)}$ by $S_3$ folds $\mathfrak{so}_8 \to \mathfrak{g}_2$, reducing the spin-$1$ adjoint coefficient from $28$ to $\dim(\mathfrak{g}_2) = 14$.
+We compute the wreathed Coulomb- or Higgs-branch Hilbert series under a discrete permutation subgroup $\Gamma \subseteq \mathrm{Aut}(Q)$ with `Quiver.wreathed_hs`. Passing `group=None` selects the full automorphism group $\mathrm{Aut}(Q)$. Finite-group labels such as $\mathbb{Z}_2$ or $S_3$, on the other hand, resolve against `self.subgroups`, while passing a single positional integer sets the truncation degree and keeps the full automorphism group. On the Coulomb branch, discrete gauging requires the permutation action of $\Gamma$ on the magnetic weight lattice to preserve conformal dimensions and topological charges without sign obstructions. Whenever $\Gamma$ carries a discrete wreathing anomaly in $H^2(\Gamma, \mathrm{Hom}(\Lambda_{\text{top}}, \mathbb{Z}_2))$, the solver raises a `ValueError` (see [`hilbert_series_coulomb_branch_wreathed`](hilbert_series.md#mqtools.hilbert_series_coulomb_branch_wreathed)). Let us consider the affine quiver $D_4^{(1)}$ as an illustration. Wreathing its three outer $\mathrm{U}(1)$ legs by $S_3$ folds the global symmetry $\mathfrak{so}_8 \to \mathfrak{g}_2$, reducing the order-$t^1$ adjoint character coefficient from $\dim(\mathfrak{so}_8) = 28$ down to $\dim(\mathfrak{g}_2) = 14$.
 
 ```python
 import mqtools as mq
@@ -1635,7 +1629,7 @@ Quiver.estimate_hs_complexity(
 ) -> bool
 ```
 
-Determines whether Coulomb-branch monopole summation selects depth-first search (`True`) or frontier dynamic programming (`False`) on `self` given `order`, `max_flux`, and threshold bounds.
+Given the target truncation `order` and treewidth bounds, `Quiver.estimate_hs_complexity` predicts whether monopole summation will run depth-first search (`True`) or frontier dynamic programming (`False`).
 
 ```python
 import mqtools as mq
@@ -1666,7 +1660,7 @@ Quiver.subquivers(
 ) -> list[Any]
 ```
 
-Enumerates induced [`SubQuiver`](deformations.md#mqtools.SubQuiver) subgraphs of `self` with vertex count `k` (or within `[min_nodes, max_nodes]` when `k` is `None`).
+`Quiver.subquivers` enumerates induced [`SubQuiver`](deformations.md#mqtools.SubQuiver) subgraphs of size `k` (or within `[min_nodes, max_nodes]`).
 
 ```python
 import mqtools as mq
@@ -1699,7 +1693,7 @@ Quiver.available_subtractions(
 ) -> Any
 ```
 
-Finds all admissible elementary Kraft--Procesi affine Dynkin subtractions on `self` (unframing framed unitary quivers prior to matching) and returns a [`SubtractionMatchList`](deformations.md#mqtools.SubtractionMatchList).
+After unframing any framed unitary components, `Quiver.available_subtractions` identifies every admissible elementary Kraft--Procesi affine Dynkin subtraction on the quiver and collects the matches into a [`SubtractionMatchList`](deformations.md#mqtools.SubtractionMatchList).
 
 ```python
 import mqtools as mq
@@ -1735,7 +1729,7 @@ Quiver.subtract(
 ) -> Any
 ```
 
-Performs an affine Kraft--Procesi subtraction specified by `target` (slice name, match index, `SubtractionMatch`, or template `Quiver`) and rebalances residual gauge nodes, or returns all `(slice_name, child_quiver)` pairs when `target` is `None`.
+Given a slice label or `SubtractionMatch` in `target`, `Quiver.subtract` subtracts the affine Kraft--Procesi template and rebalances residual gauge nodes (returning all `(slice_name, child_quiver)` pairs when `target` is omitted).
 
 ```python
 import mqtools as mq
@@ -1774,7 +1768,7 @@ Quiver.available_deformations(
 ) -> Any
 ```
 
-Identifies all admissible Higgs-branch-preserving (`check_hb=True`) scaled finite and affine Dynkin quiver deformations on `self` as a [`SubtractionMatchList`](deformations.md#mqtools.SubtractionMatchList).
+We find all Higgs-branch-preserving scaled finite and affine Dynkin deformations on the quiver with `Quiver.available_deformations`, returning a [`SubtractionMatchList`](deformations.md#mqtools.SubtractionMatchList).
 
 ```python
 import mqtools as mq
@@ -1820,7 +1814,7 @@ Quiver.deform(
 ) -> Any
 ```
 
-Applies a scaled Dynkin template deformation (`target="D4"`) or a multi-node Fayet--Iliopoulos (FI) flow (`fi_nodes={i: zeta_i}` satisfying $\sum_i N_i \zeta_i = 0$) preserving $\dim_{\mathbb{H}}\mathcal{M}_H(Q)$, or returns all `(algebra_name, multiplicity, deformed_quiver)` triples when both `target` and `fi_nodes` are `None`.
+Under either a scaled Dynkin template (`target`) or a multi-node Fayet--Iliopoulos assignment `fi_nodes={i: zeta_i}` subject to $\sum_i N_i \zeta_i = 0$, `Quiver.deform` flows to the IR magnetic quiver while preserving $\dim_{\mathbb{H}}\mathcal{M}_H(Q)$ (or enumerates all admissible deformations when both arguments are `None`).
 
 ```python
 import mqtools as mq
@@ -1851,7 +1845,7 @@ Quiver.available_quotients(
 ) -> Any
 ```
 
-Finds all admissible hyper-Kähler quotient quiver subtractions on `self`, using `UnitaryQuotientSubtraction` / `ClassicalQuotientSubtraction` on unitary quivers and `OrthosymplecticQuotientSubtraction` on orthosymplectic quivers.
+`Quiver.available_quotients` searches for admissible unitary or orthosymplectic hyperkähler quotient subtractions on the quiver.
 
 ```python
 import mqtools as mq
@@ -1884,7 +1878,7 @@ Quiver.quotient(
 ) -> Any
 ```
 
-Performs a single hyper-Kähler quotient quiver subtraction (when `templates` or `target` names a slice, index, `Quiver`, or `SubtractionMatch`), or returns all `(quotient_name, child_quiver)` pairs.
+When a quotient slice name or match index is passed through `templates` or `target`, `Quiver.quotient` executes the corresponding hyperkähler quotient quiver subtraction (returning all `(quotient_name, child_quiver)` pairs whenever no single target is chosen).
 
 ```python
 import mqtools as mq
@@ -1911,7 +1905,7 @@ Quiver.hasse_diagram(
 ) -> Any
 ```
 
-Creates (and builds when `build=True`) the Coulomb-branch symplectic leaf [`HasseDiagram`](diagrams.md#mqtools.HasseDiagram) of `self`. For $T[\mathrm{SU}(4)]$ (`"(1)-(2)-(3)-[4]"`), the nilpotent cone $\mathcal{N}(\mathfrak{sl}_4)$ decomposes into the $5$ partitions of $4$ linked by $4$ elementary transitions.
+`Quiver.hasse_diagram` builds the Coulomb-branch symplectic leaf [`HasseDiagram`](diagrams.md#mqtools.HasseDiagram). In the case of $T[\mathrm{SU}(4)]$, the nilpotent cone $\mathcal{N}(\mathfrak{sl}_4)$ stratifies into the $5$ partitions of $4$ connected by $4$ elementary transitions.
 
 ```python
 import mqtools as mq
@@ -1937,7 +1931,7 @@ Quiver.deformer_diagram(
 ) -> Any
 ```
 
-Creates (and builds when `build=True`) the directed mass and FI deformation graph [`DeformerDiagram`](diagrams.md#mqtools.DeformerDiagram) rooted at `self`.
+Starting from the UV theory, `Quiver.deformer_diagram` constructs (and populates whenever `build=True`) the directed mass and Fayet--Iliopoulos transition graph [`DeformerDiagram`](diagrams.md#mqtools.DeformerDiagram).
 
 ```python
 import mqtools as mq
@@ -1963,7 +1957,7 @@ Quiver.deformation_diagram(
 ) -> Any
 ```
 
-Shorthand for [`Quiver.deformer_diagram`](#mqtools.Quiver.deformer_diagram).
+`Quiver.deformation_diagram` is an alias for [`Quiver.deformer_diagram`](#mqtools.Quiver.deformer_diagram).
 
 ```python
 import mqtools as mq
@@ -2010,7 +2004,7 @@ Quiver.plot(
 ) -> Any
 ```
 
-Plots `self` with NetworkX and Matplotlib, drawing gauge vertices as circles (`gauge_shape="o"`) and flavor vertices as squares (`flavor_shape="s"`). One can label nodes by defining dimension (`"N"`), Cartan rank, algebra, vertex index, excess, or cluster, and customize `node_color` fills (`xcolor` / `dvipsnames` names, hex codes, or RGB/RGBA tuples) as a single color, a per-node sequence, or a dictionary keyed by node indices, rebalancing flags, algebras, or vertex roles. In non-interactive scripts, pass `show=False, return_fig=True` to obtain the `matplotlib.figure.Figure` object.
+We visualize the quiver in NetworkX and Matplotlib with `Quiver.plot`. Dynamical gauge vertices appear as circles, while background flavor vertices appear as squares. Depending on `label`, each node displays its defining dimension $N_v$ or Cartan rank $r_v$ (or its Lie algebra, vertex index, and local excess $e_v$). Custom `node_color` fills accept standard LaTeX color mixes or RGB values passed as a single global shade or through per-node sequences and index- or role-keyed dictionaries. Multi-node hyperedges are drawn through a central black hub joined to incident nodes by solid full-hypermultiplet or dashed half-hypermultiplet spokes, whereas non-simply-laced bonds carry a long-to-short root arrow. In non-interactive batch scripts, set `show=False` together with `return_fig=True`. That combination returns the active Matplotlib figure object without opening a display window.
 
 ```python
 import matplotlib.pyplot as plt
@@ -2041,7 +2035,7 @@ Figure 1
 Quiver.summary() -> str
 ```
 
-Formats a multi-line ASCII diagram together with the quaternionic Coulomb and Higgs dimensions, balance status, and per-node excesses.
+`Quiver.summary` formats an ASCII quiver diagram together with the quaternionic Coulomb and Higgs dimensions and the Gaiotto--Witten balance status.
 
 ```python
 import mqtools as mq
@@ -2073,7 +2067,7 @@ Quiver.to_tikz(
 ) -> str
 ```
 
-Exports `self` as a LaTeX `tikzpicture` block (`style` in `"hanany-witten"`, `"minimal"`, or `"colored"`), writing the output to `filename` when provided. Orthogonal, symplectic, and exceptional vertices default to red, blue, and light-green fills; custom `node_color` overrides accept a single color, a per-node sequence, or a dictionary keyed by vertex indices, rebalancing flags, algebras, or roles, writing `fill=<name>` on base `xcolor` mixes and scoped `\definecolor` lines inside `tikzpicture` for `dvipsnames`, hex codes, and RGB tuples.
+`Quiver.to_tikz` exports the quiver as a standalone LaTeX TikZ environment under Hanany--Witten or colored styling, writing the code to `filename` whenever a destination path is given. Orthogonal and symplectic vertices default to shaded fills. When custom colors are passed through `node_color` (as a uniform shade or an index-keyed mapping), standard LaTeX color mixes become inline fill options while hex or RGB specifications generate scoped color definitions inside the figure. Note that `show_excess=True` prints local excesses beside each gauge node.
 
 ```python
 import mqtools as mq
@@ -2103,7 +2097,7 @@ Quiver.to_latex(
 ) -> str
 ```
 
-Exports `self` either as a TikZ `tikzpicture` block (`tikz=True`, forwarding `**kwargs` to `to_tikz`) or as a compact inline LaTeX chain (`tikz=False`).
+Depending on `tikz`, `Quiver.to_latex` produces either a standalone TikZ figure (`tikz=True`, forwarding keyword options to `to_tikz`) or an inline mathematical chain (`tikz=False`).
 
 ```python
 import mqtools as mq
@@ -2125,7 +2119,7 @@ print(mq.Quiver("(1)-(2)-[3]").to_latex(tikz=False))
 Quiver.to_mathematica() -> str
 ```
 
-Formats the vertex labels, integer adjacency matrix, edge channels, hyperedges, and `free_hypers` count (plus `DiscreteTheta` when present) of `self` as a Wolfram Language `Association` string.
+`Quiver.to_mathematica` formats the vertex labels and adjacency data of the quiver as a Wolfram Language `Association` string.
 
 ```python
 import mqtools as mq
@@ -2147,7 +2141,7 @@ print(mq.Quiver("(1)-[2]").to_mathematica())
 Quiver.to_dict(compact: bool = False) -> dict[str, Any]
 ```
 
-Converts `self` into a JSON-compatible dictionary `{"nodes": [...], "edges": [...]}` (plus `"graph_type"`, `"free_hypers"`, and `"hs_kwargs"` when non-default). Setting `compact=True` encodes standard vertices as concise strings such as `"U(2)"` instead of full attribute dictionaries.
+`Quiver.to_dict` serializes the quiver into a JSON-compatible dictionary of `"nodes"` and `"edges"` (adding non-default singlet counts or Hilbert-series options when present). Passing `compact=True` writes standard vertices as concise group strings such as `"U(2)"`.
 
 ```python
 import mqtools as mq
@@ -2174,7 +2168,7 @@ Quiver.to_json(
 ) -> str
 ```
 
-Formats `self` as a JSON string when `path` is `None`, or writes the JSON representation to `path` and returns `str(path)`.
+When `path` is omitted, `Quiver.to_json` returns a formatted JSON string; otherwise it writes the JSON payload to `path` and returns the filename string.
 
 ```python
 import mqtools as mq
@@ -2203,7 +2197,7 @@ Quiver.to_pickle(
 ) -> Any
 ```
 
-Writes `self` to a binary `.pkl` (or gzip-compressed `.pkl.gz` when `compress=True`) file at `path` and returns the resolved `pathlib.Path`.
+We serialize the quiver into a binary or gzipped pickle file (`compress=True`) with `Quiver.to_pickle`.
 
 ```python
 import mqtools as mq
@@ -2231,7 +2225,7 @@ Quiver.save(
 ) -> Any
 ```
 
-Saves `self` to disk in `.mqdb` (compressed binary archive), `.json`, or `.pkl` format inferred from `path` (or overridden by `format`), returning the output `pathlib.Path`.
+For persistent disk storage, `Quiver.save` writes the quiver together with its stored Hilbert-series options into a compressed `.mqdb` archive or a JSON or pickle file inferred from `path`. It returns the resolved output path.
 
 ```python
 import mqtools as mq

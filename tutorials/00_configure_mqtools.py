@@ -5,18 +5,18 @@
 #
 # Magnetic quivers describe the Coulomb and Higgs branches of supersymmetric
 # gauge theories in dimensions $3 \le d \le 6$ as symplectic singularities
-# graded by global and topological symmetries. In this tutorial, we set up the
-# local Python environment for `mqtools` and inspect its console, LaTeX, and
-# Jupyter display formats. Every tutorial in `tutorials/` is provided both as a
-# percent-delimited Python script (`# %%`) for terminal execution and as an
-# executed Jupyter notebook (`.ipynb`) containing HTML summary tables, inline
-# quiver plots, and MathJax power series.
+# graded by flavor and topological symmetries. We begin here with the local
+# package configuration. Each file in `tutorials/` is provided both as a
+# percent-delimited Python script for terminal runs and as an executed Jupyter
+# notebook that displays HTML summary tables and Matplotlib quiver plots
+# together with MathJax power series. Since terminal scripts and interactive
+# notebooks share the same top-level namespace, calculations developed in a
+# shell carry over without modification to JupyterLab.
 #
 # ## 1. Installing `mqtools` and Registering the Jupyter Kernel
 #
-# All package and development dependencies of `mqtools` are listed in
-# `pyproject.toml`, and one can install them using either
-# [`uv`](https://docs.astral.sh/uv/) or standard `venv` and `pip` commands:
+# All required and development dependencies declared in `pyproject.toml` can
+# be set up with [`uv`](https://docs.astral.sh/uv/) or standard `venv` tools:
 #
 # 1. **Create and synchronize `.venv/` (`uv` or `venv` + `pip`):**
 #    ```bash
@@ -34,16 +34,16 @@
 #        --name mqtools --display-name "Python 3 (mqtools)"
 #    ```
 #    Every `.ipynb` file in `tutorials/` records `"Python 3 (mqtools)"` in its
-#    kernel metadata so that JupyterLab, Jupyter Notebook, VS Code, Cursor,
-#    Antigravity, and PyCharm select `.venv` when opening the notebook.
+#    kernel metadata so that JupyterLab and editor-integrated notebooks select
+#    `.venv` by default.
 # 3. **Launch JupyterLab or run a `.py` tutorial from the terminal:**
 #    ```bash
 #    uv run --with jupyterlab jupyter lab
 #    uv run python tutorials/00_configure_mqtools.py
 #    ```
 #
-# Let us first check the active Python interpreter, package version, and
-# declared dependency groups with `importlib.util` and `importlib.metadata`.
+# Let us first check the active interpreter and declared dependency groups
+# with `importlib.metadata`.
 
 # %%
 import importlib.metadata
@@ -81,19 +81,19 @@ print(f"Dev extra dependencies  : {', '.join(dev_reqs)}")
 # %% [markdown]
 # ## 2. Top-Level Namespace and Main Entry Points
 #
-# All 240 public symbols in `mqtools` (51 classes, 185 functions, and 4
-# constants) are re-exported in `mq.__all__`. One can therefore construct
-# quivers, compute Hilbert series, and draw diagrams without importing internal
-# submodules or external packages. In particular, a typical moduli-space
-# calculation proceeds through four stages as follows:
+# The package re-exports all 240 public objects in `mq.__all__`, comprising 51
+# classes together with 185 functions and 4 constants. Internal submodule
+# imports are therefore unnecessary in user scripts. A typical moduli-space
+# calculation moves from quiver definitions to chiral-ring invariants and Hasse
+# diagrams through four connected stages,
 # $$
 # \texttt{Quiver / Catalog} \;\longrightarrow\;
 # \texttt{SeriesResult (CB / HB)} \;\longrightarrow\;
 # \texttt{PL / HWG / Characters} \;\longrightarrow\;
 # \texttt{HasseDiagram / Export} \,, \tag{1}
 # $$
-# Here, each routine is available either from the `mq` namespace (`mq.Quiver`,
-# `mq.hilbert_series`) or by direct import (`from mqtools import Quiver`).
+# where every routine can be accessed either on the `mq` module (such as
+# `mq.Quiver`) or by named import from `mqtools`.
 
 # %%
 exported_modules = [
@@ -143,22 +143,26 @@ for category, names in role_samples.items():
 # %% [markdown]
 # ## 3. Positive Grading and Fugacity Symbols Without Importing SymPy
 #
-# Refined Hilbert series, Weyl characters, and Highest Weight Generating (HWG)
-# functions depend on a grading variable $t$ and torus fugacities
-# $\vec{z} = (z_1, \dots, z_r)$. When a Weyl weight map or center-of-mass
-# $\mathfrak{u}(1)$ gauge fixing $z_{u_0} = \prod_{v \neq u_0} z_v^{-N_v /
-# N_{u_0}}$ introduces rational exponents $p / q \in \mathbb{Q}$, fractional
-# powers satisfy
+# Refined Hilbert series and Highest Weight Generating (HWG) functions depend
+# on a grading variable $t$ and torus fugacities $\vec{z} = (z_1, \dots, z_r)$.
+# When a Weyl weight map or center-of-mass $\mathfrak{u}(1)$ gauge fixing
+# $z_{u_0} = \prod_{v \neq u_0} z_v^{-N_v / N_{u_0}}$ introduces rational
+# exponents $p / q \in \mathbb{Q}$, fractional powers obey
 # $$
 # \bigl(z_1^{a_1} z_2^{a_2}\bigr)^{1/q}
 # = z_1^{a_1 / q} z_2^{a_2 / q} \,,
 # \qquad z_1, z_2 \in \mathbb{R}_{>0} \,, \tag{2}
 # $$
-# over the positive reals. Unconstrained complex symbols in SymPy do not
-# simplify this identity and hash to distinct keys from
-# `Symbol("z1", positive=True)`. To avoid symbol mismatches, `symbols(...)` and
-# its alias `var(...)` set `positive=True` by default while allowing slice
-# notation (`"z0:3"`) and custom assumptions such as `integer=True`.
+# over the positive real axis. Unconstrained complex symbols in SymPy do not
+# apply identity (2). Because general complex variables carry no positivity
+# flag, they also hash to distinct dictionary keys from positive fugacities
+# during series substitution. We therefore construct grading variables with
+# `symbols(...)` or its alias `var(...)`, both of which attach `positive=True`
+# by default. Tuple slices such as `"z0:3"` and string inputs to `pe` follow
+# the same convention.
+#
+# Passing keyword flags such as `integer=True` overrides that positivity
+# assumption whenever discrete magnetic fluxes are needed.
 
 # %%
 t = symbols("t")
@@ -181,14 +185,13 @@ pe_from_str  # noqa: B018
 # %% [markdown]
 # ## 4. Fugacity Substitution on Self-Mirror $T[\mathrm{SU}(3)]$
 #
-# Since `mqtools` defines internal topological fugacities $z_0, z_1, \dots$ and
-# flavor fugacities with `positive=True`, variables created with
-# `symbols("z0:2")` carry the same SymPy assumptions as refined `SeriesResult`
-# objects. Let us consider the self-mirror tail $T[\mathrm{SU}(3)] =
-# \mathfrak{u}(1) - \mathfrak{u}(2) - [\mathrm{SU}(3)]$. Substituting
-# `{z0: 1, z1: 1}` or passing `z0=1, z1=1` into its refined Coulomb branch
-# Hilbert series gives back the unrefined coefficient $8 = \dim
-# \mathfrak{su}(3)$ at order $t^1$.
+# Let us test fugacity specialization on the self-mirror tail
+# $T[\mathrm{SU}(3)] = \mathfrak{u}(1) - \mathfrak{u}(2) - [\mathrm{SU}(3)]$.
+# Since internal topological variables $z_0, z_1$ carry the same positivity
+# flags as `symbols("z0:2")`, passing either a symbol dictionary or keyword
+# arguments to `hs.subs(...)` matches every refined variable without key
+# collisions. Setting $z_0 = z_1 = 1$ at order $t^1$ recovers the unrefined
+# adjoint coefficient $8 = \dim \mathfrak{su}(3)$.
 
 # %%
 q_tsu3 = Quiver("1 - 2 - [3]")
@@ -206,15 +209,16 @@ hs_tsu3_ref  # noqa: B018
 # %% [markdown]
 # ## 5. Node and Quiver Console Summaries and HTML Tables
 #
-# Both `QuiverNode` and `Quiver` provide plain-text strings for terminal output
-# together with formatted representations for notebooks and figures:
-# - **`QuiverNode`**: `str(nd)` returns compact labels such as `"SO(5)"`,
-#   `repr(nd)` shows the constructor arguments, and `nd.latex` returns the
-#   LaTeX string `"\mathrm{SO}(5)"` used in plots and TikZ code.
-# - **`Quiver`**: `repr(q)` prints a one-line summary, `str(q)` and
-#   `q.summary()` produce ASCII topology and Gaiotto--Witten balance tables,
-#   `q.plot(...)` draws a Matplotlib quiver diagram, and placing `q` on the
-#   last line of a notebook cell renders `Quiver._repr_html_()`.
+# We next inspect terminal and notebook formatting on quivers. For an
+# individual vertex, `str(nd)` prints a short group label whereas `nd.latex`
+# produces the mathematical string (such as `"\mathrm{SO}(5)"`) inserted into
+# plots and TikZ figures. Note that the standard Python representation instead
+# records the constructor arguments. Whole quivers admit two complementary
+# views in interactive work. In the terminal, `q.summary()` formats an ASCII
+# table of vertex ranks together with Gaiotto--Witten node excesses and balance
+# classes. Figure layouts are drawn on the same quiver instance through
+# `q.plot(...)`. When a quiver expression stands on the final line of a
+# notebook cell, Jupyter displays its HTML summary table below the cell.
 
 # %%
 nd_so5 = QuiverNode("SO(5)")
@@ -228,18 +232,18 @@ q_tsu3  # noqa: B018
 # %% [markdown]
 # ## 6. Ascending-Degree Power Series Formatting and Export
 #
-# SymPy prints multivariate polynomials in descending degree order by default,
-# placing high-order truncation terms ahead of low-lying chiral-ring
-# generators. By contrast, `SeriesResult` formats terminal output, LaTeX and
-# Mathematica exports, and Jupyter MathJax display in ascending powers of $t$,
+# SymPy orders multivariate polynomials by descending degree in standard
+# printouts. By contrast, `SeriesResult` formats terminal strings and
+# `to_latex` or `to_mathematica` exports in ascending powers of $t$ so that
+# low-lying chiral-ring generators appear ahead of higher-order terms,
 # $$
 # \mathrm{HS}_{\mathcal{C}}\bigl(T[\mathrm{SU}(3)]; t\bigr)
 # = 1 + 8t + 35t^2 + 111t^3 + O(t^4) \,, \qquad
 # \mathrm{PL}\bigl[\mathrm{HS}_{\mathcal{C}}(t)\bigr]
 # = 8t - t^2 - t^3 + O(t^4) \,, \tag{3}
 # $$
-# where $+8t$ counts the $\mathfrak{su}(3)$ moment-map generators and
-# $-t^2 - t^3$ encodes the quadratic and cubic Casimir relations.
+# where $+8t$ counts the $\mathfrak{su}(3)$ moment-map operators and
+# $-t^2 - t^3$ records the quadratic and cubic Casimir relations.
 
 # %%
 hs_tsu3 = q_tsu3.coulomb_hs(order=3, refined=False)
@@ -254,11 +258,11 @@ hs_tsu3  # noqa: B018
 # %% [markdown]
 # ## 7. Lie Algebra Weights, Characters, and Clebsch--Gordan Sums
 #
-# We now turn to the Lie-algebraic classes `RootSpace`, `HighestWeight`,
-# `Representation`, and `RepSum`, which combine Slansky dimension labels and
-# Bourbaki Dynkin coordinates in terminal output with MathJax and HTML tables
-# in Jupyter. For $\mathfrak{su}(3)$, decomposing the product of the
-# fundamental and antifundamental representations by Klimyk's formula gives
+# We now turn to Lie-algebraic weights and Weyl characters. Objects returned
+# by `resolve_representation` and `decompose_product` pair Slansky dimension
+# labels with Bourbaki Dynkin coordinates in terminal and HTML views. For
+# $\mathfrak{su}(3)$, decomposing the tensor product of the fundamental and
+# antifundamental representations by Klimyk's formula gives
 # $$
 # \mathbf{3} \otimes \overline{\mathbf{3}} = \mathbf{8} \oplus \mathbf{1} \,,
 # \qquad [1, 0] \otimes [0, 1] = [1, 1] \oplus [0, 0] \,, \tag{4}
@@ -282,11 +286,10 @@ prod_3_3bar  # noqa: B018
 # ## 8. Nilpotent Orbit Tables
 #
 # For any classical or exceptional Lie algebra, `nilpotent_orbits("SU(3)")`
-# returns a `NilpotentOrbitList` ordered by complex dimension
-# $\dim_{\mathbb{C}} \mathcal{O}_\lambda$. Each entry records the Bala--Carter
-# label, Jordan partition $\lambda \vdash 3$, weighted Dynkin diagram, and
-# reductive centralizer $\mathfrak{f}_{\text{cent}}$ for terminal and notebook
-# display.
+# builds a `NilpotentOrbitList` sorted by complex dimension
+# $\dim_{\mathbb{C}} \mathcal{O}_\lambda$, recording each Bala--Carter label
+# and Jordan partition $\lambda \vdash 3$. Weighted Dynkin diagrams and
+# reductive centralizers appear in every row.
 
 # %%
 orbits_su3 = mq.nilpotent_orbits("SU(3)")
@@ -298,17 +301,23 @@ orbits_su3  # noqa: B018
 # %% [markdown]
 # ## 9. Physical Consistency Checks and `MqtoolsWarning`
 #
-# When a quiver lies outside the standard balanced or Lagrangian regime,
-# `mqtools` issues an `mq.MqtoolsWarning` (a subclass of `UserWarning`) through
-# Python's `warnings` module instead of printing to `stdout`. At the same time,
-# each routine returns a well-defined value (`None` when a Higgs branch
-# invariant is undefined, or a `SeriesResult` on an underbalanced Coulomb
-# branch):
-# - Non-Lagrangian non-simply-laced quivers such as $F_4^{(1)}$ return `None`
-#   from `dim_hb` and `higgs_hs`.
-# - Underbalanced orthosymplectic quivers such as $\mathrm{SO}(3) -
-#   \mathrm{USp}(2)$ ($n_H - n_V = -3 < 0$) return `None` on the Higgs branch
-#   and issue a balance warning in `coulomb_hs` unless `warn=False` is set.
+# Quivers lying outside the balanced or Lagrangian regime trigger an
+# `MqtoolsWarning` (derived from `UserWarning`) through Python's warning filter
+# rather than printing raw text to standard output. Every routine nevertheless
+# returns a well-defined Python object on exit. On non-Lagrangian
+# non-simply-laced graphs such as $F_4^{(1)}$, Higgs-branch functions like
+# `dim_hb` cannot apply naive hypermultiplet counting and therefore return
+# `None` to the caller. Underbalanced orthosymplectic chains with
+# $n_H - n_V < 0$ likewise give `None` on the Higgs branch. Notice that the
+# Coulomb branch behaves differently in this underbalanced case. For
+# $\mathrm{SO}(3) - \mathrm{USp}(2)$ ($n_H - n_V = -3 < 0$), in particular, the
+# monopole formula still computes a truncated power series despite the negative
+# node excess. Here, standard context managers capture each warning record
+# without interrupting script execution. Note that the captured message always
+# names the underbalanced vertex or non-simply-laced bond.
+#
+# Passing `warn=False` to a function call suppresses these physical notices
+# when scanning deliberate edge cases.
 
 # %%
 q_f4_aff = mq.affine_dynkin_quiver("F4")
@@ -333,12 +342,11 @@ hs_bad_cb  # noqa: B018
 # %% [markdown]
 # ## 10. Scoped and Session-Wide Warning Controls for Batch Scans
 #
-# Property accessors such as `q.dim_hb` and `q.higgs_dim` take no keyword
-# arguments and therefore cannot accept `warn=False`. In batch scans, one can
-# silence `MqtoolsWarning` notices with `mute_warnings()`, with
-# `set_warnings(False)` inside a `try ... finally` block, or with
-# `warnings.filterwarnings`. These controls leave `UserWarning`s from external
-# packages untouched and record undefined Higgs-branch entries as JSON `null`.
+# Properties such as `q.dim_hb` take no arguments and cannot receive
+# `warn=False`. During database scans, one can mute `MqtoolsWarning` notices
+# inside a `with mq.mute_warnings():` block (or toggle `set_warnings(False)`
+# for the session) without hiding unrelated warnings from external packages.
+# Undefined Higgs invariants then serialize as null entries in JSON.
 
 # %%
 with mq.mute_warnings():

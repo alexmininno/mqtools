@@ -1,12 +1,12 @@
 # 06. Gauging, Haar Measures & Weyl Integration
 
-In this guide, we show how gauging a continuous or discrete symmetry projects a refined Hilbert series onto its gauge-invariant subsector or onto a chosen representation component. Working on [`Quiver`](../reference/quiver.md#mqtools.Quiver) and [`SeriesResult`](../reference/series_result.md#mqtools.SeriesResult) objects, `mqtools` performs continuous Molien--Weyl contour integration for all classical and exceptional Lie groups. It also computes discrete Molien averages over finite subgroups of $\mathrm{SU}(2)$ and permutation groups.
+In this guide, we show how gauging a continuous or discrete symmetry projects a refined Hilbert series onto its gauge-invariant subring or isolates a chosen irreducible representation sector by character orthogonality. Let us summarize both integration methods implemented in `mqtools`. On [`Quiver`](../reference/quiver.md#mqtools.Quiver) and [`SeriesResult`](../reference/series_result.md#mqtools.SeriesResult) objects, the package computes continuous Molien--Weyl contour integrals for all classical and exceptional Lie groups by extracting constant terms against reduced positive-root Haar measures over the maximal torus. We also compute discrete Molien averages over finite subgroups of $\mathrm{SU}(2)$ and permutation groups.
 
 ---
 
 ## 1. Reduced Weyl Haar Measures
 
-For a compact reductive Lie group $G$ of rank $r$, the Weyl integration formula reduces integration over $G$ to a multi-contour integral over its maximal torus $T = \mathrm{U}(1)^r$. Using the Weyl invariance of class functions, `mqtools` computes the integral with the reduced positive-root Haar measure
+The Weyl integration formula reduces integration of any class function $f(z)$ over a compact reductive Lie group $G$ of rank $r$ to a multi-variable constant-term extraction over its maximal torus $T = \mathrm{U}(1)^r$ weighted by the reduced positive-root Haar factor
 
 $$
 \oint_{T} \prod_{i=1}^{r} \frac{\mathrm{d}z_i}{2\pi \mathrm{i} z_i} \, \Delta_+(z)\, f(z) = \mathrm{CT}_{\mathbf{z}}\!\Big[ \Delta_+(z)\, f(z) \Big] \, , \qquad \Delta_+(z) = \prod_{\alpha \in \Phi^+(G)} \left(1 - z^{\alpha}\right) \, , \tag{1}
@@ -16,7 +16,7 @@ where $\mathrm{CT}_{\mathbf{z}}[\,\cdot\,]$ extracts the constant term $z_1^0 \c
 
 ### 1.1 Classical Unitary, Symplectic & Orthogonal Haar Measures
 
-[`haar_measure`](../reference/hilbert_series.md#mqtools.haar_measure) returns the pair `(measure_series, variables_list)` in fundamental-weight (Dynkin) coordinates for abelian, special unitary, symplectic, and orthogonal gauge groups. For $\mathrm{U}(1)$ we have $\Delta_+(z) = 1$, whereas on non-abelian groups $\Delta_+(z)$ factorizes over the $\lvert\Phi^+(G)\rvert$ positive roots.
+[`haar_measure`](../reference/hilbert_series.md#mqtools.haar_measure) returns `(measure_series, variables_list)` in fundamental-weight coordinates. For $\mathrm{U}(1)$ it gives $\Delta_+(z) = 1$, whereas non-abelian groups factorize over $\Phi^+(G)$.
 
 ```python
 import mqtools as mq
@@ -36,7 +36,7 @@ SO(4)  | fugacities = [z_1, z_2] | Delta_+(z) = (1 - z_1**2)*(1 - z_2**2)
 
 ### 1.2 Exceptional Haar Measures & Slansky Root Conventions
 
-For the exceptional Lie groups ($G_2$, $F_4$, $E_6$, $E_7$, and $E_8$), [`haar_measure`](../reference/hilbert_series.md#mqtools.haar_measure) constructs the positive-root factor in `(1)` using Bourbaki root numbering by default. Setting `slansky=True` permutes the Cartan fugacities into the Slansky convention, which swaps the short and long simple roots of $G_2$.
+By default, [`haar_measure`](../reference/hilbert_series.md#mqtools.haar_measure) orders simple roots according to the Bourbaki numbering. On the five exceptional Lie groups ($G_2$ through $E_8$, together with $F_4$), that root ordering fixes the integer exponents of the Cartan fugacities $z_1, \dots, z_r$ inside every positive-root binomial factor $1 - z^\alpha$. We switch to particle-physics conventions, when comparing with standard GUT tables, by setting `slansky=True` instead. This permutes the Dynkin nodes into the Slansky convention (swapping the short and long simple roots of $G_2$) while keeping the vanishing identity $\Delta_+(1) = 0$ unchanged at unit fugacity.
 
 ```python
 import mqtools as mq
@@ -64,17 +64,17 @@ F4 rank & roots: 4 Cartan vars, Delta_+(1) = 0
 
 ## 2. Highest-Weight Lookups, Bifundamental Characters & Schur Orthogonality
 
-Matter and vector-multiplet integrands are built from [`get_dynkin`](../reference/hilbert_series.md#mqtools.get_dynkin), [`irrep_character`](../reference/lie_algebras.md#mqtools.irrep_character), and [`higgs_bifundamental_character`](../reference/hilbert_series.md#mqtools.higgs_bifundamental_character), and then integrated over $G$ using [`integrate_series`](../reference/hilbert_series.md#mqtools.integrate_series).
+We build matter and vector-multiplet integrands from [`get_dynkin`](../reference/hilbert_series.md#mqtools.get_dynkin) together with [`irrep_character`](../reference/lie_algebras.md#mqtools.irrep_character) or [`higgs_bifundamental_character`](../reference/hilbert_series.md#mqtools.higgs_bifundamental_character) before projecting the resulting Laurent series onto gauge singlets with [`integrate_series`](../reference/hilbert_series.md#mqtools.integrate_series).
 
 ### 2.1 Highest-Weight Lookups & Schur Character Orthogonality
 
-Let us recall that irreducible characters of a compact Lie group $G$ satisfy the Schur orthogonality relation
+Irreducible characters of a compact Lie group $G$ are orthonormal with respect to (1) and satisfy the Schur relation
 
 $$
 \langle \chi_\lambda, \overline{\chi_\mu} \rangle_G = \oint_T \prod_{i=1}^{r} \frac{\mathrm{d}y_i}{2\pi \mathrm{i} y_i} \, \Delta_+(y)\, \chi_\lambda(y)\, \chi_{\bar{\mu}}(y) = \delta_{\lambda\mu} \, , \tag{2}
 $$
 
-which we can verify with [`get_dynkin`](../reference/hilbert_series.md#mqtools.get_dynkin) and [`integrate_series`](../reference/hilbert_series.md#mqtools.integrate_series) on the $\mathbf{3} = [1, 0]$, $\overline{\mathbf{3}} = [0, 1]$, and $\mathbf{8} = [1, 1]$ representations of $\mathrm{SU}(3)$.
+which we verify below with [`get_dynkin`](../reference/hilbert_series.md#mqtools.get_dynkin) and [`integrate_series`](../reference/hilbert_series.md#mqtools.integrate_series) on the fundamental pair ($\mathbf{3} = [1, 0]$, $\overline{\mathbf{3}} = [0, 1]$) and the adjoint representation $\mathbf{8} = [1, 1]$ of $\mathrm{SU}(3)$.
 
 ```python
 import mqtools as mq
@@ -110,7 +110,7 @@ SU(3) Dynkin labels (fund, anti, adj): [1, 0] [0, 1] [1, 1]
 
 ### 2.2 Hypermultiplet Bifundamental Characters
 
-[`higgs_bifundamental_character`](../reference/hilbert_series.md#mqtools.higgs_bifundamental_character) computes the full hypermultiplet character $(Q, \tilde{Q}) \in (R_U \otimes \bar{R}_V) \oplus (\bar{R}_U \otimes R_V)$, supporting both the four-argument shorthand `(u_alg, v_alg, u_fugs, v_fugs)` and explicit highest-weight labels. Setting all fugacities to $1$ gives $2 \dim R_U \dim R_V = 12$ half-hypermultiplets in the case of $\mathrm{SU}(2) \times \mathrm{SU}(3)$.
+[`higgs_bifundamental_character`](../reference/hilbert_series.md#mqtools.higgs_bifundamental_character) computes the full hypermultiplet character $(Q, \tilde{Q}) \in (R_U \otimes \bar{R}_V) \oplus (\bar{R}_U \otimes R_V)$, accepting either the four-argument shorthand `(u_alg, v_alg, u_fugs, v_fugs)` for fundamentals or explicit Dynkin weights. At $z = x = 1$, $\mathrm{SU}(2) \times \mathrm{SU}(3)$ gives $2 \dim R_U \dim R_V = 12$ half-hypermultiplets.
 
 ```python
 import mqtools as mq
@@ -134,7 +134,7 @@ Shorthand == explicit:   True
 
 ## 3. Manual Assembly of the Higgs Branch Molien--Weyl Integral
 
-In a $3\mathrm{d}\ \mathcal{N}=4$ gauge theory with gauge group $G$, hypermultiplet representation $\mathcal{R}_H$, and complexified moment-map ($F$-term) relations valued in $\mathfrak{g}_{\mathbb{C}}$, the Higgs branch Hilbert series in half-hypermultiplet grading (`double_charge=True`) takes the form
+In a $3\mathrm{d}\ \mathcal{N}=4$ gauge theory with gauge group $G$ and hypermultiplet representation $\mathcal{R}_H$, imposing the $\mathfrak{g}_{\mathbb{C}}$-valued complex moment-map ($F$-term) relations in half-hypermultiplet units (`double_charge=True`) gives the Higgs-branch Hilbert series
 
 $$
 \mathrm{HS}_{\mathcal{H}}(t, \mathbf{x}) = \oint_{T_G} \mathrm{d}\mu_G(\mathbf{z}) \, \mathrm{PE}\!\Big[\chi_{\mathcal{R}_H}(\mathbf{z}, \mathbf{x})\, t - \chi_{\mathrm{adj}(G)}(\mathbf{z})\, t^2\Big] \, . \tag{3}
@@ -142,7 +142,7 @@ $$
 
 ### 3.1 Unrefined Molien--Weyl Integration with F-Term Subtraction
 
-When `vector_power=None`, [`SeriesResult.integrate`](../reference/series_result.md#mqtools.SeriesResult) with `vector_factor=True` reads the $F$-term exponent from `series.double_charge` ($1$ when `False`, $2$ when `True`). Since `chi_hyp.pe(order=6)` creates a standalone series with half-hypermultiplets at order $t^1$, we set `vector_power=2` to include the $F$-term factor $\mathrm{PE}[-\chi_{\mathrm{adj}(G)}(\mathbf{z})\, t^2]$. On $\mathrm{SU}(2) - [4]$, whose Higgs branch is $\overline{\mathcal{O}}_{\text{min}}(\mathfrak{so}_8)$, this reproduces `Quiver.higgs_hs`.
+[`SeriesResult.integrate`](../reference/series_result.md#mqtools.SeriesResult) multiplies the integrand by the complex moment-map numerator $\mathrm{PE}[-\chi_{\mathrm{adj}(G)}(\mathbf{z})\, t^p]$ whenever `vector_factor=True` is passed. Here, the exponent $p$ depends on the R-charge normalization. If the power is omitted, the integrator reads $p$ from the `double_charge` flag on the input series, choosing $p = 1$ in full-hypermultiplet units and $p = 2$ in half-hypermultiplet units. Standalone plethystic exponentials default to unit R-charge scaling. We therefore pass `vector_power=2` whenever we integrate a manually constructed half-hypermultiplet expansion whose generators sit at order $t^1$, ensuring that the $\mathfrak{g}_{\mathbb{C}}$-valued $F$-term constraints enter (3) at degree $t^2$. Let us check this subtraction on $\mathrm{SU}(2)$ SQCD with four flavors. The contour integral reproduces `Quiver.higgs_hs` for the minimal nilpotent orbit closure $\overline{\mathcal{O}}_{\text{min}}(\mathfrak{so}_8)$ at every order up to $t^6$. Notice that the $\mathbf{28}$ of $\mathfrak{so}_8$ appears at $t^2$.
 
 ```python
 import mqtools as mq
@@ -166,7 +166,7 @@ Exact agreement:       True
 
 ### 3.2 Flavor-Refined Molien--Weyl Integration
 
-Keeping the flavor torus variables $\mathbf{x}$ active in `higgs_bifundamental_character` preserves the flavor characters in `(3)`. For $3\mathrm{d}\ \mathcal{N}=4$ $\mathrm{U}(1) - [3]$, whose Higgs branch is $\overline{\mathcal{O}}_{\text{min}}(\mathfrak{sl}_3)$, integrating over $z_1 \in \mathrm{U}(1)$ gives the eight-dimensional adjoint character of $\mathfrak{su}(3)$ at $\mathcal{O}(t^2)$ and $\dim \mathrm{Sym}^2_{\text{irr}}(\mathbf{8}) = 27$ at $\mathcal{O}(t^4)$.
+Symbolic flavor fugacities $\mathbf{x}$ preserve global characters in (3). Integrating $\mathrm{U}(1) - [3]$ then gives $\mathbf{8}$ at $t^2$ and $27$ at $t^4$.
 
 ```python
 import mqtools as mq
@@ -194,7 +194,7 @@ Unrefined U(1)-[3] Higgs HS:   1 + 8*t**2 + 27*t**4
 
 ### 4.1 Coulomb Branch Unframing (`Quiver.unframe`)
 
-On the Coulomb branch, `q.unframe(decouple_node=node_id)` on [`Quiver`](../reference/quiver.md#mqtools.Quiver) turns a flavor node $[N]$ into a unitary gauge node $\mathfrak{u}(N)$, promoting background mass parameters to dynamical magnetic fluxes. Applying this operation to `[1]-2-[3]` produces $T[\mathrm{SU}(3)] = (1)-(2)-[3]$, which has eight generators at spin $1$.
+`q.unframe(decouple_node=node_id)` on [`Quiver`](../reference/quiver.md#mqtools.Quiver) converts a flavor node $[N]$ into a dynamical $\mathfrak{u}(N)$ gauge node, promoting background mass parameters to summed GNO magnetic fluxes. Let us check this operation on the framed linear quiver `[1]-2-[3]`. Unframing node $0$ produces the balanced quiver $T[\mathrm{SU}(3)] = (1)-(2)-[3]$, whose Coulomb branch carries eight $\mathfrak{su}(3)$ symmetry generators at order $t^1$.
 
 ```python
 import mqtools as mq
@@ -215,7 +215,7 @@ Unframed 1-2-[3] Coulomb HS:  1 + 8*t + 35*t**2 + 111*t**3
 
 ### 4.2 Higgs Branch Flavor Gauging with `SeriesResult.integrate`
 
-On the Higgs branch, we can gauge a flavor node $[N]$ into a dynamical $\mathrm{U}(N)$ or $\mathrm{SU}(N)$ group by applying `hs.integrate(..., vector_factor=True)` to the refined [`SeriesResult`](../reference/series_result.md#mqtools.SeriesResult) over the node index or its non-abelian fugacities.
+We gauge a flavor node $[N]$ on the Higgs branch into a dynamical $\mathrm{U}(N)$ or $\mathrm{SU}(N)$ gauge group by integrating the refined [`SeriesResult`](../reference/series_result.md#mqtools.SeriesResult) with `vector_factor=True` over that node index or over its non-abelian Cartan variables.
 
 ```python
 import mqtools as mq
@@ -248,7 +248,7 @@ Integrated SU(2) == q_su2.higgs_hs(): True
 
 ## 5. Discrete Gauging & McKay ADE Kleinian Singularities $\mathbb{C}^2/\Gamma$
 
-Given a finite group $\Gamma$ acting on a polynomial ring through matrices $\{g(\gamma)\}_{\gamma \in \Gamma}$, Molien's formula gives the $\rho$-isotypic Hilbert series by averaging over the conjugacy classes $C \subset \Gamma$,
+Molien's formula projects the Hilbert series of a polynomial ring carrying a finite matrix group action $\{g(\gamma)\}_{\gamma \in \Gamma}$ onto its $\rho$-isotypic component by averaging over conjugacy classes,
 
 $$
 \mathrm{HS}^{\Gamma}_{\rho}(t) = \frac{1}{\lvert \Gamma \rvert} \sum_{C \subset \Gamma} \lvert C \rvert\, \overline{\chi_{\rho}(C)}\, \mathrm{HS}\big(g(C)\cdot \mathbf{z};\, t\big) \, . \tag{4}
@@ -264,11 +264,11 @@ $$
 | `"BO"` | Binary octahedral $2O$ | $48$ | $E_7$ |
 | `"BI"` | Binary icosahedral $2I$ | $120$ | $E_8$ |
 
-For non-abelian binary polyhedral groups ($\mathrm{BD}_n$, $\mathrm{BT}$, $\mathrm{BO}$, and $\mathrm{BI}$) acting on a single $\mathrm{SU}(2)$ fugacity $z_1$, setting `representation="fundamental"` identifies $z_1 = \lambda_1$, so that $z_1 + z_1^{-1} = \lambda_1 + \lambda_2$ computes $\operatorname{tr}_{\mathbf{2}}(g)$. Conversely, `representation="torus"` sets $z_1 = \lambda_1 / \lambda_2 = \lambda_1^2$ for center-invariant adjoint characters such as $z_1 + 1 + z_1^{-1}$, factoring through $\Gamma / \{\pm I\} \subset \mathrm{SO}(3)$. For abelian `"Zn"` and `"Z2 x Z2"` groups, `representation` has no effect since $z_1$ already maps to the cyclic eigenvalue $\omega^k$.
+Single-fugacity $\mathrm{SU}(2)$ characters admit two distinct eigenvalue conventions in `mqtools`. For the non-abelian binary polyhedral groups ($\mathrm{BD}_n$ through $\mathrm{BI}$ in the table above), passing `representation="fundamental"` identifies $z_1 = \lambda_1$ so that the doublet sum $z_1 + z_1^{-1} = \lambda_1 + \lambda_2$ reproduces the fundamental trace $\operatorname{tr}_{\mathbf{2}}(g)$. Center-invariant adjoint characters, on the other hand, require the torus mapping. In particular, setting `representation="torus"` maps $z_1 = \lambda_1 / \lambda_2 = \lambda_1^2$ on triplet polynomials such as $z_1 + 1 + z_1^{-1}$, factoring the group action through the projective quotient $\Gamma / \{\pm I\} \subset \mathrm{SO}(3)$. Abelian cyclic subgroups do not distinguish between these two modes. Since $z_1$ already represents the primitive cyclic root of unity $\omega^k$, both options give identical Molien sums for `"Zn"` and `"Z2 x Z2"`. Note that two-fugacity polynomial rings always take two-dimensional fundamental matrix eigenvalues.
 
 ### 5.1 Cyclic & Binary Dihedral Quotients ($A_{n-1}$ and $D_{n+2}$)
 
-Let us average $\mathbb{C}^2$ over $\mathbb{Z}_3$ on $z_1 + z_1^{-1}$ and over $\mathrm{BD}_2 = Q_8$ with `representation="fundamental"`. We obtain the Kleinian complete intersections $A_2$ ($uv = w^3$, with generators at $t^2, t^3, t^3$ and relation at $t^6$) and $D_4$ ($x^2 + y^2 z + z^3 = 0$, with generators at $t^4, t^4, t^6$ and relation at $t^{12}$).
+Let us average $\mathbb{C}^2$ over $\mathbb{Z}_3$ and $\mathrm{BD}_2 = Q_8$. We obtain $A_2$ ($uv = w^3$) and $D_4$ ($x^2 + y^2 z + z^3 = 0$).
 
 ```python
 import mqtools as mq
@@ -290,7 +290,7 @@ C^2 / BD2 (D4): PL = 2*t**4 + t**6 - t**12
 
 ### 5.2 Exceptional Binary Polyhedral Quotients ($E_6$ and $E_7$)
 
-For the binary tetrahedral group $\mathrm{BT}$ of order $24$ and the binary octahedral group $\mathrm{BO}$ of order $48$, Molien averaging up to $t^{12}$ isolates the Klein invariants of $\mathbb{C}^2/\mathrm{BT}$ at degrees $(6, 8, 12)$ and the leading generators of $\mathbb{C}^2/\mathrm{BO}$ at degrees $(8, 12)$.
+Molien averaging over the binary tetrahedral group $\mathrm{BT}$ of order $24$ and the binary octahedral group $\mathrm{BO}$ of order $48$ up to degree $t^{12}$ isolates the three Klein invariants of $\mathbb{C}^2/\mathrm{BT}$ at degrees $(6, 8, 12)$ and the leading invariant generators of $\mathbb{C}^2/\mathrm{BO}$ at degrees $(8, 12)$.
 
 ```python
 import mqtools as mq
@@ -315,11 +315,11 @@ C^2 / BO (E7) HS: 1 + t**8 + t**12 | PL: t**8 + t**12
 
 ## 6. Permutation Symmetries & Isotypic Projections
 
-When a series depends on $n$ interchangeable fugacities $z_1, \dots, z_n$ or carries a finite matrix action, [`integrate_series`](../reference/hilbert_series.md#mqtools.integrate_series) supports symmetric groups `"Sn"`, alternating groups `"Altn"`, character projections through `irrep_chi`, and custom conjugacy classes.
+[`integrate_series`](../reference/hilbert_series.md#mqtools.integrate_series) also averages series in $n$ interchangeable fugacities $z_1, \dots, z_n$ over symmetric groups `"Sn"` or alternating groups `"Altn"`, supporting character projections onto non-trivial representations through `irrep_chi` as well as arbitrary user-supplied conjugacy classes.
 
 ### 6.1 Symmetric, Alternating & Sign-Isotypic Projections
 
-Restricting $S_3$ to its index-$2$ alternating subgroup $\mathrm{Alt}_3 \cong \mathbb{Z}_3$ decomposes the $\mathrm{Alt}_3$-invariant ring into two $S_3$ sectors. Specifically, it equals the sum of the $S_3$ singlet (`[1, 1, 1]`) and the $S_3$ sign component (`irrep_chi=[1, -1, 1]`), generated by the Vandermonde determinant at $t^3$.
+The alternating subgroup $\mathrm{Alt}_3 \cong \mathbb{Z}_3$ has index two inside $S_3$. Restricting the permutation action from $S_3$ to $\mathrm{Alt}_3$ therefore decomposes the $\mathrm{Alt}_3$-invariant polynomial ring into two $S_3$ isotypic sectors, namely the trivial singlet `[1, 1, 1]` and the alternating sign representation (`irrep_chi=[1, -1, 1]`). Here, the sign component is generated by the cubic Vandermonde determinant.
 
 ```python
 import mqtools as mq
@@ -343,7 +343,7 @@ Alt3 == S3_triv + S3_sign: True
 
 ### 6.2 Custom Finite Matrix Groups (`conjugacy_classes`)
 
-One can specify any diagonalizable finite group action by passing `conjugacy_classes=[(class_size, [lambda_1, ..., lambda_k]), ...]`. For example, supplying the four $\mathbb{Z}_4 \subset \mathrm{SU}(2)$ eigenvalue pairs $\{(1, 1), (-1, -1), (\mathrm{i}, -\mathrm{i}), (-\mathrm{i}, \mathrm{i})\}$ on $\mathbb{C}^2$ reproduces the $A_3$ Kleinian hypersurface with $\mathrm{PL} = t^2 + 2t^4 - t^8$.
+`conjugacy_classes` specifies any diagonalizable finite matrix group without a preset name. Four $\mathbb{Z}_4 \subset \mathrm{SU}(2)$ pairs on $\mathbb{C}^2$ give $A_3$ ($\mathrm{PL} = t^2 + 2t^4 - t^8$).
 
 ```python
 import sympy as sp
