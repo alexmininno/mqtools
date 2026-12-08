@@ -1,4 +1,4 @@
-# API Reference: Hasse & Deformation Diagrams
+# Reference: Hasse & Deformation Diagrams
 
 In this reference, we document the diagram classes and plotting routines that map Coulomb-branch symplectic stratifications and Higgs-branch-preserving deformation graphs of $3\text{d}\ \mathcal{N}=4$ magnetic quivers. Here, each vertex represents an isomorphism class of quivers. The Coulomb branch $\mathcal{M}_C(\mathsf{Q}_0)$ decomposes into a partially ordered set of symplectic leaves linked by Kraft--Procesi affine Dynkin slices or hyperkähler quotients, which `HasseDiagram` constructs starting from a UV root theory $\mathsf{Q}_0$. Mass and Fayet--Iliopoulos flows are tracked by `DeformerDiagram` instead. Since both constructions produce directed graphs of magnetic quivers (up to vertex relabeling), they inherit integer node indexing and Weisfeiler--Lehman isomorphism deduplication from the shared base class `BaseDiagram`. Note that `interactive_spine_plot` isolates maximal root-to-sink chains. We also provide dimension-graded closure-poset matching against classical and exceptional nilpotent orbits, together with standalone Matplotlib gallery figures and LaTeX TikZ code. Worked physical applications appear in [Hasse Diagrams, Spines & Visualization](../guides/13_hasse_diagrams.md) together with [Quiver Class](quiver.md#mqtools.Quiver) and [Quiver Subtractions, Deformations & Quotients](deformations.md).
 
@@ -7,7 +7,7 @@ In this reference, we document the diagram classes and plotting routines that ma
 ## 1. Stratification & Deformation Diagram Classes
 
 <a id="mqtools.BaseDiagram"></a>
-### `BaseDiagram`
+### 1.1 `BaseDiagram`
 
 ```python
 class mqtools.BaseDiagram(
@@ -25,7 +25,7 @@ class mqtools.BaseDiagram(
 - **`.edges` / `.diagram`**: Directed `(u, v, data)` transitions reside in the underlying `networkx.DiGraph` attribute `.diagram`.
 - **`.parent_quiver`**: We store the UV root [`Quiver`](quiver.md#mqtools.Quiver) $\mathsf{Q}_0$ here.
 
-#### Parameters
+##### Parameters
 
 - **`quiver`** ([`Quiver`](quiver.md#mqtools.Quiver)): Root UV magnetic quiver $\mathsf{Q}_0$.
 - **`auto_build`** (`bool`, default `False`): If `True`, runs `.build(**build_kwargs)` when the object is created.
@@ -45,7 +45,7 @@ Root dim_CB: 3 Initial nodes: []
 ---
 
 <a id="mqtools.HasseDiagram"></a>
-### `HasseDiagram`
+### 1.2 `HasseDiagram`
 
 ```python
 class mqtools.HasseDiagram(
@@ -57,7 +57,7 @@ class mqtools.HasseDiagram(
 
 `HasseDiagram` constructs the Coulomb-branch Hasse diagram of a $3\text{d}\ \mathcal{N}=4$ magnetic quiver $\mathsf{Q}_0$, mapping out the partially ordered set of symplectic leaves $\mathcal{L}_i \subset \mathcal{M}_C(\mathsf{Q}_0)$ obtained through quiver subtraction. Here, directed edges track elementary degenerations between adjacent leaves. Under affine Dynkin and Kleinian Kraft--Procesi transitions, each step removes a minimal transverse slice of quaternionic dimension $\Delta\dim_{\mathbb{H}}\mathcal{M}_C = h^\vee(\mathfrak{g}) - 1$ (or $\Delta\dim_{\mathbb{H}}\mathcal{M}_C = 1$ for $A_{k-1}$) and records a solid transition arrow. Framed root quivers are unframed under Crawley--Boevey addition before matching. When hyperkähler quotient subtractions are enabled as well, unitary or orthosymplectic gauge quotients appear as dashed arrows in `.edges`, changing to `"both"` whenever a Kraft--Procesi slice connects the same leaf pair. We deduplicate intermediate quivers by Weisfeiler--Lehman hashing. Therefore, convergent subtraction paths merge into a single vertex $(u, v)$ of the diagram.
 
-#### Parameters
+##### Parameters
 
 - **`quiver`** ([`Quiver`](quiver.md#mqtools.Quiver)): Root UV magnetic quiver; framed quivers are unframed before running Kraft--Procesi subtractions.
 - **`auto_build`** (`bool`, default `False`): If `True`, builds the Hasse diagram when the object is created.
@@ -82,7 +82,7 @@ Theories: 5 Edges: [(0, 1, ['A3']), (1, 2, ['A1^(1)']), (2, 3, ['A1^(1)']), (3, 
 <a id="mqtools.HasseDiagram.identify_nilpotent_orbit"></a>
 <a id="mqtools.HasseDiagram.summary"></a>
 
-#### Stratification Build, Spines & Nilpotent Orbit Identification
+#### 1.2.1 Stratification Build, Spines & Nilpotent Orbit Identification
 
 ```python
 HasseDiagram.build(
@@ -139,7 +139,7 @@ print(
 Spines: {'Main KP Branch': ['A3', 'A1^(1)', 'A1^(1)']} Minimal: [3] Orbit: ['[2, 1, 1]']
 ```
 
-#### Visualization & LaTeX TikZ Export
+#### 1.2.2 Visualization & LaTeX TikZ Export
 
 ```python
 HasseDiagram.plot(**kwargs: Any) -> Any
@@ -219,7 +219,7 @@ print(
 ---
 
 <a id="mqtools.DeformerDiagram"></a>
-### `DeformerDiagram`
+### 1.3 `DeformerDiagram`
 
 ```python
 class mqtools.DeformerDiagram(
@@ -231,7 +231,7 @@ class mqtools.DeformerDiagram(
 
 `DeformerDiagram` constructs the directed transition graph of connected, `"Good"`, non-scaled-affine $3\text{d}\ \mathcal{N}=4$ magnetic quivers obtained from a root quiver through scaled finite and affine Dynkin deformations while preserving $\dim_{\mathbb{H}}\mathcal{M}_H$ whenever `check_hb=True`. Weisfeiler--Lehman deduplication ignores temporary rebalancing node markers.
 
-#### Parameters
+##### Parameters
 
 - **`quiver`** ([`Quiver`](quiver.md#mqtools.Quiver)): Root UV magnetic quiver.
 - **`auto_build`** (`bool`, default `False`): If `True`, runs `.build(**build_kwargs)` when the object is created.
@@ -249,7 +249,7 @@ print("Theories:", len(dd), "IR sinks:", dd.get_minimal_theories())
 Theories: 5 IR sinks: [1, 2, 3, 4]
 ```
 
-#### Deformation Graph Traversal
+#### 1.3.1 Deformation Graph Traversal
 
 ```python
 DeformerDiagram.build(
@@ -292,7 +292,7 @@ Edges: [(0, 1, ['A3 (x3)'])] Leaf CB: 11
 ## 2. Functional Diagram Constructors & Spine Plotting
 
 <a id="mqtools.hasse_diagram"></a>
-### `hasse_diagram`
+### 2.1 `hasse_diagram`
 
 ```python
 mqtools.hasse_diagram(
@@ -304,13 +304,13 @@ mqtools.hasse_diagram(
 
 `hasse_diagram` initializes a [`HasseDiagram`](#mqtools.HasseDiagram) from a root [`Quiver`](quiver.md#mqtools.Quiver) or linear quiver string and populates its leaf transitions whenever `build=True`. Passing `build=False` returns the unbuilt diagram instead.
 
-#### Parameters
+##### Parameters
 
 - **`quiver`** (`Quiver | str`): Root UV [`Quiver`](quiver.md#mqtools.Quiver) or linear quiver string.
 - **`build`** (`bool`, default `True`): If `True`, runs `HasseDiagram.build(**kwargs)` before returning.
 - **`**kwargs`** (`Any`): Keyword arguments passed to `HasseDiagram.build` (`rank_limit`, `algebra`, `max_depth`, `quotients`, `max_quotient_jumps`, `include_kleinian`, `allow_bad_quivers`).
 
-#### Returns
+##### Returns
 
 - **[`HasseDiagram`](#mqtools.HasseDiagram)**: Populated (or not yet built) Coulomb-branch Hasse diagram.
 
@@ -328,7 +328,7 @@ Count: 3 Spines: {'Main KP Branch': ['A2', 'A2^(1)']}
 ---
 
 <a id="mqtools.deformation_diagram"></a>
-### `deformation_diagram`
+### 2.2 `deformation_diagram`
 
 ```python
 mqtools.deformation_diagram(
@@ -340,13 +340,13 @@ mqtools.deformation_diagram(
 
 As a functional alias for [`deformer_diagram`](#mqtools.deformer_diagram), `deformation_diagram` constructs the Higgs-branch-preserving [`DeformerDiagram`](#mqtools.DeformerDiagram) of `quiver`.
 
-#### Parameters
+##### Parameters
 
 - **`quiver`** (`Quiver | str`): Root UV [`Quiver`](quiver.md#mqtools.Quiver) or linear quiver string.
 - **`build`** (`bool`, default `True`): If `True`, builds the diagram before returning.
 - **`**kwargs`** (`Any`): Keyword arguments passed to `DeformerDiagram.build` (`rank_limit`, `algebra`, `max_depth`, `include_affine`, `fi_only`, `check_hb`, `unit_ranks`).
 
-#### Returns
+##### Returns
 
 - **[`DeformerDiagram`](#mqtools.DeformerDiagram)**: Populated (or not yet built) deformation diagram.
 
@@ -365,7 +365,7 @@ Theories: 4 Edges: 3
 ---
 
 <a id="mqtools.deformer_diagram"></a>
-### `deformer_diagram`
+### 2.3 `deformer_diagram`
 
 ```python
 mqtools.deformer_diagram(
@@ -377,13 +377,13 @@ mqtools.deformer_diagram(
 
 `deformer_diagram` constructs a [`DeformerDiagram`](#mqtools.DeformerDiagram) from either a [`Quiver`](quiver.md#mqtools.Quiver) object or an ASCII chain specification, recording all scaled finite and affine Dynkin deformations obtained from the UV theory. Passing `build=False` defers traversal until `.build` runs.
 
-#### Parameters
+##### Parameters
 
 - **`quiver`** (`Quiver | str`): Root UV [`Quiver`](quiver.md#mqtools.Quiver) or linear quiver string.
 - **`build`** (`bool`, default `True`): If `True`, runs `DeformerDiagram.build(**kwargs)` before returning.
 - **`**kwargs`** (`Any`): Keyword arguments passed to `DeformerDiagram.build` (`rank_limit`, `algebra`, `max_depth`, `include_affine`, `fi_only`, `check_hb`, `unit_ranks`).
 
-#### Returns
+##### Returns
 
 - **[`DeformerDiagram`](#mqtools.DeformerDiagram)**: Populated (or not yet built) deformation diagram.
 
@@ -402,7 +402,7 @@ Theories: 8 Minimal IDs: [3, 4, 5, 6, 7]
 ---
 
 <a id="mqtools.interactive_spine_plot"></a>
-### `interactive_spine_plot`
+### 2.4 `interactive_spine_plot`
 
 ```python
 mqtools.interactive_spine_plot(
@@ -417,7 +417,7 @@ mqtools.interactive_spine_plot(
 
 From a Coulomb-branch `hasse_diagram`, `interactive_spine_plot` reconstructs maximal root-to-sink symplectic degeneration chains by depth-first search and plots the resulting sub-diagrams with Matplotlib. Each spine defines a totally ordered degeneration path. Passing an integer index or key string to `spine_choice` selects the spine without reading from standard input.
 
-#### Parameters
+##### Parameters
 
 - **`hasse_diagram`** ([`HasseDiagram`](#mqtools.HasseDiagram)): Coulomb-branch Hasse diagram, built on demand if not yet populated.
 - **`filename`** (`str | None`, default `None`): Output image path (`".png"`, `".pdf"`, or `".svg"`), or `None`.
@@ -426,11 +426,11 @@ From a Coulomb-branch `hasse_diagram`, `interactive_spine_plot` reconstructs max
 - **`save_to`** (`str | None`, default `None`): Alternative path keyword equivalent to `filename`.
 - **`**kwargs`** (`Any`): Forwarded to `HasseDiagram.plot` to control vertex coordinates (`layout`), embedded quiver thumbnails (`draw_quivers` and `quiver_size`), figure geometry, and interactive display.
 
-#### Returns
+##### Returns
 
 - **`Figure | list[Figure] | None`**: Active Matplotlib figure (or figure list) if `return_fig=True`, else `None`.
 
-#### Raises
+##### Raises
 
 - **`ValueError`**: When `spine_choice` lies outside the valid spine index range $0 \le k \le N_{\text{spines}}$ or fails to match any branch label in `hasse_diagram.get_spines()`, an exception is raised.
 

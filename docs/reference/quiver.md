@@ -1,4 +1,4 @@
-# API Reference: Quiver Class
+# Reference: Quiver Class
 
 In this reference, we document `mqtools.Quiver`, the central class representing $3\text{d}\ \mathcal{N}=4$ magnetic quivers $Q = (V, E, H)$ with unitary, special-unitary, orthosymplectic, or exceptional gauge and flavor groups. Here, $V$ and $E$ denote vertices and two-node channels. Multi-node matter couplings reside in $H$, while factory constructors assemble finite or affine Dynkin diagrams together with Gaiotto--Witten linear chains $T_\rho^\sigma[G]$ and Sicilian star-shaped quivers from partition data. We track node excesses $e_v$ and moduli dimensions automatically. Since catalog deduplication and discrete gauging rely on graph symmetries, every quiver also provides Weisfeiler--Lehman isomorphism digests together with its finite vertex automorphism lattice $\mathrm{Aut}(Q)$. Monopole and Molien--Weyl solvers return [`SeriesResult`](series_result.md#mqtools.SeriesResult) expansions. Elementary Kraft--Procesi subtractions and Fayet--Iliopoulos flows then populate [`HasseDiagram`](diagrams.md#mqtools.HasseDiagram) and [`DeformerDiagram`](diagrams.md#mqtools.DeformerDiagram) stratifications. Foundational node and database classes are covered in [Core Quivers, Topology & Export](core.md), whereas specialized series and nilpotent-orbit routines appear in [Hilbert Series, Plethystics & Integration](hilbert_series.md) and [Nilpotent Orbits & $T_\rho^\sigma[G]$](nilpotent_orbits.md).
 
@@ -8,7 +8,7 @@ In this reference, we document `mqtools.Quiver`, the central class representing 
 
 <a id="quiver"></a><a id="mqtools.Quiver"></a>
 
-### `Quiver`
+### 1.1 `Quiver`
 
 ```python
 class mqtools.Quiver(
@@ -30,7 +30,7 @@ $$
 
 where $w_{uv}$ denotes the bifundamental edge multiplicity and $\delta_{\text{decouple}} \in \{0, 1\}$ subtracts an overall decoupled $\mathrm{U}(1)$ factor on unframed all-unitary components. Here, $h_{\text{free}} \ge 0$ counts accompanying gauge-singlet free hypermultiplets.
 
-#### Parameters
+##### Parameters
 
 - **`node_list`** (`list[QuiverNode | int | str | dict] | dict[str, Any] | str`): Sequence of vertex entries (integers $N$ become gauge $\mathrm{U}(N)$ nodes, strings such as `"[SO(8)]"` or `"USp(4)"` are parsed by `QuiverNode.from_str`), a quiver dictionary `{"nodes": [...], "edges": [...]}`, or a linear quiver string such as `"(1)-(2)-(3)-[4]"` when `edges_list` is `None`.
 - **`edges_list`** (`list[tuple] | None`, default `None`): Sequence of two-node edges `(u, v)` or `(u, v, weight)` (including non-simply-laced charge tuples `(mult, q_u, q_v)` and self-loops `(u, u, weight)`) or multi-node hyperedge tuples.
@@ -40,7 +40,7 @@ where $w_{uv}$ denotes the bifundamental edge multiplicity and $\delta_{\text{de
 - **`hs_kwargs`** (`dict[str, Any] | None`, default `None`): Default options inherited by `hilbert_series`, `coulomb_hs`, `higgs_hs`, and `wreathed_hs` unless overridden at call time (when `node_list` is a dictionary, `"coulomb_hs_kwargs"` is also accepted for compatibility).
 - **`free_hypers`** (`int`, default `0`): Non-negative count $h_{\text{free}}$ of decoupled gauge-singlet free hypermultiplets accompanying the theory.
 
-#### Raises
+##### Raises
 
 - **`TypeError`**: If an entry of `node_list` cannot be converted into a `QuiverNode`.
 - **`ValueError`**: Raised when `free_hypers < 0` or `node_list` contains a malformed quiver string (and when `strict=True` encounters an underbalanced vertex with $e_v < 0$).
@@ -58,7 +58,7 @@ Quiver(nodes=[0:U(1), 1:U(2), 2:U(3), 3:[U(4)]], edges=[0-1, 1-2, 2-3], dim_cb=6
 
 ---
 
-### Graph & Physical Properties
+### 1.2 Graph & Physical Properties
 
 | Property | Type | Description |
 | :--- | :--- | :--- |
@@ -109,7 +109,7 @@ CB/HB: (5, 1) Aut: S4 subgroups: 30
 
 <a id="mqtools.Quiver.from_string"></a>
 
-### `Quiver.from_string`
+### 2.1 `Quiver.from_string`
 
 ```python
 Quiver.from_string(
@@ -140,7 +140,7 @@ print(q.n, q.status, (int(q.dim_cb), int(q.dim_hb)))
 
 <a id="mqtools.Quiver.from_dynkin"></a>
 
-### `Quiver.from_dynkin`
+### 2.2 `Quiver.from_dynkin`
 
 ```python
 Quiver.from_dynkin(
@@ -173,7 +173,7 @@ E6^(1) dim_cb: 11 | finite E6 unit ranks: {0: 1, 1: 1, 2: 1, 3: 1, 4: 1, 5: 1}
 
 <a id="mqtools.Quiver.from_adjacency"></a>
 
-### `Quiver.from_adjacency`
+### 2.3 `Quiver.from_adjacency`
 
 ```python
 Quiver.from_adjacency(
@@ -206,7 +206,7 @@ print(q.edges, "dim_cb:", int(q.dim_cb), "dim_hb:", int(q.dim_hb))
 
 <a id="mqtools.Quiver.from_dict"></a>
 
-### `Quiver.from_dict`
+### 2.4 `Quiver.from_dict`
 
 ```python
 Quiver.from_dict(
@@ -233,7 +233,7 @@ Quiver(nodes=[0:U(1), 1:U(2), 2:[U(3)]], edges=[0-1, 1-2], dim_cb=3, dim_hb=3, b
 
 <a id="mqtools.Quiver.linear"></a>
 
-### `Quiver.linear`
+### 2.5 `Quiver.linear`
 
 ```python
 Quiver.linear(
@@ -266,7 +266,7 @@ Quiver(nodes=[0:U(1), 1:U(2), 2:U(3), 3:[U(4)]], edges=[0-1, 1-2, 2-3], dim_cb=6
 
 <a id="mqtools.Quiver.star"></a>
 
-### `Quiver.star`
+### 2.6 `Quiver.star`
 
 ```python
 Quiver.star(
@@ -298,7 +298,7 @@ n: 7 legs: [2, 2, 2] dim_cb: 11
 
 <a id="mqtools.Quiver.affine"></a>
 
-### `Quiver.affine`
+### 2.7 `Quiver.affine`
 
 ```python
 Quiver.affine(
@@ -329,7 +329,7 @@ n: 8 dim_cb: 35 scaled_affine: True
 
 <a id="mqtools.Quiver.t_rho_sigma"></a>
 
-### `Quiver.t_rho_sigma`
+### 2.8 `Quiver.t_rho_sigma`
 
 ```python
 Quiver.t_rho_sigma(
@@ -361,7 +361,7 @@ Quiver(nodes=[0:U(1), 1:[U(2)]], edges=[0-1], dim_cb=1, dim_hb=1, balance='Good'
 
 <a id="mqtools.Quiver.t_su"></a>
 
-### `Quiver.t_su`
+### 2.9 `Quiver.t_su`
 
 ```python
 Quiver.t_su(
@@ -390,7 +390,7 @@ Quiver(nodes=[0:U(2), 1:[U(4)]], edges=[0-1], dim_cb=2, dim_hb=4, balance='Good'
 
 <a id="mqtools.Quiver.t_so_even"></a>
 
-### `Quiver.t_so_even`
+### 2.10 `Quiver.t_so_even`
 
 ```python
 Quiver.t_so_even(
@@ -421,7 +421,7 @@ Quiver(nodes=[0:SO(2), 1:USp(2), 2:SO(4), 3:USp(4), 4:[SO(6)]], edges=[0-1, 1-2,
 
 <a id="mqtools.Quiver.t_usp"></a>
 
-### `Quiver.t_usp`
+### 2.11 `Quiver.t_usp`
 
 ```python
 Quiver.t_usp(
@@ -452,7 +452,7 @@ Quiver(nodes=[0:SO(2), 1:USp(2), 2:SO(4), 3:[USp(4)]], edges=[0-1, 1-2, 2-3], di
 
 <a id="mqtools.Quiver.t_so_odd"></a>
 
-### `Quiver.t_so_odd`
+### 2.12 `Quiver.t_so_odd`
 
 ```python
 Quiver.t_so_odd(
@@ -483,7 +483,7 @@ print([nd.label for nd in q.nodes], "dims:", (int(q.dim_cb), int(q.dim_hb)))
 
 <a id="mqtools.Quiver.t_usp_prime"></a>
 
-### `Quiver.t_usp_prime`
+### 2.13 `Quiver.t_usp_prime`
 
 ```python
 Quiver.t_usp_prime(
@@ -514,7 +514,7 @@ print([nd.label for nd in q.nodes], "dims:", (int(q.dim_cb), int(q.dim_hb)))
 
 <a id="mqtools.Quiver.star_quiver"></a>
 
-### `Quiver.star_quiver`
+### 2.14 `Quiver.star_quiver`
 
 ```python
 Quiver.star_quiver(
@@ -557,7 +557,7 @@ n: 7 dim_cb: 11 dim_hb: 1 status: Good
 
 <a id="mqtools.Quiver.add_node"></a>
 
-### `Quiver.add_node`
+### 3.1 `Quiver.add_node`
 
 ```python
 Quiver.add_node(
@@ -584,7 +584,7 @@ new id: 2 nodes: ['U(1)', '[U(2)]', '[U(1)]'] excess: {0: 1}
 
 <a id="mqtools.Quiver.remove_node"></a>
 
-### `Quiver.remove_node`
+### 3.2 `Quiver.remove_node`
 
 ```python
 Quiver.remove_node(
@@ -613,7 +613,7 @@ nodes: ['U(2)', '[U(3)]'] edges: [(0, 1, 1)] excess: {0: -1}
 
 <a id="mqtools.Quiver.add_edge"></a>
 
-### `Quiver.add_edge`
+### 3.3 `Quiver.add_edge`
 
 ```python
 Quiver.add_edge(
@@ -645,7 +645,7 @@ print(q.edges, "excess:", q.excess)
 
 <a id="mqtools.Quiver.add_hyperedge"></a>
 
-### `Quiver.add_hyperedge`
+### 3.4 `Quiver.add_hyperedge`
 
 ```python
 Quiver.add_hyperedge(
@@ -681,7 +681,7 @@ print(
 
 <a id="mqtools.Quiver.add_matter"></a>
 
-### `Quiver.add_matter`
+### 3.5 `Quiver.add_matter`
 
 ```python
 Quiver.add_matter(
@@ -720,7 +720,7 @@ edges: [(0, 0, (1, 1, 'adjoint')), (0, 1, 1)] status: Good dims: (2, 4)
 
 <a id="mqtools.Quiver.copy"></a>
 
-### `Quiver.copy`
+### 3.6 `Quiver.copy`
 
 ```python
 Quiver.copy() -> Quiver
@@ -745,7 +745,7 @@ q1 free_hypers: 0 | q2 free_hypers: 3
 
 <a id="mqtools.Quiver.drop_zeros"></a>
 
-### `Quiver.drop_zeros`
+### 3.7 `Quiver.drop_zeros`
 
 ```python
 Quiver.drop_zeros(inplace: bool = True) -> Quiver
@@ -769,7 +769,7 @@ n: 3 ranks: {0: 1, 1: 2, 2: 3} edges: [(0, 1, 1), (1, 2, 1)]
 
 <a id="mqtools.Quiver.frame"></a>
 
-### `Quiver.frame`
+### 3.8 `Quiver.frame`
 
 ```python
 Quiver.frame(
@@ -803,7 +803,7 @@ gauge: [1, 2] flavor: [0] dim_cb: 2
 
 <a id="mqtools.Quiver.unframe"></a>
 
-### `Quiver.unframe`
+### 3.9 `Quiver.unframe`
 
 ```python
 Quiver.unframe(decouple_node: int | None = None) -> Quiver
@@ -829,7 +829,7 @@ nodes: ['U(1)', 'U(2)', 'U(1)'] edges: [(0, 1, 1), (1, 2, 3)]
 
 <a id="mqtools.Quiver.reset_rebalancing"></a>
 
-### `Quiver.reset_rebalancing`
+### 3.10 `Quiver.reset_rebalancing`
 
 ```python
 Quiver.reset_rebalancing(inplace: bool = False) -> Quiver
@@ -855,7 +855,7 @@ after: [False, False, False, False, False]
 
 <a id="mqtools.Quiver.interacting_quiver"></a>
 
-### `Quiver.interacting_quiver`
+### 3.11 `Quiver.interacting_quiver`
 
 ```python
 Quiver.interacting_quiver() -> Quiver
@@ -888,7 +888,7 @@ full dim_hb: 5 | interacting dim_hb: 1 free_hypers: 0
 
 <a id="mqtools.Quiver.classify_quiver"></a>
 
-### `Quiver.classify_quiver`
+### 4.1 `Quiver.classify_quiver`
 
 ```python
 Quiver.classify_quiver() -> str
@@ -913,7 +913,7 @@ for spec in ["(1)-[2]", "(1)-[1]", "(2)-[2]"]:
 
 <a id="mqtools.Quiver.compute_excess"></a>
 
-### `Quiver.compute_excess`
+### 4.2 `Quiver.compute_excess`
 
 ```python
 Quiver.compute_excess() -> dict[int, int | float]
@@ -936,7 +936,7 @@ print(q.compute_excess())
 
 <a id="mqtools.Quiver.get_node_excess"></a>
 
-### `Quiver.get_node_excess`
+### 4.3 `Quiver.get_node_excess`
 
 ```python
 Quiver.get_node_excess(node_idx: int) -> int | float | None
@@ -959,7 +959,7 @@ node 1: 1 | flavor node 2: None
 
 <a id="mqtools.Quiver.validate_excess"></a>
 
-### `Quiver.validate_excess`
+### 4.4 `Quiver.validate_excess`
 
 ```python
 Quiver.validate_excess(strict: bool = False) -> bool
@@ -982,7 +982,7 @@ valid: False excess: {0: -1}
 
 <a id="mqtools.Quiver.compute_connection"></a>
 
-### `Quiver.compute_connection`
+### 4.5 `Quiver.compute_connection`
 
 ```python
 Quiver.compute_connection() -> int
@@ -1010,7 +1010,7 @@ components: 2 clusters: ['0', '0', '1', '1']
 
 <a id="mqtools.Quiver.connected_components"></a>
 
-### `Quiver.connected_components`
+### 4.6 `Quiver.connected_components`
 
 ```python
 Quiver.connected_components() -> list[Quiver]
@@ -1034,7 +1034,7 @@ print(len(comps), [c.ranks for c in comps])
 
 <a id="mqtools.Quiver.adjacency_matrix"></a>
 
-### `Quiver.adjacency_matrix`
+### 4.7 `Quiver.adjacency_matrix`
 
 ```python
 Quiver.adjacency_matrix(absent_value: float = 0.0) -> np.ndarray
@@ -1057,7 +1057,7 @@ print(q.adjacency_matrix().astype(int).tolist())
 
 <a id="mqtools.Quiver.get_adj_matrix"></a>
 
-### `Quiver.get_adj_matrix`
+### 4.8 `Quiver.get_adj_matrix`
 
 ```python
 Quiver.get_adj_matrix() -> list[list[float]]
@@ -1082,7 +1082,7 @@ print(q.get_adj_matrix())
 
 <a id="mqtools.Quiver.is_star_shaped"></a>
 
-### `Quiver.is_star_shaped`
+### 5.1 `Quiver.is_star_shaped`
 
 ```python
 Quiver.is_star_shaped() -> bool
@@ -1109,7 +1109,7 @@ D4^(1): True | A2^(1): False
 
 <a id="mqtools.Quiver.find_center_node"></a>
 
-### `Quiver.find_center_node`
+### 5.2 `Quiver.find_center_node`
 
 ```python
 Quiver.find_center_node() -> int | None
@@ -1133,7 +1133,7 @@ center idx: 2 label: U(3)
 
 <a id="mqtools.Quiver.get_legs_lengths"></a>
 
-### `Quiver.get_legs_lengths`
+### 5.3 `Quiver.get_legs_lengths`
 
 ```python
 Quiver.get_legs_lengths() -> list[int]
@@ -1160,7 +1160,7 @@ E7 finite legs: [1, 2, 3]
 
 <a id="mqtools.Quiver.is_e_shaped"></a>
 
-### `Quiver.is_e_shaped`
+### 5.4 `Quiver.is_e_shaped`
 
 ```python
 Quiver.is_e_shaped(algebra: str) -> bool
@@ -1183,7 +1183,7 @@ E8: True | E7: False
 
 <a id="mqtools.Quiver.is_scaled_affine"></a>
 
-### `Quiver.is_scaled_affine`
+### 5.5 `Quiver.is_scaled_affine`
 
 ```python
 Quiver.is_scaled_affine() -> bool
@@ -1207,7 +1207,7 @@ k=3: True
 
 <a id="mqtools.Quiver.get_generating_partitions"></a>
 
-### `Quiver.get_generating_partitions`
+### 5.6 `Quiver.get_generating_partitions`
 
 ```python
 Quiver.get_generating_partitions() -> list[list[int]]
@@ -1230,7 +1230,7 @@ print(q.get_generating_partitions())
 
 <a id="mqtools.Quiver.find_cut_vertices"></a>
 
-### `Quiver.find_cut_vertices`
+### 5.7 `Quiver.find_cut_vertices`
 
 ```python
 Quiver.find_cut_vertices() -> set[int]
@@ -1253,7 +1253,7 @@ print(sorted(q.find_cut_vertices()))
 
 <a id="mqtools.Quiver.get_best_cut_vertex"></a>
 
-### `Quiver.get_best_cut_vertex`
+### 5.8 `Quiver.get_best_cut_vertex`
 
 ```python
 Quiver.get_best_cut_vertex() -> int | None
@@ -1276,7 +1276,7 @@ best cut vertex: 2
 
 <a id="mqtools.Quiver.decompose_branches"></a>
 
-### `Quiver.decompose_branches`
+### 5.9 `Quiver.decompose_branches`
 
 ```python
 Quiver.decompose_branches(cut_vertex: int) -> list[set[int]]
@@ -1300,7 +1300,7 @@ print(len(branches), [sorted(b) for b in sorted(branches, key=min)])
 
 <a id="mqtools.Quiver.group_isomorphic_branches"></a>
 
-### `Quiver.group_isomorphic_branches`
+### 5.10 `Quiver.group_isomorphic_branches`
 
 ```python
 Quiver.group_isomorphic_branches(
@@ -1329,7 +1329,7 @@ classes: 1 copies in class 0: 4
 
 <a id="mqtools.Quiver.get_wl_hash"></a>
 
-### `Quiver.get_wl_hash`
+### 6.1 `Quiver.get_wl_hash`
 
 ```python
 Quiver.get_wl_hash(
@@ -1361,7 +1361,7 @@ equal hashes: True len: 32
 
 <a id="mqtools.Quiver.is_isomorphic"></a>
 
-### `Quiver.is_isomorphic`
+### 6.2 `Quiver.is_isomorphic`
 
 ```python
 Quiver.is_isomorphic(
@@ -1389,7 +1389,7 @@ True
 
 <a id="mqtools.Quiver.equals"></a>
 
-### `Quiver.equals`
+### 6.3 `Quiver.equals`
 
 ```python
 Quiver.equals(
@@ -1421,7 +1421,7 @@ iso: True | exact: False
 
 <a id="mqtools.Quiver.get_symmetries"></a>
 
-### `Quiver.get_symmetries`
+### 6.4 `Quiver.get_symmetries`
 
 ```python
 Quiver.get_symmetries(
@@ -1446,7 +1446,7 @@ group: S3 order: 6 cycles: ['id', '(0 4)(1 3)', '(0 4 6)(1 3 5)', '(0 6)(1 5)', 
 
 <a id="mqtools.Quiver.get_subgroups"></a>
 
-### `Quiver.get_subgroups`
+### 6.5 `Quiver.get_subgroups`
 
 ```python
 Quiver.get_subgroups() -> SubgroupList
@@ -1469,7 +1469,7 @@ count: 6 names: ['1', 'Z2', 'Z2', 'Z2', 'Z3', 'S3']
 
 <a id="mqtools.Quiver.find_all_subgroups"></a>
 
-### `Quiver.find_all_subgroups`
+### 6.6 `Quiver.find_all_subgroups`
 
 ```python
 Quiver.find_all_subgroups() -> SubgroupList
@@ -1494,7 +1494,7 @@ print(reps.names)
 
 <a id="mqtools.Quiver.hilbert_series"></a>
 
-### `Quiver.hilbert_series`
+### 7.1 `Quiver.hilbert_series`
 
 ```python
 Quiver.hilbert_series(
@@ -1525,7 +1525,7 @@ CB: 1 + 3*t + 5*t**2 + 7*t**3 | HB: 1 + 3*t + 5*t**2 + 7*t**3
 
 <a id="mqtools.Quiver.coulomb_hs"></a>
 
-### `Quiver.coulomb_hs`
+### 7.2 `Quiver.coulomb_hs`
 
 ```python
 Quiver.coulomb_hs(
@@ -1554,7 +1554,7 @@ print(q.coulomb_hs(order=2))
 
 <a id="mqtools.Quiver.higgs_hs"></a>
 
-### `Quiver.higgs_hs`
+### 7.3 `Quiver.higgs_hs`
 
 ```python
 Quiver.higgs_hs(
@@ -1583,7 +1583,7 @@ print(q.higgs_hs(order=2))
 
 <a id="mqtools.Quiver.wreathed_hs"></a>
 
-### `Quiver.wreathed_hs`
+### 7.4 `Quiver.wreathed_hs`
 
 ```python
 Quiver.wreathed_hs(
@@ -1615,7 +1615,7 @@ print(q.wreathed_hs(group="S3", order=2))
 
 <a id="mqtools.Quiver.estimate_hs_complexity"></a>
 
-### `Quiver.estimate_hs_complexity`
+### 7.5 `Quiver.estimate_hs_complexity`
 
 ```python
 Quiver.estimate_hs_complexity(
@@ -1648,7 +1648,7 @@ DFS selected: False
 
 <a id="mqtools.Quiver.subquivers"></a>
 
-### `Quiver.subquivers`
+### 8.1 `Quiver.subquivers`
 
 ```python
 Quiver.subquivers(
@@ -1678,7 +1678,7 @@ print(len(subs), [s.node_indices for s in subs])
 
 <a id="mqtools.Quiver.available_subtractions"></a>
 
-### `Quiver.available_subtractions`
+### 8.2 `Quiver.available_subtractions`
 
 ```python
 Quiver.available_subtractions(
@@ -1711,7 +1711,7 @@ print(matches.transitions, [(m.delta_cb, m.delta_hb) for m in matches])
 
 <a id="mqtools.Quiver.subtract"></a>
 
-### `Quiver.subtract`
+### 8.3 `Quiver.subtract`
 
 ```python
 Quiver.subtract(
@@ -1747,7 +1747,7 @@ Quiver(nodes=[0:U(1), 1:U(2), 2:U(1)], edges=[0-1, 1-2(3)], dim_cb=3, dim_hb=3, 
 
 <a id="mqtools.Quiver.available_deformations"></a>
 
-### `Quiver.available_deformations`
+### 8.4 `Quiver.available_deformations`
 
 ```python
 Quiver.available_deformations(
@@ -1788,7 +1788,7 @@ distinct slices: ['A1', 'A3', 'D4'] total: 15
 
 <a id="mqtools.Quiver.deform"></a>
 
-### `Quiver.deform`
+### 8.5 `Quiver.deform`
 
 ```python
 Quiver.deform(
@@ -1832,7 +1832,7 @@ UV dims: (6, 6) -> IR: Quiver(nodes=[0:U(1), 1:U(1)], edges=[0-1(2)], free_hyper
 
 <a id="mqtools.Quiver.available_quotients"></a>
 
-### `Quiver.available_quotients`
+### 8.6 `Quiver.available_quotients`
 
 ```python
 Quiver.available_quotients(
@@ -1862,7 +1862,7 @@ print(q.available_quotients().transitions)
 
 <a id="mqtools.Quiver.quotient"></a>
 
-### `Quiver.quotient`
+### 8.7 `Quiver.quotient`
 
 ```python
 Quiver.quotient(
@@ -1896,7 +1896,7 @@ Quiver(nodes=[0:U(2), 1:U(2), 2:U(1), 3:U(2), 4:U(1), 5:U(1)], edges=[0-1, 0-3, 
 
 <a id="mqtools.Quiver.hasse_diagram"></a>
 
-### `Quiver.hasse_diagram`
+### 8.8 `Quiver.hasse_diagram`
 
 ```python
 Quiver.hasse_diagram(
@@ -1922,7 +1922,7 @@ leaves: 5 transitions: 4
 
 <a id="mqtools.Quiver.deformer_diagram"></a>
 
-### `Quiver.deformer_diagram`
+### 8.9 `Quiver.deformer_diagram`
 
 ```python
 Quiver.deformer_diagram(
@@ -1948,7 +1948,7 @@ theories: 3 edges: 2
 
 <a id="mqtools.Quiver.deformation_diagram"></a>
 
-### `Quiver.deformation_diagram`
+### 8.10 `Quiver.deformation_diagram`
 
 ```python
 Quiver.deformation_diagram(
@@ -1976,7 +1976,7 @@ theories: 2 edges: 1
 
 <a id="mqtools.Quiver.plot"></a>
 
-### `Quiver.plot`
+### 9.1 `Quiver.plot`
 
 ```python
 Quiver.plot(
@@ -2029,7 +2029,7 @@ Figure 1
 
 <a id="mqtools.Quiver.summary"></a>
 
-### `Quiver.summary`
+### 9.2 `Quiver.summary`
 
 ```python
 Quiver.summary() -> str
@@ -2052,7 +2052,7 @@ dim_CB = 3 | dim_HB = 3 | balance = Good (excess: {0:0, 1:0})
 
 <a id="mqtools.Quiver.to_tikz"></a>
 
-### `Quiver.to_tikz`
+### 9.3 `Quiver.to_tikz`
 
 ```python
 Quiver.to_tikz(
@@ -2087,7 +2087,7 @@ print(lines[0], "...", lines[-1], f"({len(lines)} lines)")
 
 <a id="mqtools.Quiver.to_latex"></a>
 
-### `Quiver.to_latex`
+### 9.4 `Quiver.to_latex`
 
 ```python
 Quiver.to_latex(
@@ -2113,7 +2113,7 @@ print(mq.Quiver("(1)-(2)-[3]").to_latex(tikz=False))
 
 <a id="mqtools.Quiver.to_mathematica"></a>
 
-### `Quiver.to_mathematica`
+### 9.5 `Quiver.to_mathematica`
 
 ```python
 Quiver.to_mathematica() -> str
@@ -2135,7 +2135,7 @@ print(mq.Quiver("(1)-[2]").to_mathematica())
 
 <a id="mqtools.Quiver.to_dict"></a>
 
-### `Quiver.to_dict`
+### 9.6 `Quiver.to_dict`
 
 ```python
 Quiver.to_dict(compact: bool = False) -> dict[str, Any]
@@ -2157,7 +2157,7 @@ print(mq.Quiver("(1)-[2]", free_hypers=1).to_dict(compact=True))
 
 <a id="mqtools.Quiver.to_json"></a>
 
-### `Quiver.to_json`
+### 9.7 `Quiver.to_json`
 
 ```python
 Quiver.to_json(
@@ -2187,7 +2187,7 @@ demo_quiver.json True
 
 <a id="mqtools.Quiver.to_pickle"></a>
 
-### `Quiver.to_pickle`
+### 9.8 `Quiver.to_pickle`
 
 ```python
 Quiver.to_pickle(
@@ -2215,7 +2215,7 @@ demo_d4.pkl.gz S4
 
 <a id="mqtools.Quiver.save"></a>
 
-### `Quiver.save`
+### 9.9 `Quiver.save`
 
 ```python
 Quiver.save(

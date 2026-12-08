@@ -59,6 +59,17 @@ nav:
   - Getting Started:
       - Installation: getting_started/installation.md
       - Configuration & Display: getting_started/configuration.md
+  - References:
+      - Quiver Facade: reference/quiver.md
+      - SeriesResult Facade: reference/series_result.md
+      - Core Quivers, Topology & Export: reference/core.md
+      - Hilbert Series, Plethystics & Integration: reference/hilbert_series.md
+      - Lie Algebras, Representations & Global Groups: reference/lie_algebras.md
+      - Nilpotent Orbits & $T_\rho^\sigma[G]$: reference/nilpotent_orbits.md
+      - Quiver Subtractions, Deformations & Quotients: reference/deformations.md
+      - Hasse & Deformation Diagrams: reference/diagrams.md
+      - Catalogs, Star Mergers & Parallel Pipelines: reference/generation.md
+      - LLM API Cheatsheet: llms.txt
   - Explanations:
       - Lie Algebra & Grading Conventions: explanations/conventions.md
       - 3d $\mathcal{N}=4$ Moduli Spaces & Magnetic Quivers: explanations/physics_background.md
@@ -82,14 +93,3 @@ nav:
       - 17. Catalogs, Star Mergers & Parallel Pipelines: guides/17_catalogs_and_star_mergers.md
       - 18. Parallel Hilbert Series Verification: guides/18_parallel_hilbert_series.md
       - 19. Universal .mqdb Serialization & Databases: guides/19_database_io_and_serialization.md
-  - API Reference:
-      - Quiver Facade: reference/quiver.md
-      - SeriesResult Facade: reference/series_result.md
-      - Core Quivers, Topology & Export: reference/core.md
-      - Hilbert Series, Plethystics & Integration: reference/hilbert_series.md
-      - Lie Algebras, Representations & Global Groups: reference/lie_algebras.md
-      - Nilpotent Orbits & $T_\rho^\sigma[G]$: reference/nilpotent_orbits.md
-      - Quiver Subtractions, Deformations & Quotients: reference/deformations.md
-      - Hasse & Deformation Diagrams: reference/diagrams.md
-      - Catalogs, Star Mergers & Parallel Pipelines: reference/generation.md
-      - LLM API Cheatsheet: llms.txt

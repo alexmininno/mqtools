@@ -1,6 +1,6 @@
 # 17. Catalogs, Star Mergers & Parallel Deformation Searches
 
-In this guide, we introduce the catalog generators and breadth-first subtraction searches in `mqtools.generation` for classifying large families of $3\text{d}\ \mathcal{N}=4$ magnetic [`Quiver`](../reference/quiver.md#mqtools.Quiver) theories, as documented in [API Reference: Generation & Catalogs](../reference/generation.md). We treat template catalogs first and star or multigraph searches afterward.
+In this guide, we introduce the catalog generators and breadth-first subtraction searches in `mqtools.generation` for classifying large families of $3\text{d}\ \mathcal{N}=4$ magnetic [`Quiver`](../reference/quiver.md#mqtools.Quiver) theories, as documented in [Reference: Generation & Catalogs](../reference/generation.md). We treat template catalogs first and star or multigraph searches afterward.
 
 ---
 

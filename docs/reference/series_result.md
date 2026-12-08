@@ -1,4 +1,4 @@
-# API Reference: SeriesResult Class
+# Reference: SeriesResult Class
 
 In this reference page, we document `mqtools.SeriesResult`, the main class representing graded moduli-space Hilbert series and Lie algebra character expansions in `mqtools`. Let us outline the algebraic forms that share this representation. Truncated Coulomb- and Higgs-branch computations produce Puiseux polynomials in integer or half-integer powers of the $R$-charge variable $t$, whereas closed-form Gorenstein reconstructions keep rational generating functions $P(t)/Q(t)$ with palindromic numerators. We also use the same class for plethystic logarithms and Highest Weight Generating Functions (HWGs). Every instance wraps an underlying SymPy expression together with quiver-node fugacity dictionaries and global-symmetry labels so that ring arithmetic preserves the physical branch attributes. Indexing at rational degrees expands closed rational expressions on demand around $t = 0$. One can therefore move from a refined monopole sum to its chiral-ring generator spectrum or to a Weyl character decomposition without manual type conversions between intermediate steps. Each method appears below with a reproducible example.
 
@@ -10,7 +10,7 @@ The standalone Hilbert-series routines and sparse polynomial classes (`PolySerie
 
 <a id="mqtools.SeriesResult"></a>
 
-### `SeriesResult`
+### 1.1 `SeriesResult`
 
 ```python
 class mqtools.SeriesResult(
@@ -35,7 +35,7 @@ $$
 
 where $k \in \frac{1}{2}\mathbb{Z}_{\ge 0}$ denotes the $\mathrm{SU}(2)_R$ spin grading of the chiral ring. Setting `double_charge=True` rescales all exponents of $t$ to doubled integer $R$-charges $2\Delta$ instead. Each coefficient $c_k(\mathbf{z}) \in \mathbb{Z}[\mathbf{z}^{\pm 1}]$ is a Laurent polynomial in the active topological or flavor fugacities $\mathbf{z} = (z_1, \dots, z_r)$, while `.node_fugacities` records which symbols belong to each quiver vertex. Closed rational expressions $P(t)/Q(t)$ remain unexpanded until a degree query or truncation requests their Taylor series around $t = 0$. Cached Weyl character multiplicities live in `.decompositions`. Instances convert into native SymPy objects through `_sympy_()` without losing symbol definitions, and other algebraic operations forward to the underlying expression while wrapping SymPy outputs so that branch attributes carry over through ring arithmetic. Both polynomial truncations and resummed Gorenstein cones can therefore be combined in one algebraic expression.
 
-#### Parameters
+##### Parameters
 
 - **`expr`** (`sp.Expr | Sequence[Any] | dict[str, Any] | SeriesResult | int | float`): Underlying SymPy expression, coefficient sequence `[c_0, c_1, ...]`, dictionary returned by `to_dict()`, or existing `SeriesResult`.
 - **`grading_var`** (`str | sp.Symbol | None`, default `None`): Grading variable symbol or name (`t` when `None`).
@@ -67,7 +67,7 @@ Fugacities: (z,) | Branch: coulomb
 
 ---
 
-### Attributes, Indexing & Arithmetic
+### 1.2 Attributes, Indexing & Arithmetic
 
 | Member / Operator | Type | Description |
 | :--- | :--- | :--- |
@@ -109,7 +109,7 @@ unrefined slice: [1, 3, 5, 7] | sq[1]: 6
 
 <a id="mqtools.SeriesResult.from_list"></a>
 
-### `SeriesResult.from_list`
+### 2.1 `SeriesResult.from_list`
 
 ```python
 SeriesResult.from_list(
@@ -143,7 +143,7 @@ int-step:  1 + 3*t + 5*t**2 | equal: True
 
 <a id="mqtools.SeriesResult.from_dict"></a>
 
-### `SeriesResult.from_dict`
+### 2.2 `SeriesResult.from_dict`
 
 ```python
 SeriesResult.from_dict(
@@ -173,7 +173,7 @@ Hydrated: 1 + 8*t + 35*t**2 | branch: coulomb | order: 2
 
 <a id="mqtools.SeriesResult.at_degree"></a>
 
-### `SeriesResult.at_degree`
+### 3.1 `SeriesResult.at_degree`
 
 ```python
 SeriesResult.at_degree(
@@ -200,7 +200,7 @@ Unrefined at t^0: 8 | at t^1: 8*t
 
 <a id="mqtools.SeriesResult.coeff"></a>
 
-### `SeriesResult.coeff`
+### 3.2 `SeriesResult.coeff`
 
 ```python
 SeriesResult.coeff(
@@ -229,7 +229,7 @@ z0^1 series: t + t**2
 
 <a id="mqtools.SeriesResult.coefficients"></a>
 
-### `SeriesResult.coefficients`
+### 3.3 `SeriesResult.coefficients`
 
 ```python
 SeriesResult.coefficients(
@@ -256,7 +256,7 @@ print(hs.coefficients())
 
 <a id="mqtools.SeriesResult.to_list"></a>
 
-### `SeriesResult.to_list`
+### 3.4 `SeriesResult.to_list`
 
 ```python
 SeriesResult.to_list(
@@ -286,7 +286,7 @@ print(rat.to_list())
 
 <a id="mqtools.SeriesResult.expand"></a>
 
-### `SeriesResult.expand`
+### 4.1 `SeriesResult.expand`
 
 ```python
 SeriesResult.expand(
@@ -316,7 +316,7 @@ Expanded: 1 + 4*t + 9*t**2 + 16*t**3
 
 <a id="mqtools.SeriesResult.truncate"></a>
 
-### `SeriesResult.truncate`
+### 4.2 `SeriesResult.truncate`
 
 ```python
 SeriesResult.truncate(
@@ -342,7 +342,7 @@ Truncated to t^2: 1 + 8*t + 35*t**2
 
 <a id="mqtools.SeriesResult.subs"></a>
 
-### `SeriesResult.subs`
+### 4.3 `SeriesResult.subs`
 
 ```python
 SeriesResult.subs(
@@ -371,7 +371,7 @@ Pair subs z0=1:    1 + 3*t + 5*t**2
 
 <a id="mqtools.SeriesResult.unrefine"></a>
 
-### `SeriesResult.unrefine`
+### 4.4 `SeriesResult.unrefine`
 
 ```python
 SeriesResult.unrefine(
@@ -400,7 +400,7 @@ Fully unrefined:  1 + 8*t + 35*t**2
 
 <a id="mqtools.SeriesResult.collect"></a>
 
-### `SeriesResult.collect`
+### 4.5 `SeriesResult.collect`
 
 ```python
 SeriesResult.collect(
@@ -429,7 +429,7 @@ print(raw.collect())
 
 <a id="mqtools.SeriesResult.pl"></a>
 
-### `SeriesResult.pl`
+### 5.1 `SeriesResult.pl`
 
 ```python
 SeriesResult.pl(
@@ -466,7 +466,7 @@ PL: 8*t - t**2 - t**3
 
 <a id="mqtools.SeriesResult.pe"></a>
 
-### `SeriesResult.pe`
+### 5.2 `SeriesResult.pe`
 
 ```python
 SeriesResult.pe(
@@ -499,7 +499,7 @@ Unrefined PE: 1 + 2*t + 3*t**2 + 4*t**3
 
 <a id="mqtools.SeriesResult.pef"></a>
 
-### `SeriesResult.pef`
+### 5.3 `SeriesResult.pef`
 
 ```python
 SeriesResult.pef(
@@ -530,7 +530,7 @@ Unrefined PEF: 1 + 3*t + 3*t**2 + t**3
 
 <a id="mqtools.SeriesResult.plf"></a>
 
-### `SeriesResult.plf`
+### 5.4 `SeriesResult.plf`
 
 ```python
 SeriesResult.plf(
@@ -562,7 +562,7 @@ PLF: 3*t
 
 <a id="mqtools.SeriesResult.resum"></a>
 
-### `SeriesResult.resum`
+### 5.5 `SeriesResult.resum`
 
 ```python
 SeriesResult.resum(
@@ -598,7 +598,7 @@ Resummed:  (1 + t)/(1 - t)**2
 
 <a id="mqtools.SeriesResult.identify_algebra"></a>
 
-### `SeriesResult.identify_algebra`
+### 6.1 `SeriesResult.identify_algebra`
 
 ```python
 SeriesResult.identify_algebra(
@@ -635,7 +635,7 @@ Algebra: A2 | Map: {z0: 1/(y1*y2), z1: y2**2/y1}
 
 <a id="mqtools.SeriesResult.rewrite_in_fugacities"></a>
 
-### `SeriesResult.rewrite_in_fugacities`
+### 6.2 `SeriesResult.rewrite_in_fugacities`
 
 ```python
 SeriesResult.rewrite_in_fugacities(
@@ -668,7 +668,7 @@ Simple-root A1 series: 1 + (y1**2 + 1 + y1**(-2))*t + (y1**4 + y1**2 + 1 + y1**(
 <a id="mqtools.SeriesResult.character_decomposition"></a>
 <a id="mqtools.SeriesResult.decompose_series_characters"></a>
 
-### `SeriesResult.decompose`
+### 6.3 `SeriesResult.decompose`
 
 ```python
 SeriesResult.decompose(
@@ -737,7 +737,7 @@ Order 2 RepSum:   1*(2, 2) + 1*(1, 1)
 
 <a id="mqtools.SeriesResult.to_hwg"></a>
 
-### `SeriesResult.to_hwg`
+### 6.4 `SeriesResult.to_hwg`
 
 ```python
 SeriesResult.to_hwg(
@@ -771,7 +771,7 @@ HWG: 1 + m1_1*m1_2*t + (m1_1**2*m1_2**2 + m1_1*m1_2)*t**2 + (m1_1**3*m1_2**3 + m
 
 <a id="mqtools.SeriesResult.to_hs"></a>
 
-### `SeriesResult.to_hs`
+### 6.5 `SeriesResult.to_hs`
 
 ```python
 SeriesResult.to_hs(
@@ -807,7 +807,7 @@ HWG: 1 + m1_1**2*t + m1_1**4*t**2 + m1_1**6*t**3 | Unrefined HS: 1 + 3*t + 5*t**
 
 <a id="mqtools.SeriesResult.integrate"></a>
 
-### `SeriesResult.integrate`
+### 6.6 `SeriesResult.integrate`
 
 ```python
 SeriesResult.integrate(
@@ -845,7 +845,7 @@ SU(2)-invariant mesons: 1 + 6*t**2 + 20*t**4
 
 <a id="mqtools.SeriesResult.to_latex"></a>
 
-### `SeriesResult.to_latex`
+### 7.1 `SeriesResult.to_latex`
 
 ```python
 SeriesResult.to_latex(
@@ -871,7 +871,7 @@ print(hs.to_latex())
 
 <a id="mqtools.SeriesResult.to_mathematica"></a>
 
-### `SeriesResult.to_mathematica`
+### 7.2 `SeriesResult.to_mathematica`
 
 ```python
 SeriesResult.to_mathematica(
@@ -897,7 +897,7 @@ print(hs.to_mathematica())
 
 <a id="mqtools.SeriesResult.to_dict"></a>
 
-### `SeriesResult.to_dict`
+### 7.3 `SeriesResult.to_dict`
 
 ```python
 SeriesResult.to_dict() -> dict[str, Any]
@@ -921,7 +921,7 @@ print(hs.to_dict())
 
 <a id="mqtools.SeriesResult.to_json"></a>
 
-### `SeriesResult.to_json`
+### 7.4 `SeriesResult.to_json`
 
 ```python
 SeriesResult.to_json(
@@ -949,7 +949,7 @@ print(hs.to_json(indent=None))
 
 <a id="mqtools.SeriesResult.to_pickle"></a>
 
-### `SeriesResult.to_pickle`
+### 7.5 `SeriesResult.to_pickle`
 
 ```python
 SeriesResult.to_pickle(
@@ -980,7 +980,7 @@ Saved: a1_cb.pkl | Match: True
 
 <a id="mqtools.SeriesResult.save"></a>
 
-### `SeriesResult.save`
+### 7.6 `SeriesResult.save`
 
 ```python
 SeriesResult.save(

@@ -1,4 +1,4 @@
-# API Reference: Hilbert Series, Plethystics & Integration
+# Reference: Hilbert Series, Plethystics & Integration
 
 In this reference page, we document the polynomial series classes and moduli-space Hilbert-series routines of `mqtools`. Let us contrast the two physical calculations first. On the Coulomb branch $\mathcal{M}_C(Q)$ of a $3\text{d}\ \mathcal{N}=4$ quiver $Q$, the monopole formula sums dressed magnetic fluxes over dominant Weyl chambers and factorizes biconnected blocks at articulation vertices of the gauge graph. On the Higgs branch $\mathcal{M}_H(Q)$, by contrast, the Molien--Weyl contour integral projects hypermultiplet and vector-multiplet plethystic exponentials onto gauge invariants through variable elimination on sparse Laurent accumulators. Both branches admit discrete wreathing by diagram automorphisms $\Gamma \subseteq \mathrm{Aut}(Q)$, including twisted-sector $\mathrm{U}(1)$ cycle decoupling and $2$-cocycle anomaly checks on unitary graphs. Once a graded expansion is obtained, plethystic logarithms isolate single-trace chiral-ring generators and syzygies while Gorenstein resummation reconstructs closed palindromic rational functions $P(t)/Q(t)$. We also document Weyl Haar measures together with character and Highest Weight Generating Function (HWG) transformations. Every function below includes a self-contained example.
 
@@ -10,7 +10,7 @@ Let us point out where the companion classes and tutorials live. Instance method
 
 <a id="mqtools.SeriesResult"></a>
 
-### `SeriesResult`
+### 1.1 `SeriesResult`
 
 The power-series class `mqtools.SeriesResult`, together with its algebraic operators and plethystic or character methods, is documented in [SeriesResult Class](series_result.md). Functional counterparts for standalone expressions appear in Sections 3 through 6 below.
 
@@ -18,7 +18,7 @@ The power-series class `mqtools.SeriesResult`, together with its algebraic opera
 
 <a id="mqtools.PolySeries"></a>
 
-### `PolySeries`
+### 1.2 `PolySeries`
 
 ```python
 class mqtools.PolySeries(
@@ -33,7 +33,7 @@ class mqtools.PolySeries(
 
 `PolySeries` represents a sparse multivariate Laurent power series $\sum_{n=0}^{\text{order}} c_n(\mathbf{x})\, t^n$ truncated at degree `order`, where each graded slice $c_n(\mathbf{x})$ maps integer exponent tuples $(e_1, \dots, e_r) \in \mathbb{Z}^r$ to numerical weights. We use this representation during variable-elimination Higgs-branch contour integration and multivariate Newton--Girard plethystic recurrences. Zero monomials are omitted at every degree. To prevent runaway intermediate swell on high-rank quivers, a `MemoryError` is raised whenever active monomials exceed `max_terms` or system memory crosses the configured gigabyte bounds.
 
-#### Parameters
+##### Parameters
 
 - **`coeffs`** (`list[dict[tuple[int, ...], float | int | complex]]`): List of length `order + 1` whose `n`-th dictionary stores exponent-to-coefficient entries at $t^n$.
 - **`order`** (`int`): Truncation degree in the grading variable $t$ (also accessible as `max_order`).
@@ -57,7 +57,7 @@ print("PolySeries:", ps, "| order:", ps.order)
 PolySeries: (z + 1 + 1/z)*t | order: 2
 ```
 
-#### Factory Classmethods & Properties
+#### 1.2.1 Factory Classmethods & Properties
 
 ```python
 PolySeries.zero(
@@ -113,7 +113,7 @@ zero: 0 | scalar: 1 | max_order: 2
 from_sympy: (z1 + z2 + 1/z2 + 1/z1)*t
 ```
 
-#### Plethystic & Constant-Term Integration Methods
+#### 1.2.2 Plethystic & Constant-Term Integration Methods
 
 ```python
 PolySeries.pe(
@@ -178,7 +178,7 @@ PE constant terms: [1, 0, 1, 0, 1]
 Integrated PE: 1 + t**2 + t**4 | PL[PE] == f: True | PLF[PEF] == f: True
 ```
 
-#### Symbolic & CAS Conversion Methods
+#### 1.2.3 Symbolic & CAS Conversion Methods
 
 ```python
 PolySeries.to_sympy(
@@ -220,7 +220,7 @@ Mathematica:  1 + (z + z^(-1))*t + (z^2 + 1 + z^(-2))*t^2
 
 <a id="mqtools.ResPoly"></a>
 
-### `ResPoly`
+### 1.3 `ResPoly`
 
 ```python
 class mqtools.ResPoly(
@@ -231,7 +231,7 @@ class mqtools.ResPoly(
 
 Here, `ResPoly` stores a single ungraded sparse Laurent polynomial mapping integer exponent tuples $(e_1, \dots, e_r) \in \mathbb{Z}^r$ to scalar weights without a separate $t$-degree array. During Weyl Haar residue integration, constant-term extraction $\mathrm{CT}_{\mathbf{z}}[P(\mathbf{z})]$ reduces to an $\mathcal{O}(1)$ dictionary lookup at the zero-weight tuple $(0, \dots, 0)$. One can initialize an instance either from a prebuilt exponent dictionary or from a symbolic Laurent expression.
 
-#### Parameters
+##### Parameters
 
 - **`data_dict`** (`dict[tuple[int, ...], Any] | sp.Expr | SeriesResult`): Exponent-tuple dictionary `{(e_1, ..., e_r): coeff}` or Laurent polynomial expression to parse.
 - **`fugacities`** (`Sequence[sp.Symbol | str] | str`): Ordered coordinate symbols indexing the exponent tuples (stored in `actual_vars`).
@@ -249,7 +249,7 @@ print("Constant term:", rp.get_constant_term(), "| SymPy:", rp.to_sympy())
 Constant term: 3 | SymPy: z**2 + 3 + z**(-2)
 ```
 
-#### Conversion & Constant-Term Methods
+#### 1.3.1 Conversion & Constant-Term Methods
 
 ```python
 ResPoly.from_sympy(
@@ -292,7 +292,7 @@ LaTeX: z_{1}^{2} z_{2} + z_{2} + 4 + \frac{1}{z_{2}} + \frac{1}{z_{1}^{2} z_{2}}
 
 <a id="mqtools.hilbert_series"></a>
 
-### `hilbert_series`
+### 2.1 `hilbert_series`
 
 ```python
 mqtools.hilbert_series(
@@ -329,7 +329,7 @@ mqtools.hilbert_series(
 
 `hilbert_series` is the top-level entry point for computing unwreathed or discrete-wreathed Coulomb- and Higgs-branch Hilbert series on a $3\text{d}\ \mathcal{N}=4$ quiver $Q$. Let us summarize how options are routed. Default settings stored in `quiver.hs_kwargs` are merged first, with passed keyword arguments taking precedence. When `branch` selects a single moduli space, the call routes to the corresponding monopole-formula or Molien--Weyl routine. Passing `branch="both"` computes both expansions in sequence while separating magnetic-lattice options (such as flux bounds and shifted half-integer cosets) from Higgs-branch variable-elimination caps, so that three-dimensional mirror pairs $\mathrm{HS}_{\mathcal{C}}(Q) = \mathrm{HS}_{\mathcal{H}}(Q^\vee)$ can be checked in one call. Overall $\mathrm{U}(1)$ decoupling on unframed unitary quivers is aligned between the two branches. If the Higgs branch is non-Lagrangian or incompletely Higgsed, its slot returns `None` with a warning notice.
 
-#### Parameters
+##### Parameters
 
 - **`quiver`** (`Quiver`): Target [`Quiver`](quiver.md#mqtools.Quiver) instance.
 - **`branch`** (`str`, default `"coulomb"`): Moduli-space branch: `"coulomb"` (`"cb"`), `"wreathed_coulomb"` (`"wreathed_cb"`), `"higgs"` (`"hb"`), `"wreathed_higgs"` (`"wreathed_hb"`), or `"both"` (`"all"`, `"wreathed_both"`).
@@ -355,11 +355,11 @@ mqtools.hilbert_series(
 - **`lattice_constraints`**, **`discrete_gauging`**: Linear magnetic trace or determinant restrictions on the coweight lattice together with $\mathbb{Z}_2$ charge-conjugation or $\mathrm{O}(1)$ parity projections.
 - **`warn`** (`bool`, default `True`): Issue [`MqtoolsWarning`](core.md#mqtools.MqtoolsWarning) notices on bad balance.
 
-#### Returns
+##### Returns
 
 - **`list | SeriesResult | tuple[SeriesResult, SeriesResult | None] | None`**: Computed branch series, `(hs_coulomb, hs_higgs)` when `branch="both"`, or `None` when the Higgs branch is undefined.
 
-#### Raises
+##### Raises
 
 - **`TypeError`**: If `branch` is not a `str`, or `order` / `max_mem_gb` / `num_cpus` has an invalid type.
 - **`ValueError`**: If `branch` is not a recognized branch name, or `order` / `max_mem_gb` / `num_cpus` is negative or non-finite.
@@ -384,7 +384,7 @@ HB: 1 + 8*t + 35*t**2 + 111*t**3 | Mirror: True
 
 <a id="mqtools.hilbert_series_coulomb_branch"></a>
 
-### `hilbert_series_coulomb_branch`
+### 2.2 `hilbert_series_coulomb_branch`
 
 ```python
 mqtools.hilbert_series_coulomb_branch(
@@ -423,7 +423,7 @@ $$
 
 where $\mathbf{m}$ runs over dominant Weyl-ordered GNO magnetic fluxes in $\Lambda_w^\vee / \mathcal{W}$, while $\Delta(\mathbf{m})$ denotes the monopole conformal dimension and $P_G(\mathbf{m}; t)$ is the classical Casimir dressing factor of the residual stabilizer. We first decompose tree and star quivers at gauge articulation vertices and group isomorphic legs so that identical branches are computed once and raised to multiplicity powers. On each biconnected unrefined block, `estimate_hs_complexity` chooses between leaf-elimination dynamic programming and branch-and-bound depth-first search (while active topological refinement always runs multivariate DFS). Dirac-admissible half-integer cosets $(\mathbb{Z} + \tfrac{1}{2})^r$ on orthosymplectic quivers are included whenever `half_integer` is left at `None` or enabled. Under `refined=True`, that shifted orthosymplectic coset carries the discrete $\mathbb{Z}_2$ fugacity $w$ satisfying $w^2 = 1$. On mixed orthosymplectic-unitary quivers, a warning notes that refinement tracks $w$ without continuous unitary fugacities. Let us recall a standard check. For the untwisted affine $\widehat{A}_2$ quiver with one overall $\mathrm{U}(1)$ decoupled at node $0$, the Coulomb branch is $\overline{\mathcal{O}}_{\min}(\mathfrak{sl}_3)$ of complex dimension $4$, whose spin-$1$ term reproduces the $8$-dimensional adjoint character of $\mathfrak{su}_3$.
 
-#### Parameters
+##### Parameters
 
 - **`quiver`** (`Quiver`): Target [`Quiver`](quiver.md#mqtools.Quiver) instance (inheriting defaults from `quiver.hs_kwargs`).
 - **`order`** (`int | float | None`, default `10`): Maximum conformal-dimension truncation order $N$ in $t$ (expanding up to $t^{2N}$ when `double_charge=True`).
@@ -442,11 +442,11 @@ where $\mathbf{m}$ runs over dominant Weyl-ordered GNO magnetic fluxes in $\Lamb
 - **`group`**, **`subgroup`**, **`generators`**, **`wreathed`**: Wreathing options forwarded to `hilbert_series_coulomb_branch_wreathed`.
 - **`ungauge_mode`**, **`lattice_constraints`**, **`discrete_gauging`**, **`warn`**: Gauge-fixing scheme (`"standard"` or `"fixed-charge"`) and linear determinant constraints together with $\mathbb{Z}_2$ discrete gauging and [`MqtoolsWarning`](core.md#mqtools.MqtoolsWarning) control.
 
-#### Returns
+##### Returns
 
 - **`list | SeriesResult`**: Truncated Coulomb-branch Hilbert series (`SeriesResult` by default, or `list[int]` when `as_list=True`).
 
-#### Raises
+##### Raises
 
 - **`TypeError`**: If `quiver`, `order`, `max_mem_gb`, or `num_cpus` has an invalid type.
 - **`ValueError`**: If `order < 0`, `num_cpus < 1`, `decoupling_node` or `ungauge_mode` is invalid, or Dirac quantization is violated (such as fundamental $\mathbf{27}$/$\mathbf{56}$ matter on `E6_Ad`/`E7_Ad`).
@@ -471,7 +471,7 @@ Spin-1 character:    z1*z2 + z1 + z2 + 2 + 1/z2 + 1/z1 + 1/(z1*z2)
 
 <a id="mqtools.hilbert_series_coulomb_branch_wreathed"></a>
 
-### `hilbert_series_coulomb_branch_wreathed`
+### 2.3 `hilbert_series_coulomb_branch_wreathed`
 
 ```python
 mqtools.hilbert_series_coulomb_branch_wreathed(
@@ -503,7 +503,7 @@ mqtools.hilbert_series_coulomb_branch_wreathed(
 
 Let us consider discrete gauging of a diagram symmetry $\Gamma \subseteq \mathrm{Aut}(Q)$ on the Coulomb branch. `hilbert_series_coulomb_branch_wreathed` computes $\mathrm{HS}_{\mathcal{C}}(Q \rtimes \Gamma; t, \mathbf{z})$ by averaging twisted monopole sums over the $\gamma$-fixed magnetic coweight sublattices $(\Lambda_w^\vee)^\gamma / \mathcal{W}^\gamma$ representing the conjugacy classes of $\Gamma$. On unitary quivers, per-cycle magnetic trace parities $(-1)^{w_{\text{eff}}(\gamma, c)\sum_a m_{c,a}}$ follow from the abelianized Coulomb-branch chiral-ring $2$-cocycle in $H^2\!\big(\Gamma, \mathrm{Hom}(\Lambda_{\text{top}}, \mathbb{Z}_2)\big)$ with $2$-primary antipodal chord parity and Weisfeiler--Lehman equalization of symmetric fixed $1$-cycles. Unconstrained fixed $1$-cycles on framed quivers have $w_{\text{eff}}(\gamma, (u)) = 0$. Whenever no $\Gamma$-fixed primitive long $\mathrm{U}(N)$ vertex exists and decoupling is active, `mqtools` decouples an admissible primitive $\gamma$-cycle in each twisted sector (see the [Wreathing & Discrete Quotients guide](../guides/07_wreathing.md)). If $\Gamma$ carries a non-trivial $2$-cocycle obstruction, a `ValueError` is raised before summation. Folding two outer $\mathrm{U}(1)$ legs of the affine $\widehat{D}_4$ star quiver under $\Gamma = \mathbb{Z}_2$ lowers the spin-$1$ coefficient from $\dim \mathfrak{so}_8 = 28$ to $\dim \mathfrak{so}_7 = 21$, reproducing $\overline{\mathcal{O}}_{\min}(\mathfrak{so}_7)$.
 
-#### Parameters
+##### Parameters
 
 - **`quiver`** (`Quiver`): Target [`Quiver`](quiver.md#mqtools.Quiver) instance.
 - **`order`**, **`refined`**, **`as_list`**, **`double_charge`**: Truncation order, orbit-folded topological refinement (`z_u -> z_{min(O)}` or orthosymplectic $\mathbb{Z}_2$ fugacity `w`), dense list output, and doubled $R$-charge grading.
@@ -512,11 +512,11 @@ Let us consider discrete gauging of a diagram symmetry $\Gamma \subseteq \mathrm
 - **`max_mem_gb`**, **`dp_width_threshold`**, **`dp_state_threshold`**, **`num_cpus`**, **`force_dfs`**: Memory cap (`<= 0.0` disables hard `MemoryError` checks while keeping the `3.5 GB` soft DP-to-DFS fallback) and DP frontier bounds together with Numba thread count (`num_cpus >= 1`) and DFS override.
 - **`unrefine_nodes`**, **`fugacities`**, **`lattice_constraints`**, **`discrete_gauging`**, **`warn`**: Fugacity specializations and linear determinant restrictions together with $\mathbb{Z}_2^{\mathcal{C}}$ discrete gauging and [`MqtoolsWarning`](core.md#mqtools.MqtoolsWarning) control.
 
-#### Returns
+##### Returns
 
 - **`list | SeriesResult`**: $\Gamma$-averaged wreathed Coulomb-branch Hilbert series.
 
-#### Raises
+##### Raises
 
 - **`ValueError`**: If `subgroup` or `generators` do not define an automorphism subgroup of `quiver`, if $\Gamma$ has a discrete wreathing anomaly ($H^2(\Gamma, \mathrm{Hom}(\Lambda_{\text{top}}, \mathbb{Z}_2)) \neq 0$, such as `"Z4"` on $K_4^{(1)}$), or if `order` / `num_cpus` is out of range.
 - **`MemoryError`**: If `max_mem_gb > 0` and twisted-sector computation exceeds `max_mem_gb`.
@@ -543,7 +543,7 @@ Z2-wreathed CB:       1 + 21*t + 195*t**2
 
 <a id="mqtools.hilbert_series_higgs_branch"></a>
 
-### `hilbert_series_higgs_branch`
+### 2.4 `hilbert_series_higgs_branch`
 
 ```python
 mqtools.hilbert_series_higgs_branch(
@@ -598,7 +598,7 @@ PL[HS_H]:             8*t - 9*t**2 + 16*t**3
 
 <a id="mqtools.hilbert_series_higgs_branch_wreathed"></a>
 
-### `hilbert_series_higgs_branch_wreathed`
+### 2.5 `hilbert_series_higgs_branch_wreathed`
 
 ```python
 mqtools.hilbert_series_higgs_branch_wreathed(
@@ -651,7 +651,7 @@ Z2-wreathed HB:       1 + t**2 + 2*t**4
 
 <a id="mqtools.pe"></a>
 
-### `pe`
+### 3.1 `pe`
 
 ```python
 mqtools.pe(
@@ -690,7 +690,7 @@ List mode PE: [1, 3, 5]
 
 <a id="mqtools.pl"></a>
 
-### `pl`
+### 3.2 `pl`
 
 ```python
 mqtools.pl(
@@ -724,7 +724,7 @@ PL: t + 2*t**(3/2) - t**3
 
 <a id="mqtools.pef"></a>
 
-### `pef`
+### 3.3 `pef`
 
 ```python
 mqtools.pef(
@@ -756,7 +756,7 @@ Unrefined Lambda^*(C^3): 1 + 3*t + 3*t**2 + t**3
 
 <a id="mqtools.plf"></a>
 
-### `plf`
+### 3.4 `plf`
 
 ```python
 mqtools.plf(
@@ -789,7 +789,7 @@ PLF: 4*t
 
 <a id="mqtools.resum_hilbert_series"></a>
 
-### `resum_hilbert_series`
+### 3.5 `resum_hilbert_series`
 
 ```python
 mqtools.resum_hilbert_series(
@@ -823,7 +823,7 @@ Resummed C^2/Z_3: (1 + t**(3/2))/((1 - t)*(1 - t**(3/2)))
 
 <a id="mqtools.generate_fluxes"></a>
 
-### `generate_fluxes`
+### 4.1 `generate_fluxes`
 
 ```python
 mqtools.generate_fluxes(
@@ -855,7 +855,7 @@ Count: 6 | Fluxes: [(1, 1), (1, 0), (1, -1), (0, 0), (0, -1), (-1, -1)]
 
 <a id="mqtools.local_monopole_dim_2x"></a>
 
-### `local_monopole_dim_2x`
+### 4.2 `local_monopole_dim_2x`
 
 ```python
 mqtools.local_monopole_dim_2x(
@@ -886,7 +886,7 @@ print("2*Delta_loc(node 0, m=(1,)):", d0, "| 2*Delta_loc(node 1, m=(1,0)):", d1)
 
 <a id="mqtools.mixing_dim_2x"></a>
 
-### `mixing_dim_2x`
+### 4.3 `mixing_dim_2x`
 
 ```python
 mqtools.mixing_dim_2x(
@@ -921,7 +921,7 @@ Bifundamental 2*Delta_mix: 2 | Multiplicity-2: 2
 
 <a id="mqtools.delta_contribution"></a>
 
-### `delta_contribution`
+### 4.4 `delta_contribution`
 
 ```python
 mqtools.delta_contribution(
@@ -952,7 +952,7 @@ Delta(m): 1 | Monomial: t
 
 <a id="mqtools.prefactor"></a>
 
-### `prefactor`
+### 4.5 `prefactor`
 
 ```python
 mqtools.prefactor(
@@ -986,7 +986,7 @@ SO(5) m=(0,0): 1/((1 - t**2)*(1 - t**4))
 
 <a id="mqtools.prefactor_series_2x"></a>
 
-### `prefactor_series_2x`
+### 4.6 `prefactor_series_2x`
 
 ```python
 mqtools.prefactor_series_2x(
@@ -1020,7 +1020,7 @@ U(1)^2 broken: {0: 1, 2: 2, 4: 3, 6: 4}
 
 <a id="mqtools.estimate_hs_complexity"></a>
 
-### `estimate_hs_complexity`
+### 4.7 `estimate_hs_complexity`
 
 ```python
 mqtools.estimate_hs_complexity(
@@ -1037,7 +1037,7 @@ mqtools.estimate_hs_complexity(
 
 `estimate_hs_complexity` inspects the active-frontier cutwidth and Weyl-box state count together with the 62-bit packed key width after bottom-up degree-$1$ leaf elimination on `quiver` (inferring per-node flux bounds from the requested truncation degree whenever no cutoff is passed). Boolean `True` indicates that Coulomb-branch summation chooses Depth-First Search (DFS), whereas `False` indicates that Dynamic Programming (DP) fits within the frontier bounds. In particular, DFS is chosen whenever `force_dfs=True` or topological refinement is active, as well as on graphs containing multi-gauge hyperedges with $p \ge 3$ gauge endpoints. Note that the Coulomb-branch calculation decomposes cut-vertex quivers into biconnected blocks before applying this check.
 
-#### Parameters
+##### Parameters
 
 - **`quiver`** (`Quiver`): Target [`Quiver`](quiver.md#mqtools.Quiver) instance (also available as `quiver.estimate_hs_complexity(...)`).
 - **`max_flux`** (`int | dict[int, int] | None`, default `None`): Global or per-node magnetic flux bound (`None` infers per-node bounds from `order`).
@@ -1048,11 +1048,11 @@ mqtools.estimate_hs_complexity(
 - **`order`** (`int | float`, default `10`): Truncation order used to resolve `max_flux=None`.
 - **`refined`** (`bool | Sequence[int] | set[int] | None`, default `False`): Whether topological refinement is active (`True` or a non-empty node subset selects DFS).
 
-#### Returns
+##### Returns
 
 - **`bool`**: `True` if solver selection chooses DFS; `False` if it chooses DP.
 
-#### Raises
+##### Raises
 
 - **`TypeError`**: If `quiver` is not a `Quiver` or numeric bounds have invalid types.
 - **`ValueError`**: If `order < 0`, `max_flux < 0`, or `decoupling_node` is out of range.
@@ -1075,7 +1075,7 @@ Default DFS?: False | Forced DFS?: True
 
 <a id="mqtools.find_cut_vertices"></a>
 
-### `find_cut_vertices`
+### 4.8 `find_cut_vertices`
 
 ```python
 mqtools.find_cut_vertices(
@@ -1085,7 +1085,7 @@ mqtools.find_cut_vertices(
 
 `find_cut_vertices` identifies all gauge node indices that act as articulation points of the gauge subgraph of `quiver`, taking multi-node hyperedge connectivity into account while treating flavor nodes as external boundary attachments. Biconnected cyclic quivers return an empty set.
 
-#### Raises
+##### Raises
 
 - **`TypeError`**: If `quiver` is not a [`Quiver`](quiver.md#mqtools.Quiver) instance.
 
@@ -1111,7 +1111,7 @@ D4^(1) cut vertices: {0} | A2^(1): set()
 
 <a id="mqtools.get_best_cut_vertex"></a>
 
-### `get_best_cut_vertex`
+### 4.9 `get_best_cut_vertex`
 
 ```python
 mqtools.get_best_cut_vertex(
@@ -1121,7 +1121,7 @@ mqtools.get_best_cut_vertex(
 
 Among all gauge articulation points of `quiver`, `get_best_cut_vertex` selects the vertex whose removal splits its connected gauge component into the largest number of disconnected gauge branches. Biconnected gauge subgraphs return `None`.
 
-#### Raises
+##### Raises
 
 - **`TypeError`**: If `quiver` is not a [`Quiver`](quiver.md#mqtools.Quiver) instance.
 
@@ -1141,7 +1141,7 @@ Best cut vertex of E6^(1): 2
 
 <a id="mqtools.decompose_branches"></a>
 
-### `decompose_branches`
+### 4.10 `decompose_branches`
 
 ```python
 mqtools.decompose_branches(
@@ -1152,7 +1152,7 @@ mqtools.decompose_branches(
 
 We split the connected gauge component of `quiver` around `cut_vertex` with `decompose_branches`, obtaining a list of node-index sets for the individual legs. Each returned set keeps its own gauge vertices and attached flavor nodes together with the shared `cut_vertex`.
 
-#### Raises
+##### Raises
 
 - **`TypeError`**: If `quiver` is not a [`Quiver`](quiver.md#mqtools.Quiver) instance.
 - **`ValueError`**: If `cut_vertex` is missing from `quiver.graph` or is a flavor node.
@@ -1175,7 +1175,7 @@ Cut vertex: 0 | Branches: [[0, 1], [0, 2], [0, 3]]
 
 <a id="mqtools.group_isomorphic_branches"></a>
 
-### `group_isomorphic_branches`
+### 4.11 `group_isomorphic_branches`
 
 ```python
 mqtools.group_isomorphic_branches(
@@ -1187,7 +1187,7 @@ mqtools.group_isomorphic_branches(
 
 Let us exploit leg symmetries around a gauge cut vertex. Given the branch sets from `decompose_branches`, `group_isomorphic_branches` groups legs by directed charge-graph isomorphism (matching endpoint algebras and global forms together with edge multiplicities and refinement flags) so that identical branches are computed once and raised to multiplicity powers.
 
-#### Raises
+##### Raises
 
 - **`TypeError`**: If `quiver` is not a [`Quiver`](quiver.md#mqtools.Quiver) instance.
 - **`ValueError`**: If any branch node index or `cut_vertex` is absent from `quiver.graph`.
@@ -1214,7 +1214,7 @@ Isomorphism classes: [([0, 1, 2], 2), ([0, 5], 1)]
 
 <a id="mqtools.integrate_series"></a>
 
-### `integrate_series`
+### 5.1 `integrate_series`
 
 ```python
 mqtools.integrate_series(
@@ -1252,7 +1252,7 @@ C^2 / BD_2 HS: 1 + 2*t**2 + t**3 + 3*t**4
 
 <a id="mqtools.haar_measure"></a>
 
-### `haar_measure`
+### 5.2 `haar_measure`
 
 ```python
 mqtools.haar_measure(
@@ -1282,7 +1282,7 @@ Variables: [z_1, z_2] | Measure: (1 - z_2**2/z_1)*(-z_1*z_2 + 1)*(-z_1**2/z_2 + 
 
 <a id="mqtools.get_dynkin"></a>
 
-### `get_dynkin`
+### 5.3 `get_dynkin`
 
 ```python
 mqtools.get_dynkin(
@@ -1314,7 +1314,7 @@ E6 adj:     [0, 1, 0, 0, 0, 0]
 
 <a id="mqtools.higgs_bifundamental_character"></a>
 
-### `higgs_bifundamental_character`
+### 5.4 `higgs_bifundamental_character`
 
 ```python
 mqtools.higgs_bifundamental_character(
@@ -1351,7 +1351,7 @@ Unrefined dim: 12 | Refined: u*v + u/v + v/u + 1/(u*v)
 
 <a id="mqtools.unrefine"></a>
 
-### `unrefine`
+### 6.1 `unrefine`
 
 ```python
 mqtools.unrefine(
@@ -1381,7 +1381,7 @@ Unrefined: 1 + 3*t + 5*t**2
 
 <a id="mqtools.collect_expansion"></a>
 
-### `collect_expansion`
+### 6.2 `collect_expansion`
 
 ```python
 mqtools.collect_expansion(
@@ -1409,7 +1409,7 @@ print(mq.collect_expansion(messy, grading_var=t))
 
 <a id="mqtools.omega_z2_replace"></a>
 
-### `omega_z2_replace`
+### 6.3 `omega_z2_replace`
 
 ```python
 mqtools.omega_z2_replace(
@@ -1437,7 +1437,7 @@ print(mq.omega_z2_replace(expr, omega_var="w"))
 
 <a id="mqtools.rewrite_in_fugacities"></a>
 
-### `rewrite_in_fugacities`
+### 6.4 `rewrite_in_fugacities`
 
 ```python
 mqtools.rewrite_in_fugacities(
@@ -1468,7 +1468,7 @@ Rewritten spin-1: y1**2/y2 + y1*y2 + y1/y2**2 + 2 + y2**2/y1 + 1/(y1*y2) + y2/y1
 
 <a id="mqtools.decompose_series_characters"></a>
 
-### `decompose_series_characters`
+### 6.5 `decompose_series_characters`
 
 ```python
 mqtools.decompose_series_characters(
@@ -1503,7 +1503,7 @@ print(mq.decompose_series_characters(rew, "A1"))
 
 <a id="mqtools.highest_weight_generating_function"></a>
 
-### `highest_weight_generating_function`
+### 6.6 `highest_weight_generating_function`
 
 ```python
 mqtools.highest_weight_generating_function(
@@ -1541,7 +1541,7 @@ O_min(sl3) HWG: 1 + m1_1*m1_2*t + m1_1**2*m1_2**2*t**2 + m1_1**3*m1_2**3*t**3
 
 <a id="mqtools.hwg_to_hs"></a>
 
-### `hwg_to_hs`
+### 6.7 `hwg_to_hs`
 
 ```python
 mqtools.hwg_to_hs(
@@ -1578,7 +1578,7 @@ Unrefined O_min(sl3) HS: 1 + 8*t + 27*t**2 + 64*t**3
 
 <a id="mqtools.to_latex"></a>
 
-### `to_latex`
+### 6.8 `to_latex`
 
 ```python
 mqtools.to_latex(
@@ -1607,7 +1607,7 @@ print(mq.to_latex(hs))
 
 <a id="mqtools.to_mathematica"></a>
 
-### `to_mathematica`
+### 6.9 `to_mathematica`
 
 ```python
 mqtools.to_mathematica(

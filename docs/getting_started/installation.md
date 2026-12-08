@@ -4,7 +4,7 @@
 
 ---
 
-## Installing with `uv` (Recommended)
+## 1. Installing with `uv` (Recommended)
 
 From the repository root, a single synchronization command builds the editable environment together with all testing and documentation groups:
 
@@ -25,7 +25,7 @@ dim_CB = 3 | dim_HB = 3 | balance = Good (excess: {0:0, 1:0})
 
 ---
 
-## Installing with `venv` and `pip`
+## 2. Installing with `venv` and `pip`
 
 On clusters where `uv` is absent, Python's standard `venv` module builds the same editable installation from `pyproject.toml`. Four shell commands initialize the environment.
 
@@ -38,7 +38,7 @@ pip install -e ".[dev]"
 
 ---
 
-## Registering the Jupyter Kernel
+## 3. Registering the Jupyter Kernel
 
 Notebook sessions in `mqtools` provide rich algebraic formatting beyond plain ASCII output in a terminal window. In particular, `Quiver` instances display HTML tables of Cartan ranks $r_i$ and Gaiotto--Witten node excesses $e_i$, whereas `SeriesResult` objects typeset Hilbert series and Padé rational fractions in MathJax. We register this project environment as a named IPython kernel for interactive calculations. Once `ipykernel` writes the kernel specification (under the name `mqtools`) to the user configuration directory, any notebook frontend can import the compiled monopole functions and plot quiver figures without manual path edits.
 
@@ -50,7 +50,7 @@ In JupyterLab or your editor, select the **Python 3 (mqtools)** kernel when open
 
 ---
 
-## Dependency Specification
+## 4. Dependency Specification
 
 The table below lists all core dependencies and extra groups declared in `pyproject.toml`.
 
@@ -71,7 +71,7 @@ The table below lists all core dependencies and extra groups declared in `pyproj
 
 ---
 
-## Building & Verifying the Documentation Locally
+## 5. Building & Verifying the Documentation Locally
 
 Adding the `docs` group brings in MkDocs Material and MathJax. With `mkdocs serve`, we preview the built HTML pages locally at `http://127.0.0.1:8000` with live reloading.
 

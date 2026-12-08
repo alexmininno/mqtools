@@ -1,4 +1,4 @@
-# API Reference: Nilpotent Orbits & $T_\rho^\sigma[G]$
+# Reference: Nilpotent Orbits & $T_\rho^\sigma[G]$
 
 In this reference, we document the classes and functions that classify nilpotent coadjoint orbits $\mathcal{O}_e \subset \mathfrak{g}$ and build 3d $\mathcal{N}=4$ linear magnetic quivers $T_\rho^\sigma[G]$. Let us summarize how the three sections fit together. Section 1 represents classical Jordan-block orbits together with the Bala--Carter tables of all five exceptional simple Lie algebras, computing Jacobson--Morozov $\mathfrak{sl}(2)$-triple embeddings as well as transitive-reduced Zariski closure Hasse diagrams. Very-even $D_{2m}$ partitions split into two distinct spinor orbits. In Section 2, partition combinatorics enforce the Cartan parity multiplicity rules on types $B$--$D$ and implement Collingwood--McGovern partition collapse together with the order-reversing Barbasch--Vogan (Lusztig--Spaltenstein) duality map into $\mathfrak{g}^\vee$. We then turn in Section 3 to the Gaiotto--Witten linear quiver routines (`t_rho_sigma` and its five classical family functions), whose Higgs and Coulomb branches realize transverse Slodowy slice intersections inside dual nilpotent orbit closures. For worked derivations and mirror-symmetry checks, see [11. Nilpotent Orbits & $T_\rho^\sigma[G]$ Theories](../guides/11_nilpotent_orbits.md) and [`Quiver`](quiver.md#mqtools.Quiver) together with [Lie Algebras, Representations & Global Groups](lie_algebras.md).
 
@@ -7,7 +7,7 @@ In this reference, we document the classes and functions that classify nilpotent
 ## 1. Nilpotent Orbit Classes & Catalogs
 
 <a id="mqtools.NilpotentOrbit"></a>
-### `NilpotentOrbit`
+### 1.1 `NilpotentOrbit`
 
 ```python
 class mqtools.NilpotentOrbit(
@@ -34,7 +34,7 @@ class mqtools.NilpotentOrbit(
 | `.is_even` / `.is_special` | Predicates testing $d_i \in \{0, 2\}$ for all $i$ (`.is_even`) and Lusztig specialness (`.is_special`) |
 | `.plot_dynkin(...)` / `.save(path, format=None)` | Plot the weighted Dynkin diagram or export the orbit to disk |
 
-#### Parameters
+##### Parameters
 
 - **`algebra`** (`str`): Standard Cartan--Killing label of $\mathfrak{g}$ (such as `"A3"`, `"D4"`, or `"E6"`).
 - **`label`** (`str`): Bala--Carter label (for exceptional algebras) or formatted partition string (with `^I` / `^II` suffix on very-even $D_{2m}$ orbits).
@@ -65,7 +65,7 @@ print(
 [3, 1] dim_H: 5 even: True c_dim: 5
 ```
 
-#### Jacobson--Morozov Branching & Closure Dominance
+#### 1.1.1 Jacobson--Morozov Branching & Closure Dominance
 
 ```python
 NilpotentOrbit.weighted_dynkin_diagram(slansky: bool = False) -> list[int]
@@ -121,7 +121,7 @@ Dominates [2,2]: True Dual: [2, 1, 1]
 ---
 
 <a id="mqtools.NilpotentOrbitList"></a>
-### `NilpotentOrbitList`
+### 1.2 `NilpotentOrbitList`
 
 ```python
 class mqtools.NilpotentOrbitList(
@@ -135,7 +135,7 @@ class mqtools.NilpotentOrbitList(
 - **Catalog views**: `.labels`, `.partitions`, `.by_label`, `.by_dim(target_dim)`, and `.save(path, format=None)`.
 - **Extremal orbits**: `.zero` ($\dim_{\mathbb{C}} = 0$), `.minimal` (the unique or first minimal non-zero orbit), `.subregular`, and `.principal` (alias `.regular`).
 
-#### Parameters
+##### Parameters
 
 - **`orbits`** (`list[NilpotentOrbit] | None`, default `None`): Initial sequence of [`NilpotentOrbit`](#mqtools.NilpotentOrbit) objects.
 - **`algebra`** (`str`, default `""`): Parent Cartan--Killing Lie algebra label.
@@ -161,7 +161,7 @@ print(orbs.labels, "minimal:", orbs.minimal.label, "lookup:", orbs["A1"].dim)
 ---
 
 <a id="mqtools.NilpotentOrbitCatalog"></a>
-### `NilpotentOrbitCatalog`
+### 1.3 `NilpotentOrbitCatalog`
 
 ```python
 class mqtools.NilpotentOrbitCatalog()
@@ -190,7 +190,7 @@ Nodes: 5 Top edge: ('[4]', '[3, 1]', 'A3')
 ---
 
 <a id="mqtools.EXCEPTIONAL_ORBITS"></a>
-### `EXCEPTIONAL_ORBITS`
+### 1.4 `EXCEPTIONAL_ORBITS`
 
 ```python
 mqtools.EXCEPTIONAL_ORBITS: dict[str, dict[str, dict[str, Any]]]
@@ -215,7 +215,7 @@ G2(a1): {'dim': 10, 'd': [0, 2], 'f': '-'}
 ---
 
 <a id="mqtools.nilpotent_orbits"></a>
-### `nilpotent_orbits`
+### 1.5 `nilpotent_orbits`
 
 ```python
 mqtools.nilpotent_orbits(
@@ -225,15 +225,15 @@ mqtools.nilpotent_orbits(
 
 `nilpotent_orbits` enumerates all nilpotent coadjoint orbits of a simple Lie algebra $\mathfrak{g}$. On classical families ($A_r$--$D_r$), entries follow reverse-lexicographic partition order with separate `^I` and `^II` spinor branches on very-even $\mathfrak{so}(4m)$ partitions, whereas exceptional catalogs ($G_2$--$E_8$) are sorted by ascending complex dimension.
 
-#### Parameters
+##### Parameters
 
 - **`algebra`** (`str | RootSpace`): Cartan--Killing string (`"A3"`, `"B3"`, `"C3"`, `"D4"`, `"G2"`, `"F4"`, `"E6"`, `"E7"`, `"E8"`), physics group name (`"SU(4)"`, `"SO(8)"`, `"USp(6)"`), or [`RootSpace`](lie_algebras.md#mqtools.RootSpace) object.
 
-#### Returns
+##### Returns
 
 - **[`NilpotentOrbitList`](#mqtools.NilpotentOrbitList)**: Complete list of nilpotent orbits of `algebra`.
 
-#### Raises
+##### Raises
 
 - **`ValueError`**: If `algebra` is not a recognized simple Lie algebra.
 
@@ -255,7 +255,7 @@ print(
 ---
 
 <a id="mqtools.get_nilpotent_orbit"></a>
-### `get_nilpotent_orbit`
+### 1.6 `get_nilpotent_orbit`
 
 ```python
 mqtools.get_nilpotent_orbit(
@@ -268,17 +268,17 @@ mqtools.get_nilpotent_orbit(
 
 `get_nilpotent_orbit` returns a single [`NilpotentOrbit`](#mqtools.NilpotentOrbit) of `algebra` selected by its Bala--Carter string label (such as `"2A2"` or `"G2(a1)"`) or classical Jordan block partition (such as `[3, 2, 2]` or `[2, 2, 2, 2]`).
 
-#### Parameters
+##### Parameters
 
 - **`algebra`** (`str | RootSpace`): Simple Lie algebra label or [`RootSpace`](lie_algebras.md#mqtools.RootSpace).
 - **`label_or_partition`** (`str | list[int] | tuple[int, ...] | NilpotentOrbit`): Bala--Carter label, classical integer partition, or existing `NilpotentOrbit`.
 - **`spinor`** (`str | int | None`, default `None`): Spinor branch selector (`"I"`, `"II"`, `1`, or `2`) distinguishing very-even $D_{2m}$ partitions whose parts are all even; chooses `"I"` when omitted.
 
-#### Returns
+##### Returns
 
 - **[`NilpotentOrbit`](#mqtools.NilpotentOrbit)**: Matching nilpotent orbit object.
 
-#### Raises
+##### Raises
 
 - **`ValueError`**: If the label, partition parity, or `spinor` choice is not admissible for `algebra`.
 
@@ -296,7 +296,7 @@ print(orb_ii.label, "dim:", orb_ii.dim, "wdd:", orb_ii.weighted_dynkin)
 ---
 
 <a id="mqtools.identify_nilpotent_orbit"></a>
-### `identify_nilpotent_orbit`
+### 1.7 `identify_nilpotent_orbit`
 
 ```python
 mqtools.identify_nilpotent_orbit(
@@ -309,13 +309,13 @@ mqtools.identify_nilpotent_orbit(
 
 `identify_nilpotent_orbit` returns all nilpotent orbits in a classical or exceptional Lie algebra $\mathfrak{g}$ whose complex dimension equals `target_dim` ($\dim_{\mathbb{C}}\mathcal{O}_e = 2\dim_{\mathbb{H}}\overline{\mathcal{O}}_e$).
 
-#### Parameters
+##### Parameters
 
 - **`algebra`** (`str | RootSpace`): Ranked Lie algebra (`"E6"`, `"D4"`, `"SU(5)"`), bare classical family (`"A"`, `"B"`, `"C"`, `"D"` when `n` is given), or [`RootSpace`](lie_algebras.md#mqtools.RootSpace).
 - **`target_dim`** (`int`): Target complex dimension $\dim_{\mathbb{C}}\mathcal{O}_e$.
 - **`n`** (`int | None`, default `None`): Defining vector representation dimension $N$ when `algebra` is a bare classical family code.
 
-#### Returns
+##### Returns
 
 - **[`NilpotentOrbitList`](#mqtools.NilpotentOrbitList)**: Matching orbits (empty when no orbit has complex dimension `target_dim`).
 
@@ -333,7 +333,7 @@ print([(o.label, o.weighted_dynkin, o.centralizer) for o in matches])
 ---
 
 <a id="mqtools.identify_classical"></a>
-### `identify_classical`
+### 1.8 `identify_classical`
 
 ```python
 mqtools.identify_classical(
@@ -345,13 +345,13 @@ mqtools.identify_classical(
 
 `identify_classical` finds all classical nilpotent orbits of a given complex dimension, accepting either `(ranked_algebra, target_dim)` (such as `("D4", 10)`) or `(family, n, target_dim)` where `n` is the defining vector dimension $N$ (such as `("D", 8, 10)`).
 
-#### Parameters
+##### Parameters
 
 - **`algebra`** (`str`): Ranked classical algebra (`"A3"`, `"B3"`, `"C3"`, `"D4"`, `"SO(8)"`) or bare classical family (`"A"`, `"B"`, `"C"`, `"D"`, `"SU"`, `"SO"`, `"USp"`).
 - **`n_or_target_dim`** (`int`): Defining vector dimension $N$ when `target_dim` is provided, or target complex dimension when `algebra` already carries a rank.
 - **`target_dim`** (`int | None`, default `None`): Target complex dimension when `n_or_target_dim` specifies $N$.
 
-#### Returns
+##### Returns
 
 - **[`NilpotentOrbitList`](#mqtools.NilpotentOrbitList)**: Classical nilpotent orbits of complex dimension `target_dim`.
 
@@ -369,7 +369,7 @@ print(orbs.labels)
 ---
 
 <a id="mqtools.classical_partition_to_weighted_dynkin"></a>
-### `classical_partition_to_weighted_dynkin`
+### 1.9 `classical_partition_to_weighted_dynkin`
 
 ```python
 mqtools.classical_partition_to_weighted_dynkin(
@@ -382,14 +382,14 @@ mqtools.classical_partition_to_weighted_dynkin(
 
 `classical_partition_to_weighted_dynkin` computes the weighted Dynkin diagram $[d_1, \dots, d_r]$ with $d_i \in \{0, 1, 2\}$ of a classical nilpotent orbit from the $\mathfrak{sl}(2)$ Cartan weights $\{p - 1, p - 3, \dots, -(p - 1)\}$ contributed by each Jordan block $p \in \lambda$.
 
-#### Parameters
+##### Parameters
 
 - **`algebra`** (`str`): Classical Cartan label or family (`"A"`, `"B"`, `"C"`, `"D"`, `"B3"`, `"D4"`, `"SU(4)"`, `"SO(7)"`, `"USp(6)"`).
 - **`partition`** (`list[int] | tuple[int, ...]`): Admissible classical partition $\lambda$.
 - **`slansky`** (`bool`, default `False`): If `True`, permute the returned labels from Bourbaki to Slansky node ordering.
 - **`spinor`** (`str | int`, default `"I"`): Spinor branch (`"I"` or `"II"`) selecting which spinor root receives weight $2$ on very-even $D_{2m}$ partitions.
 
-#### Returns
+##### Returns
 
 - **`list[int]`**: Weighted Dynkin diagram labels of length $\operatorname{rank}(\mathfrak{g})$.
 
@@ -414,7 +414,7 @@ D4 [2^4] I/II: [0, 0, 2, 0] [0, 0, 0, 2]
 ---
 
 <a id="mqtools.dim_su"></a>
-### `dim_su`
+### 1.10 `dim_su`
 
 ```python
 mqtools.dim_su(
@@ -429,12 +429,12 @@ $$
 \dim_{\mathbb{C}}\mathcal{O}_\lambda^{\mathfrak{su}(N)} = N^2 - \sum_i s_i^2\,.
 $$
 
-#### Parameters
+##### Parameters
 
 - **`n_or_partition`** (`int | list[int] | tuple[int, ...]`): Partition $\lambda \vdash N$, or integer $N$ when `partition` is passed as the second argument.
 - **`partition`** (`list[int] | tuple[int, ...] | None`, default `None`): Partition $\lambda \vdash N$ when the first argument is $N$.
 
-#### Returns
+##### Returns
 
 - **`int`**: Even complex dimension $\dim_{\mathbb{C}}\mathcal{O}_\lambda$.
 
@@ -451,7 +451,7 @@ print(mq.dim_su([3, 1]), mq.dim_su(4, [2, 2]))
 ---
 
 <a id="mqtools.dim_so"></a>
-### `dim_so`
+### 1.11 `dim_so`
 
 ```python
 mqtools.dim_so(
@@ -466,12 +466,12 @@ $$
 \dim_{\mathbb{C}}\mathcal{O}_\lambda^{\mathfrak{so}(N)} = \frac{1}{2}\left(N^2 - N - \sum_i s_i^2 + c_{\text{odd}}(\lambda)\right)\,.
 $$
 
-#### Parameters
+##### Parameters
 
 - **`n_or_partition`** (`int | list[int] | tuple[int, ...]`): Admissible $B$- or $D$-partition $\lambda \vdash N$, or integer $N$ when `partition` is passed second.
 - **`partition`** (`list[int] | tuple[int, ...] | None`, default `None`): Admissible orthogonal partition $\lambda \vdash N$ when the first argument is $N$.
 
-#### Returns
+##### Returns
 
 - **`int`**: Even complex dimension $\dim_{\mathbb{C}}\mathcal{O}_\lambda$.
 
@@ -493,7 +493,7 @@ so(7) [3,2,2]: 12 so(8) [3,3,1,1]: 18
 ---
 
 <a id="mqtools.dim_usp"></a>
-### `dim_usp`
+### 1.12 `dim_usp`
 
 ```python
 mqtools.dim_usp(
@@ -508,12 +508,12 @@ $$
 \dim_{\mathbb{C}}\mathcal{O}_\lambda^{\mathfrak{usp}(2r)} = \frac{1}{2}\left((2r)^2 + 2r - \sum_i s_i^2 - c_{\text{odd}}(\lambda)\right)\,.
 $$
 
-#### Parameters
+##### Parameters
 
 - **`n_or_partition`** (`int | list[int] | tuple[int, ...]`): Admissible $C$-partition $\lambda \vdash 2r$, or even integer $2r$ when `partition` is passed second.
 - **`partition`** (`list[int] | tuple[int, ...] | None`, default `None`): Admissible $C$-partition $\lambda \vdash 2r$ when the first argument is $2r$.
 
-#### Returns
+##### Returns
 
 - **`int`**: Even complex dimension $\dim_{\mathbb{C}}\mathcal{O}_\lambda$.
 
@@ -537,7 +537,7 @@ usp(6) [4,2]: 16 usp(6) [2,2,2]: 12
 ## 2. Classical Partitions, Collapse & Spaltenstein Duality
 
 <a id="mqtools.get_partitions"></a>
-### `get_partitions`
+### 2.1 `get_partitions`
 
 ```python
 mqtools.get_partitions(
@@ -548,12 +548,12 @@ mqtools.get_partitions(
 
 `get_partitions` enumerates all admissible classical partitions of `n` subject to the Cartan parity multiplicity conditions of `algebra`: unrestricted for type $A$, even parts of even multiplicity for types $B$ and $D$, and odd parts of even multiplicity for type $C$.
 
-#### Parameters
+##### Parameters
 
 - **`n`** (`int | str`): Positive integer total $N$, or a ranked classical group or Cartan string such as `"U(4)"` ($N = 4$), `"SU(4)"` ($N = 4$), `"SO(6)"` ($N = 6$), `"USp(4)"` ($N = 4$), `"B3"` ($N = 7$), `"C3"` ($N = 6$), or `"D4"` ($N = 8$).
 - **`algebra`** (`str`, default `"A"`): Classical family (`"A"`, `"B"`, `"C"`, `"D"`, `"U"`, `"SU"`, `"SO"`, `"SO_odd"`, `"USp"`, `"SO_even"`, `"USp_prime"`), checked for parity and semisimplicity (raising `ValueError` on parity mismatches such as `get_partitions(5, "SO_even")` or `"USp(5)"`, and on abelian or trivial inputs such as `"SO(2)"`, `"D1"`, or `"B0"`).
 
-#### Returns
+##### Returns
 
 - **`list[list[int]]`**: Admissible non-increasing integer partitions ordered from trivial `[1, ..., 1]` to principal.
 
@@ -572,7 +572,7 @@ B2: [[1, 1, 1, 1, 1], [3, 1, 1], [2, 2, 1], [5]]
 ---
 
 <a id="mqtools.is_partition"></a>
-### `is_partition`
+### 2.2 `is_partition`
 
 ```python
 mqtools.is_partition(
@@ -585,14 +585,14 @@ mqtools.is_partition(
 
 `is_partition` checks whether `partition` is a non-increasing positive integer sequence satisfying the sum and parity multiplicity conditions of `algebra` (or whether its Young transpose $\lambda^T$ satisfies those conditions when `dual=True`).
 
-#### Parameters
+##### Parameters
 
 - **`partition`** (`list[int]`): Candidate integer partition $\lambda = [\lambda_1, \dots, \lambda_\ell]$.
 - **`algebra`** (`str`, default `"A"`): Classical family or group label (`"A"`, `"B"`, `"C"`, `"D"`, `"SU"`, `"SO_odd"`, `"USp"`, `"SO_even"`).
 - **`n`** (`int | None`, default `None`): Optional required partition sum $\sum_i \lambda_i = n$.
 - **`dual`** (`bool`, default `False`): If `True`, test admissibility of [`dual_partition(partition)`](#mqtools.dual_partition) rather than `partition` itself.
 
-#### Returns
+##### Returns
 
 - **`bool`**: `True` if admissible, `False` otherwise.
 
@@ -613,7 +613,7 @@ True False True
 ---
 
 <a id="mqtools.dual_partition"></a>
-### `dual_partition`
+### 2.3 `dual_partition`
 
 ```python
 mqtools.dual_partition(
@@ -623,11 +623,11 @@ mqtools.dual_partition(
 
 `dual_partition` computes the Young transpose (conjugate) partition $\lambda^T$ of a positive integer partition $\lambda$, with parts $(\lambda^T)_j = \lvert\{i : \lambda_i \ge j\}\rvert$ for $1 \le j \le \lambda_1$.
 
-#### Parameters
+##### Parameters
 
 - **`partition`** (`list[int]`): Non-increasing list of positive integers (empty list returns `[]`).
 
-#### Returns
+##### Returns
 
 - **`list[int]`**: Transpose partition $\lambda^T$ satisfying $\sum_j (\lambda^T)_j = \sum_i \lambda_i$.
 
@@ -644,7 +644,7 @@ print(mq.dual_partition([4, 2, 1]), mq.dual_partition([2, 2, 2]))
 ---
 
 <a id="mqtools.dominates_partition"></a>
-### `dominates_partition`
+### 2.4 `dominates_partition`
 
 ```python
 mqtools.dominates_partition(
@@ -661,13 +661,13 @@ $$
 \lambda \unrhd \mu \iff \sum_{i=1}^k \lambda_i \ge \sum_{i=1}^k \mu_i \quad \forall\, k \ge 1\,, \qquad \sum_i \lambda_i = \sum_i \mu_i\,.
 $$
 
-#### Parameters
+##### Parameters
 
 - **`partition_a`** (`list[int] | tuple[int, ...]`): Candidate dominating partition $\lambda$.
 - **`partition_b`** (`list[int] | tuple[int, ...]`): Candidate dominated partition $\mu$.
 - **`strict`** (`bool`, default `False`): If `True`, require $\lambda \unrhd \mu$ and $\lambda \ne \mu$.
 
-#### Returns
+##### Returns
 
 - **`bool`**: `True` if the dominance relation holds, `False` if partial sums fail or total sums differ.
 
@@ -689,7 +689,7 @@ print(
 ---
 
 <a id="mqtools.collapse_partition"></a>
-### `collapse_partition`
+### 2.5 `collapse_partition`
 
 ```python
 mqtools.collapse_partition(
@@ -700,16 +700,16 @@ mqtools.collapse_partition(
 
 `collapse_partition` computes the unique maximal admissible $B$-, $C$-, or $D$-partition dominated by `partition` (Collingwood--McGovern, Lemma 6.3.3), returning a sorted copy for type $A$.
 
-#### Parameters
+##### Parameters
 
 - **`partition`** (`list[int]`): Arbitrary partition $\lambda$ of $2N + 1$ (for type $B$) or $2N$ (for types $C$ and $D$).
 - **`algebra`** (`str`, default `"A"`): Target classical family (`"A"`, `"B"`, `"C"`, `"D"`, or group aliases).
 
-#### Returns
+##### Returns
 
 - **`list[int]`**: Collapsed partition $\lambda_{\mathcal{X}} \unlhd \lambda$ admissible for `algebra`.
 
-#### Raises
+##### Raises
 
 - **`ValueError`**: If the sum of `partition` violates the parity required by `algebra` (such as an even sum for type $B$ or odd sum for types $C, D$).
 
@@ -731,7 +731,7 @@ C-collapse [3,2,1]: [2, 2, 2] D-collapse [4,2]: [3, 3]
 ---
 
 <a id="mqtools.spaltenstein_dual"></a>
-### `spaltenstein_dual`
+### 2.6 `spaltenstein_dual`
 
 ```python
 mqtools.spaltenstein_dual(
@@ -742,12 +742,12 @@ mqtools.spaltenstein_dual(
 
 `spaltenstein_dual` computes the Barbasch--Vogan (Lusztig--Spaltenstein) duality map $d_{\mathrm{BV}} : \mathcal{P}_{\mathcal{X}}(N) \to \mathcal{P}_{\mathcal{X}^\vee}(N^\vee)$ from admissible partitions of $\mathfrak{g}$ onto special partitions of the Langlands dual algebra $\mathfrak{g}^\vee$ ($A_{N-1} \leftrightarrow A_{N-1}$, $B_N \leftrightarrow C_N$, $D_N \leftrightarrow D_N$). This map reverses the partial dominance order on partitions. When `algebra="USp_prime"`, we instead compute the orientifold-shifted map $\mathrm{USp}'(2N) \to \mathrm{USp}(2N)$ sending $\sigma \mapsto d_{B \to C}((\sigma \sqcup \{1\})_B)$.
 
-#### Parameters
+##### Parameters
 
 - **`partition`** (`list[int] | tuple[int, ...]`): Admissible partition of `algebra`.
 - **`algebra`** (`str`, default `"A"`): Source classical algebra (`"A"`, `"B"`, `"C"`, `"D"`, `"USp_prime"`, or ranked/group aliases).
 
-#### Returns
+##### Returns
 
 - **`list[int]`**: Special partition in the Langlands dual classical family.
 
@@ -769,7 +769,7 @@ B -> C: [3, 3] C -> B: [3, 1, 1, 1, 1]
 ---
 
 <a id="mqtools.r_o_even"></a>
-### `r_o_even`
+### 2.7 `r_o_even`
 
 ```python
 mqtools.r_o_even(
@@ -779,11 +779,11 @@ mqtools.r_o_even(
 
 `r_o_even` returns the smallest even integer $r_{\mathrm{O,even}}(a) = 2\lceil a / 2 \rceil \ge a$. We use this parity-rounding rule along orthosymplectic $T_\rho^\sigma[\mathrm{SO}(2N)]$ chains to fix the $\mathrm{SO}(2k)$ or $\mathrm{O}(2k)$ vector dimensions at alternating orthogonal gauge nodes from the partial sums of $\rho$ and $\sigma$.
 
-#### Parameters
+##### Parameters
 
 - **`a`** (`int`): Raw integer dimension parameter.
 
-#### Returns
+##### Returns
 
 - **`int`**: Smallest even integer $\ge a$ (`a + 1` if `a` is odd, else `a`).
 
@@ -800,7 +800,7 @@ print([mq.r_o_even(a) for a in (1, 2, 3, 4, 5)])
 ---
 
 <a id="mqtools.r_o_odd"></a>
-### `r_o_odd`
+### 2.8 `r_o_odd`
 
 ```python
 mqtools.r_o_odd(
@@ -810,11 +810,11 @@ mqtools.r_o_odd(
 
 From the odd-orthogonal rounding rule $r_{\mathrm{O,odd}}(a) = 2\lfloor a / 2 \rfloor + 1$, `r_o_odd` gives the smallest odd integer greater than or equal to `a` (`a + 1` for even `a`). This sets odd-orthogonal node dimensions in $B$- and $C$-type $T_\rho^\sigma[G]$ quivers.
 
-#### Parameters
+##### Parameters
 
 - **`a`** (`int`): Raw integer dimension parameter.
 
-#### Returns
+##### Returns
 
 - **`int`**: Smallest odd integer $\ge a$ (`a + 1` if `a` is even, else `a`).
 
@@ -831,7 +831,7 @@ print([mq.r_o_odd(a) for a in (0, 1, 2, 3, 4)])
 ---
 
 <a id="mqtools.r_usp"></a>
-### `r_usp`
+### 2.9 `r_usp`
 
 ```python
 mqtools.r_usp(
@@ -841,11 +841,11 @@ mqtools.r_usp(
 
 `r_usp` computes the symplectic rounding map $r_{\mathrm{USp}}(a) = 2\lfloor a / 2 \rfloor \le a$. We apply this downward even projection in every orthosymplectic $T_\rho^\sigma[G]$ linear quiver to determine the $\mathrm{USp}(2k)$ gauge node ranks alternating with the orthogonal nodes.
 
-#### Parameters
+##### Parameters
 
 - **`a`** (`int`): Raw integer dimension parameter.
 
-#### Returns
+##### Returns
 
 - **`int`**: Largest even integer $\le a$ (`a - 1` if `a` is odd, else `a`).
 
@@ -864,7 +864,7 @@ print([mq.r_usp(a) for a in (1, 2, 3, 4, 5)])
 ## 3. $T_\rho^\sigma[G]$ Linear Quiver Builders
 
 <a id="mqtools.t_rho_sigma"></a>
-### `t_rho_sigma`
+### 3.1 `t_rho_sigma`
 
 ```python
 mqtools.t_rho_sigma(
@@ -887,7 +887,7 @@ $$
 
 where 3d mirror symmetry exchanges $(\rho, \sigma)$ together with electric $\mathrm{O}/\mathrm{SO}$ projections and dual magnetic $\mathbb{Z}_2$ topological gaugings.
 
-#### Parameters
+##### Parameters
 
 - **`rho`** (`list[int] | tuple[int, ...] | int | None`, default `None`): Partition $\rho$ in $G^\vee$ ($A$-partition of $N$ for $\mathrm{SU}(N)$, $D$-partition of $2N$ for $\mathrm{SO}(2N)$, $C$-partition of $2N$ for $\mathrm{SO}(2N+1)$ and $\mathrm{USp}'(2N)$, $B$-partition of $2N+1$ for $\mathrm{USp}(2N)$), or integer $N$ for $T[G]$ with trivial partitions.
 - **`sigma`** (`list[int] | tuple[int, ...] | None`, default `None`): Partition $\sigma$ in $G$ (`[1, ..., 1]` when `None`).
@@ -897,11 +897,11 @@ where 3d mirror symmetry exchanges $(\rho, \sigma)$ together with electric $\mat
 - **`ortho_global_form`** (`str | Sequence[str | None] | Mapping[int, str | None] | None`, default `None`): Global group form for orthogonal gauge nodes on orthosymplectic families (`None` / `"SO"` default, `"O+"`, `"O-"`, `"Spin"`, `"Pin+"`, `"Pin-"`, `"odd_O+"`, `"even_O+"`, or per-node sequence/mapping).
 - **`flavor_global_form`** (`str | Sequence[str | None] | Mapping[int, str | None] | None`, default `None`): Global group form for orthogonal flavor nodes on orthosymplectic families.
 
-#### Returns
+##### Returns
 
 - **[`Quiver`](quiver.md#mqtools.Quiver)**: Linear magnetic quiver of $T_\rho^\sigma[G]$.
 
-#### Raises
+##### Raises
 
 - **`ValueError`**: If `algebra`, `rho`, `sigma`, or global-form options violate family parity or rank constraints.
 
@@ -927,7 +927,7 @@ print(
 ---
 
 <a id="mqtools.t_su"></a>
-### `t_su`
+### 3.2 `t_su`
 
 ```python
 mqtools.t_su(
@@ -941,14 +941,14 @@ mqtools.t_su(
 
 `t_su` builds the framed unitary linear quiver for $T_\rho^\sigma[\mathrm{SU}(N)]$. Passing an integer `t_su(N)` constructs the self-mirror $T[\mathrm{SU}(N)]$ tail $\mathrm{U}(1) - \mathrm{U}(2) - \dots - \mathrm{U}(N-1) - [\mathrm{U}(N)]$, whose Coulomb and Higgs branches both have quaternionic dimension $\frac{1}{2}N(N-1)$.
 
-#### Parameters
+##### Parameters
 
 - **`rho`** (`list[int] | tuple[int, ...] | int`): Partition $\rho \vdash N$, or positive integer $N$.
 - **`sigma`** (`list[int] | tuple[int, ...] | None`, default `None`): Partition $\sigma \vdash N$ (`[1, ..., 1]` when `None`, or $\rho$ in the three-argument form `t_su(N, rho, sigma)`).
 - **`_sigma`** (`list[int] | tuple[int, ...] | None`, default `None`): Third positional argument for $\sigma$ when the first argument is $N$.
 - **`n`** (`int | None`, default `None`): Expected integer $N$ checked against the partition sum, or `None`.
 
-#### Returns
+##### Returns
 
 - **[`Quiver`](quiver.md#mqtools.Quiver)**: Framed unitary linear quiver with `graph_type == "A"`.
 
@@ -966,7 +966,7 @@ print([str(nd) for nd in q.nodes], "dim_CB:", q.dim_cb, "dim_HB:", q.dim_hb)
 ---
 
 <a id="mqtools.t_so_even"></a>
-### `t_so_even`
+### 3.3 `t_so_even`
 
 ```python
 mqtools.t_so_even(
@@ -982,7 +982,7 @@ mqtools.t_so_even(
 
 `t_so_even` constructs the alternating orthosymplectic linear quiver for $T_\rho^\sigma[\mathrm{SO}(2N)]$, where both $\rho$ and $\sigma$ are admissible $D$-partitions of $2N$ (every even part occurs with even multiplicity).
 
-#### Parameters
+##### Parameters
 
 - **`rho`** (`list[int] | tuple[int, ...] | int`): $D$-partition $\rho \vdash 2N$, or even integer $2N$.
 - **`sigma`** (`list[int] | tuple[int, ...] | None`, default `None`): $D$-partition $\sigma \vdash 2N$ (`[1, ..., 1]` when `None`).
@@ -991,7 +991,7 @@ mqtools.t_so_even(
 - **`ortho_global_form`** (`OrthoGlobalFormSpec`, default `None`): Global form applied to orthogonal gauge nodes (`None` / `"SO"` or `"O+"`, `"Spin"`, etc.).
 - **`flavor_global_form`** (`OrthoGlobalFormSpec`, default `None`): Global form applied to orthogonal flavor nodes.
 
-#### Returns
+##### Returns
 
 - **[`Quiver`](quiver.md#mqtools.Quiver)**: Framed orthosymplectic linear quiver with `graph_type == "OS"`.
 
@@ -1009,7 +1009,7 @@ print([str(nd) for nd in q.nodes], "dim_CB:", q.dim_cb, "dim_HB:", q.dim_hb)
 ---
 
 <a id="mqtools.t_so_odd"></a>
-### `t_so_odd`
+### 3.4 `t_so_odd`
 
 ```python
 mqtools.t_so_odd(
@@ -1025,7 +1025,7 @@ mqtools.t_so_odd(
 
 `t_so_odd` constructs the alternating orthosymplectic linear quiver for $T_\rho^\sigma[\mathrm{SO}(2N+1)]$, parametrized by a $C$-partition $\rho \vdash 2N$ in $\mathfrak{g}^\vee = \mathfrak{usp}(2N)$ and a $B$-partition $\sigma \vdash 2N + 1$ in $\mathfrak{g} = \mathfrak{so}(2N+1)$.
 
-#### Parameters
+##### Parameters
 
 - **`rho`** (`list[int] | tuple[int, ...] | int`): $C$-partition $\rho \vdash 2N$ (odd parts have even multiplicity), or integer $2N + 1$ (or $2N$).
 - **`sigma`** (`list[int] | tuple[int, ...] | None`, default `None`): $B$-partition $\sigma \vdash 2N + 1$ (even parts have even multiplicity; `[1, ..., 1]` when `None`).
@@ -1034,7 +1034,7 @@ mqtools.t_so_odd(
 - **`ortho_global_form`** (`OrthoGlobalFormSpec`, default `None`): Global form on orthogonal gauge nodes (`None` or `"SO"` selects Variant II, whereas `"O+"` selects Variant I of `arXiv:1410.1548`). Note that 3d mirror symmetry with $T_\sigma^\rho[\mathrm{USp}(2N)]$ exchanges discrete electric $\mathrm{O}/\mathrm{SO}$ projections with dual magnetic $\mathbb{Z}_2$ topological gaugings between Variant I and Variant II rather than setting `"O+"` on both quivers at the same time.
 - **`flavor_global_form`** (`OrthoGlobalFormSpec`, default `None`): Global form applied to orthogonal flavor nodes.
 
-#### Returns
+##### Returns
 
 - **[`Quiver`](quiver.md#mqtools.Quiver)**: Framed orthosymplectic linear quiver with `graph_type == "OS"`.
 
@@ -1060,7 +1060,7 @@ print(
 ---
 
 <a id="mqtools.t_usp"></a>
-### `t_usp`
+### 3.5 `t_usp`
 
 ```python
 mqtools.t_usp(
@@ -1076,7 +1076,7 @@ mqtools.t_usp(
 
 `t_usp` constructs the alternating orthosymplectic linear quiver for $T_\rho^\sigma[\mathrm{USp}(2N)]$, parametrized by a $B$-partition $\rho \vdash 2N + 1$ in $\mathfrak{g}^\vee = \mathfrak{so}(2N+1)$ and a $C$-partition $\sigma \vdash 2N$ in $\mathfrak{g} = \mathfrak{usp}(2N)$.
 
-#### Parameters
+##### Parameters
 
 - **`rho`** (`list[int] | tuple[int, ...] | int`): $B$-partition $\rho \vdash 2N + 1$ (even parts have even multiplicity), or integer $2N$ (or $2N + 1$).
 - **`sigma`** (`list[int] | tuple[int, ...] | None`, default `None`): $C$-partition $\sigma \vdash 2N$ (odd parts have even multiplicity; `[1, ..., 1]` when `None`).
@@ -1085,7 +1085,7 @@ mqtools.t_usp(
 - **`ortho_global_form`** (`OrthoGlobalFormSpec`, default `None`): Global form applied to orthogonal gauge nodes.
 - **`flavor_global_form`** (`OrthoGlobalFormSpec`, default `None`): Global form applied to orthogonal flavor nodes.
 
-#### Returns
+##### Returns
 
 - **[`Quiver`](quiver.md#mqtools.Quiver)**: Framed orthosymplectic linear quiver with `graph_type == "OS"`.
 
@@ -1111,7 +1111,7 @@ print(
 ---
 
 <a id="mqtools.t_usp_prime"></a>
-### `t_usp_prime`
+### 3.6 `t_usp_prime`
 
 ```python
 mqtools.t_usp_prime(
@@ -1127,7 +1127,7 @@ mqtools.t_usp_prime(
 
 `t_usp_prime` constructs the Gaiotto--Witten shifted boundary theory $T_\rho^\sigma[\mathrm{USp}'(2N)]$, in which both $\rho$ and $\sigma$ are admissible $C$-partitions of $2N$ whose odd parts have even multiplicity. Mirror symmetry acts within the $\mathrm{USp}'(2N)$ family itself. Under 3d $S$-duality, exchanging $(\rho, \sigma) \leftrightarrow (\sigma, \rho)$ swaps discrete electric $\mathrm{O}/\mathrm{SO}$ projections with dual magnetic $\mathbb{Z}_2$ topological gaugings (Variant I $\leftrightarrow$ Variant II of `arXiv:1410.1548`) rather than setting `"O+"` on both sides. For small partitions such as $\rho = \sigma = [1^{2N}]$, however, the quiver is `"Bad"` ($e = -1$) and undergoes incomplete Higgsing.
 
-#### Parameters
+##### Parameters
 
 - **`rho`** (`list[int] | tuple[int, ...] | int`): $C$-partition $\rho \vdash 2N$, or even integer $2N$.
 - **`sigma`** (`list[int] | tuple[int, ...] | None`, default `None`): $C$-partition $\sigma \vdash 2N$ (`[1, ..., 1]` when `None`).
@@ -1136,7 +1136,7 @@ mqtools.t_usp_prime(
 - **`ortho_global_form`** (`OrthoGlobalFormSpec`, default `None`): Global form applied to orthogonal gauge nodes.
 - **`flavor_global_form`** (`OrthoGlobalFormSpec`, default `None`): Global form applied to orthogonal flavor nodes.
 
-#### Returns
+##### Returns
 
 - **[`Quiver`](quiver.md#mqtools.Quiver)**: Framed orthosymplectic linear quiver with `graph_type == "OS"`.
 

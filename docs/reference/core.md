@@ -1,4 +1,4 @@
-# API Reference: Core Quivers, Topology & Export
+# Reference: Core Quivers, Topology & Export
 
 In this reference, we document the foundational graph classes and balance consistency checks together with the automorphism solvers and graphics or database utilities of the package. Here, `QuiverNode` and `EdgeList` represent individual vertices and hypermultiplet channels inside the base graph class `CoreQuiver`. From these building blocks, functional constructors assemble finite or affine Dynkin diagrams and Sicilian star-shaped quivers, while Gaiotto--Witten excess routines determine node balance and quaternionic Coulomb- or Higgs-branch dimensions. We also provide topological partition inversion along star legs together with Weisfeiler--Lehman isomorphism hashing and finite automorphism subgroup lattices. For manuscript figures, NetworkX layouts and LaTeX TikZ exporters draw both simply-laced chains and multi-node hyperedges. Symbolic fugacity helpers and custom warning controls are included as well. Finally, compressed binary archives and indexed `QuiverDatabase` catalogs record large magnetic-quiver scans with literature provenance. The object-oriented [`Quiver`](quiver.md#mqtools.Quiver) interface is detailed separately in [Quiver Class](quiver.md), whereas worked calculations appear in [Quiver Construction & Manipulation](../guides/01_quiver_construction.md) together with [Topology, Balance & Automorphisms](../guides/02_topology_and_symmetries.md) and [Universal Serialization & Databases](../guides/19_database_io_and_serialization.md).
 
@@ -8,7 +8,7 @@ In this reference, we document the foundational graph classes and balance consis
 
 <a id="mqtools.QuiverNode"></a>
 
-### `QuiverNode`
+### 1.1 `QuiverNode`
 
 ```python
 class mqtools.QuiverNode(
@@ -41,7 +41,7 @@ $$
 
 From any node instance, one can inspect or update `node.N` and convert between string specifications and dictionaries through `QuiverNode.from_str` and `node.to_dict`. Plain-text and LaTeX vertex labels are read from `.label` and `.latex`.
 
-#### Parameters
+##### Parameters
 
 - **`rank`** (`int | str | None`, default `None`): Cartan rank $r_v$, or a node string such as `"U(2)"`, `"[SU(3)]"`, `"Spin(7)"`, `"O+(4)"`, `"USp(4)"`, or `"G2"`.
 - **`is_flavor`** (`bool`, default `False`): `True` for a background flavor node, `False` for a gauge node.
@@ -55,7 +55,7 @@ From any node instance, one can inspect or update `node.N` and convert between s
 - **`discrete_theta`** (`str | int | bool | None`, default `None`): Discrete theta angle (`"+"`/`0` or `"-"`/`1`) for disconnected orthogonal or Pin groups.
 - **`label`** (`str | None`, default `None`): Ignored display label accepted when unpacking `QuiverNode(**d)` from JSON dictionaries.
 
-#### Raises
+##### Raises
 
 - **`ValueError`**: Raised when both `rank` and `N` are omitted, or when the chosen Lie algebra, global form, and `(rank, N, epsilon)` triple are mutually inconsistent.
 
@@ -82,7 +82,7 @@ print(
 
 <a id="mqtools.EdgeList"></a>
 
-### `EdgeList`
+### 1.2 `EdgeList`
 
 ```python
 class mqtools.EdgeList(iterable=())
@@ -105,7 +105,7 @@ list: [(0, 1, 2), (1, 2, 1)] | nx pairs: [(0, 1), (1, 2)]
 
 <a id="CoreQuiver"></a><a id="mqtools.CoreQuiver"></a><a id="mqtools.QuiverCollection"></a>
 
-### `CoreQuiver`
+### 1.3 `CoreQuiver`
 
 ```python
 class mqtools.CoreQuiver(
@@ -142,7 +142,7 @@ n: 3 ranks: {0: 1, 1: 2, 2: 3} edges: [(0, 1, 1), (1, 2, 1)]
 
 <a id="mqtools.add_matter"></a>
 
-### `add_matter`
+### 2.1 `add_matter`
 
 ```python
 mqtools.add_matter(
@@ -183,7 +183,7 @@ nodes: ['SU(4)', '[U(4)]'] excess: {0: 1} status: Good
 
 <a id="mqtools.dynkin_quiver"></a>
 
-### `dynkin_quiver`
+### 2.2 `dynkin_quiver`
 
 ```python
 mqtools.dynkin_quiver(
@@ -213,7 +213,7 @@ n: 4 ranks: {0: 2, 1: 3, 2: 2, 3: 1} edges: [(0, 1, 1), (1, 2, (1, 2, 1)), (2, 3
 
 <a id="mqtools.affine_dynkin_quiver"></a>
 
-### `affine_dynkin_quiver`
+### 2.3 `affine_dynkin_quiver`
 
 ```python
 mqtools.affine_dynkin_quiver(
@@ -241,7 +241,7 @@ n: 9 dim_cb: 29 status: Good
 
 <a id="mqtools.star_quiver"></a>
 
-### `star_quiver`
+### 2.4 `star_quiver`
 
 ```python
 mqtools.star_quiver(
@@ -275,7 +275,7 @@ n: 7 center: U(4) dims: (14, 0)
 
 <a id="mqtools.compute_excess"></a>
 
-### `compute_excess`
+### 3.1 `compute_excess`
 
 ```python
 mqtools.compute_excess(quiver: Quiver) -> dict[int, int | float]
@@ -298,7 +298,7 @@ print(mq.compute_excess(q))
 
 <a id="mqtools.classify_quiver"></a>
 
-### `classify_quiver`
+### 3.2 `classify_quiver`
 
 ```python
 mqtools.classify_quiver(quiver: Quiver) -> str
@@ -324,7 +324,7 @@ Bad : Bad
 
 <a id="mqtools.validate_excess"></a>
 
-### `validate_excess`
+### 3.3 `validate_excess`
 
 ```python
 mqtools.validate_excess(
@@ -351,7 +351,7 @@ True False
 
 <a id="mqtools.dim_cb"></a>
 
-### `dim_cb`
+### 3.4 `dim_cb`
 
 ```python
 mqtools.dim_cb(quiver: Quiver) -> int
@@ -375,7 +375,7 @@ E7^(1)  : 17
 
 <a id="mqtools.dim_hb"></a>
 
-### `dim_hb`
+### 3.5 `dim_hb`
 
 ```python
 mqtools.dim_hb(
@@ -405,7 +405,7 @@ G2^(1) silent: None
 
 <a id="mqtools.compute_connection"></a>
 
-### `compute_connection`
+### 4.1 `compute_connection`
 
 ```python
 mqtools.compute_connection(quiver: Quiver) -> int
@@ -433,7 +433,7 @@ ncc: 2 clusters: ['0', '0', '1']
 
 <a id="mqtools.is_star_shaped"></a>
 
-### `is_star_shaped`
+### 4.2 `is_star_shaped`
 
 ```python
 mqtools.is_star_shaped(quiver: Quiver) -> bool
@@ -458,7 +458,7 @@ True False
 
 <a id="mqtools.find_center_node"></a>
 
-### `find_center_node`
+### 4.3 `find_center_node`
 
 ```python
 mqtools.find_center_node(quiver: Quiver) -> int | None
@@ -483,7 +483,7 @@ center: 2 rank: 2
 
 <a id="mqtools.get_legs_lengths"></a>
 
-### `get_legs_lengths`
+### 4.4 `get_legs_lengths`
 
 ```python
 mqtools.get_legs_lengths(quiver: Quiver) -> list[int]
@@ -507,7 +507,7 @@ E8    : [1, 2, 4]
 
 <a id="mqtools.is_e_shaped"></a>
 
-### `is_e_shaped`
+### 4.5 `is_e_shaped`
 
 ```python
 mqtools.is_e_shaped(
@@ -533,7 +533,7 @@ True False
 
 <a id="mqtools.is_scaled_affine"></a>
 
-### `is_scaled_affine`
+### 4.6 `is_scaled_affine`
 
 ```python
 mqtools.is_scaled_affine(quiver: Quiver) -> bool
@@ -558,7 +558,7 @@ True False
 
 <a id="mqtools.get_generating_partitions"></a>
 
-### `get_generating_partitions`
+### 4.7 `get_generating_partitions`
 
 ```python
 mqtools.get_generating_partitions(quiver: Quiver) -> list[list[int]]
@@ -583,7 +583,7 @@ print(mq.get_generating_partitions(q))
 
 <a id="mqtools.get_wl_hash"></a>
 
-### `get_wl_hash`
+### 5.1 `get_wl_hash`
 
 ```python
 mqtools.get_wl_hash(
@@ -611,7 +611,7 @@ True 32
 
 <a id="mqtools.get_quiver_id"></a>
 
-### `get_quiver_id`
+### 5.2 `get_quiver_id`
 
 ```python
 mqtools.get_quiver_id(
@@ -640,7 +640,7 @@ same id: True
 
 <a id="mqtools.are_isomorphic"></a>
 
-### `are_isomorphic`
+### 5.3 `are_isomorphic`
 
 ```python
 mqtools.are_isomorphic(
@@ -669,7 +669,7 @@ True
 
 <a id="mqtools.SymmetryGroup"></a>
 
-### `SymmetryGroup`
+### 5.4 `SymmetryGroup`
 
 ```python
 class mqtools.SymmetryGroup(
@@ -700,7 +700,7 @@ name: S3 order: 6 fixed: [3] legs: [(0, 1, 2)]
 
 <a id="mqtools.SubgroupList"></a>
 
-### `SubgroupList`
+### 5.5 `SubgroupList`
 
 ```python
 class mqtools.SubgroupList(iterable=())
@@ -723,7 +723,7 @@ total: 30 order 4: ['Z4', 'Z4', 'Z2 x Z2', 'Z2 x Z2', 'Z4', 'Z2 x Z2', 'Z2 x Z2'
 
 <a id="mqtools.get_symmetries"></a>
 
-### `get_symmetries`
+### 5.6 `get_symmetries`
 
 ```python
 mqtools.get_symmetries(
@@ -749,7 +749,7 @@ Aut(D4^(1)): S4 order: 24
 
 <a id="mqtools.find_all_subgroups"></a>
 
-### `find_all_subgroups`
+### 5.7 `find_all_subgroups`
 
 ```python
 mqtools.find_all_subgroups(
@@ -775,7 +775,7 @@ count: 6 names: ['1', 'Z2', 'Z2', 'Z2', 'Z3', 'S3']
 
 <a id="mqtools.generate_subgroup"></a>
 
-### `generate_subgroup`
+### 5.8 `generate_subgroup`
 
 ```python
 mqtools.generate_subgroup(
@@ -805,7 +805,7 @@ Z2 x Z2 4 ['id', '(0 1)(3 4)', '(0 3)(1 4)', '(0 4)(1 3)']
 
 <a id="mqtools.plot_quiver"></a>
 
-### `plot_quiver`
+### 6.1 `plot_quiver`
 
 ```python
 mqtools.plot_quiver(
@@ -859,7 +859,7 @@ Figure 1
 
 <a id="mqtools.plot_quivers"></a>
 
-### `plot_quivers`
+### 6.2 `plot_quivers`
 
 ```python
 mqtools.plot_quivers(
@@ -917,7 +917,7 @@ Figure 2
 
 <a id="mqtools.to_tikz"></a>
 
-### `to_tikz`
+### 6.3 `to_tikz`
 
 ```python
 mqtools.to_tikz(
@@ -957,7 +957,7 @@ print(code.splitlines()[0], "| nodes:", code.count(r"\node"))
 
 <a id="mqtools.tikz_preamble"></a>
 
-### `tikz_preamble`
+### 6.4 `tikz_preamble`
 
 ```python
 mqtools.tikz_preamble() -> str
@@ -982,7 +982,7 @@ True | lines: 41
 
 <a id="mqtools.symbols"></a>
 
-### `symbols`
+### 7.1 `symbols`
 
 ```python
 mqtools.symbols(
@@ -1009,7 +1009,7 @@ t (True, True, True)
 
 <a id="mqtools.var"></a>
 
-### `var`
+### 7.2 `var`
 
 ```python
 mqtools.var(
@@ -1036,7 +1036,7 @@ print(x, all(s.is_positive for s in x))
 
 <a id="mqtools.MqtoolsWarning"></a>
 
-### `MqtoolsWarning`
+### 7.3 `MqtoolsWarning`
 
 ```python
 class mqtools.MqtoolsWarning(UserWarning)
@@ -1062,7 +1062,7 @@ None MqtoolsWarning
 
 <a id="mqtools.mute_warnings"></a>
 
-### `mute_warnings`
+### 7.4 `mute_warnings`
 
 ```python
 mqtools.mute_warnings(*, permanent: bool = False) -> _MuteWarningsContext
@@ -1089,7 +1089,7 @@ val: None warnings emitted: 0
 
 <a id="mqtools.set_warnings"></a>
 
-### `set_warnings`
+### 7.5 `set_warnings`
 
 ```python
 mqtools.set_warnings(enabled: bool = True) -> bool
@@ -1115,7 +1115,7 @@ muted state: False | restored state: True
 
 <a id="mqtools.MQDB_MAGIC"></a>
 
-### `MQDB_MAGIC`
+### 8.1 `MQDB_MAGIC`
 
 ```python
 mqtools.MQDB_MAGIC: bytes = b"MQDB\x01\n"
@@ -1137,7 +1137,7 @@ b'MQDB\x01\n' 6
 
 <a id="mqtools.MQDB_FORMAT_VERSION"></a>
 
-### `MQDB_FORMAT_VERSION`
+### 8.2 `MQDB_FORMAT_VERSION`
 
 ```python
 mqtools.MQDB_FORMAT_VERSION: str = "2.0"
@@ -1159,7 +1159,7 @@ print(mq.MQDB_FORMAT_VERSION)
 
 <a id="mqtools.MQDB_SCHEMA"></a>
 
-### `MQDB_SCHEMA`
+### 8.3 `MQDB_SCHEMA`
 
 ```python
 mqtools.MQDB_SCHEMA: str = "mqtools_database"
@@ -1181,7 +1181,7 @@ mqtools_database
 
 <a id="QuiverRecord"></a><a id="mqtools.QuiverRecord"></a>
 
-### `QuiverRecord`
+### 8.4 `QuiverRecord`
 
 ```python
 class mqtools.QuiverRecord(
@@ -1236,7 +1236,7 @@ sqed_2 1309.2657 A1 1 + 3*t + 5*t**2 + 7*t**3
 
 <a id="QuiverDatabase"></a><a id="mqtools.QuiverDatabase"></a>
 
-### `QuiverDatabase`
+### 8.5 `QuiverDatabase`
 
 ```python
 class mqtools.QuiverDatabase(
@@ -1281,7 +1281,7 @@ ids: ['A1', 'T_SU3'] | A1 HS: 1 + 3*t + 5*t**2 | minimal: 1
 
 <a id="mqtools.QuiverDatabase.to_dataframe"></a>
 
-#### Tabular Export with `QuiverDatabase.to_dataframe`
+#### 8.5.1 Tabular Export with `QuiverDatabase.to_dataframe`
 
 ```python
 QuiverDatabase.to_dataframe() -> Any
@@ -1310,7 +1310,7 @@ Tabular row count: 1
 
 <a id="save--load"></a><a id="mqtools.save"></a>
 
-### `save`
+### 8.6 `save`
 
 ```python
 mqtools.save(
@@ -1347,7 +1347,7 @@ bundle.mqdb True
 
 <a id="mqtools.load"></a>
 
-### `load`
+### 8.7 `load`
 
 ```python
 mqtools.load(
@@ -1376,7 +1376,7 @@ Quiver 11 S3
 
 <a id="mqtools.read_mqdb"></a>
 
-### `read_mqdb`
+### 8.8 `read_mqdb`
 
 ```python
 mqtools.read_mqdb(
@@ -1407,7 +1407,7 @@ print(len(db_back), db_back["d4"].quiver.symmetries.name)
 
 <a id="mqtools.read_json"></a>
 
-### `read_json`
+### 8.9 `read_json`
 
 ```python
 mqtools.read_json(
@@ -1435,7 +1435,7 @@ Quiver 3 3
 
 <a id="mqtools.read_csv"></a>
 
-### `read_csv`
+### 8.10 `read_csv`
 
 ```python
 mqtools.read_csv(path: str | Path) -> QuiverDatabase
@@ -1464,7 +1464,7 @@ print(db_csv.ids(), db_csv["a1"].hs)
 
 <a id="mqtools.read_pickle"></a>
 
-### `read_pickle`
+### 8.11 `read_pickle`
 
 ```python
 mqtools.read_pickle(path: str | Path) -> Any
@@ -1488,7 +1488,7 @@ Quiver {0: 1, 1: 1, 2: 1}
 
 <a id="mqtools.to_pickle"></a>
 
-### `to_pickle`
+### 8.12 `to_pickle`
 
 ```python
 mqtools.to_pickle(
@@ -1516,7 +1516,7 @@ sqed.pkl.gz 1
 
 <a id="mqtools.convert_database"></a>
 
-### `convert_database`
+### 8.13 `convert_database`
 
 ```python
 mqtools.convert_database(

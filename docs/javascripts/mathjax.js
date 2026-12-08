@@ -4,7 +4,10 @@ window.MathJax = {
     displayMath: [["\\[", "\\]"], ["$$", "$$"]],
     processEscapes: true,
     processEnvironments: true,
-    tags: "ams"
+    tags: "ams",
+    macros: {
+      sslash: "\\mathbin{/\\mkern-5mu/}"
+    }
   },
   options: {
     ignoreHtmlClass: ".*|",
@@ -12,9 +15,11 @@ window.MathJax = {
   }
 };
 
-document$.subscribe(() => {
-  MathJax.startup.output.clearCache();
-  MathJax.typesetClear();
-  MathJax.texReset();
-  MathJax.typesetPromise();
-});
+if (typeof document$ !== "undefined") {
+  document$.subscribe(() => {
+    MathJax.startup.output.clearCache();
+    MathJax.typesetClear();
+    MathJax.texReset();
+    MathJax.typesetPromise();
+  });
+}
