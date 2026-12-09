@@ -14,14 +14,61 @@ All 51 public classes, 185 public functions, and `EXCEPTIONAL_ORBITS` are hoiste
 
 ## Installation and Virtual Environment Setup
 
-`mqtools` declares its dependencies in [`pyproject.toml`](pyproject.toml) and supports both [`uv`](https://docs.astral.sh/uv/) and standard Python `venv` + `pip` workflows:
+`mqtools` requires Python `3.13+`, declares its dependencies in [`pyproject.toml`](pyproject.toml), and supports both standard Python `venv` + `pip` and [`uv`](https://docs.astral.sh/uv/) setups:
 
-- **Core Runtime & Tutorial Dependencies (`[project].dependencies`)**: `matplotlib`, `networkx`, `numba`, `numpy`, `psutil`, `scipy`, `sympy`, `tqdm`, `ipykernel`, and `ipywidgets`. Installing `mqtools` from Git or `pip` provides everything required to run all `mqtools/` modules as well as all `.py` and `.ipynb` files in [`tutorials/`](tutorials/).
-- **Development, Maintenance & Debugging Dependencies (`[dependency-groups]` / `.[dev]`)**: `pytest` (`test`), `ruff` (`lint`), and `debugpy` + `py-spy` (`debug`).
+- **Core Package & Notebook Dependencies (`[project].dependencies`)**: `matplotlib`, `networkx`, `numba`, `numpy`, `psutil`, `scipy`, `sympy`, `tqdm`, `ipykernel`, and `ipywidgets`. Installing `mqtools` from PyPI or GitHub provides everything required to import `mqtools` in standalone scripts and Jupyter notebooks.
+- **Optional Extras (`[project.optional-dependencies]`)**: `dataframe` / `pandas` (`pandas` for `QuiverDatabase.to_dataframe()`), `dev` (`pytest`, `ruff`, `debugpy`, `py-spy`), and `docs` (`mkdocs-material`).
 
-### 1. Local Repository Setup (Tutorials and Development)
+### 1. Installing in Your Own Working Directory (Recommended)
 
-Clone the repository:
+For daily work, create your own project directory outside the `mqtools` source tree, set up a virtual environment, and install `mqtools` as a package from PyPI or from GitHub.
+
+#### Option A: Standard `venv` + `pip`
+
+```bash
+mkdir my_project && cd my_project
+python3 -m venv .venv
+source .venv/bin/activate
+pip install --upgrade pip
+
+# Install from PyPI:
+pip install mqtools
+
+# Or install the latest revision from GitHub:
+pip install git+https://github.com/alexmininno/mqtools.git
+
+# Optional: include pandas DataFrame support, or install from a local folder on disk:
+pip install "mqtools[dataframe]"
+pip install /path/to/mqtools
+```
+
+*(Any existing virtual or Conda environment running Python 3.13+ accepts `pip install mqtools` or `pip install git+https://github.com/alexmininno/mqtools.git` directly once activated.)*
+
+#### Option B: Using `uv`
+
+```bash
+mkdir my_project && cd my_project
+uv init --python 3.13
+
+# Add from PyPI:
+uv add mqtools
+
+# Or add directly from GitHub:
+uv add git+https://github.com/alexmininno/mqtools.git
+```
+
+*(If you prefer a plain `.venv/` without creating a `pyproject.toml`, run `uv venv --python 3.13 && source .venv/bin/activate && uv pip install mqtools`.)*
+
+Verify the installation from `my_project/`:
+
+```bash
+python -c "import mqtools as mq; print(mq.t_su(3))"
+# (or with uv: uv run python -c "import mqtools as mq; print(mq.t_su(3))")
+```
+
+### 2. Local Repository Clone (Tutorials and Development)
+
+If you want to run the interactive tutorials in [`tutorials/`](tutorials/), execute the test suite, or modify `mqtools` in editable mode, clone the repository:
 
 ```bash
 git clone https://github.com/alexmininno/mqtools.git
@@ -31,14 +78,14 @@ cd mqtools
 #### Option A: Using `uv`
 
 ```bash
-# Create .venv/ with all runtime, tutorial, and dev dependencies (pytest, ruff, debugpy, py-spy)
+# Create .venv/ with all core, tutorial, and dev dependencies (pytest, ruff, debugpy, py-spy)
 uv sync
 
-# Or install only runtime and tutorial dependencies without dev tools:
+# Or install only core and tutorial dependencies without dev tools:
 uv sync --no-dev
 ```
 
-`uv sync` creates a local `.venv/` directory at the repository root. Execute any script or `# %%` tutorial inside `.venv` via `uv run`:
+`uv sync` creates a local `.venv/` directory at the repository root. Execute any script or `# %%` tutorial inside `.venv` with `uv run`:
 
 ```bash
 uv run python tutorials/00_configure_mqtools.py
@@ -65,20 +112,20 @@ uv run python tutorials/19_database_io_and_serialization.py
 
 #### Option B: Without `uv` (Standard `venv` + `pip`)
 
-Create and activate a standard `.venv/` virtual environment (Python 3.13+), then install `mqtools` with `pip`:
+Create and activate a standard `.venv/` virtual environment (Python 3.13+), then install `mqtools` in editable mode with `pip`:
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
 
-# Install mqtools with all runtime and tutorial/notebook dependencies:
+# Install mqtools with all core and tutorial/notebook dependencies:
 pip install -e .
 
 # Or also include development, testing, linting, and debugging tools:
 pip install -e ".[dev]"
 ```
 
-Once `.venv` is active (or by calling `.venv/bin/python`), run any script or `# %%` tutorial with `python`:
+Once `.venv` is active (or through `.venv/bin/python`), run any script or `# %%` tutorial with `python`:
 
 ```bash
 python tutorials/00_configure_mqtools.py
@@ -86,25 +133,11 @@ python tutorials/00_configure_mqtools.py
 .venv/bin/python tutorials/00_configure_mqtools.py
 ```
 
-### 2. Installing as a Package from Git
-
-With `uv`:
-
-```bash
-uv add git+https://github.com/alexmininno/mqtools.git
-```
-
-Without `uv` (using `pip` inside an active virtual environment):
-
-```bash
-pip install git+https://github.com/alexmininno/mqtools.git
-```
-
 ---
 
 ## Running `.ipynb` Notebooks
 
-Because both `uv sync` and `python3 -m venv .venv` install `mqtools` into `.venv/`, opening an `.ipynb` notebook in a Jupyter server or an IDE requires binding the notebook kernel to `.venv/bin/python`. Any of the three methods below configures this connection.
+Whether you created a virtual environment inside your own working folder (`my_project/.venv`, Section 1) or inside a cloned `mqtools/` folder (Section 2), opening an `.ipynb` notebook in Jupyter or an IDE requires binding the notebook kernel to `.venv/bin/python`. Any of the three methods below configures this connection.
 
 ### Method 1: Register `.venv` as a Named Jupyter Kernel (Recommended)
 

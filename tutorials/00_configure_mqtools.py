@@ -15,32 +15,42 @@
 #
 # ## 1. Installing `mqtools` and Registering the Jupyter Kernel
 #
-# All required and development dependencies declared in `pyproject.toml` can
-# be set up with [`uv`](https://docs.astral.sh/uv/) or standard `venv` tools:
+# Under Python 3.13+, `mqtools` can either be installed as a standard package
+# inside your own project folder or checked out from Git in editable mode:
 #
-# 1. **Create and synchronize `.venv/` (`uv` or `venv` + `pip`):**
+# 1. **Install `mqtools` into your own working folder (PyPI or GitHub):**
 #    ```bash
-#    # Option A -- With uv:
-#    uv sync
+#    mkdir my_project && cd my_project
 #
-#    # Option B -- Standard venv + pip:
-#    python3 -m venv .venv
-#    source .venv/bin/activate
-#    pip install -e ".[dev]"
+#    # Option A -- Standard venv + pip:
+#    python3 -m venv .venv && source .venv/bin/activate
+#    pip install mqtools
+#    # (or from Git: pip install git+https://github.com/alexmininno/mqtools.git)
+#
+#    # Option B -- With uv:
+#    uv init --python 3.13
+#    uv add mqtools
+#    # (or from Git: uv add git+https://github.com/alexmininno/mqtools.git)
 #    ```
-# 2. **Register `.venv` as the named Jupyter kernel `"Python 3 (mqtools)"`:**
+# 2. **Or clone the repository to run `tutorials/` and edit the source:**
 #    ```bash
-#    uv run python -m ipykernel install --user \
+#    git clone https://github.com/alexmininno/mqtools.git && cd mqtools
+#    uv sync                     # or: python3 -m venv .venv
+#                                #     && source .venv/bin/activate
+#                                #     && pip install -e ".[dev]"
+#    ```
+# 3. **Register `.venv` as a Jupyter kernel and launch notebooks or scripts:**
+#    ```bash
+#    # Inside an activated venv (or prefix with `uv run`):
+#    python -m ipykernel install --user \
 #        --name mqtools --display-name "Python 3 (mqtools)"
-#    ```
-#    Every `.ipynb` file in `tutorials/` records `"Python 3 (mqtools)"` in its
-#    kernel metadata so that JupyterLab and editor-integrated notebooks select
-#    `.venv` by default.
-# 3. **Launch JupyterLab or run a `.py` tutorial from the terminal:**
-#    ```bash
 #    uv run --with jupyterlab jupyter lab
 #    uv run python tutorials/00_configure_mqtools.py
 #    ```
+#    Since `ipykernel` is a core dependency, both a standalone `my_project/`
+#    environment and a cloned repository can register a named kernel. Every
+#    `.ipynb` file in `tutorials/` records `"Python 3 (mqtools)"` in its kernel
+#    metadata so that JupyterLab and editor notebooks select `.venv` by default.
 #
 # Let us first check the active interpreter and declared dependency groups
 # with `importlib.metadata`.

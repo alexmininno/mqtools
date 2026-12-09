@@ -12,6 +12,24 @@ authors = [
     { name = "Alessandro Mininno" }
 ]
 requires-python = ">=3.13"
+keywords = [
+    "hep-th",
+    "hilbert-series",
+    "lie-algebras",
+    "magnetic-quivers",
+    "nilpotent-orbits",
+    "supersymmetry",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering :: Mathematics",
+    "Topic :: Scientific/Engineering :: Physics",
+]
 dependencies = [
     "ipykernel",
     "ipywidgets",
