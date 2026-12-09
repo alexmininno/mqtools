@@ -42,8 +42,6 @@ Unrefined override: 1 + 3*t + 5*t**2
 When a wreathed quiver is written to disk with `q.save(...)` and read back with [`load`](../reference/core.md#mqtools.load), the [`mq.MQDB_MAGIC`](../reference/core.md#mqtools.MQDB_MAGIC) file preserves `hs_kwargs` between runs. Later wreathed calculations therefore inherit the stored subgroup without repeating it.
 
 ```python
-import tempfile
-from pathlib import Path
 import mqtools as mq
 
 q_wr = mq.Quiver(
@@ -51,11 +49,9 @@ q_wr = mq.Quiver(
     [(0, 1, 1), (0, 2, 1)],
     hs_kwargs={"group": "S2"},
 )
-with tempfile.TemporaryDirectory() as tmpdir:
-    out_p = Path(tmpdir) / "q_wreathed.mqdb"
-    q_wr.save(out_p)
-    magic = out_p.read_bytes()[: len(mq.MQDB_MAGIC)]
-    q_loaded = mq.load(out_p)
+out_p = q_wr.save("q_wreathed.mqdb")
+magic = out_p.read_bytes()[: len(mq.MQDB_MAGIC)]
+q_loaded = mq.load("q_wreathed.mqdb")
 print("Magic matches   :", magic == mq.MQDB_MAGIC, "| hs_kwargs:", q_loaded.hs_kwargs)
 print("Wreathed Higgs  :", q_loaded.wreathed_hs(branch="higgs", order=3))
 ```
@@ -83,8 +79,6 @@ Wreathed Higgs  : 1 + t + 3*t**2 + 3*t**3
 Let us test a composite calculation bundle next. In a standard Python dictionary, one can group a [`Quiver`](../reference/quiver.md#mqtools.Quiver) and its character-decomposed [`SeriesResult`](../reference/series_result.md#mqtools.SeriesResult) with the symmetry output of [`identify_algebra`](../reference/lie_algebras.md#mqtools.identify_algebra) and the Coulomb-branch [`HasseDiagram`](../reference/diagrams.md#mqtools.HasseDiagram) in one file. Reloading that bundle keeps all cached representation decompositions intact.
 
 ```python
-import tempfile
-from pathlib import Path
 import mqtools as mq
 
 q_tsu3 = mq.t_su(3)
@@ -95,10 +89,8 @@ bundle = {
     "algebra_match": mq.identify_algebra(hs_ref),
     "hasse_diagram": mq.hasse_diagram(q_tsu3),
 }
-with tempfile.TemporaryDirectory() as tmpdir:
-    p_bundle = Path(tmpdir) / "tsu3_bundle.mqdb"
-    mq.save(bundle, p_bundle)
-    loaded = mq.load(p_bundle)
+mq.save(bundle, "tsu3_bundle.mqdb")
+loaded = mq.load("tsu3_bundle.mqdb")
 print({k: type(v).__name__ for k, v in loaded.items()})
 print(
     "Decompositions preserved:",
@@ -116,8 +108,6 @@ Decompositions preserved: True
 Through the same type-tagged envelope, [`read_mqdb`](../reference/core.md#mqtools.read_mqdb) restores Bala--Carter nilpotent orbit tables and Stiefel--Whitney [`LiftingObstruction`](../reference/lie_algebras.md#mqtools.LiftingObstruction) results, together with lazy [`ConnectedQuiverDatabase`](../reference/generation.md#mqtools.ConnectedQuiverDatabase) descriptors and symbolic Cartan matrices. Here, every restored entry recovers its original Python or SymPy class.
 
 ```python
-import tempfile
-from pathlib import Path
 import numpy as np
 import sympy as sp
 import mqtools as mq
@@ -135,10 +125,8 @@ alg_bundle = {
     "cartan": cartan,
     "w": np.array([[1, 0]]),
 }
-with tempfile.TemporaryDirectory() as tmpdir:
-    p_alg = Path(tmpdir) / "algebra_bundle.mqdb"
-    mq.save(alg_bundle, p_alg)
-    restored = mq.read_mqdb(p_alg)
+mq.save(alg_bundle, "algebra_bundle.mqdb")
+restored = mq.read_mqdb("algebra_bundle.mqdb")
 print({k: type(v).__name__ for k, v in restored.items()})
 ```
 
@@ -222,22 +210,16 @@ We also need plain-text exports when inspecting catalogs outside Python. [`conve
 
 ```python
 import importlib.util
-import tempfile
-from pathlib import Path
 import mqtools as mq
 
 db = mq.QuiverDatabase()
 q_tsu3 = mq.t_su(3)
 db.add(q_tsu3, id="tsu3", coulomb_hs=q_tsu3.coulomb_hs(3), order=3)
-with tempfile.TemporaryDirectory() as tmpdir:
-    p_mqdb = Path(tmpdir) / "catalog.mqdb"
-    p_jgz = Path(tmpdir) / "catalog.json.gz"
-    p_csv = Path(tmpdir) / "catalog.csv"
-    db.save(p_mqdb)
-    mq.save(db, p_jgz)
-    mq.convert_database(p_jgz, p_csv)
-    db_csv = mq.read_csv(p_csv)
-    gz_ok = p_jgz.read_bytes()[:2] == b"\x1f\x8b"
+db.save("catalog.mqdb")
+p_jgz = mq.save(db, "catalog.json.gz")
+mq.convert_database("catalog.json.gz", "catalog.csv")
+db_csv = mq.read_csv("catalog.csv")
+gz_ok = p_jgz.read_bytes()[:2] == b"\x1f\x8b"
 row_cnt = len(db.to_dataframe()) if importlib.util.find_spec("pandas") else len(db.to_records())
 print("Gzip JSON + CSV round-trip:", gz_ok, "| IDs:", db_csv.ids(), "| rows:", row_cnt)
 print("Hydrated Coulomb HS       :", db_csv["tsu3"].coulomb_hs)
@@ -259,8 +241,6 @@ One can build custom `.mqdb` catalogs from [`connected_quiver_database`](../refe
 Let us first construct a four-vertex catalog from [`connected_quiver_database`](../reference/generation.md#mqtools.connected_quiver_database) with unique flavor framing and upper bounds on both quaternionic branch dimensions. Only Gaiotto--Witten good graphs pass this filter. For each generated quiver, we compute both the Higgs expansion and the refined Coulomb series at order $t^2$, from which [`identify_algebra`](../reference/lie_algebras.md#mqtools.identify_algebra) determines the global symmetry algebra and `.to_hwg(...)` forms the highest-weight generating function. Each record stores the plethystic logarithm together with those series. Saving the populated database to disk and reloading it confirms that every series representation survives the round-trip.
 
 ```python
-import tempfile
-from pathlib import Path
 import mqtools as mq
 
 conn_src = mq.connected_quiver_database(
@@ -288,10 +268,8 @@ for idx, q in enumerate(conn_src):
         algebra=alg,
         order=2,
     )
-with tempfile.TemporaryDirectory() as tmpdir:
-    p_conn = Path(tmpdir) / "connected.mqdb"
-    conn_db.save(p_conn)
-    reloaded = mq.load(p_conn)
+conn_db.save("connected.mqdb")
+reloaded = mq.load("connected.mqdb")
 for r in reloaded:
     print(f"{r.id}: alg={r.algebra} | CB={r.coulomb_hs} | HWG={r.hwg}")
 ```
@@ -306,8 +284,6 @@ conn4_1: alg=A1 + U1 | CB=1 + 4*t + 4*t**(3/2) + 9*t**2 | HWG=1 + (m1_1**2 + 1)*
 Similarly, star-shaped catalogs combine unframed puncture mergers from [`star_quiver_database`](../reference/generation.md#mqtools.star_quiver_database) with framed star graphs built through [`Quiver.star`](../reference/quiver.md#mqtools.Quiver.star). Iterating over non-trivial diagram automorphisms $\Gamma \subseteq \operatorname{Aut}(Q)$ returned by [`q.get_subgroups()`](../reference/quiver.md#mqtools.Quiver.get_subgroups) allows us to compute the orbifolded series and store each subgroup name inside `hs_kwargs` on a copied quiver. This keeps every wreathed variant self-contained upon reload.
 
 ```python
-import tempfile
-from pathlib import Path
 import mqtools as mq
 
 star_db = mq.QuiverDatabase(metadata={"title": "Star & Wreathed Catalog"})
@@ -325,10 +301,8 @@ for idx, q_s in enumerate(mq.star_quiver_database(N=3, k=3, min_hb=1, max_hb=3))
 q_gen = mq.Quiver.star("U(2)", [["U(2)", "[U(2)]"], ["U(1)"], ["U(1)"]], strict=True)
 cb_g, hb_g = q_gen.hilbert_series(branch="both", order=2)
 star_db.add(q_gen, id="star_framed", coulomb_hs=cb_g, higgs_hs=hb_g, order=2)
-with tempfile.TemporaryDirectory() as tmpdir:
-    p_star = Path(tmpdir) / "star_catalog.mqdb"
-    star_db.save(p_star)
-    reloaded_star = mq.load(p_star)
+star_db.save("star_catalog.mqdb")
+reloaded_star = mq.load("star_catalog.mqdb")
 for r in reloaded_star:
     print(f"{r.id:<12s}: hs={r.hilbert_series} | hs_kwargs={r.quiver.hs_kwargs}")
 ```

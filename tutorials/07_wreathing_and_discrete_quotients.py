@@ -170,23 +170,28 @@ hs_1a  # noqa: B018
 #
 # On the Coulomb branch, each automorphism $\gamma \in \Gamma$ partitions the
 # gauge vertices $V_G$ into disjoint permutation cycles $c = (v_1, \dots,
-# v_{L_c})$ of length $L_c = |c|$ and restricts the contributing magnetic
-# fluxes to cycle-constant configurations satisfying $\mathbf{m}_{v_1} = \dots
-# = \mathbf{m}_{v_{L_c}} \equiv \mathbf{m}_c$. Each cycle rescales its Casimir
-# prefactor by $t \mapsto t^{L_c}$. The chiral-ring action on bare monopoles
-# further introduces an effective parity exponent $w_{\text{eff}}(\gamma, c)
-# \in \{0, 1\}$ (which reduces to $\delta_{L_c, 2}\, w_{\text{cut}}(c) \bmod 2$
-# on star quivers; see Section 11 for cyclic graphs), so that the wreathed
-# monopole formula reads
+# v_{L_c})$ of length $L_c = |c|$ with representative $u_c = \min(c)$ and
+# cycle-constant flux $\mathbf{m}_{v_1} = \dots = \mathbf{m}_{v_{L_c}} \equiv
+# \mathbf{m}_c$. Writing $\widetilde{P}_{G_u}(\mathbf{m}_u; t)$ for the
+# undecoupled Casimir prefactor of node $u$, each cycle substitutes $t \mapsto
+# t^{L_c}$, while on unframed connected unitary quivers ($\delta_{\text{dec}} =
+# 1$) the $\gamma$-invariant diagonal $\mathrm{U}(1)_{\text{diag}}$ supplies
+# $(1 - t)$ outside the cycle product on the quotient magnetic lattice
+# $\Lambda_m = (\bigoplus_u \mathbb{Z}^{r_u})/\mathbb{Z}\mathbf{1}$ (with
+# $\delta_{\text{dec}} = 0$ on framed or non-unitary quivers). Including the
+# unitary cycle-summed monopole parity $\epsilon_\gamma(\mathbf{m}) = \prod_c
+# (-1)^{w_{\text{eff}}(\gamma, c)\sum_a m_{c,a}}$ ($\epsilon_\gamma(\mathbf{m})
+# = 1$ on star quivers without reversed odd edges; see Section 11 for cyclic
+# graphs), the wreathed monopole formula reads
 # $$
-# \mathrm{HS}\!\left[\mathcal{C}(\mathcal{Q}) / \Gamma\right](t, \mathbf{z}) =
-# \frac{1}{|\Gamma|} \sum_{\gamma \in \Gamma}
-# \sum_{\mathbf{m} \in \Gamma_{\text{GNO}}^\gamma / \mathcal{W}^\gamma}
+# \mathrm{HS}\!\left[\mathcal{C}(\mathcal{Q}) / \Gamma\right](t, \mathbf{z}_\Gamma) =
+# \frac{(1 - t)^{\delta_{\text{dec}}}}{|\Gamma|} \sum_{\gamma \in \Gamma}
+# \sum_{[\mathbf{m}] \in \Lambda_m^\gamma / \mathcal{W}_G^\gamma}
+# \epsilon_\gamma(\mathbf{m})\,
+# \mathbf{z}_\Gamma^{\,\mathbf{J}(\mathbf{m})}\,
 # t^{\Delta(\mathbf{m})}
 # \prod_{c \in \mathcal{O}_V(\gamma)}
-# (-1)^{w_{\text{eff}}(\gamma, c)\sum_a m_{c,a}}\,
-# z_{\min(c)}^{L_c \sum_a m_{c,a}}\,
-# P_{G_c}(\mathbf{m}_c; t^{L_c}) \, . \tag{4}
+# \widetilde{P}_{G_{u_c}}(\mathbf{m}_c; t^{L_c}) \, . \tag{4}
 # $$
 # Let us compute (4) for the subgroups of $\operatorname{Aut}(E_6^{(1)})$.
 # Quotienting the minimal nilpotent orbit closure $\overline{\mathcal{O}}_{\min}
@@ -450,30 +455,44 @@ hs_sym_z2_ref  # noqa: B018
 # %% [markdown]
 # ## 11. Edge-Cutting Necklaces, Chiral-Ring Lifts, and Wreathing Anomalies
 #
-# On cyclic quivers lacking a $\Gamma$-fixed long node, `mqtools` decouples an
-# admissible primitive $\gamma$-cycle in each twisted sector and solves the
-# abelianized Bullimore--Dimofte--Gaiotto $2$-cocycle obstruction
-# $[\delta s_0] \in H^2(\Gamma, \operatorname{Hom}(\Lambda_{\text{top}},
-# \mathbb{Z}_2))$ over $\mathbb{F}_2$ to verify that the diagram action lifts
-# to the Coulomb branch chiral ring
-# ([arXiv:2609.20917](https://arxiv.org/abs/2609.20917), Section 2.5). This
-# cocycle vanishes for all dihedral subgroups on $\widetilde{A}_n$ necklaces.
-# In particular, the three distinct $\mathbb{Z}_2$ involutions on the four-node
-# necklace $\widetilde{A}_3$ produce a symplectic $B_2$ symmetry under
-# node-fixing reflection and an orthogonal $A_1 \oplus A_1$ symmetry under
-# edge-cutting reflection (versus $A_1 \oplus A_1 \oplus \mathfrak{u}(1)$ under
-# a half-turn rotation). On unit-multiplicity even complete graphs
-# $K_{2m}^{(1)}$ ($m \ge 2$), however, the odd vertex degree $2m - 1$ assigns
-# half-integer spin to the fundamental monopoles $u_i$ through
+# On cyclic or multi-edge unitary quivers where $\Gamma$ reverses
+# odd-multiplicity edges, adopting a $\Gamma$-equivariant orientation on
+# non-self-reversing odd orbits isolates the reference-oriented self-reversing
+# odd edges $E_{\text{sr}}$ ($a < b$). In the abelianized
+# Bullimore--Dimofte--Gaiotto chiral ring
+# ([arXiv:1503.04817](https://arxiv.org/abs/1503.04817)), bare monopoles
+# acquire the baseline inversion phase $S_0(\gamma, \mathbf{m}) =
+# \sum_{(a,b) \in E_{\text{sr}},\, \gamma(a) > \gamma(b)} \sum_{p,q}
+# [m_{b,q} - m_{a,p}]_+ \pmod{2}$, whose group coboundary collapses to a linear
+# topological-charge functional defining $[\delta s_0] \in H^2(\Gamma,
+# \operatorname{Hom}(\Lambda_{\text{top}}, \mathbb{F}_2))$
+# ([arXiv:2609.20917](https://arxiv.org/abs/2609.20917), Section 2.5). When
+# $[\delta s_0] = 0$, solving $\chi_a(\gamma_1\gamma_2) +
+# \chi_{\gamma_2(a)}(\gamma_1) + \chi_a(\gamma_2) \equiv (\delta s_0)_a(\gamma_1,
+# \gamma_2) \pmod{2}$ with $\sum_a r_a \chi_a(\gamma) \equiv 0 \pmod{2}$ over
+# $\mathbb{F}_2$ (an $H^1$ torsor) telescopes on $\gamma$-invariant fluxes to
+# $w_{\text{eff}}(\gamma, c) \equiv \sum_{u \in c} \chi_u(\gamma) +
+# N_{\text{intra}}(\gamma, c)(r_c + 1) + \sum_{c' \neq c} K_{cc'}(\gamma) r_{c'}
+# \pmod{2}$, satisfying $\sum_c r_c w_{\text{eff}}(\gamma, c) \equiv 0
+# \pmod{2}$. This cocycle vanishes for every dihedral subgroup on
+# $\widetilde{A}_n$ necklaces: on $\widetilde{A}_3$, node-fixing and
+# edge-cutting $\mathbb{Z}_2$ reflections fold $A_3$ to $B_2$ and $A_1 \oplus
+# A_1$, whereas a half-turn rotation gives $A_1 \oplus A_1 \oplus
+# \mathfrak{u}(1)$. On complete-graph quivers $K_N^{(k)}/\mathrm{U}(1)$
+# ($N \ge 2$, $k \ge 1$), single-spike monopoles $u_a^+ = v_{[\mathbf{e}_a]}$
+# satisfy
 # $$
-# \prod_{i=0}^{2m-1} u_i = \prod_{0 \le i < j < 2m} (\varphi_i - \varphi_j)
+# \prod_{a=1}^{N} u_a^+ = \prod_{1 \le a < b \le N} (\varphi_a - \varphi_b)^k
 # \, , \tag{11}
 # $$
-# so that subgroups with $[\delta s_0] \neq 0$ cannot admit a consistent
-# chiral-ring sign assignment. Wreathing $K_4^{(1)}$ by $\mathbb{Z}_4$
-# therefore raises a `ValueError`. By contrast, the normal Klein subgroup on
-# $K_4^{(1)}$ and all permutation subgroups on odd-order $K_5^{(1)}$ remain
-# free of this discrete anomaly.
+# so $[\delta s_0] = 0$ holds for all $\Gamma \subseteq S_N$ when $k$ is even
+# or $N$ is odd, and for even $N = 2m$ with odd $k$ if and only if
+# $\Gamma \hookrightarrow S_{2m}$ lifts to $(\{\pm 1\}^{2m} \rtimes S_{2m}) \cap
+# \mathrm{SO}(2m)$ (for $N \in \{2, 4, 6\}$, i.e., $\Gamma \subseteq A_{2m}$ or
+# $\Gamma$ has an odd-size vertex orbit; see the forthcoming study of Class
+# $\mathcal{S}$ permutation orbifolds). Wreathing $K_4^{(1)}$ by $\mathbb{Z}_4$
+# therefore raises a `ValueError`. By contrast, `"normal_klein"` on $K_4^{(1)}$
+# and all subgroups on odd-order $K_5^{(1)}$ remain unobstructed.
 
 # %%
 q_a2_aff = affine_dynkin_quiver("A2")

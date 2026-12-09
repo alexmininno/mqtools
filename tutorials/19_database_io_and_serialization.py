@@ -38,7 +38,6 @@
 import gzip
 import importlib.util
 import json
-import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -85,14 +84,12 @@ q_wr = mq.Quiver(
     [(0, 1, 1), (0, 2, 1)],
     hs_kwargs={"group": "S2"},
 )
-with tempfile.TemporaryDirectory() as tmp_s:
-    q_wr_path = Path(tmp_s) / "q_wreathed.mqdb"
-    q_wr.save(q_wr_path)
-    raw_bytes = q_wr_path.read_bytes()
-    hdr_len = len(mq.MQDB_MAGIC)
-    magic_hdr = raw_bytes[:hdr_len]
-    envelope = json.loads(gzip.decompress(raw_bytes[hdr_len:]).decode("utf-8"))
-    q_wr_loaded = mq.load(q_wr_path)
+q_wr_path = q_wr.save("q_wreathed.mqdb")
+raw_bytes = q_wr_path.read_bytes()
+hdr_len = len(mq.MQDB_MAGIC)
+magic_hdr = raw_bytes[:hdr_len]
+envelope = json.loads(gzip.decompress(raw_bytes[hdr_len:]).decode("utf-8"))
+q_wr_loaded = mq.load("q_wreathed.mqdb")
 
 db_schema = mq.QuiverDatabase([q_wr]).to_dict()["schema"]
 hs_wr_hb = q_wr_loaded.wreathed_hs(branch="higgs", order=3)
@@ -167,11 +164,9 @@ research_bundle = {
     "cartan_matrix": sp.Matrix(mq.RootSpace("A2").cartan_matrix.tolist()),
     "weights_array": np.array([[1, 0], [-1, 1], [0, -1]]),
 }
-with tempfile.TemporaryDirectory() as tmp_b:
-    bundle_mqdb = Path(tmp_b) / "tsu3_bundle.mqdb"
-    mq.save(research_bundle, bundle_mqdb)
-    mq.save(research_bundle, Path(tmp_b) / "tsu3_bundle.json")
-    loaded_bundle = mq.load(bundle_mqdb)
+mq.save(research_bundle, "tsu3_bundle.mqdb")
+mq.save(research_bundle, "tsu3_bundle.json")
+loaded_bundle = mq.load("tsu3_bundle.mqdb")
 
 for key, val in loaded_bundle.items():
     print(f"{key:<20s} -> {type(val).__name__}")
@@ -299,27 +294,20 @@ hs_tsu3_hb2  # noqa: B018
 # wreathing option on $D_4^{(1)}$ survive the round-trip intact.
 
 # %%
-with tempfile.TemporaryDirectory() as tmp_c:
-    db_mqdb = Path(tmp_c) / "catalog.mqdb"
-    db_json = Path(tmp_c) / "catalog.json"
-    db_jgz = Path(tmp_c) / "catalog.json.gz"
-    db_csv = Path(tmp_c) / "catalog.csv"
-    db_pkl = Path(tmp_c) / "catalog.pkl.gz"
+db_mqdb = db.save("catalog.mqdb")
+db_json = mq.convert_database("catalog.mqdb", "catalog.json")
+db_jgz = mq.save(db, "catalog.json.gz")
+mq.convert_database("catalog.json.gz", "catalog.csv")
+db.to_pickle("catalog.pkl.gz", compress=True)
 
-    db.save(db_mqdb)
-    mq.convert_database(db_mqdb, db_json)
-    mq.save(db, db_jgz)
-    mq.convert_database(db_jgz, db_csv)
-    db.to_pickle(db_pkl, compress=True)
-
-    sizes = (
-        db_mqdb.stat().st_size,
-        db_json.stat().st_size,
-        db_jgz.stat().st_size,
-    )
-    db_reloaded = mq.load(db_mqdb)
-    db_from_jgz = mq.read_json(db_jgz, keep_benchmark_info=False)
-    db_from_csv = mq.read_csv(db_csv)
+sizes = (
+    db_mqdb.stat().st_size,
+    db_json.stat().st_size,
+    db_jgz.stat().st_size,
+)
+db_reloaded = mq.load("catalog.mqdb")
+db_from_jgz = mq.read_json("catalog.json.gz", keep_benchmark_info=False)
+db_from_csv = mq.read_csv("catalog.csv")
 
 table_rows = (
     len(db_reloaded.to_dataframe())
@@ -386,9 +374,8 @@ for idx, q_c in enumerate(conn_src):
         order=2,
         category="connected_unitary",
     )
-with tempfile.TemporaryDirectory() as tmp_g1:
-    conn_db_custom.save(Path(tmp_g1) / "connected_custom.mqdb")
-    conn_reloaded = mq.load(Path(tmp_g1) / "connected_custom.mqdb")
+conn_db_custom.save("connected_custom.mqdb")
+conn_reloaded = mq.load("connected_custom.mqdb")
 raw_quiver_db_list = [
     {
         "ranks": [[1, False], [3, True]],
@@ -457,9 +444,8 @@ q_gen = mq.Quiver.star(
 )
 cb_g, hb_g = q_gen.hilbert_series(branch="both", order=2)
 star_db.add(q_gen, id="star_framed", coulomb_hs=cb_g, higgs_hs=hb_g, order=2)
-with tempfile.TemporaryDirectory() as tmp_s2:
-    star_db.save(Path(tmp_s2) / "star_custom.mqdb")
-    star_reloaded = mq.load(Path(tmp_s2) / "star_custom.mqdb")
+star_db.save("star_custom.mqdb")
+star_reloaded = mq.load("star_custom.mqdb")
 raw_star_wreathed_list = [
     {
         "partitions": [[1, 1], [1, 1], [1, 1]],
