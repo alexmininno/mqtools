@@ -236,7 +236,8 @@ mq.lie_group("PSO(8)")  # noqa: B018
 # $$
 # which is classified by the universal second Stiefel--Whitney class
 # $\widetilde{w}_2 \in H^2(BG, Z_{\text{quot}})$. Any finite homomorphism pulls
-# this obstruction class back. When we lift $\varphi : \mathbb{Z}_N \to G$ by
+# this obstruction class back (`arXiv:1712.09542`). When we lift
+# $\varphi : \mathbb{Z}_N \to G$ by
 # $\widetilde{\eta}(1) = \exp(2\pi i c / N) \in \widetilde{G}$, its $N$-th
 # power defines $[c] = \widetilde{\eta}(1)^N \in Z_{\text{quot}}$ (up to $N$-th
 # powers of central shifts) with cohomology class
@@ -249,8 +250,9 @@ mq.lie_group("PSO(8)")  # noqa: B018
 # $3$-cycle $\mathbf{s} = (1, 1, 1)$ lifts to $\mathrm{SU}(3)$ without
 # obstruction. The fractional Kac shifts $(2, 1, 0)$ and $(2, 0, 1)$, however,
 # carry opposite classes of order $3$ in $H^2(B\mathbb{Z}_3, \mathbb{Z}_3)
-# \cong \mathbb{Z}_3$ (`arXiv:1712.09542`, `arXiv:2305.08185`). We compute all
-# three cohomology classes with `mq.lifting_obstruction` in the next cell.
+# \cong \mathbb{Z}_3$ (`arXiv:2305.08185`; `arXiv:2609.20917`, Section
+# 2.3.1). We compute all three cohomology classes with
+# `mq.lifting_obstruction` in the next cell.
 
 # %%
 obs_psu3_diag = mq.lifting_obstruction((1, 1, 1), "PSU(3)")

@@ -184,7 +184,8 @@ hs_1a  # noqa: B018
 # = 1$ on star quivers without reversed odd edges; see Section 11 for cyclic
 # graphs), the wreathed monopole formula reads
 # $$
-# \mathrm{HS}\!\left[\mathcal{C}(\mathcal{Q}) / \Gamma\right](t, \mathbf{z}_\Gamma) =
+# \mathrm{HS}\!\left[\mathcal{C}(\mathcal{Q}) / \Gamma\right]
+# (t, \mathbf{z}_\Gamma) =
 # \frac{(1 - t)^{\delta_{\text{dec}}}}{|\Gamma|} \sum_{\gamma \in \Gamma}
 # \sum_{[\mathbf{m}] \in \Lambda_m^\gamma / \mathcal{W}_G^\gamma}
 # \epsilon_\gamma(\mathbf{m})\,
@@ -194,13 +195,18 @@ hs_1a  # noqa: B018
 # \widetilde{P}_{G_{u_c}}(\mathbf{m}_c; t^{L_c}) \, . \tag{4}
 # $$
 # Let us compute (4) for the subgroups of $\operatorname{Aut}(E_6^{(1)})$.
-# Quotienting the minimal nilpotent orbit closure $\overline{\mathcal{O}}_{\min}
-# (E_6)$ by a transposition subgroup $S_2$ projects the $78$ spin-$1$ moment
-# maps of $\mathfrak{e}_6$ down to $52 = \dim \mathfrak{f}_4$, whereas the
-# cyclic subgroup $\mathbb{Z}_3$ and the full symmetric group $S_3$ leave $30$
-# and $28 = \dim \mathfrak{so}(8)$ generators, respectively. Higher-degree
-# singlets distinguish discrete wreathing from non-simply-laced quiver folding
-# ([arXiv:2005.05273](https://arxiv.org/abs/2005.05273), Table 1).
+# Quotienting the minimal nilpotent orbit closure
+# $\overline{\mathcal{O}}_{\min}(E_6)$ by a transposition subgroup $S_2$
+# projects the $78$ spin-$1$ moment maps of $\mathfrak{e}_6$ down to
+# $52 = \dim \mathfrak{f}_4$, whereas the cyclic subgroup $\mathbb{Z}_3$ and
+# the full symmetric group $S_3$ leave $30$ and $28 = \dim \mathfrak{so}(8)$
+# generators, respectively
+# ([arXiv:2609.20917](https://arxiv.org/abs/2609.20917), Section 3.8).
+# Preserving $\dim_{\mathbb{H}}\mathcal{M}_C = 11$ (with quadratic relation
+# $-t^2$, versus $352$ Joseph relations on folded $F_4^{(1)}$ of
+# $\dim_{\mathbb{H}}\mathcal{M}_C = 8$) distinguishes discrete wreathing from
+# non-simply-laced quiver folding
+# ([arXiv:2005.05273](https://arxiv.org/abs/2005.05273), Figures 3 and 4).
 
 # %%
 hs_e6_s3 = None
@@ -465,15 +471,18 @@ hs_sym_z2_ref  # noqa: B018
 # \sum_{(a,b) \in E_{\text{sr}},\, \gamma(a) > \gamma(b)} \sum_{p,q}
 # [m_{b,q} - m_{a,p}]_+ \pmod{2}$, whose group coboundary collapses to a linear
 # topological-charge functional defining $[\delta s_0] \in H^2(\Gamma,
-# \operatorname{Hom}(\Lambda_{\text{top}}, \mathbb{F}_2))$
+# \operatorname{Hom}(\Lambda_{\text{top}}, \mathbb{F}_2))$. This construction
+# extends to arbitrary $\Gamma$ the $\mathbb{Z}_2$ edge-cutting sign
+# $(-1)^{\sum_i m_i}$
 # ([arXiv:2609.20917](https://arxiv.org/abs/2609.20917), Section 2.5). When
 # $[\delta s_0] = 0$, solving $\chi_a(\gamma_1\gamma_2) +
-# \chi_{\gamma_2(a)}(\gamma_1) + \chi_a(\gamma_2) \equiv (\delta s_0)_a(\gamma_1,
-# \gamma_2) \pmod{2}$ with $\sum_a r_a \chi_a(\gamma) \equiv 0 \pmod{2}$ over
-# $\mathbb{F}_2$ (an $H^1$ torsor) telescopes on $\gamma$-invariant fluxes to
+# \chi_{\gamma_2(a)}(\gamma_1) + \chi_a(\gamma_2) \equiv
+# (\delta s_0)_a(\gamma_1, \gamma_2) \pmod{2}$ with
+# $\sum_a r_a \chi_a(\gamma) \equiv 0 \pmod{2}$ over $\mathbb{F}_2$ (an $H^1$
+# torsor) telescopes on $\gamma$-invariant fluxes to
 # $w_{\text{eff}}(\gamma, c) \equiv \sum_{u \in c} \chi_u(\gamma) +
-# N_{\text{intra}}(\gamma, c)(r_c + 1) + \sum_{c' \neq c} K_{cc'}(\gamma) r_{c'}
-# \pmod{2}$, satisfying $\sum_c r_c w_{\text{eff}}(\gamma, c) \equiv 0
+# N_{\text{intra}}(\gamma, c)(r_c + 1) + \sum_{c' \neq c} K_{cc'}(\gamma)
+# r_{c'} \pmod{2}$, satisfying $\sum_c r_c w_{\text{eff}}(\gamma, c) \equiv 0
 # \pmod{2}$. This cocycle vanishes for every dihedral subgroup on
 # $\widetilde{A}_n$ necklaces: on $\widetilde{A}_3$, node-fixing and
 # edge-cutting $\mathbb{Z}_2$ reflections fold $A_3$ to $B_2$ and $A_1 \oplus

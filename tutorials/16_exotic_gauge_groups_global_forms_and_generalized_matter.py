@@ -180,9 +180,10 @@ q_matter  # noqa: B018
 # Distinct charge triples $(m, q_u, q_v)$ between two unitary nodes $(u, v)$
 # combine into a multi-channel signed bond on the same edge pair. Higher-point
 # tensor-product multiplets generalize these two-node bonds. For $k$-leg matter
-# $\bigotimes_{a=1}^k \mathcal{R}_a^{(q_a)}$ (`arXiv:2610.37766`, Section 3.3)
-# added through `q.add_hyperedge(...)`, each participating gauge node $u$
-# acquires the excess shift
+# $\bigotimes_{a=1}^k \mathcal{R}_a^{(q_a)}$ added through
+# `q.add_hyperedge(...)` (trifundamental case $k = 3$: `arXiv:2610.37766`,
+# Sections 4 and 8), each participating gauge node $u$ acquires the excess
+# shift
 # $$
 # \Delta e_u = m_{\text{eff}} \, T(\mathcal{R}_u)
 # \prod_{b \neq u} \dim(\mathcal{R}_b) \, , \tag{4}
@@ -311,7 +312,7 @@ hs_hb_o2_usp4  # noqa: B018
 # We now turn to Hilbert series of exceptional gauge theories. For an
 # exceptional gauge algebra $\mathfrak{g}$ from $\mathfrak{g}_2$ to
 # $\mathfrak{e}_8$, the Coulomb-branch monopole sum over dominant coweights
-# $m \in P^\vee_+(\mathfrak{g})$ reads
+# $m \in P^\vee_+(\mathfrak{g})$ reads (`arXiv:1309.2657`, Sections 2 and 5.5)
 # $$
 # \mathrm{HS}_{\mathcal{C}}(t) = \sum_{m \in P^\vee_+(\mathfrak{g})}
 # P_{\mathfrak{g}}(t; m) \, t^{\Delta(m)} \, , \tag{7}
@@ -346,9 +347,9 @@ hs_hb_g2_ref  # noqa: B018
 #
 # Overall $\mathrm{U}(1)$ factors admit a fixed-charge gauge slice. While
 # `ungauge_mode="fixed-charge"` fixes $0 \in m_{u_0}$ in the Weyl chamber and
-# strips $(1 - t)^{-1}$, general linear determinant relations
-# (`arXiv:2610.37766`, Section 3.3) restrict the magnetic lattice to the
-# hyperplane
+# strips $(1 - t)^{-1}$, choosing a cocharacter sublattice $X_*(G)$
+# (`arXiv:2610.37766`, Section 4) defined by linear determinant relations
+# restricts the magnetic fluxes to the hyperplane
 # $$
 # \sum_{k} c_k \sum_{a=1}^{r_{u_k}} m_{u_k, a} = 0 \, , \tag{8}
 # $$
@@ -411,11 +412,13 @@ hb_g2_z2  # noqa: B018
 # %% [markdown]
 # ## 10. Outer-Automorphism `discrete_gauging` and Wreathed Hyperedges
 #
-# Simultaneous outer automorphisms can also be gauged. The `discrete_gauging`
-# option in `coulomb_hs` (`arXiv:2505.03875`) projects onto invariants of a
+# Simultaneous outer automorphisms can also be gauged. Extending the
+# $\mathrm{SU}(N) \rtimes \mathbb{Z}_2^{\mathcal{C}}$ construction
+# (`arXiv:1804.01108`, `arXiv:1903.06662`, `arXiv:2105.08755`), the
+# `discrete_gauging` option in `coulomb_hs` projects onto invariants of a
 # $\mathbb{Z}_2$ acting either by charge conjugation $m_u \mapsto -m_u$ on
 # unitary or $\mathrm{SO}(2)$ nodes, or by flavor reflection on
-# $2k_{\text{half}}$ half-hypermultiplets, so that
+# $2k_{\text{half}}$ half-hypermultiplets (`arXiv:2505.03875`), so that
 # $$
 # \mathrm{HS}_{\mathcal{C}}^{\mathbb{Z}_2}(t) = \frac{1}{2} \Bigl(
 # \mathrm{HS}_{\mathcal{C}}^{(e)}(t)

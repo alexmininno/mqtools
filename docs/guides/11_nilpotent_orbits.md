@@ -173,7 +173,7 @@ Spaltenstein dual in C3: [2, 2, 2] (C3 [2, 2, 2], dim_H=6)
 
 ## 4. Gaiotto--Witten $T_\rho^\sigma[G]$ Linear Quivers & 3d Mirror Symmetry
 
-Consider a classical Lie group $G$ and its Langlands dual $G^\vee$. Given an admissible partition $\rho$ of $G^\vee$ and an admissible partition $\sigma$ of $G$ satisfying $\sigma^T > \rho$, the Gaiotto--Witten boundary construction defines a $3\text{d}\ \mathcal{N}=4$ linear quiver theory $T_\rho^\sigma[G]$ whose Coulomb and Higgs branches are transversal Slodowy slice intersections
+Consider a classical Lie group $G$ and its Langlands dual $G^\vee$. Given an admissible partition $\rho$ of $G^\vee$ and an admissible partition $\sigma$ of $G$ satisfying $\sigma^T > \rho$, the Gaiotto--Witten boundary construction (`arXiv:0807.3720`) defines a $3\text{d}\ \mathcal{N}=4$ linear quiver theory $T_\rho^\sigma[G]$ whose Coulomb and Higgs branches are transversal Slodowy slice intersections
 
 $$
 \mathcal{M}_C\!\left(T_\rho^\sigma[G]\right) = \mathcal{S}_\rho \cap \overline{\mathcal{O}}_{\sigma^\vee} \subset \mathfrak{g}^\vee \, , \qquad \mathcal{M}_H\!\left(T_\rho^\sigma[G]\right) = \mathcal{S}_\sigma \cap \overline{\mathcal{O}}_{\rho^\vee} \subset \mathfrak{g} \, . \tag{2}
@@ -217,7 +217,7 @@ Mirror  : (2) - [U(4)] (dim_CB=2, dim_HB=4)
 
 ### 4.2 Orthosymplectic $T_\rho^\sigma[G]$ Quiver Builders
 
-Orthogonal and symplectic $T_\rho^\sigma[G]$ theories follow from Hanany--Witten D3--D5--NS5 brane setups in the presence of orientifold planes (`arXiv:1410.1548`), producing alternating $\mathrm{SO}/\mathrm{USp}$ linear quivers through [`mq.t_so_even`](../reference/nilpotent_orbits.md#mqtools.t_so_even) and [`mq.t_so_odd`](../reference/nilpotent_orbits.md#mqtools.t_so_odd) in types $D_n$ and $B_n$, or [`mq.t_usp`](../reference/nilpotent_orbits.md#mqtools.t_usp) and [`mq.t_usp_prime`](../reference/nilpotent_orbits.md#mqtools.t_usp_prime) in type $C_n$.
+Orthogonal and symplectic $T_\rho^\sigma[G]$ theories follow from Hanany--Witten D3--D5--NS5 brane setups in the presence of orientifold planes (`arXiv:0807.3720`, `arXiv:1410.1548`), producing alternating $\mathrm{SO}/\mathrm{USp}$ linear quivers through [`mq.t_so_even`](../reference/nilpotent_orbits.md#mqtools.t_so_even) and [`mq.t_so_odd`](../reference/nilpotent_orbits.md#mqtools.t_so_odd) in types $D_n$ and $B_n$, or [`mq.t_usp`](../reference/nilpotent_orbits.md#mqtools.t_usp) and [`mq.t_usp_prime`](../reference/nilpotent_orbits.md#mqtools.t_usp_prime) in type $C_n$.
 
 One can also call [`mq.t_rho_sigma`](../reference/nilpotent_orbits.md#mqtools.t_rho_sigma) with an explicit `algebra` label, which computes the node ranks through the parity-shifted helpers [`mq.r_o_even`](../reference/nilpotent_orbits.md#mqtools.r_o_even) and [`mq.r_o_odd`](../reference/nilpotent_orbits.md#mqtools.r_o_odd) together with [`mq.r_usp`](../reference/nilpotent_orbits.md#mqtools.r_usp).
 

@@ -5,8 +5,8 @@
 #
 # In this tutorial, we construct nilpotent orbit closures and 3d
 # $\mathcal{N}=4$ linear quivers $T_\rho^\sigma[G]$ associated with
-# Gaiotto--Witten S-duality walls. Let us pick a nilpotent element
-# $e \in \mathfrak{g}$. Its adjoint $G_{\mathbb{C}}$-orbit
+# Gaiotto--Witten S-duality walls (arXiv:0807.3720). Let us pick a nilpotent
+# element $e \in \mathfrak{g}$. Its adjoint $G_{\mathbb{C}}$-orbit
 # $\mathcal{O}_e = G_{\mathbb{C}} \cdot e$ carries the
 # Kostant--Kirillov--Souriau form and appears as a holomorphic-symplectic leaf
 # on Higgs or Coulomb branches, with complex and quaternionic dimensions given
@@ -20,7 +20,8 @@
 # $$
 # where $\mathfrak{c}_{\mathfrak{g}}(e) = \ker(\operatorname{ad}_e)$ is the
 # centralizer subalgebra of $e$ inside $\mathfrak{g}$. We match both classical
-# Jordan partitions and exceptional Bala--Carter tables.
+# Jordan partitions and exceptional Bala--Carter tables (Collingwood--McGovern
+# 1993).
 #
 # ## 1. Classical and Exceptional Nilpotent Orbit Catalogs
 #
@@ -236,7 +237,8 @@ min_so8  # noqa: B018
 # ## 6. Barbasch--Vogan--Spaltenstein Duality and Lusztig Special Orbits
 #
 # We now turn to Barbasch--Vogan--Spaltenstein duality $d_{\mathrm{BV}} :
-# \mathcal{P}(\mathfrak{g}) \to \mathcal{P}(\mathfrak{g}^\vee)$. On classical
+# \mathcal{P}(\mathfrak{g}) \to \mathcal{P}(\mathfrak{g}^\vee)$
+# (Spaltenstein 1982; Barbasch--Vogan 1985). On classical
 # families, $d_{\mathrm{BV}}$ maps nilpotent orbits of $\mathfrak{g}$ onto
 # Lusztig special orbits of the Langlands dual algebra $\mathfrak{g}^\vee$ by
 # combining transposition with partition collapse according to
@@ -287,7 +289,8 @@ dual_so8_44i  # noqa: B018
 # Let us consider $N$ D3-branes suspended between NS5-branes with linking
 # partition $\rho = [\rho_1, \dots, \rho_{\ell'}]$ and D5-branes with linking
 # partition $\sigma$. Writing $\hat{\sigma} = \sigma^T$, whenever the
-# Hanany--Witten $s$-rule $\sigma^T > \rho$ is satisfied, the low-energy
+# Hanany--Witten $s$-rule $\sigma^T > \rho$ (arXiv:hep-th/9611230) is
+# satisfied, the low-energy
 # worldvolume theory $T_\rho^\sigma[\mathrm{SU}(N)]$ flows to a 3d
 # $\mathcal{N}=4$ linear unitary quiver whose gauge ranks $N_j$ and flavor
 # multiplicities $M_j$ read
@@ -299,7 +302,8 @@ dual_so8_44i  # noqa: B018
 # $$
 # Each unitary node carries non-negative excess $e_j = \rho_j - \rho_{j+1} \ge
 # 0$. As a result, every non-empty $T_\rho^\sigma[\mathrm{SU}(N)]$ quiver is
-# good in the Gaiotto--Witten classification. Partition pairs violating
+# good in the Gaiotto--Witten classification (arXiv:0807.3720). Partition
+# pairs violating
 # $\sigma^T > \rho$, on the other hand, preserve no supersymmetric vacuum. The
 # builders `t_su` and `Quiver.t_rho_sigma` return an empty quiver whenever the
 # $s$-rule fails, whereas leading $N_1 = 0$ slots drop out at boundary
@@ -516,7 +520,7 @@ cb_so6_int  # noqa: B018
 #
 # We also verify that $T[\mathrm{USp}(4)]$ reproduces the regular nilpotent
 # cone coefficients `[1, 10, 54, 210, 659]` of $\mathcal{N}(\mathfrak{so}_5)$
-# (arXiv:1410.1548, Table 4).
+# (arXiv:1410.1548, Table 3).
 
 # %%
 q_so5_slice = mqtools.t_so_odd([2, 2], [1, 1, 1, 1, 1])

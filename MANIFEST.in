@@ -2,6 +2,7 @@ include LICENSE
 include README.md
 include pyproject.toml
 recursive-include mqtools *.py *.json
+prune .github
 prune tests
 prune scratch
 prune scripts

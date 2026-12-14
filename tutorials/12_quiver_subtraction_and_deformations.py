@@ -85,9 +85,10 @@ sample_sq  # noqa: B018
 # ## 2. Kraft--Procesi Affine Subtractions and Chiral-Ring Checks
 #
 # We now keep the theory fixed and stratify $\mathcal{M}_C(Q)$
-# (`arXiv:1803.11205`). Whenever an affine Dynkin subquiver $\mathfrak{g}^{(1)}
-# \subseteq Q$ satisfies $N_i \ge a_i^\vee$, subtracting the dual Kac comarks
-# $a_i^\vee$ and attaching a $\mathfrak{u}(1)$ rebalancing node preserves every
+# (`arXiv:1803.11205`, `arXiv:1908.04245`). Whenever an affine Dynkin
+# subquiver $\mathfrak{g}^{(1)} \subseteq Q$ satisfies $N_i \ge a_i^\vee$,
+# subtracting the dual Kac comarks $a_i^\vee$ and attaching a
+# $\mathfrak{u}(1)$ rebalancing node preserves every
 # surviving gauge excess according to
 # $$
 # N_i' = N_i - a_i^\vee \, , \qquad
@@ -165,12 +166,14 @@ rat_leaf_a1  # noqa: B018
 # the surface singularities $\mathbb{C}^2 / \mathbb{Z}_k$. Framed unitary
 # quivers require one preliminary step. Before subgraph matching begins, all
 # flavor nodes are absorbed into a single unframed $\mathrm{U}(1)$ vertex by
-# the Crawley--Boevey trick, and `SubtractionMatch.plot()` then draws the
-# unframed parent beside its rebalanced daughter. Let us check
-# non-simply-laced affine templates as well. Slices such as $F_4^{(1)}$ and
-# $G_2^{(1)}$ subtract dual comarks $a_i^\vee$ along oriented double or triple
-# Dynkin bonds (`arXiv:1908.04245`) using undecorated single-node rebalancing
-# (in contrast to the decorated rules of `arXiv:2202.01218`).
+# the Crawley--Boevey trick (*Compositio Math.* **126**, 2001), and
+# `SubtractionMatch.plot()` then draws the unframed parent beside its
+# rebalanced daughter. Let us check non-simply-laced affine templates as
+# well. Slices such as $F_4^{(1)}$ and $G_2^{(1)}$ (`arXiv:1408.6835`,
+# `arXiv:2002.05716`) subtract dual comarks $a_i^\vee$ along oriented double
+# or triple Dynkin bonds using undecorated single-node rebalancing
+# (`arXiv:1803.11205`, `arXiv:1908.04245`, `arXiv:2010.05889`), in contrast
+# to the decorated rules of `arXiv:2010.05889` and `arXiv:2202.01218`.
 
 # %%
 framed_a2 = mq.Quiver("(1)-(2)([1])-(2)([1])-(1)")
@@ -275,7 +278,7 @@ e8_quots  # noqa: B018
 # ## 5. Classical $\mathrm{USp}(2n)$ Splitting and $\mathrm{SO}(m)$ Folding
 #
 # Let us next consider symplectic and orthogonal flavor quotients
-# (`arXiv:2312.05304`). These classical leg quotients (`arXiv:2603.08774`) do
+# (`arXiv:2603.08774`). These classical leg quotients do
 # not attach a $\mathfrak{u}(1)$ rebalancing node, and instead modify the
 # surviving junction vertex $v_J$ of rank $j$ according to
 # $$
@@ -345,13 +348,16 @@ mixed_cat  # noqa: B018
 # Orthosymplectic quivers (`graph_type == "OS"`) alternate $\mathfrak{so}(N)$
 # and $\mathfrak{usp}(2r)$ gauge nodes while keeping orthogonal and symplectic
 # flavor framing explicit. Both Kraft--Procesi subtractions and hyperkähler leg
-# quotients (`arXiv:2409.15419`, `arXiv:2503.19954`) restore surviving gauge
-# excesses with a $\mathfrak{usp}(2)$ rebalancing node according to
+# quotients (`arXiv:2409.15419`) restore surviving gauge excesses with a
+# $\mathfrak{usp}(2)$ rebalancing node according to
 # $$
 # e_{\mathfrak{so}(N)} = N_f - N + 1 \, , \qquad
 # e_{\mathfrak{usp}(2r)} = N_f - 2r - 1 \, , \qquad
 # \mathfrak{g}_{\text{reb}}^{\text{OS}} = \mathfrak{usp}(2) \, . \tag{6}
 # $$
+# On framed orthosymplectic quivers, `arXiv:2503.19954` instead rebalances
+# the surviving nodes with flavor nodes rather than a $\mathfrak{usp}(2)$
+# gauge node.
 # Templates such as $\mathrm{SU}(2)$ and $G_2$ in `available_quotients` respect
 # node-by-node algebra alternation along the subtracted external leg
 # (preserving the explicit flavor framing on $T[\mathrm{SO}(8)] \mathbin{///}
@@ -424,12 +430,13 @@ os_quots  # noqa: B018
 # \ell_c(\mathbf{s}) = 1 - \mathcal{S}(\mathbf{s}) \, , \qquad
 # \Delta\dim_{\mathbb{H}}\mathcal{M}_H(Q) = 0 \, , \tag{7}
 # $$
-# where $\mathcal{S}(\mathbf{s})$ denotes the Kac--Tits quadratic form of the
-# subtracted rank vector $\mathbf{s}$. The loop count $\ell_c(\mathbf{s})$, in
-# turn, depends on the subtracted multiplicity $m$. When the subtracted
-# multiplicity satisfies $m \ge 2$, $\ell_c(\mathbf{s})$ attaches adjoint
-# hypermultiplet loops to $\mathfrak{u}(m)$, whereas at $m = 1$ neutral
-# singlets decouple into `.free_hypers`. Coprime rank pairs follow the same
+# where $\mathcal{S}(\mathbf{s})$ denotes the Kac--Tits quadratic form
+# (Kac, *Invent. Math.* **56**, 1980) of the subtracted rank vector
+# $\mathbf{s}$. The loop count $\ell_c(\mathbf{s})$, in turn, depends on the
+# subtracted multiplicity $m$. When the subtracted multiplicity satisfies
+# $m \ge 2$, $\ell_c(\mathbf{s})$ attaches adjoint hypermultiplet loops to
+# $\mathfrak{u}(m)$, whereas at $m = 1$ neutral singlets decouple into
+# `.free_hypers` (`arXiv:2507.13434`). Coprime rank pairs follow the same
 # rule. We verify both the $(1, 2)$ flow $E_7^{(1)} \to D_6^{(1)}$ and the
 # coprime $(2, 3)$ flow $E_8^{(1)} \to A_7^{(1)}$ below, exporting custom
 # xcolor palettes to TikZ.
@@ -567,7 +574,7 @@ fig4_res  # noqa: B018
 # ## 9. Orbi-Instanton RG Cascades to Class-$\mathcal{S}$ Star Quivers
 #
 # Iterated FI deformations organize $6\text{d}$ $E_8$ orbi-instanton magnetic
-# quivers into multi-step RG webs (`arXiv:2411.03425`, Table 1). At $N = 4$
+# quivers into multi-step RG webs (`arXiv:2411.03425`, Section 4). At $N = 4$
 # ($\dim_{\mathbb{H}}\mathcal{M}_H = 4$), two-node flows connect $Q_{E_8} \to
 # Q_{E_7} \to Q_{E_6}$ while lowering $\dim_{\mathbb{H}}\mathcal{M}_C$ from
 # $68$ to $48$ and then $28$. At $N = 3$ ($\dim_{\mathbb{H}}\mathcal{M}_H =

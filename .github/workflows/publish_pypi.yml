@@ -1,0 +1,126 @@
+name: Build Distributions and Publish to PyPI
+
+on:
+  release:
+    types: [published]
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and Verify Distributions (sdist + wheel)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up uv and Python 3.13
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.13"
+
+      - name: Build clean sdist and universal wheel
+        run: uv build --out-dir dist
+
+      - name: Verify sdist and wheel archive hygiene
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import tarfile
+          import zipfile
+
+          forbidden = {
+              ".github",
+              "Handoff",
+              "databases",
+              "databases_unrefined",
+              "docs",
+              "drafts",
+              "references",
+              "scratch",
+              "scripts",
+              "site",
+              "tests",
+              "tutorials",
+          }
+          sdists = list(Path("dist").glob("*.tar.gz"))
+          wheels = list(Path("dist").glob("*-py3-none-any.whl"))
+          assert len(sdists) == 1, f"Expected 1 sdist, got {sdists}"
+          assert len(wheels) == 1, f"Expected 1 universal wheel, got {wheels}"
+
+          with tarfile.open(sdists[0], "r:gz") as tf:
+              for member in tf.getnames():
+                  parts = Path(member).parts[1:]
+                  assert not (parts and parts[0] in forbidden), (
+                      f"Forbidden path leaked into sdist: {member}"
+                  )
+
+          with zipfile.ZipFile(wheels[0]) as zf:
+              names = zf.namelist()
+              assert any(
+                  n.endswith("branching_cache.json") for n in names
+              ), "Bundled JSON package data missing from wheel"
+              for name in names:
+                  top = Path(name).parts[0]
+                  assert top not in forbidden, (
+                      f"Forbidden path leaked into wheel: {name}"
+                  )
+          PY
+
+      - name: Validate distribution metadata
+        run: uvx twine check --strict dist/*
+
+      - name: Smoke-test wheel in isolated environment
+        run: |
+          WHEEL_PATH="$(realpath dist/*-py3-none-any.whl)"
+          TMP_DIR="$(mktemp -d)"
+          cd "$TMP_DIR"
+          uv run --isolated --no-project --python 3.13 --with "$WHEEL_PATH" python -c "
+          import mqtools as mq
+          q = mq.t_su(3)
+          assert q.dim_cb == 3 and q.dim_hb == 3
+          hs = q.coulomb_hs(order=2, refined=False)
+          assert str(hs) == '1 + 8*t + 35*t**2', f'Unexpected HS: {hs}'
+          branched = mq.irrep('E6', (1, 0, 0, 0, 0, 0)).branch_to('D5 + U(1)')
+          assert branched.dim == 27, f'Unexpected branched dim: {branched.dim}'
+          "
+
+      - name: Upload distribution artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: |
+            dist/*.tar.gz
+            dist/*.whl
+          if-no-files-found: error
+
+  publish_pypi:
+    name: Publish to PyPI (Trusted Publishing)
+    needs: [build]
+    if: >-
+      github.event_name == 'release' ||
+      (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/mqtools
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - name: Download distribution artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+
+      - name: Publish distributions to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist/
+          skip-existing: true
