@@ -75,20 +75,15 @@ jobs:
       - name: Validate distribution metadata
         run: uvx twine check --strict dist/*
 
-      - name: Smoke-test wheel in isolated environment
+      - name: Run test suite against built wheel in isolated environment
         run: |
           WHEEL_PATH="$(realpath dist/*-py3-none-any.whl)"
           TMP_DIR="$(mktemp -d)"
+          cp -R tests "$TMP_DIR/tests"
           cd "$TMP_DIR"
-          uv run --isolated --no-project --python 3.13 --with "$WHEEL_PATH" python -c "
-          import mqtools as mq
-          q = mq.t_su(3)
-          assert q.dim_cb == 3 and q.dim_hb == 3
-          hs = q.coulomb_hs(order=2, refined=False)
-          assert str(hs) == '1 + 8*t + 35*t**2', f'Unexpected HS: {hs}'
-          branched = mq.irrep('E6', (1, 0, 0, 0, 0, 0)).branch_to('D5 + U(1)')
-          assert branched.dim == 27, f'Unexpected branched dim: {branched.dim}'
-          "
+          uv run --isolated --no-project --python 3.13 \
+            --with "$WHEEL_PATH" --with pytest \
+            pytest tests --import-mode=importlib -q
 
       - name: Upload distribution artifacts
         uses: actions/upload-artifact@v4

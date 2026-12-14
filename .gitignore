@@ -99,7 +99,6 @@ ENV/
 # mkdocs documentation
 /site
 /drafts
-/tests
 /ml
 /Handoff
 /scratch

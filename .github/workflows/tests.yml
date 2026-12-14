@@ -1,0 +1,35 @@
+name: Lint and Test Suite
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Ruff Lint and Pytest (Python 3.13)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up uv and Python 3.13
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.13"
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --locked --group dev
+
+      - name: Run Ruff lint and docstring checks
+        run: uv run ruff check mqtools tests
+
+      - name: Run pytest suite with coverage
+        run: uv run pytest tests --cov=mqtools --cov-report=term -q

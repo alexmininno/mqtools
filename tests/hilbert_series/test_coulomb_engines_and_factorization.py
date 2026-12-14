@@ -1,0 +1,1255 @@
+"""Tests for Coulomb branch Numba DP/DFS engines and cut-vertex factorization.
+
+Covers Numba flat-slab DP, cycle-cutset conditioned DP, and pruned DFS parity
+against reference evaluations across 1-CPU and multi-CPU execution, potential
+bounds and `(U(4), U(1))` median edge-potential tightness, multi-limb and
+Python big-integer overflow promotion beyond `2^63 - 1` and `2^104`, 28-bit
+packed edge charges with exact arbitrary-charge Python fallback, memory caps
+and soft-ceiling fallbacks, high-rank degree-1 leaf-peeling scaling, and
+cut-vertex branch decomposition and isomorphism grouping.
+"""
+
+from __future__ import annotations
+
+import inspect
+import itertools
+import time
+from unittest.mock import patch
+
+import numba
+import numpy as np
+import pytest
+import sympy as sp
+
+import mqtools as mq
+from mqtools.hilbert_series.branches.coulomb import evaluation as ev
+from mqtools.hilbert_series.branches.coulomb import numba_compute as nc
+from mqtools.hilbert_series.branches.coulomb.evaluation import (
+    _compute_dp_bits_and_frontier,
+)
+from mqtools.hilbert_series.branches.coulomb.numba_compute import (
+    _compute_edge_potentials_numba,
+    _DPSoftMemoryLimitError,
+    compute_conditioned_dp_numba,
+    compute_dp_numba,
+    compute_dp_numba_branch,
+    mixing_dim_2x_numba,
+)
+from mqtools.hilbert_series.branches.coulomb.utils import (
+    _cached_prefactor_series_2x,
+    _generate_weyl_chamber_fluxes,
+    _order_nodes_for_dp,
+    prefactor_series_2x,
+)
+from mqtools.hilbert_series.utils import factorization as fact
+
+
+def _naive_weyl_fluxes(
+    algebra: str,
+    flux_len: int,
+    mf_u: int,
+    half_integer: bool = False,
+    n_val: int | None = None,
+    fix_last_zero: bool = False,
+) -> list[tuple[int, ...]]:
+    """Generate dominant Weyl-chamber fluxes by brute force for verification.
+
+    Args:
+        algebra (str): Classical Lie algebra identifier (`"U"`, `"SU"`,
+            `"USp"`, or `"SO"`).
+        flux_len (int): Number of flux components.
+        mf_u (int): Maximum single-component flux bound.
+        half_integer (bool): Whether to generate doubled odd half-integer
+            components.
+        n_val (int | None): Defining orthogonal dimension `N` for `"SO"`.
+        fix_last_zero (bool): Whether to pin the trailing component to zero.
+
+    Returns:
+        list[tuple[int, ...]]: Dominant Weyl-chamber flux tuples.
+    """
+    if half_integer:
+        raw = list(
+            itertools.combinations_with_replacement(
+                range(2 * mf_u - 1, -2 * mf_u - 1, -2), flux_len
+            )
+        )
+    else:
+        raw = list(
+            itertools.combinations_with_replacement(
+                range(mf_u, -mf_u - 1, -1), flux_len
+            )
+        )
+    out = []
+    for m in raw:
+        if algebra == "U":
+            out.append(m)
+        elif algebra == "SU":
+            if sum(m) == 0:
+                out.append(m)
+        elif algebra == "USp":
+            if not m or m[-1] >= 0:
+                out.append(m)
+        elif algebra == "SO":
+            n_eff = n_val if n_val is not None else 2 * flux_len
+            if n_eff % 2 == 1:
+                if not m or m[-1] >= 0:
+                    out.append(m)
+            elif flux_len <= 1 or m[-2] >= abs(m[-1]):
+                out.append(m)
+    if fix_last_zero:
+        out = [m for m in out if not m or m[-1] == 0]
+    return out
+
+
+def test_estimate_hs_complexity_order_quality_and_hyperedges() -> None:
+    """Verify `estimate_hs_complexity` uses `order`, quality, and hyperedges."""
+    sig = inspect.signature(mq.estimate_hs_complexity)
+    assert sig.parameters["max_flux"].default is None
+    assert sig.parameters["order"].default == 10
+
+    q_he_k4 = mq.Quiver(
+        ["U(1)", "U(1)", "U(1)", "U(1)", "[2]", "[2]", "[2]", "[2]"],
+        [(0, 4, 1), (1, 5, 1), (2, 6, 1), (3, 7, 1)],
+        hyperedges=[[0, 1, 2, 3]],
+    )
+    assert (
+        mq.estimate_hs_complexity(q_he_k4, max_flux=3, dp_width_threshold=1)
+        is True
+    )
+
+    q_a4 = mq.affine_dynkin_quiver("A4")
+    assert (
+        mq.estimate_hs_complexity(
+            q_a4, max_flux=None, order=0, dp_state_threshold=10
+        )
+        is False
+    )
+    assert (
+        mq.estimate_hs_complexity(
+            q_a4, max_flux=None, order=8, dp_state_threshold=10
+        )
+        is True
+    )
+
+
+def test_branch_evaluation_dynamic_cv_shifts_and_constants() -> None:
+    """Verify named memory constants and dynamic cut-vertex shift buffers."""
+    assert ev._PRUNED_DIM2_SENTINEL >= (1 << 50)
+    assert ev._DEFAULT_SOFT_DP_MEM_GB == 3.5
+    assert ev._MIN_PARALLEL_FRONTIER_STATES == 512
+    for fn in (
+        ev._evaluate_hs_coulomb,
+        ev._average_twisted_hs,
+        ev._evaluate_hs_twisted_element,
+    ):
+        assert "3.5 GB" in (fn.__doc__ or "")
+
+    q_leg = mq.Quiver("1-1")
+    _, vals_cb = ev._evaluate_hs_coulomb(
+        q_leg,
+        max_flux=1,
+        order=1,
+        decoupling_node=False,
+        is_branch_eval=True,
+        cut_vertex=1,
+        _cv_shifts=np.array([0, 450, 0], dtype=np.int64),
+    )
+    assert vals_cb.shape[1] >= 454 + 2 + 450
+
+    _, vals_tw = ev._evaluate_hs_twisted_element(
+        q_leg,
+        (),
+        max_flux=1,
+        order=1,
+        decoupling_node=False,
+        is_branch_eval=True,
+        cut_cycle_nodes=(1,),
+        _cv_shifts=np.array([0, 450, 0], dtype=np.int64),
+    )
+    assert vals_tw.shape[1] >= 454 + 2 + 450
+
+
+def test_dfs_bigint_promotion_above_int64_across_all_kernels() -> None:
+    """Verify all Numba DFS kernels avoid `int64` wraparound above `2^63-1`."""
+    n_ring = 14
+    nodes = [10] * n_ring + ["[200]"] * n_ring
+    edges = [(i, (i + 1) % n_ring, 1) for i in range(n_ring)] + [
+        (i, n_ring + i, 1) for i in range(n_ring)
+    ]
+    q_ring = mq.Quiver(nodes, edges)
+    expected_ring_50 = 717970642188921621738
+
+    dp1 = q_ring.coulomb_hs(
+        order=50, max_flux=0, force_dfs=False, num_cpus=1, warn=False
+    )[50]
+    dfs1 = q_ring.coulomb_hs(
+        order=50, max_flux=0, force_dfs=True, num_cpus=1, warn=False
+    )[50]
+    dfs4 = q_ring.coulomb_hs(
+        order=50, max_flux=0, force_dfs=True, num_cpus=4, warn=False
+    )[50]
+    ref1 = q_ring.coulomb_hs(
+        order=50, max_flux=0, refined=True, num_cpus=1, warn=False
+    ).unrefine()[50]
+    ref4 = q_ring.coulomb_hs(
+        order=50, max_flux=0, refined=True, num_cpus=4, warn=False
+    ).unrefine()[50]
+
+    assert dp1 == expected_ring_50
+    assert dfs1 == expected_ring_50
+    assert dfs4 == expected_ring_50
+    assert ref1 == expected_ring_50
+    assert ref4 == expected_ring_50
+
+    q_br = mq.Quiver(
+        [1, 1] + [10] * 14 + ["[4]", "[4]"] + ["[200]"] * 14,
+        [(0, 1, 1), (0, 2, 1)]
+        + [(2 + i, 2 + (i + 1) % 14, 1) for i in range(14)]
+        + [(0, 16, 1), (1, 17, 1)]
+        + [(2 + i, 18 + i, 1) for i in range(14)],
+    )
+    expected_br_50 = 3424941684052057882448
+
+    br_dp1 = q_br.coulomb_hs(
+        order=50, max_flux=0, force_dfs=False, num_cpus=1, warn=False
+    )[50]
+    br_dfs1 = q_br.coulomb_hs(
+        order=50, max_flux=0, force_dfs=True, num_cpus=1, warn=False
+    )[50]
+    br_dfs4 = q_br.coulomb_hs(
+        order=50, max_flux=0, force_dfs=True, num_cpus=4, warn=False
+    )[50]
+    br_ref1 = q_br.coulomb_hs(
+        order=50, max_flux=0, refined=True, num_cpus=1, warn=False
+    ).unrefine()[50]
+    br_ref4 = q_br.coulomb_hs(
+        order=50, max_flux=0, refined=True, num_cpus=4, warn=False
+    ).unrefine()[50]
+
+    assert br_dp1 == expected_br_50
+    assert br_dfs1 == expected_br_50
+    assert br_dfs4 == expected_br_50
+    assert br_ref1 == expected_br_50
+    assert br_ref4 == expected_br_50
+
+
+def test_flat_slab_dp_4limb_promotion_above_2_pow_104() -> None:
+    """Verify flat-slab DP promotes above `2^104` without limb truncation."""
+    nodes = [1, 1, 1, 1, 10] + [10] * 10 + [10] * 10 + ["[300]"] * 21
+    edges = (
+        [(0, 1, 1), (0, 2, 1), (0, 3, 1), (0, 4, 1), (4, 5, 1)]
+        + [(5 + i, 5 + i + 1, 1) for i in range(9)]
+        + [(4, 15, 1)]
+        + [(15 + i, 15 + i + 1, 1) for i in range(9)]
+        + [(4, 25, 1)]
+        + [(5 + i, 26 + i, 1) for i in range(20)]
+    )
+    q_tree2 = mq.Quiver(nodes, edges)
+
+    dp1 = q_tree2.coulomb_hs(
+        order=85, max_flux=0, force_dfs=False, num_cpus=1, warn=False
+    )
+    dp4 = q_tree2.coulomb_hs(
+        order=85, max_flux=0, force_dfs=False, num_cpus=4, warn=False
+    )
+
+    assert dp1[79] == 23652102997077370947217756010568359
+    assert dp1[85] == 848038690623839218101198317543782888
+    assert dp4[79] == dp1[79]
+    assert dp4[85] == dp1[85]
+
+    q_cyc = mq.Quiver(
+        [10] * 14 + ["[300]"] * 14,
+        [(i, (i + 1) % 14, 1) for i in range(14)]
+        + [(i, 14 + i, 1) for i in range(14)],
+    )
+    c_dp1 = q_cyc.coulomb_hs(
+        order=110, max_flux=0, force_dfs=False, num_cpus=1, warn=False
+    )
+    c_dp4 = q_cyc.coulomb_hs(
+        order=110, max_flux=0, force_dfs=False, num_cpus=4, warn=False
+    )
+    c_dfs1 = q_cyc.coulomb_hs(
+        order=110, max_flux=0, force_dfs=True, num_cpus=1, warn=False
+    )
+    assert c_dp1[110] > (1 << 105)
+    assert c_dp1[110] == c_dfs1[110]
+    assert c_dp4[110] == c_dfs1[110]
+
+
+def test_wide_28bit_edge_charges_and_python_fallback() -> None:
+    """Verify `edge_t` handles `|q| >= 4096` and `>= 2^28` Python fallback."""
+    t = sp.Symbol("t", positive=True)
+    q_4096 = mq.Quiver(
+        ["U(1)", "U(1)", "[2]", "[2]"],
+        [(0, 1, (1, 4096, 1)), (0, 2, 1), (1, 3, 1)],
+    )
+    assert mq.delta_contribution(q_4096, {0: 1, 1: 0}) == 2049
+    hs_4096 = q_4096.coulomb_hs(
+        order=2, max_flux=1, decoupling_node=False, warn=False
+    )
+    expected = 1 + 2 * t + 2 * t ** sp.Rational(3, 2) + 3 * t**2
+    assert hs_4096.expr == expected
+
+    big_q = (1 << 28) + 7
+    q_huge = mq.Quiver(
+        ["U(1)", "U(1)", "[2]", "[2]"],
+        [(0, 1, (1, big_q, 1)), (0, 2, 1), (1, 3, 1)],
+    )
+    hs_huge = q_huge.coulomb_hs(
+        order=2, max_flux=1, decoupling_node=False, warn=False
+    )
+    assert hs_huge.expr == expected
+
+
+def test_asymmetric_discrete_gauging_branch_factorization() -> None:
+    """Verify branch grouping distinguishes asymmetrically gauged legs."""
+    for q_str, mf, expected_expr in [
+        (
+            "(O+(3)) - (USp(4))([SO(6)]) - (O+(3))",
+            None,
+            "1 + 2*t + 8*t**2 + 14*t**3",
+        ),
+        (
+            "(U(2))([4]) - (U(2))([2]) - (U(2))([4])",
+            0,
+            "1 + 2*t + 7*t**2 + 12*t**3",
+        ),
+    ]:
+        q = mq.Quiver(q_str)
+        dg = {"nodes": [0], "action": "charge_conjugation"}
+        hs_cv = q.coulomb_hs(
+            order=3, max_flux=mf, discrete_gauging=dg, warn=False
+        )
+        with patch.object(ev, "get_best_cut_vertex", return_value=None):
+            hs_nocv = q.coulomb_hs(
+                order=3, max_flux=mf, discrete_gauging=dg, warn=False
+            )
+        assert hs_cv.expr == hs_nocv.expr
+        assert str(hs_cv) == expected_expr
+
+    q_fref = mq.Quiver(
+        ["[USp(4)]", "SO(2)", "USp(2)", "SO(2)", "[USp(4)]"],
+        [(0, 1, 1), (1, 2, 1), (2, 3, 1), (3, 4, 1)],
+    )
+    dg_fref = {"action": "flavor_reflection", "flavor_node": 0}
+    hs_f_cv = q_fref.coulomb_hs(order=2, discrete_gauging=dg_fref, warn=False)
+    with patch.object(ev, "get_best_cut_vertex", return_value=None):
+        hs_f_nocv = q_fref.coulomb_hs(
+            order=2, discrete_gauging=dg_fref, warn=False
+        )
+    assert hs_f_cv.expr == hs_f_nocv.expr
+
+
+def test_group_isomorphic_branches_cut_vertex_anchor() -> None:
+    """Verify `group_isomorphic_branches` anchors shared cut-vertices."""
+    q1 = mq.Quiver("1 - 2 - 3 - 1 - 2 - 3 - 1")
+    groups_q1 = mq.group_isomorphic_branches(q1, mq.decompose_branches(q1, 3))
+    assert len(groups_q1) == 2
+
+    q2 = mq.Quiver([2, 2, 2], [(0, 1, (1, 2, 1)), (1, 2, (1, 2, 1))])
+    groups_q2 = mq.group_isomorphic_branches(q2, mq.decompose_branches(q2, 1))
+    assert len(groups_q2) == 2
+
+    q_d4 = mq.affine_dynkin_quiver("D4")
+    groups_d4 = mq.group_isomorphic_branches(
+        q_d4, mq.decompose_branches(q_d4, 2)
+    )
+    assert len(groups_d4) == 1
+    assert len(groups_d4[0][1]) == 4
+
+
+def test_factorization_input_validation_and_disconnected_quivers() -> None:
+    """Verify `Quiver` validation, disconnected graphs, and node ID checks."""
+    for bad_q in (None, "1-2-1", [1, 2]):
+        with pytest.raises(TypeError, match="Quiver"):
+            mq.find_cut_vertices(bad_q)  # type: ignore[arg-type]
+        with pytest.raises(TypeError, match="Quiver"):
+            mq.get_best_cut_vertex(bad_q)  # type: ignore[arg-type]
+        with pytest.raises(TypeError, match="Quiver"):
+            mq.decompose_branches(bad_q, 0)  # type: ignore[arg-type]
+        with pytest.raises(TypeError, match="Quiver"):
+            mq.group_isomorphic_branches(bad_q, [])  # type: ignore[arg-type]
+
+    q_disc = mq.Quiver([1, 1, 1, 1], [(0, 1, 1), (2, 3, 1)])
+    assert mq.find_cut_vertices(q_disc) == set()
+    assert mq.get_best_cut_vertex(q_disc) is None
+
+    q_mix = mq.Quiver([1, 2, 1, 1, 1], [(0, 1, 1), (1, 2, 1), (3, 4, 1)])
+    assert mq.get_best_cut_vertex(q_mix) == 1
+    branches = mq.decompose_branches(q_mix, 1)
+    assert sorted(sorted(b) for b in branches) == [[0, 1], [1, 2]]
+
+    with pytest.raises(ValueError, match="not in the quiver"):
+        mq.decompose_branches(q_mix, 99)
+    with pytest.raises(ValueError, match="flavor"):
+        mq.decompose_branches(mq.Quiver("1-[2]"), 1)
+
+    with pytest.raises(ValueError, match="not in the quiver"):
+        mq.group_isomorphic_branches(q_mix, [{0, 99}])
+    with pytest.raises(ValueError, match="not in the quiver"):
+        mq.group_isomorphic_branches(q_mix, [{0, 1}], cut_vertex=99)
+
+
+def test_coulomb_dp_and_dfs_max_mem_gb_enforcement() -> None:
+    """Verify `max_mem_gb` enforces hard `MemoryError` across DP and DFS."""
+    q = mq.t_su(3)
+    assert (
+        q.coulomb_hs(order=2, max_flux=2, max_mem_gb=8.0, num_cpus=1)[1] == 8
+    )
+
+    for cpus in (1, 2):
+        with pytest.raises(MemoryError):
+            q.coulomb_hs(
+                order=2,
+                max_flux=2,
+                force_dfs=False,
+                num_cpus=cpus,
+                max_mem_gb=1e-9,
+                warn=False,
+            )
+        with pytest.raises(MemoryError):
+            q.coulomb_hs(
+                order=2,
+                max_flux=2,
+                force_dfs=True,
+                num_cpus=cpus,
+                max_mem_gb=1e-9,
+                warn=False,
+            )
+        with pytest.raises(MemoryError):
+            q.coulomb_hs(
+                order=2,
+                max_flux=2,
+                refined=True,
+                num_cpus=cpus,
+                max_mem_gb=1e-9,
+                warn=False,
+            )
+
+
+def test_num_cpus_validation_clamping_and_thread_restoration() -> None:
+    """Verify `num_cpus` validation, clamping warning, and thread restore."""
+    q = mq.Quiver("1-[2]")
+    orig_threads = numba.get_num_threads()
+    try:
+        for bad_type in (True, False, 1.5, "2"):
+            with pytest.raises(TypeError, match="num_cpus"):
+                q.coulomb_hs(order=1, num_cpus=bad_type)  # type: ignore[arg-type]
+        for bad_val in (0, -1, -8):
+            with pytest.raises(ValueError, match="num_cpus"):
+                q.coulomb_hs(order=1, num_cpus=bad_val)
+
+        oversub = int(numba.config.NUMBA_NUM_THREADS) + 4
+        with pytest.warns(mq.MqtoolsWarning, match="Numba thread pool size"):
+            hs = q.coulomb_hs(order=2, num_cpus=oversub)
+        assert hs[1] == 3
+        assert numba.get_num_threads() == orig_threads
+
+        if int(numba.config.NUMBA_NUM_THREADS) >= 2:
+            numba.set_num_threads(2)
+            with pytest.raises(MemoryError):
+                mq.t_su(3).coulomb_hs(
+                    order=2,
+                    max_flux=2,
+                    num_cpus=1,
+                    max_mem_gb=1e-9,
+                    warn=False,
+                )
+            assert numba.get_num_threads() == 2
+    finally:
+        numba.set_num_threads(orig_threads)
+
+
+def test_estimate_hs_complexity_refined_and_multi_gauge_hyperedges() -> None:
+    """Verify `estimate_hs_complexity` handles `refined` and hyperedges."""
+    q_tree = mq.t_su(3)
+    assert mq.estimate_hs_complexity(q_tree, max_flux=3, refined=False) is False
+    assert mq.estimate_hs_complexity(q_tree, max_flux=3, refined=None) is False
+    assert mq.estimate_hs_complexity(q_tree, max_flux=3, refined=[]) is False
+    assert mq.estimate_hs_complexity(q_tree, max_flux=3, refined=True) is True
+    assert mq.estimate_hs_complexity(q_tree, max_flux=3, refined=[0]) is True
+    assert q_tree.estimate_hs_complexity(max_flux=3, refined=True) is True
+
+    q_he = mq.Quiver(
+        ["U(1)", "U(1)", "U(1)", "[U(2)]"],
+        [(0, 3, 1), (1, 3, 1), (2, 3, 1)],
+        hyperedges=[{"nodes": [0, 1, 2], "multiplicity": 1}],
+    )
+    assert (
+        mq.estimate_hs_complexity(q_he, max_flux=2, dp_width_threshold=10)
+        is True
+    )
+
+    q_cyc4 = mq.Quiver(
+        [2, 2, 2, 2, "[4]", "[4]", "[4]", "[4]"],
+        [
+            (0, 1, 1),
+            (1, 2, 1),
+            (2, 3, 1),
+            (3, 0, 1),
+            (0, 4, 1),
+            (1, 5, 1),
+            (2, 6, 1),
+            (3, 7, 1),
+        ],
+    )
+    nf_35 = np.array(
+        [len(list(mq.generate_fluxes(2, 35)))] * 4, dtype=np.int64
+    )
+    actual_35 = ev._should_use_dfs_from_active(
+        4,
+        0,
+        np.full(4, -1, dtype=np.int32),
+        nf_35,
+        nf_35,
+        np.array([0, 1, 2, 3], dtype=np.int32),
+        np.array([1, 2, 3, 0], dtype=np.int32),
+        24,
+        False,
+        5,
+        1000000,
+    )
+    assert mq.estimate_hs_complexity(q_cyc4, max_flux=35) is actual_35 is True
+    assert mq.estimate_hs_complexity(q_cyc4, max_flux=10) is False
+
+
+def test_orthogonal_global_form_branch_grouping_and_quiver_forwarders() -> None:
+    """Verify canonical `'O'` vs `'O+'` branch grouping and forwarders."""
+    q_o_plus = mq.Quiver("(O(2))-(USp(2))([SO(4)])-(O+(2))")
+    assert q_o_plus.find_cut_vertices() == {1}
+    assert q_o_plus.get_best_cut_vertex() == 1
+    branches = q_o_plus.decompose_branches(1)
+    grouped = q_o_plus.group_isomorphic_branches(branches, cut_vertex=1)
+    assert len(grouped) == 1
+    assert len(grouped[0][1]) == 2
+    assert q_o_plus.coulomb_hs(order=3) == q_o_plus.coulomb_hs(
+        order=3, force_dfs=True
+    )
+
+    q_o_minus = mq.Quiver("(O-(2))-(USp(2))([SO(4)])-(O+(2))")
+    grouped_minus = q_o_minus.group_isomorphic_branches(
+        q_o_minus.decompose_branches(1), cut_vertex=1
+    )
+    assert len(grouped_minus) == 2
+
+
+@pytest.mark.slow
+def test_three_leg_refined_cut_vertex_factorization_and_kernel_invariants() -> (
+    None
+):
+    """Verify 3-leg refined cut-vertex factorization and Numba invariants."""
+    q_b3 = mq.Quiver(
+        [1, 2, 1, 1, "[1]"],
+        [(0, 1, 1), (2, 1, 1), (3, 1, 1), (1, 4, 1)],
+    )
+    t, z0, z1, z2, z3 = sp.symbols("t z0 z1 z2 z3")
+    leaf_z = {0: z0, 2: z2, 3: z3}
+    ord_b3 = 2
+    fact_b3 = 0
+    rep_b3, maps_b3 = mq.group_isomorphic_branches(
+        q_b3, mq.decompose_branches(q_b3, 1)
+    )[0]
+    assert len(maps_b3) == 3
+    assert rep_b3 == {0, 1}
+    for m_c in mq.generate_fluxes(rank=2, max_flux=ord_b3):
+        loc_2x = mq.local_monopole_dim_2x(q_b3, 1, m_c)
+        leg_ord = ord_b3 + max(0, (-loc_2x + 1) // 2)
+        p_c = mq.prefactor(m_c, grading_var=t, algebra="U").expand(order=ord_b3)
+        z_leg = 0
+        for m_l in mq.generate_fluxes(rank=1, max_flux=ord_b3):
+            l_2x = mq.local_monopole_dim_2x(q_b3, 0, m_l) + mq.mixing_dim_2x(
+                m_l, m_c, edge_weight=1
+            )
+            if l_2x <= 2 * ord_b3 - loc_2x:
+                p_l = mq.prefactor(m_l, grading_var=t, algebra="U").expand(
+                    order=leg_ord
+                )
+                z_leg += (t ** sp.Rational(l_2x, 2)) * (z0 ** sum(m_l)) * p_l
+        if z_leg == 0:
+            continue
+        prod_l = 1
+        for mp in maps_b3:
+            lid = next(k for k, v in mp.items() if v == 0)
+            prod_l = (prod_l * z_leg.subs(z0, leaf_z[lid])).expand(
+                order=leg_ord
+            )
+        fact_b3 += (
+            (t ** sp.Rational(loc_2x, 2)) * (z1 ** sum(m_c)) * p_c * prod_l
+        ).expand(order=ord_b3)
+    assert fact_b3.expand(order=ord_b3) == q_b3.coulomb_hs(
+        order=ord_b3, refined=True
+    )
+
+    assert nc._MURMUR3_C1 == 0xFF51AFD7ED558CCD
+    assert nc._PEEL_INF_D2 == (1 << 58)
+    assert nc._HELD_KARP_INF_COST == (1 << 60)
+    assert nc._SERIES_TAIL_PAD == 201
+    assert nc._CSR_MAX_PAIRS == 20_000_000
+    assert nc._DP_MIN_PARALLEL_STATES == 64
+    assert nc._DP_MIN_PARALLEL_WORK == 16_384
+    nc_src = inspect.getsource(nc)
+    assert "+ 201" not in nc_src
+
+    fact_src = inspect.getsource(fact._group_isomorphic_branches_graph)
+    assert "_to_directed_charge_graph" in fact_src
+    for fn_nc in (
+        nc._compute_peeled_bounds_numba,
+        nc.compute_dp_numba_branch,
+        nc.compute_dfs_numba_branch,
+        nc.compute_dfs_parallel_numba_branch,
+        nc.compute_dfs_refined_numba_branch,
+        nc.compute_dfs_parallel_refined_numba_branch,
+    ):
+        doc_nc = fn_nc.__doc__ or ""
+        assert "-min_ext_2x >= 0" in doc_nc
+        assert "negative conformal dimension shift" not in doc_nc
+
+
+def test_edge_potentials_nonnegative_residual() -> None:
+    """Verify shifted edge mixing dimensions remain `>= 0` across all modes."""
+    rng = np.random.default_rng(42)
+    for t_mode in (0, 1, 2, 3, 4):
+        for half_int in (0, 1):
+            for sign_bit in (0, 1):
+                r_lo = int(rng.integers(1, 5))
+                r_hi = int(rng.integers(1, 5))
+                q_hi = int(rng.integers(1, 4))
+                q_lo = int(rng.integers(1, 4))
+                w = int(rng.integers(1, 4))
+                packed_t = (
+                    t_mode | (q_hi << 4) | (q_lo << 32) | (sign_bit << 60)
+                )
+
+                nf = 24
+                max_r = max(r_lo, r_hi)
+                flux_arr = np.zeros((2, nf, max_r), dtype=np.int32)
+                flux_arr[0, :, :r_lo] = rng.integers(-6, 7, size=(nf, r_lo))
+                flux_arr[1, :, :r_hi] = rng.integers(-6, 7, size=(nf, r_hi))
+                dim2_arr = np.zeros((2, nf), dtype=np.int64)
+                ranks = np.array([r_lo, r_hi], dtype=np.int32)
+                num_fluxes = np.array([nf, nf], dtype=np.int32)
+                edge_u = np.array([0], dtype=np.int32)
+                edge_v = np.array([1], dtype=np.int32)
+                edge_w = np.array([w], dtype=np.int32)
+                edge_t = np.array([packed_t], dtype=np.int64)
+
+                for skip_node in (-1, 0, 1):
+                    shifted_d2, pot_hi, pot_lo = _compute_edge_potentials_numba(
+                        2,
+                        ranks,
+                        num_fluxes,
+                        flux_arr,
+                        dim2_arr,
+                        edge_u,
+                        edge_v,
+                        edge_w,
+                        edge_t,
+                        half_int,
+                        skip_node,
+                    )
+                    if skip_node == 0:
+                        assert np.all(pot_lo[0] == 0)
+                    if skip_node == 1:
+                        assert np.all(pot_hi[0] == 0)
+                    assert np.array_equal(shifted_d2[0], pot_lo[0])
+                    assert np.array_equal(shifted_d2[1], pot_hi[0])
+
+                    for f_hi in range(nf):
+                        for f_lo in range(nf):
+                            raw_e = (
+                                mixing_dim_2x_numba(
+                                    flux_arr[1, f_hi],
+                                    flux_arr[0, f_lo],
+                                    w,
+                                    r_hi,
+                                    r_lo,
+                                    packed_t,
+                                )
+                                >> half_int
+                            )
+                            res_e = (
+                                raw_e
+                                - int(pot_hi[0, f_hi])
+                                - int(pot_lo[0, f_lo])
+                            )
+                            assert res_e >= 0, (
+                                t_mode,
+                                half_int,
+                                sign_bit,
+                                skip_node,
+                                res_e,
+                            )
+
+
+def test_flat_slab_dp_vs_dfs_and_parallel_parity_on_cyclic_quivers() -> None:
+    """Verify DP vs DFS and 1-CPU vs 4-CPU parity across cyclic topologies."""
+    quivers = [
+        mq.Quiver([2, 2, 2, 2], [(0, 1, 1), (1, 2, 1), (2, 3, 1), (3, 0, 1)]),
+        mq.Quiver(
+            [2, 3, 3, 2],
+            [(0, 1, 1), (0, 2, 1), (1, 2, 1), (1, 3, 1), (2, 3, 1)],
+        ),
+        mq.Quiver(
+            [3, 3, 4, 2],
+            [(0, 1, 1), (0, 2, 1), (1, 2, 1), (2, 3, 1)],
+        ),
+        mq.Quiver(
+            [2, 2, 2, 2],
+            [
+                (0, 1, 1),
+                (0, 2, 1),
+                (0, 3, 1),
+                (1, 2, 1),
+                (1, 3, 1),
+                (2, 3, 1),
+            ],
+        ),
+        mq.Quiver([1, 2, "[1]", "[3]"], [(0, 1, 1), (0, 2, 1), (1, 3, 1)]),
+    ]
+    for q in quivers:
+        hs_dp_1 = q.coulomb_hs(
+            order=5, force_dfs=False, num_cpus=1, warn=False
+        )
+        hs_dp_4 = q.coulomb_hs(
+            order=5, force_dfs=False, num_cpus=4, warn=False
+        )
+        hs_dfs_1 = q.coulomb_hs(
+            order=5, force_dfs=True, num_cpus=1, warn=False
+        )
+        hs_dfs_4 = q.coulomb_hs(
+            order=5, force_dfs=True, num_cpus=4, warn=False
+        )
+        assert hs_dp_1 == hs_dp_4 == hs_dfs_1 == hs_dfs_4
+
+        hs_ref_1 = q.coulomb_hs(
+            order=3, refined=True, num_cpus=1, warn=False
+        )
+        hs_ref_4 = q.coulomb_hs(
+            order=3, refined=True, num_cpus=4, warn=False
+        )
+        assert hs_ref_1 == hs_ref_4
+        assert hs_ref_1.unrefine() == q.coulomb_hs(
+            order=3, refined=False, num_cpus=1, warn=False
+        )
+
+
+def test_dp_hard_memory_error_and_soft_ceiling_fallback() -> None:
+    """Verify explicit `max_mem_gb > 0` raises while soft cap signals."""
+    q_k4 = mq.Quiver(
+        [2, 2, 2, 2],
+        [(0, 1, 1), (0, 2, 1), (0, 3, 1), (1, 2, 1), (1, 3, 1), (2, 3, 1)],
+    )
+    with pytest.raises(MemoryError):
+        q_k4.coulomb_hs(order=4, max_mem_gb=1e-7, force_dfs=False, warn=False)
+
+    ranks = np.array([1, 1, 1], dtype=np.int32)
+    num_fluxes = np.array([4, 4, 4], dtype=np.int32)
+    flux_arr = np.zeros((3, 4, 1), dtype=np.int32)
+    for f in range(4):
+        flux_arr[:, f, 0] = f
+    dim2_arr = np.zeros((3, 4), dtype=np.int32)
+    coeff_arr = np.ones((3, 4, 5), dtype=np.int64)
+    edge_u = np.array([0, 1, 0], dtype=np.int32)
+    edge_v = np.array([1, 2, 2], dtype=np.int32)
+    edge_w = np.array([1, 1, 1], dtype=np.int32)
+    edge_t = np.array([0, 0, 0], dtype=np.int32)
+    bits_arr = np.array([3, 3, 3], dtype=np.int32)
+    with pytest.raises(_DPSoftMemoryLimitError):
+        compute_dp_numba(
+            3,
+            4,
+            ranks,
+            num_fluxes,
+            flux_arr,
+            dim2_arr,
+            coeff_arr,
+            edge_u,
+            edge_v,
+            edge_w,
+            edge_t,
+            0,
+            0,
+            0.0,
+            bits_arr,
+            num_cpus=1,
+            soft_mem_gb=1e-9,
+        )
+
+
+@pytest.mark.slow
+def test_framed_k23_bipartite_conditioned_dp_order8_parity() -> None:
+    """Verify framed `K_{2,3}` bipartite quivers solve rapidly at `order=8`."""
+    q_a = mq.Quiver(
+        [3, 4, 4, 4, 1, "[2]"],
+        [
+            (0, 1, 1),
+            (0, 3, 1),
+            (1, 2, 1),
+            (1, 4, 1),
+            (2, 3, 1),
+            (3, 4, 1),
+            (4, 5, 1),
+        ],
+    )
+    q_b = mq.Quiver(
+        [2, 4, 4, 4, 2, "[2]"],
+        [
+            (0, 1, 1),
+            (0, 3, 1),
+            (1, 2, 1),
+            (1, 4, 1),
+            (2, 3, 1),
+            (3, 4, 1),
+            (4, 5, 1),
+        ],
+    )
+
+    for q in (q_a, q_b):
+        hs_dp_3 = q.coulomb_hs(order=3, force_dfs=False, num_cpus=1, warn=False)
+        hs_dfs_1 = q.coulomb_hs(order=3, force_dfs=True, num_cpus=1, warn=False)
+        hs_dfs_4 = q.coulomb_hs(order=3, force_dfs=True, num_cpus=4, warn=False)
+        hs_dp_3_list = q.coulomb_hs(
+            order=3, as_list=True, force_dfs=False, num_cpus=1, warn=False
+        )
+        hs_ref_2 = q.coulomb_hs(
+            order=2, refined=True, double_charge=True, num_cpus=1, warn=False
+        )
+        assert hs_dp_3 == hs_dfs_1 == hs_dfs_4
+        assert [int(hs_ref_2.unrefine()[k]) for k in range(5)] == (
+            hs_dp_3_list[:5]
+        )
+
+    q_warm = mq.Quiver(
+        [1, 1, 1, "[2]"],
+        [(0, 1, 1), (1, 2, 1), (2, 0, 1), (0, 3, 1)],
+    )
+    compute_conditioned_dp_numba(
+        3,
+        2,
+        np.array([1, 1, 1], dtype=np.int32),
+        np.array([1, 1, 1], dtype=np.int32),
+        np.zeros((3, 1, 1), dtype=np.int32),
+        np.zeros((3, 1), dtype=np.int64),
+        np.ones((3, 1, 3), dtype=np.int64),
+        np.array([0, 1, 2], dtype=np.int32),
+        np.array([1, 2, 0], dtype=np.int32),
+        np.array([1, 1, 1], dtype=np.int32),
+        np.array([0, 0, 0], dtype=np.int64),
+        16,
+        0,
+        num_cpus=2,
+    )
+    assert q_warm.coulomb_hs(order=2, warn=False) is not None
+
+    t0 = time.perf_counter()
+    hs_a_o8 = q_a.coulomb_hs(order=8, as_list=True, num_cpus=1, warn=False)
+    elapsed = time.perf_counter() - t0
+    assert hs_a_o8 == [
+        1,
+        0,
+        21,
+        0,
+        280,
+        0,
+        2882,
+        0,
+        24991,
+        0,
+        189884,
+        0,
+        1292961,
+        0,
+        7999028,
+        0,
+        45393426,
+    ]
+    assert elapsed < 15.0
+
+    hs_a_o8_p3 = q_a.coulomb_hs(order=8, as_list=True, num_cpus=3, warn=False)
+    assert hs_a_o8_p3 == hs_a_o8
+
+    hs_b_o4 = q_b.coulomb_hs(order=4, as_list=True, num_cpus=1, warn=False)
+    hs_b_o8 = q_b.coulomb_hs(order=8, as_list=True, num_cpus=1, warn=False)
+    assert hs_b_o8[:9] == hs_b_o4
+
+
+@pytest.mark.slow
+def test_conditioned_dp_tier_parity_across_multicut_and_branch_topologies(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify cycle-cutset conditioned DP across cyclic cores and branches.
+
+    Args:
+        monkeypatch (pytest.MonkeyPatch): Pytest monkeypatch fixture.
+    """
+    quivers = [
+        mq.Quiver(
+            [2, 3, 2, 3, 1, "[2]"],
+            [
+                (0, 1, 1),
+                (0, 3, 1),
+                (1, 2, 1),
+                (1, 4, 1),
+                (2, 3, 1),
+                (3, 4, 1),
+                (4, 5, 1),
+            ],
+        ),
+        mq.Quiver(
+            [2, 2, 2, 2, "[2]"],
+            [
+                (0, 1, 1),
+                (0, 2, 1),
+                (0, 3, 1),
+                (1, 2, 1),
+                (1, 3, 1),
+                (2, 3, 1),
+                (0, 4, 1),
+            ],
+        ),
+        mq.Quiver(
+            [2, 2, 1, 2, 2, 2, "[2]"],
+            [
+                (0, 3, 1),
+                (0, 4, 1),
+                (0, 5, 1),
+                (1, 3, 1),
+                (1, 4, 1),
+                (1, 5, 1),
+                (2, 3, 1),
+                (2, 4, 1),
+                (2, 5, 1),
+                (2, 6, 1),
+            ],
+        ),
+        mq.Quiver(
+            [2, 2, 2, 2, 2, 2, 2, 1, "[2]"],
+            [
+                (0, 1, 1),
+                (0, 2, 1),
+                (0, 3, 1),
+                (1, 2, 1),
+                (1, 3, 1),
+                (2, 3, 1),
+                (3, 4, 1),
+                (3, 5, 1),
+                (3, 6, 1),
+                (4, 5, 1),
+                (4, 6, 1),
+                (5, 6, 1),
+                (6, 7, 1),
+                (7, 8, 1),
+            ],
+        ),
+        mq.Quiver(
+            [1, 2, 2, "[1]", "[2]"],
+            [(0, 1, 1), (1, 2, 1), (2, 0, 1), (0, 3, 1), (1, 4, 1)],
+        ),
+    ]
+
+    expected = [
+        q.coulomb_hs(order=4, force_dfs=True, num_cpus=1, warn=False).to_list()
+        for q in quivers
+    ]
+
+    def _raise_soft(*_args: object, **_kwargs: object) -> None:
+        """Raise `_DPSoftMemoryLimitError` to trigger conditioned DP tier.
+
+        Raises:
+            _DPSoftMemoryLimitError: Always raised to force fallback.
+        """
+        raise _DPSoftMemoryLimitError("forced test fallback")
+
+    monkeypatch.setattr(ev, "compute_dp_numba", _raise_soft)
+    monkeypatch.setattr(ev, "compute_dp_numba_branch", _raise_soft)
+
+    for q, exp in zip(quivers, expected, strict=True):
+        got_1 = q.coulomb_hs(
+            order=4, force_dfs=False, num_cpus=1, warn=False
+        ).to_list()
+        got_4 = q.coulomb_hs(
+            order=4, force_dfs=False, num_cpus=4, warn=False
+        ).to_list()
+        assert got_1 == exp
+        assert got_4 == exp
+
+    with pytest.raises(MemoryError):
+        quivers[1].coulomb_hs(
+            order=4, max_mem_gb=1e-7, force_dfs=False, warn=False
+        )
+
+
+def test_unitary_rank1_median_edge_potential_tightness() -> None:
+    """Verify `(U(4), U(1))` potential uses paired extremal differences."""
+    ranks = np.array([1, 4], dtype=np.int32)
+    num_fluxes = np.array([3, 3], dtype=np.int32)
+    flux_arr = np.zeros((2, 3, 4), dtype=np.int32)
+    flux_arr[0, :, 0] = [-1, 0, 1]
+    flux_arr[1, 0, :] = [1, 0, 0, 0]
+    flux_arr[1, 1, :] = [1, 1, 0, 0]
+    flux_arr[1, 2, :] = [2, 1, 0, -1]
+    dim2_arr = np.zeros((2, 3), dtype=np.int64)
+    edge_u = np.array([0], dtype=np.int32)
+    edge_v = np.array([1], dtype=np.int32)
+    edge_w = np.array([1], dtype=np.int32)
+    edge_t = np.array([0], dtype=np.int64)
+
+    shifted, pot_hi, pot_lo = _compute_edge_potentials_numba(
+        2,
+        ranks,
+        num_fluxes,
+        flux_arr,
+        dim2_arr,
+        edge_u,
+        edge_v,
+        edge_w,
+        edge_t,
+        0,
+        -1,
+    )
+    assert np.all(pot_lo[0] == 0)
+    assert list(pot_hi[0]) == [1, 2, 4]
+    assert list(shifted[1]) == [1, 2, 4]
+    for fh in range(3):
+        for fl in range(3):
+            raw_e = mixing_dim_2x_numba(
+                flux_arr[1, fh], flux_arr[0, fl], 1, 4, 1, 0
+            )
+            assert raw_e - int(pot_hi[0, fh]) - int(pot_lo[0, fl]) >= 0
+
+    coeff_arr = np.ones((2, 3, 5), dtype=np.int64)
+    res_direct = compute_conditioned_dp_numba(
+        2,
+        4,
+        ranks,
+        num_fluxes,
+        flux_arr,
+        shifted,
+        coeff_arr,
+        edge_u,
+        edge_v,
+        edge_w,
+        edge_t,
+        64,
+        0,
+        pot_hi=pot_hi,
+        pot_lo=pot_lo,
+    )
+    assert len(res_direct) == 5
+
+
+def test_direct_weyl_chamber_flux_generation_matches_reference() -> None:
+    """Verify `_generate_weyl_chamber_fluxes` across classical algebras."""
+    cases = [
+        ("U", 3, 4, False, None, False),
+        ("U", 4, 4, False, None, True),
+        ("U", 3, 3, True, None, False),
+        ("SU", 4, 4, False, None, False),
+        ("SU", 3, 3, True, None, False),
+        ("USp", 3, 4, False, None, False),
+        ("USp", 2, 3, True, None, False),
+        ("SO", 3, 3, False, 7, False),
+        ("SO", 3, 3, False, 6, False),
+        ("SO", 1, 4, False, 2, False),
+        ("SO", 2, 3, True, 4, False),
+    ]
+    for alg, flen, mf, hi, n_val, fix0 in cases:
+        fast = _generate_weyl_chamber_fluxes(
+            alg, flen, mf, half_integer=hi, n_val=n_val, fix_last_zero=fix0
+        )
+        ref = _naive_weyl_fluxes(
+            alg, flen, mf, half_integer=hi, n_val=n_val, fix_last_zero=fix0
+        )
+        assert fast == ref, f"Mismatch for {(alg, flen, mf, hi, n_val, fix0)}"
+
+
+def test_cached_prefactor_series_2x_hits_and_accuracy() -> None:
+    """Verify `_cached_prefactor_series_2x` cache reuse across partitions."""
+    _cached_prefactor_series_2x.cache_clear()
+    p1 = prefactor_series_2x((3, 3, 1, -2), 16, "U")
+    info1 = _cached_prefactor_series_2x.cache_info()
+    p2 = prefactor_series_2x((4, 0, 0, -5), 16, "U")
+    info2 = _cached_prefactor_series_2x.cache_info()
+    assert p1 == p2
+    assert info2.hits == info1.hits + 1
+
+
+def test_order_nodes_for_dp_and_active_frontier_bits_exceeding_64() -> None:
+    """Verify tree branches with `sum(bits_arr) > 64` peel to 0 core bits."""
+    nodes = list(range(8))
+    edges = [(i, i + 1) for i in range(7)]
+    ranks = {i: i + 1 for i in nodes}
+    ordered, num_peeled = _order_nodes_for_dp(
+        nodes, edges, ranks, root_node=7
+    )
+    assert ordered[-1] == 7
+    assert num_peeled == 7
+
+    idx_map = {u: idx for idx, u in enumerate(ordered)}
+    edge_u = np.array([idx_map[u] for u, _ in edges], dtype=np.int32)
+    edge_v = np.array([idx_map[v] for _, v in edges], dtype=np.int32)
+    num_fluxes = np.full(8, 512, dtype=np.int32)
+
+    bits_arr, max_frontier_bits = _compute_dp_bits_and_frontier(
+        8, num_fluxes, edge_u, edge_v, keep_node_flux=7, is_branch=True
+    )
+    assert int(np.sum(bits_arr)) == 80 > 64
+    assert max_frontier_bits == 0
+
+
+def test_dp_vs_dfs_agreement_on_tree_branch_and_cyclic_core() -> None:
+    """Verify DP and DFS agree on multi-branch trees and cyclic cores."""
+    q_tree = mq.Quiver(
+        [1, 2, 3, 2, 1, 2, 1],
+        [(0, 1), (1, 2), (2, 3), (3, 4), (2, 5), (5, 6)],
+    )
+    hs_dp = q_tree.coulomb_hs(
+        order=4, max_flux=4, force_dfs=False, warn=False
+    )
+    hs_dfs = q_tree.coulomb_hs(
+        order=4, max_flux=4, force_dfs=True, warn=False
+    )
+    assert hs_dp == hs_dfs
+
+    hs_ref_dp = q_tree.coulomb_hs(
+        order=2, max_flux=3, refined=True, force_dfs=False, warn=False
+    )
+    hs_ref_dfs = q_tree.coulomb_hs(
+        order=2, max_flux=3, refined=True, force_dfs=True, warn=False
+    )
+    assert hs_ref_dp == hs_ref_dfs
+
+    q_cyc = mq.Quiver(
+        [1, 2, 2, 2, "[2]", "[2]"],
+        [(0, 1), (1, 2), (2, 3), (3, 1), (2, 4), (3, 5)],
+    )
+    hs_cyc_dp = q_cyc.coulomb_hs(
+        order=3, max_flux=3, force_dfs=False, warn=False
+    )
+    hs_cyc_dfs = q_cyc.coulomb_hs(
+        order=3, max_flux=3, force_dfs=True, warn=False
+    )
+    assert hs_cyc_dp == hs_cyc_dfs
+
+
+def test_wreathed_coulomb_dp_vs_dfs_agreement() -> None:
+    """Verify wreathed Coulomb HS matches between DP and `force_dfs=True`."""
+    q = mq.Quiver(
+        [1, 2, 1, "[2]"],
+        [(0, 1), (1, 2), (1, 3)],
+    )
+    z2_gen = [[(0, 2)]]
+    hs_w_dp = mq.hilbert_series_coulomb_branch_wreathed(
+        q, order=3, group=z2_gen, max_flux=3, force_dfs=False
+    )
+    hs_w_dfs = mq.hilbert_series_coulomb_branch_wreathed(
+        q, order=3, group=z2_gen, max_flux=3, force_dfs=True
+    )
+    assert hs_w_dp == hs_w_dfs
+
+
+def test_high_rank_affine_and_framed_dynkin_dp_scaling() -> None:
+    """Verify high-rank `D_6^(1)`, framed `D_6`, and `E_7^(1)` DP scaling."""
+    t = sp.Symbol("t", positive=True)
+
+    q_d6 = mq.affine_dynkin_quiver("D6")
+    t0 = time.perf_counter()
+    hs_d6 = q_d6.coulomb_hs(order=5, max_flux=5)
+    elapsed_d6 = time.perf_counter() - t0
+    expected_d6 = (
+        1
+        + 66 * t
+        + 1638 * t**2
+        + 23100 * t**3
+        + 222156 * t**4
+        + 1613898 * t**5
+    )
+    assert sp.expand(hs_d6.expr - expected_d6) == 0
+    assert elapsed_d6 < 5.0
+
+    q_framed = mq.Quiver(
+        [1, 2, 3, 4, 2, 2, "[1]"],
+        [(0, 1), (1, 2), (2, 3), (3, 4), (3, 5), (3, 6)],
+    )
+    hs_framed = q_framed.coulomb_hs(order=5, max_flux=5)
+    expected_framed = (
+        1
+        + 66 * t
+        + 2133 * t**2
+        + 44121 * t**3
+        + 656667 * t**4
+        + 7544394 * t**5
+    )
+    assert sp.expand(hs_framed.expr - expected_framed) == 0
+    assert q_framed.coulomb_hs(
+        order=3, max_flux=3, force_dfs=False
+    ) == q_framed.coulomb_hs(order=3, max_flux=3, force_dfs=True)
+
+    q_e7 = mq.affine_dynkin_quiver("E7")
+    t0 = time.perf_counter()
+    hs_e7 = q_e7.coulomb_hs(order=3, max_flux=3)
+    elapsed_e7 = time.perf_counter() - t0
+    expected_e7 = 1 + 133 * t + 7371 * t**2 + 238602 * t**3
+    assert sp.expand(hs_e7.expr - expected_e7) == 0
+    assert elapsed_e7 < 5.0
+
+
+def test_dp_multilimb_bigint_promotion_beyond_int64() -> None:
+    """Verify 4-limb base-`2^26` DP avoids `int64` overflow above `2^63-1`."""
+    num_nodes = 3
+    order_2x = 2
+    ranks = np.array([1, 1, 1], dtype=np.int32)
+    num_fluxes = np.array([1, 1, 1], dtype=np.int32)
+    flux_arr = np.zeros((3, 1, 1), dtype=np.int32)
+    dim2_arr = np.zeros((3, 1), dtype=np.int32)
+    coeff_arr = np.zeros((3, 1, 4), dtype=np.int64)
+    c_val = 1 << 25
+    coeff_arr[:, 0, 0] = c_val
+    edge_u = np.array([0, 1], dtype=np.int32)
+    edge_v = np.array([1, 2], dtype=np.int32)
+    edge_w = np.array([1, 1], dtype=np.int32)
+    edge_t = np.array([0, 0], dtype=np.int32)
+    bits_arr = np.array([1, 1, 1], dtype=np.int32)
+
+    res_full = compute_dp_numba(
+        num_nodes,
+        order_2x,
+        ranks,
+        num_fluxes,
+        flux_arr,
+        dim2_arr,
+        coeff_arr,
+        edge_u,
+        edge_v,
+        edge_w,
+        edge_t,
+        0,
+        0,
+        4.0,
+        bits_arr,
+    )
+    assert res_full.dtype == object
+    assert int(res_full[0]) == (1 << 75)
+
+    _, res_br = compute_dp_numba_branch(
+        num_nodes,
+        order_2x,
+        ranks,
+        num_fluxes,
+        flux_arr,
+        dim2_arr,
+        coeff_arr,
+        edge_u,
+        edge_v,
+        edge_w,
+        edge_t,
+        0,
+        0,
+        4.0,
+        bits_arr,
+        keep_node_flux=2,
+        max_cv_shift=0,
+    )
+    assert res_br.dtype == object
+    assert int(res_br[0, 0]) == (1 << 75)

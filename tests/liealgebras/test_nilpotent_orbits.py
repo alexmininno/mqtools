@@ -1,0 +1,582 @@
+"""Tests for nilpotent orbits, partitions, closures, and Spaltenstein duals."""
+
+from __future__ import annotations
+
+import importlib
+
+import pytest
+
+import mqtools as mq
+
+
+def _centralizer_dim_from_label(f_label: str) -> int:
+    """Compute complex Lie algebra dimension from a Bala--Carter `f` string.
+
+    Args:
+        f_label (str): Reductive centralizer Lie algebra label (e.g. `"B3+U1"`).
+
+    Returns:
+        int: Total complex dimension of the reductive centralizer algebra.
+    """
+    if f_label in ("-", "", "0"):
+        return 0
+    total = 0
+    for tok in f_label.split("+"):
+        t = tok.strip()
+        if t == "U1":
+            total += 1
+        else:
+            total += mq.dim_of(t)
+    return total
+
+
+class TestExceptionalOrbitsAndBalaCarter:
+    """Verify exceptional nilpotent orbit catalogs, closures, and duals."""
+
+    def test_exceptional_orbits_table_and_catalog_excluding_zero(self) -> None:
+        """Verify `EXCEPTIONAL_ORBITS` counts and `get_exceptional_orbits`."""
+        expected_totals = {"G2": 5, "F4": 16, "E6": 21, "E7": 45, "E8": 70}
+        total = 0
+        for alg, exp_cnt in expected_totals.items():
+            table = mq.EXCEPTIONAL_ORBITS[alg]
+            assert len(table) == exp_cnt
+            for info in table.values():
+                assert {"dim", "d", "f"} <= set(info.keys())
+            total += len(table)
+        assert total == 157
+
+        exc_doc = mq.NilpotentOrbitCatalog.get_exceptional_orbits.__doc__ or ""
+        assert "excluding the trivial `'0'` orbit" in " ".join(exc_doc.split())
+        exc_map = mq.NilpotentOrbitCatalog.get_exceptional_orbits()
+        assert "0" not in exc_map["G2"]
+        assert sum(len(v) for v in exc_map.values()) == 152
+
+    def test_e6_d5a1_and_a5_weighted_dynkin_diagrams(self) -> None:
+        """Verify `D5(a1)` and `A5` in `E6` carry Bourbaki characteristics."""
+        orb_d5a1 = mq.get_nilpotent_orbit("E6", "D5(a1)")
+        orb_a5 = mq.get_nilpotent_orbit("E6", "A5")
+
+        assert orb_d5a1.weighted_dynkin == [1, 2, 1, 0, 1, 1]
+        assert orb_d5a1.centralizer == "U1"
+        adj_d5a1 = orb_d5a1.branch_sl2_adjoint()
+        assert adj_d5a1.get((0,), 0) == 1
+        assert orb_d5a1.dim_from_branching() == 64
+
+        assert orb_a5.weighted_dynkin == [2, 1, 1, 0, 1, 2]
+        assert orb_a5.centralizer == "A1"
+        adj_a5 = orb_a5.branch_sl2_adjoint()
+        assert adj_a5.get((0,), 0) == 3
+        assert adj_a5.get((10,), 0) == 1
+        assert orb_a5.dim_from_branching() == 64
+
+    def test_all_157_exceptional_reductive_centralizer_dimensions(self) -> None:
+        """Verify `dim(f) == m_0` across all 157 exceptional orbits."""
+        expected_labels = {
+            ("F4", "~A1"): "A3",
+            ("F4", "A1+~A1"): "A1+A1",
+            ("F4", "B2"): "A1+A1",
+            ("E6", "2A1"): "B3+U1",
+            ("E6", "3A1"): "A2+A1",
+            ("E6", "2A2+A1"): "A1",
+            ("E6", "D5"): "U1",
+        }
+        for (alg, lbl), exp_f in expected_labels.items():
+            assert mq.get_nilpotent_orbit(alg, lbl).centralizer == exp_f
+
+        total_checked = 0
+        for alg in ("G2", "F4", "E6", "E7", "E8"):
+            for orb in mq.nilpotent_orbits(alg):
+                m0 = orb.branch_sl2_adjoint().get((0,), 0)
+                dim_f = _centralizer_dim_from_label(orb.centralizer)
+                assert dim_f == m0, (
+                    f"{alg} {orb.label}: f={orb.centralizer} "
+                    f"(dim={dim_f}) != m0={m0}"
+                )
+                total_checked += 1
+        assert total_checked == 157
+
+    def test_lusztig_spaltenstein_special_exceptional_orbits(self) -> None:
+        """Verify Lusztig--Spaltenstein special and non-special orbit sets."""
+        expected_counts = {
+            "G2": (3, 2, 5),
+            "F4": (11, 5, 16),
+            "E6": (17, 4, 21),
+            "E7": (35, 10, 45),
+            "E8": (46, 24, 70),
+        }
+        for alg, (exp_spec, exp_nonspec, exp_tot) in expected_counts.items():
+            orbs = mq.nilpotent_orbits(alg)
+            assert len(orbs) == exp_tot
+            n_spec = sum(1 for o in orbs if o.is_special)
+            n_nonspec = sum(1 for o in orbs if not o.is_special)
+            assert (n_spec, n_nonspec) == (exp_spec, exp_nonspec)
+
+        for alg, lbl in [
+            ("F4", "~A1"),
+            ("E7", "A2+2A1"),
+            ("E7", "A3+A2"),
+            ("E7", "D4(a1)+A1"),
+            ("E8", "A2+2A1"),
+            ("E8", "A4+A2+A1"),
+            ("E8", "D4(a1)+A1"),
+        ]:
+            assert mq.get_nilpotent_orbit(alg, lbl).is_special is True
+
+        for alg, lbl in [
+            ("G2", "A1"),
+            ("F4", "A1"),
+            ("F4", "B2"),
+            ("E6", "A5"),
+            ("E7", "(3A1)'"),
+            ("E7", "D6"),
+            ("E8", "D7"),
+            ("E8", "E7"),
+        ]:
+            assert mq.get_nilpotent_orbit(alg, lbl).is_special is False
+
+    def test_e8_closure_hasse_diagram_and_dominance_chains(self) -> None:
+        """Verify `E8` closure poset has 104 covering edges and exact chains."""
+        dag_e8 = mq.NilpotentOrbitCatalog.closure_hasse_diagram("E8")
+        assert dag_e8.number_of_nodes() == 70
+        assert dag_e8.number_of_edges() == 104
+
+        non_dominating_pairs = [
+            ("E7(a1)", "D7"),
+            ("E7(a3)", "A7"),
+            ("E6(a1)", "A6+A1"),
+            ("E6(a3)", "A4+A2+A1"),
+            ("D5(a1)", "2A3"),
+        ]
+        e8_by_lbl = {o.label: o for o in mq.nilpotent_orbits("E8")}
+        for u_lbl, v_lbl in non_dominating_pairs:
+            assert not dag_e8.has_edge(u_lbl, v_lbl)
+            assert e8_by_lbl[u_lbl].dominates(e8_by_lbl[v_lbl]) is False
+
+        valid_chains = [
+            ("E7(a1)", "E8(b5)", "E7(a2)"),
+            ("E7(a3)", "E6(a1)+A1", "D7(a2)"),
+            ("E6(a1)", "E7(a4)", "A6"),
+            ("E6(a3)", "A5", "A4+A2"),
+            ("D5(a1)", "A4+A1", "D4(a1)+A2"),
+        ]
+        for top_l, mid_l, bot_l in valid_chains:
+            assert e8_by_lbl[top_l].dominates(e8_by_lbl[mid_l]) is True
+            assert e8_by_lbl[mid_l].dominates(e8_by_lbl[bot_l]) is True
+            assert e8_by_lbl[top_l].dominates(e8_by_lbl[bot_l]) is True
+
+    def test_exceptional_spaltenstein_duals_and_sl_closure_slices(self) -> None:
+        """Verify exceptional `spaltenstein_dual()` and `A_r` slice labels."""
+        for alg in ("G2", "F4", "E6", "E7", "E8"):
+            orbs = mq.nilpotent_orbits(alg)
+            for o in orbs:
+                d1 = o.spaltenstein_dual()
+                d2 = d1.spaltenstein_dual()
+                d3 = d2.spaltenstein_dual()
+                assert d1.algebra == alg
+                assert d1.is_special is True
+                assert d3.label == d1.label
+                assert (d2.label == o.label) == o.is_special
+
+            for o1 in orbs:
+                for o2 in orbs:
+                    if o1.dominates(o2):
+                        assert o2.spaltenstein_dual().dominates(
+                            o1.spaltenstein_dual()
+                        ), (
+                            f"{alg}: {o1.label} >= {o2.label} "
+                            "violated order reversal"
+                        )
+
+        dag_a3 = mq.NilpotentOrbitCatalog.closure_hasse_diagram("A3")
+        a3_slices = {
+            (u, v): d["slice"] for u, v, d in dag_a3.edges(data=True)
+        }
+        assert a3_slices == {
+            ("[4]", "[3, 1]"): "A3",
+            ("[3, 1]", "[2, 2]"): "A1^(1)",
+            ("[2, 2]", "[2, 1, 1]"): "A1^(1)",
+            ("[2, 1, 1]", "[1, 1, 1, 1]"): "A3^(1)",
+        }
+
+
+class TestAdjointAndBranchingDimensions:
+    """Verify adjoint highest weights, orbit dimensions, and sl(2) branching."""
+
+    def test_d3_adjoint_highest_weight_and_dimension(self) -> None:
+        """Ensure D3 = SO(6) adjoint weight is (0, 1, 1) of dimension 15."""
+        hw_b = mq.adjoint_highest_weight("D3", slansky=False)
+        hw_s = mq.adjoint_highest_weight("D3", slansky=True)
+        assert hw_b == (0, 1, 1)
+        assert hw_s == (0, 1, 1)
+        assert mq.weyl_dimension("D3", hw_b) == 15
+        assert mq.weyl_dimension("SO(6)", hw_s, slansky=True) == 15
+
+    @pytest.mark.parametrize("algebra", ["SU(4)", "SO(6)", "SO(7)", "USp(4)"])
+    def test_classical_dim_equals_dim_from_branching(
+        self, algebra: str
+    ) -> None:
+        """Verify partition dimension matches Jacobson--Morozov branching.
+
+        Args:
+            algebra (str): Classical Lie algebra identifier under test.
+        """
+        for orb in mq.nilpotent_orbits(algebra):
+            assert orb.dim == orb.dim_from_branching(slansky=False)
+            assert orb.dim == orb.dim_from_branching(slansky=True)
+            assert orb.centralizer_dim == mq.dim_of(algebra) - orb.dim
+            assert orb.quaternionic_dim == orb.dim // 2
+
+    def test_classical_dimension_helpers_and_partition_enumeration(
+        self,
+    ) -> None:
+        """Verify `get_classical_partitions`, `dim_su`, `dim_so`, `dim_usp`."""
+        parts_4 = mq.NilpotentOrbitCatalog.get_classical_partitions(4)
+        assert parts_4 == [[4], [3, 1], [2, 2], [2, 1, 1], [1, 1, 1, 1]]
+        assert mq.dim_su([3, 1]) == 10
+        assert mq.dim_so([3, 1, 1, 1]) == 8
+        assert mq.dim_usp([2, 2]) == 6
+
+    def test_exceptional_dim_from_branching_bourbaki_and_slansky(self) -> None:
+        """Verify exceptional orbit dimensions agree with sl(2) branching."""
+        for label in ("0", "A1", "2A1", "A2", "D4(a1)", "E6"):
+            orb = mq.get_nilpotent_orbit("E6", label)
+            assert orb.dim == orb.dim_from_branching(slansky=False)
+            assert orb.dim == orb.dim_from_branching(slansky=True)
+
+    def test_reductive_vs_full_centralizer_dimension(self) -> None:
+        """Verify `.centralizer` (`f`) differs from full `.centralizer_dim`."""
+        orb_sub = mq.get_nilpotent_orbit("A3", [3, 1])
+        assert orb_sub.centralizer == "U1"
+        assert orb_sub.branch_sl2_adjoint().get((0,), 0) == 1
+        assert orb_sub.centralizer_dim == 5
+
+
+class TestVeryEvenSpinorOrbitsAndD4Triality:
+    """Verify very-even D_{2k} spinor orbit splitting and D4 triality."""
+
+    def test_d2_and_d4_orbit_counts_and_spinor_labels(self) -> None:
+        """Ensure SO(4) has 4 orbits and SO(8) has 12 orbits with ^I/^II."""
+        orbs_d2 = mq.nilpotent_orbits("SO(4)")
+        assert len(orbs_d2) == 4
+        assert orbs_d2.labels == [
+            "[3, 1]",
+            "[2, 2]^I",
+            "[2, 2]^II",
+            "[1, 1, 1, 1]",
+        ]
+
+        orbs_d4 = mq.nilpotent_orbits("SO(8)")
+        assert len(orbs_d4) == 12
+        assert "[4, 4]^I" in orbs_d4
+        assert "[4, 4]^II" in orbs_d4
+        assert "[2, 2, 2, 2]^I" in orbs_d4
+        assert "[2, 2, 2, 2]^II" in orbs_d4
+
+    def test_spinor_weighted_dynkin_and_equality_semantics(self) -> None:
+        """Verify spinor weighted Dynkin diagrams and equality comparisons."""
+        d_i = mq.classical_partition_to_weighted_dynkin(
+            "D", [4, 4], spinor="I"
+        )
+        d_ii = mq.classical_partition_to_weighted_dynkin(
+            "D", [4, 4], spinor="II"
+        )
+        assert d_i == [0, 2, 2, 0]
+        assert d_ii == [0, 2, 0, 2]
+
+        with pytest.raises(ValueError, match="spinor"):
+            mq.classical_partition_to_weighted_dynkin(
+                "D", [4, 4], spinor="III"
+            )
+
+        orb_default = mq.get_nilpotent_orbit("SO(8)", [4, 4])
+        orb_i = mq.get_nilpotent_orbit("SO(8)", "[4, 4]^I")
+        orb_ii = mq.get_nilpotent_orbit("SO(8)", "[4, 4]^II")
+
+        assert orb_default == orb_i
+        assert orb_i != orb_ii
+        assert orb_i.partition == [4, 4]
+        assert orb_ii.partition == [4, 4]
+        assert orb_i.label == "[4, 4]^I"
+        assert orb_ii.label == "[4, 4]^II"
+        assert orb_i.label != "[4, 4]^II"
+
+    def test_d4_triality_permuting_vector_and_chiral_spinors(self) -> None:
+        """Verify 8_v, 8_s, 8_c permute across the dim_C = 20 D4 triplet."""
+        triplet = mq.identify_nilpotent_orbit("SO(8)", 20)
+        assert triplet.labels == ["[5, 1, 1, 1]", "[4, 4]^I", "[4, 4]^II"]
+
+        w_v, w_s, w_c = (1, 0, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1)
+        b_vec = triplet["[5, 1, 1, 1]"]
+        b_sp1 = triplet["[4, 4]^I"]
+        b_sp2 = triplet["[4, 4]^II"]
+
+        assert dict(b_vec.branch_sl2_irrep(w_v)) == {(4,): 1, (0,): 3}
+        assert dict(b_vec.branch_sl2_irrep(w_s)) == {(3,): 2}
+        assert dict(b_vec.branch_sl2_irrep(w_c)) == {(3,): 2}
+
+        assert dict(b_sp1.branch_sl2_irrep(w_v)) == {(3,): 2}
+        assert dict(b_sp1.branch_sl2_irrep(w_s)) == {(4,): 1, (0,): 3}
+        assert dict(b_sp1.branch_sl2_irrep(w_c)) == {(3,): 2}
+
+        assert dict(b_sp2.branch_sl2_irrep(w_v)) == {(3,): 2}
+        assert dict(b_sp2.branch_sl2_irrep(w_s)) == {(3,): 2}
+        assert dict(b_sp2.branch_sl2_irrep(w_c)) == {(4,): 1, (0,): 3}
+
+    def test_nilpotent_orbit_hash_strict_eq_and_very_even_lookup(self) -> None:
+        """Verify hashable `NilpotentOrbit`, strict `__eq__`, D_{2k} lookup."""
+        a2_orbs = mq.nilpotent_orbits("A2")
+        assert len(set(a2_orbs)) == len(a2_orbs) == 3
+
+        o_a2 = mq.get_nilpotent_orbit("A2", [2, 1])
+        assert o_a2 == mq.get_nilpotent_orbit("SU(3)", "[2, 1]")
+        assert (o_a2 == "[2, 1]") is False
+        assert (o_a2 == [2, 1]) is False
+        assert a2_orbs["[2, 1]"] == o_a2
+        assert a2_orbs[[2, 1]] == o_a2
+        assert "[2, 1]" in a2_orbs
+        assert [2, 1] in a2_orbs
+
+        d4_orbs = mq.nilpotent_orbits("D4")
+        o1 = mq.get_nilpotent_orbit("D4", [4, 4], spinor="I")
+        o2 = mq.get_nilpotent_orbit("D4", [4, 4], spinor="II")
+        assert o1 != o2
+        assert len({o1, o2}) == 2
+        assert d4_orbs["[4, 4]^I"] == o1
+        assert d4_orbs["[4, 4]^II"] == o2
+
+        with pytest.raises(ValueError, match="spinor-split"):
+            _ = d4_orbs["[4, 4]"]
+        with pytest.raises(ValueError, match="spinor-split"):
+            _ = d4_orbs[[4, 4]]
+
+
+class TestClassicalCentralizersSpecialnessAndSpaltensteinDuality:
+    """Verify classical reductive centralizers, specialness, and dual maps."""
+
+    def test_classical_reductive_centralizers(self) -> None:
+        """Verify Collingwood--McGovern reductive centralizers on A, B, C, D."""
+        su4 = mq.nilpotent_orbits("SU(4)")
+        assert su4["[1, 1, 1, 1]"].centralizer == "A3"
+        assert su4["[2, 1, 1]"].centralizer == "A1+U1"
+        assert su4["[2, 2]"].centralizer == "A1"
+        assert su4["[3, 1]"].centralizer == "U1"
+        assert su4["[4]"].centralizer == "-"
+
+        so8 = mq.nilpotent_orbits("SO(8)")
+        assert so8.zero.centralizer == "D4"
+        assert so8.minimal.centralizer == "A1+A1+A1"
+        assert so8["[3, 1, 1, 1, 1, 1]"].centralizer == "B2"
+        assert so8["[2, 2, 2, 2]^I"].centralizer == "C2"
+        assert so8["[2, 2, 2, 2]^II"].centralizer == "C2"
+        assert so8["[4, 4]^I"].centralizer == "A1"
+        assert so8["[4, 4]^II"].centralizer == "A1"
+        assert so8.principal.centralizer == "-"
+
+        usp6 = mq.nilpotent_orbits("USp(6)")
+        assert usp6.zero.centralizer == "C3"
+        assert usp6.minimal.centralizer == "C2"
+        assert usp6["[2, 2, 1, 1]"].centralizer == "A1+U1"
+        assert usp6["[2, 2, 2]"].centralizer == "A1"
+        assert usp6.principal.centralizer == "-"
+
+    def test_is_even_and_is_special_classical(self) -> None:
+        """Verify evenness and specialness on classical symplectic and SO."""
+        c2 = mq.nilpotent_orbits("USp(4)")
+        assert [o.is_special for o in c2] == [True, True, False, True]
+        assert c2["[2, 1, 1]"].is_special is False
+        assert c2["[2, 1, 1]"].is_even is False
+        assert c2["[2, 2]"].is_even is True
+
+        so8 = mq.nilpotent_orbits("SO(8)")
+        non_special_d4 = [o.label for o in so8 if not o.is_special]
+        assert non_special_d4 == ["[3, 2, 2, 1]"]
+
+    def test_orbit_spaltenstein_dual_and_spinor_parity(self) -> None:
+        """Verify `NilpotentOrbit.spaltenstein_dual` across D_{4m}/D_{4m+2}."""
+        c2_non_spec = mq.get_nilpotent_orbit("USp(4)", [2, 1, 1])
+        b2_dual = c2_non_spec.spaltenstein_dual()
+        assert b2_dual.algebra == "B2"
+        assert b2_dual.partition == [3, 1, 1]
+        assert b2_dual.spaltenstein_dual().partition == [2, 2]
+
+        # D4 (rank 4 even) preserves I and II under Spaltenstein duality
+        d4_i = mq.get_nilpotent_orbit("SO(8)", "[4, 4]^I")
+        d4_ii = mq.get_nilpotent_orbit("SO(8)", "[4, 4]^II")
+        assert d4_i.spaltenstein_dual().label == "[2, 2, 2, 2]^I"
+        assert d4_ii.spaltenstein_dual().label == "[2, 2, 2, 2]^II"
+
+        # D2 (rank 2 odd) swaps I <-> II under Spaltenstein duality
+        d2_i = mq.get_nilpotent_orbit("SO(4)", "[2, 2]^I")
+        d2_ii = mq.get_nilpotent_orbit("SO(4)", "[2, 2]^II")
+        assert d2_i.spaltenstein_dual().label == "[2, 2]^II"
+        assert d2_ii.spaltenstein_dual().label == "[2, 2]^I"
+
+        assert (
+            mq.get_nilpotent_orbit("E6", "A2").spaltenstein_dual().label
+            == "E6(a3)"
+        )
+
+    def test_classical_spaltenstein_duality_and_usp_prime_shifted_map(
+        self,
+    ) -> None:
+        """Verify classical `d_BV` idempotency and `USp'(2n) -> USp(2n)` map."""
+        for fam, dual_fam, n_val in [
+            ("A", "A", 5),
+            ("B", "C", 7),
+            ("C", "B", 6),
+            ("D", "D", 8),
+        ]:
+            for p in mq.get_partitions(n_val, fam):
+                d1 = mq.spaltenstein_dual(p, fam)
+                d2 = mq.spaltenstein_dual(d1, dual_fam)
+                d3 = mq.spaltenstein_dual(d2, fam)
+                assert d3 == d1
+
+        assert mq.spaltenstein_dual([1, 1, 1, 1], "USp_prime") == [4]
+        assert (
+            mq.spaltenstein_dual(
+                mq.collapse_partition([1, 1, 1, 1, 1], "B"), "B"
+            )
+            == [4]
+        )
+        assert mq.spaltenstein_dual((2, 1, 1), "USp_prime") == [4]
+        assert mq.spaltenstein_dual((2, 2), "USp'(4)") == [2, 2]
+
+
+class TestNilpotentOrbitListOrderingAndIdentification:
+    """Verify `NilpotentOrbitList` ordering, accessors, and identification."""
+
+    def test_orbit_list_indexing_contains_and_extremal_properties(self) -> None:
+        """Verify string/partition indexing, membership, and zero..regular."""
+        orbs = mq.nilpotent_orbits("E6")
+        assert orbs.zero.label == "0"
+        assert orbs.minimal.label == "A1"
+        assert orbs.subregular.label == "E6(a1)"
+        assert orbs.principal.label == "E6"
+        assert orbs.regular == orbs.principal
+        assert orbs["2A2"].dim == 48
+        assert "2A2" in orbs
+        assert "A9" not in orbs
+        assert orbs.by_dim(60).labels == ["A4", "D4"]
+
+        with pytest.raises(KeyError):
+            _ = orbs["NON_EXISTENT"]
+
+        su4 = mq.nilpotent_orbits("SU(4)")
+        assert su4[[2, 1, 1]].dim == 6
+        assert su4[(2, 1, 1)].dim == 6
+        assert [2, 1, 1] in su4
+        assert (2, 1, 1) in su4
+        assert [5] not in su4
+
+    def test_orbit_ordering_classical_vs_exceptional(self) -> None:
+        """Verify classical rev-lex partition and exceptional dim order."""
+        g2_dims = [o.dim for o in mq.nilpotent_orbits("G2")]
+        assert g2_dims == sorted(g2_dims)
+        a6_parts = [o.partition for o in mq.nilpotent_orbits("A6")]
+        assert a6_parts == sorted(a6_parts, reverse=True)
+
+    def test_identify_nilpotent_orbit_and_identify_classical_aliases(
+        self,
+    ) -> None:
+        """Verify unified orbit identification across all algebra aliases."""
+        assert "identify_nilpotent_orbit" in mq.__all__
+        assert mq.identify_nilpotent_orbit("E6", 0).labels == ["0"]
+        assert mq.identify_nilpotent_orbit("E6", 60).labels == ["A4", "D4"]
+        assert mq.identify_nilpotent_orbit("USp'(4)", 4).labels == [
+            "[2, 1, 1]"
+        ]
+        assert mq.identify_nilpotent_orbit("O(6)", 6).labels == [
+            "[2, 2, 1, 1]"
+        ]
+        assert mq.identify_nilpotent_orbit("SO_odd", 4, n=5).labels == [
+            "[2, 2, 1]"
+        ]
+        assert mq.identify_classical("SO_odd", 5, 4).labels == ["[2, 2, 1]"]
+        assert mq.identify_classical("SO_even", 6, 6).labels == [
+            "[2, 2, 1, 1]"
+        ]
+        assert mq.identify_classical("USp_prime", 4, 6).labels == ["[2, 2]"]
+
+    def test_catalog_typed_orbit_metadata_and_unreachable_family_guard(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Verify `_ExceptionalOrbitInfo` and unreachable Cartan family guards.
+
+        Args:
+            monkeypatch (pytest.MonkeyPatch): Pytest monkeypatch fixture.
+        """
+        no_mod = importlib.import_module("mqtools.liealgebras.nilpotent_orbits")
+        assert hasattr(no_mod, "_ExceptionalOrbitInfo")
+
+        monkeypatch.setattr(
+            no_mod, "_canonicalize_orbit_algebra", lambda _a: "Z1"
+        )
+        monkeypatch.setattr(no_mod, "rank_of", lambda _a: 1)
+        monkeypatch.setattr(
+            no_mod,
+            "classical_partition_to_weighted_dynkin",
+            lambda *_a, **_k: [0],
+        )
+        with pytest.raises(AssertionError, match="Unreachable family 'Z'"):
+            no_mod.NilpotentOrbitCatalog.get_orbits("Z1")
+        with pytest.raises(AssertionError, match="Unreachable family 'Z'"):
+            no_mod.NilpotentOrbitCatalog.get_orbit("Z1", [1, 1])
+
+
+class TestPartitionsCollapseDominanceAndValidation:
+    """Verify partition dominance, `get_partitions`, `collapse_partition`."""
+
+    def test_dominates_partition_partial_order(self) -> None:
+        """Verify dominance, strict dominance, and incomparable partitions."""
+        assert "dominates_partition" in mq.__all__
+        assert mq.dominates_partition([3, 1], [3, 1], strict=False)
+        assert not mq.dominates_partition([3, 1], [3, 1], strict=True)
+        assert mq.dominates_partition((4, 1, 1), (3, 2, 1), strict=True)
+        assert not mq.dominates_partition([3, 2, 1], [4, 1, 1])
+        assert not mq.dominates_partition([3, 3], [4, 1, 1])
+        assert not mq.dominates_partition([4, 1, 1], [3, 3])
+        assert not mq.dominates_partition([4], [3])
+
+    def test_get_partitions_collapse_and_input_validation(self) -> None:
+        """Verify `get_partitions`, `collapse_partition`, and type guards."""
+        assert mq.get_partitions("SO(6)") == mq.get_partitions(6, "SO")
+        assert mq.get_partitions("USp'(4)") == mq.get_partitions(4, "C")
+        assert mq.get_partitions("B2") == mq.get_partitions(5, "B")
+        assert mq.get_partitions("SU(4)") == mq.get_partitions(4, "A")
+        assert mq.get_partitions("U(4)") == mq.get_partitions("SU(4)")
+        assert mq.get_partitions(4, "U") == mq.get_partitions(4, "SU")
+
+        assert mq.is_partition((2, 2, 1, 1), "O(6)")
+        assert mq.collapse_partition((4, 2), "SO(6)") == [3, 3]
+
+        for bad_str in (
+            "SO(2)",
+            "O(2)",
+            "SO(1)",
+            "D1",
+            "B0",
+            "USp(5)",
+            "SU(1)",
+        ):
+            with pytest.raises(ValueError):
+                mq.get_partitions(bad_str)
+
+        for bad_n, bad_alg in (
+            (5, "SO_even"),
+            (5, "USp"),
+            (5, "USp_prime"),
+            (2, "SO"),
+            (2, "SO_even"),
+            (4, "SO_odd"),
+        ):
+            with pytest.raises(ValueError):
+                mq.get_partitions(bad_n, bad_alg)
+
+        with pytest.raises(TypeError):
+            mq.dual_partition("31")  # type: ignore[arg-type]
+        with pytest.raises(TypeError):
+            mq.dual_partition([True, False])
+        with pytest.raises(ValueError):
+            mq.dual_partition([-2, -1])
+        assert mq.dual_partition([3, 1, 0]) == [2, 1, 1]

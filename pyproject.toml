@@ -48,6 +48,7 @@ dev = [
     "debugpy",
     "py-spy",
     "pytest",
+    "pytest-cov",
     "ruff",
 ]
 docs = [
@@ -63,6 +64,7 @@ pandas = [
 [dependency-groups]
 test = [
     "pytest",
+    "pytest-cov",
 ]
 lint = [
     "ruff",
@@ -127,7 +129,29 @@ convention = "google"
 
 [tool.ruff.lint.isort]
 force-single-line = false
+known-first-party = ["mqtools"]
 lines-after-imports = 2
 
 [tool.ruff.lint.pep8-naming]
 ignore-names = ["N", "N_dict"]
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+addopts = ["--import-mode=importlib", "--strict-markers"]
+markers = [
+    "slow: marks exhaustive combinatorial or multi-order integration tests",
+]
+
+[tool.coverage.run]
+source = ["mqtools"]
+branch = true
+
+[tool.coverage.report]
+show_missing = false
+skip_empty = true
+exclude_lines = [
+    "pragma: no cover",
+    "if TYPE_CHECKING:",
+    "raise NotImplementedError",
+]
