@@ -502,3 +502,153 @@ print(
     f"CB={hs_o1_so5}"
 )
 hs_o1_so5  # noqa: B018
+
+# %% [markdown]
+# ## 12. Trifundamental Quivers With Trivial Higgs Branches and Beyond
+#
+# Let us now consider $3\mathrm{d}\ \mathcal{N}=4$ quivers whose hypermultiplets
+# transform in a representation $\rho: G \to \mathrm{USp}(2n_H)$ with a
+# nontrivial matter kernel $K = \ker\rho \cong \mathrm{U}(1)^k \times
+# \mathbb{Z}_2^m$ (`arXiv:2612.00127`, Sections 2 and 4--5). Here, $K$ acts
+# trivially on all matter fields. Whenever a framed or unframed unitary
+# hyperedge quiver preserves a continuous central subgroup
+# $K_0 \cong \mathrm{U}(1)^k$, `mqtools` solves the rational neutrality system
+# and decouples $k$ unimodular pivot vertices automatically, lowering
+# $\dim_{\mathbb{H}}\mathcal{M}_C$ by $k$ while restoring complete Higgsing at
+# $\dim_{\mathbb{H}}\mathcal{M}_H = 0$ by quotienting out the cocharacter
+# lattice $\Lambda_{K_0} \cong \mathbb{Z}^k$. On orthosymplectic hyperedges, the
+# solver likewise determines the discrete quotient $\pi_0(K) = K / K_0 \cong
+# \mathbb{Z}_2^m$ of Dirac-admissible half-integer shifts so that the faithful
+# gauge group $G_f = G / K$ has the Coulomb-branch series
+# $$
+# \mathrm{HS}_{\mathcal{C}}^{G_f}(t) = (1 - t)^k \sum_{\boldsymbol{\delta} \in
+# \pi_0(K)} \sum_{m \in \bigl((\Lambda_w^\vee + \frac{1}{2}\boldsymbol{\delta})
+# / \Lambda_{K_0}\bigr) / \mathcal{W}_G} P_G(t; m) \, t^{\Delta(m)} \, ,
+# \tag{11}
+# $$
+# where `double_charge=True` substitutes $t \mapsto t^2$ to match the integer
+# $t^{2\Delta}$ grading. Notice
+# that on pure unitary symmetric or antisymmetric tensor loops, leaving
+# `half_integer=None` keeps the unquotiented group $G$, whereas setting
+# `half_integer=True` sums the $\mathbb{Z}_2$-shifted coset of
+# $G_f = G / \mathbb{Z}_2$.
+#
+# Below we test representative point-Higgs theories ($\mathrm{HS}_{\mathcal{H}}
+# = 1$). We start with the symmetric loop $S_2$ and the unitary trifundamentals
+# $\mathrm{Tri}_{222}$ and $\mathrm{Tri}_{233}$ ($K \cong \mathrm{U}(1)$),
+# together with the $\mathrm{Tri}_{223}$ tail ($K \cong \mathrm{U}(1)^2$),
+# before matching the orthosymplectic half-trifundamental $\mathrm{OOC}_{134}$
+# against its four-leg presentation and the symplectic networks $K$ and
+# $Q_{12}$.
+
+# %%
+t = mq.symbols("t", positive=True)
+q_s2 = mq.Quiver("(1)-(2)@sym")
+hs_s2_g = q_s2.coulomb_hs(order=3, double_charge=True)
+hs_s2_gf = q_s2.coulomb_hs(order=3, double_charge=True, half_integer=True)
+
+q_tri222 = mq.Quiver(
+    [2, 2, 2, "[1]", "[1]"], [(0, 3, 1), (1, 4, 1)]
+).add_hyperedge([0, 1, 2])
+q_tri233 = mq.Quiver([2, 3, 3, "[1]"], [(1, 3, 1)]).add_hyperedge([0, 1, 2])
+q_tri223 = mq.Quiver([1, 2, 3, 2, 2], [(0, 1, 1), (1, 2, 1)]).add_hyperedge(
+    [2, 3, 4]
+)
+hs_222 = q_tri222.coulomb_hs(order=3, double_charge=True)
+hs_233 = q_tri233.coulomb_hs(order=3, double_charge=True)
+hs_223 = q_tri223.coulomb_hs(order=3, double_charge=True)
+
+q_ooc = mq.Quiver(["USp(2)", "SO(3)", "SO(4)"], []).add_hyperedge(
+    [0, 1, 2], matter="half"
+)
+q_quad = mq.Quiver(["USp(2)"] * 3 + ["SO(3)"], []).add_hyperedge(
+    [0, 1, 2, 3], matter="half"
+)
+q_k = mq.Quiver(
+    ["USp(2)", "USp(4)", "USp(4)", "SO(2)", "SO(4)", "USp(2)", "SO(2)"],
+    [(1, 3, 1), (2, 4, 1), (4, 5, 1), (5, 6, 1)],
+).add_hyperedge([0, 1, 2], matter="half")
+q12_leg = ["USp(2)", "USp(2)", "SO(2)"]
+q_q12 = (
+    mq.Quiver(
+        ["USp(4)", *q12_leg, *q12_leg, "SO(4)", "USp(2)", "SO(2)"],
+        [(2, 3, 1), (5, 6, 1), (0, 7, 1), (7, 8, 1), (8, 9, 1)],
+    )
+    .add_hyperedge([0, 1, 2], matter="half")
+    .add_hyperedge([0, 4, 5], matter="half")
+)
+hs_ooc = q_ooc.coulomb_hs(order=3, double_charge=True)
+hs_quad = q_quad.coulomb_hs(order=3, double_charge=True)
+
+print(
+    f"S_2 G vs G_f : {hs_s2_g.to_list()} vs {hs_s2_gf.to_list()} "
+    f"(HB={q_s2.higgs_hs(order=2)})"
+)
+print(f"Tri222 CB/HB : {hs_222.to_list()} (HB={q_tri222.higgs_hs(order=2)})")
+print(
+    f"Tri233 (7,0) : dims={(int(q_tri233.dim_cb), int(q_tri233.dim_hb))}, "
+    f"HB={q_tri233.higgs_hs(order=2)}, (1-t)^2 H_f={hs_233 * (1 - t) ** 2}"
+)
+print(f"Tri223-tail  : {hs_223.to_list()}")
+print(
+    f"OOC134==Quad : {hs_ooc == hs_quad} {hs_ooc.to_list()} | "
+    f"K={q_k.coulomb_hs(order=3, double_charge=True).to_list()} | "
+    f"Q_12={q_q12.coulomb_hs(order=3, double_charge=True).to_list()}"
+)
+hs_ooc  # noqa: B018
+
+# %% [markdown]
+# We can push the analysis of $\mathrm{Tri}_{233}$ and $\mathrm{OOC}_{134}$ past
+# the unrefined expansions in (`arXiv:2612.00127`, Sections 4.2 and 5.1).
+# On $\mathrm{Tri}_{233}$, the six-dimensional interacting Coulomb cone remained
+# unidentified after stripping $(1 - t)^2$ from the unrefined series. Refining
+# topological fugacities and running `.identify_algebra()` finds
+# $\mathfrak{g}_{\text{IR}} = B_2 \oplus \mathfrak{usp}(2)_{\text{free}}$
+# ($\mathfrak{so}_5$ plus one free hypermultiplet), so removing the free doublet
+# isolates the interacting series
+# $$
+# \mathrm{HS}_{\mathcal{C}}^{\text{int}}(t, \mathbf{z})
+# = \mathrm{PE}\!\bigl[-t\,\chi_{\text{free}}(\mathbf{z})\bigr] \,
+# \mathrm{HS}_{\mathcal{C}}(t, \mathbf{z}) \, , \tag{12}
+# $$
+# whose $B_2$ highest-weight generating function starts with $\mu_2^2 t^2 +
+# \mu_2^3 t^3 + (1 + \mu_1 + \mu_1^2 + \mu_1^3 + \mu_2^4)t^4$.
+#
+# Let us examine $\mathrm{OOC}_{134}$ and its four-leg presentation next.
+# Expanding $\mathrm{OOC}_{134}$ to $t^{28}$ (`order=14`) allows `.resum()` to
+# recover the closed degree-$24$ palindromic rational function of
+# (`arXiv:2612.00127`, (5.2)), while replacing $\mathrm{SO}(4)$ by
+# $\mathrm{Spin}(4)$ or $\mathrm{O}^\pm(4)$ computes the global forms deferred
+# in (`arXiv:2612.00127`, Section 1.1). On the unquotiented cover
+# $G_s = \mathrm{USp}(2)^3 \times \mathrm{SO}(3)$ (`half_integer=False`), we
+# also fold the three $\mathrm{USp}(2)$ legs under $S_3$ wreathing.
+
+# %%
+hs_233_ref = q_tri233.coulomb_hs(order=3, double_charge=True, refined=True)
+m_233 = hs_233_ref.identify_algebra()
+free_inv_233 = mq.pe(-t * m_233["free_hyper_character"], order=6).expr
+hs_233_int = hs_233_ref * free_inv_233
+hwg_233 = hs_233_int.to_hwg("B2")
+
+rat_ooc = q_ooc.coulomb_hs(order=14, double_charge=True).resum()
+ooc_forms = {
+    gf: mq.Quiver(["USp(2)", "SO(3)", gf], [])
+    .add_hyperedge([0, 1, 2], matter="half")
+    .coulomb_hs(order=3, double_charge=True)
+    for gf in ("Spin(4)", "O+(4)", "O-(4)")
+}
+wr_quad_s3 = q_quad.wreathed_hs(
+    "S3", order=3, double_charge=True, half_integer=False
+)
+
+print(
+    f"Tri233 algebra : {m_233['algebra']} + "
+    f"{m_233['free_hyper_count']} free half-hypers "
+    f"({m_233['free_hyper_character']})"
+)
+print(f"Tri233 B2 HWG  : {hwg_233}")
+print(f"OOC134 resum   : {rat_ooc}")
+for gf, hs_gf4 in ooc_forms.items():
+    print(f"OOC134 {gf:<7} : {hs_gf4}")
+print(f"Quad G_s / S3  : {wr_quad_s3}")
+hwg_233  # noqa: B018

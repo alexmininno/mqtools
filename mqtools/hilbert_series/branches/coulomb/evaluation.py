@@ -14,10 +14,11 @@ from typing import TYPE_CHECKING, Any
 import networkx as nx
 import numpy as np
 import sympy as sp
+from numba import njit, types
+from numba.typed import Dict
 
 from mqtools.physics import (
     _compute_gauge_lacing_ratios,
-    _count_decoupled_u1,
     _get_quiver_hyperedges,
     _has_decoupled_u1,
     _node_rep_dim_and_index,
@@ -47,9 +48,11 @@ from .numba_compute import (
 from .utils import (
     _DISCONNECTED_ORTHO_FORMS,
     _EXCEPTIONAL_ALGEBRAS,
+    _compute_twisted_abelian_kernel_action,
     _exceptional_numba_flux_row,
     _flux_int_sum,
     _generate_weyl_chamber_fluxes,
+    _get_abelian_matter_kernel,
     _get_node_rep_weights_2x,
     _hyperedge_d2_contribution_2x,
     _order_nodes_for_dp,
@@ -57,6 +60,7 @@ from .utils import (
     _resolve_per_node_max_flux,
     _select_auto_decoupling_node,
     _select_decoupling_nodes_per_component,
+    _solve_u1_fugacity_elimination,
     _u1_decoupling_lacing_weights,
     get_best_cut_vertex,
     local_monopole_dim_2x,
@@ -951,6 +955,729 @@ def _cc_prefactor_series_2x(
     return prefactor_series_2x(m_vec, order_2x, algebra, N)
 
 
+@njit(cache=True)
+def _eval_2edge_packed_numba(
+    m_hi: np.ndarray,
+    m_lo: np.ndarray,
+    r_hi: int,
+    r_lo: int,
+    w_e: int,
+    t_e: int,
+) -> int:
+    """Compute `2 * Delta` for a packed 2-node edge inside Numba kernels.
+
+    Args:
+        m_hi (np.ndarray): Flux row of higher-indexed endpoint.
+        m_lo (np.ndarray): Flux row of lower-indexed endpoint.
+        r_hi (int): Flux length of higher-indexed endpoint.
+        r_lo (int): Flux length of lower-indexed endpoint.
+        w_e (int): Edge multiplicity.
+        t_e (int): 64-bit packed mode and charge word.
+
+    Returns:
+        int: Twice the hypermultiplet mixing dimension.
+    """
+    t_mode = t_e & 0xF
+    q_hi = (t_e >> 4) & 0xFFFFFFF
+    q_lo = (t_e >> 32) & 0xFFFFFFF
+    sign_flip = (t_e >> 60) & 1
+    if q_hi == 0:
+        q_hi = 1
+    if q_lo == 0:
+        q_lo = 1
+    if sign_flip == 1:
+        q_lo = -q_lo
+    pair_sum = 0
+    for i in range(r_hi):
+        mu_i = q_hi * int(m_hi[i])
+        for j in range(r_lo):
+            mv_j = q_lo * int(m_lo[j])
+            v1 = mu_i - mv_j
+            a1 = v1 if v1 >= 0 else -v1
+            if t_mode == 0:
+                pair_sum += a1
+            else:
+                v2 = mu_i + mv_j
+                a2 = v2 if v2 >= 0 else -v2
+                pair_sum += a1 + a2
+    if t_mode == 2 or t_mode == 4:
+        for j in range(r_lo):
+            mv_j = q_lo * int(m_lo[j])
+            pair_sum += mv_j if mv_j >= 0 else -mv_j
+    if t_mode == 3 or t_mode == 4:
+        for i in range(r_hi):
+            mu_i = q_hi * int(m_hi[i])
+            pair_sum += mu_i if mu_i >= 0 else -mu_i
+    return w_e * pair_sum
+
+
+@njit(cache=True)
+def _eval_hyperedge_s_abs_numba(
+    h_idx: int,
+    chosen_f: np.ndarray,
+    he_leg_start: np.ndarray,
+    leg_pos: np.ndarray,
+    leg_w_len: np.ndarray,
+    leg_table_offset: np.ndarray,
+    he_weights_flat: np.ndarray,
+) -> int:
+    """Evaluate `sum |w_0 + ... + w_{k-1}|` for hyperedge `h_idx` in Numba.
+
+    Args:
+        h_idx (int): Hyperedge index.
+        chosen_f (np.ndarray): Active chosen flux index per position.
+        he_leg_start (np.ndarray): CSR start offsets into leg arrays.
+        leg_pos (np.ndarray): Active DFS position of each hyperedge leg.
+        leg_w_len (np.ndarray): Representation dimension of each leg.
+        leg_table_offset (np.ndarray): Start offset in `he_weights_flat`.
+        he_weights_flat (np.ndarray): Flattened `int64` leg weight tables.
+
+    Returns:
+        int: Sum of absolute values of all tensor-product weights.
+    """
+    l_beg = he_leg_start[h_idx]
+    l_end = he_leg_start[h_idx + 1]
+    k_legs = l_end - l_beg
+    if k_legs == 2:
+        l0 = l_beg
+        l1 = l_beg + 1
+        n0 = leg_w_len[l0]
+        n1 = leg_w_len[l1]
+        off0 = leg_table_offset[l0] + chosen_f[leg_pos[l0]] * n0
+        off1 = leg_table_offset[l1] + chosen_f[leg_pos[l1]] * n1
+        s_abs = 0
+        for i0 in range(n0):
+            x0 = he_weights_flat[off0 + i0]
+            for i1 in range(n1):
+                v = x0 + he_weights_flat[off1 + i1]
+                s_abs += v if v >= 0 else -v
+        return s_abs
+    if k_legs == 3:
+        l0 = l_beg
+        l1 = l_beg + 1
+        l2 = l_beg + 2
+        n0 = leg_w_len[l0]
+        n1 = leg_w_len[l1]
+        n2 = leg_w_len[l2]
+        off0 = leg_table_offset[l0] + chosen_f[leg_pos[l0]] * n0
+        off1 = leg_table_offset[l1] + chosen_f[leg_pos[l1]] * n1
+        off2 = leg_table_offset[l2] + chosen_f[leg_pos[l2]] * n2
+        s_abs = 0
+        for i0 in range(n0):
+            x0 = he_weights_flat[off0 + i0]
+            for i1 in range(n1):
+                x01 = x0 + he_weights_flat[off1 + i1]
+                for i2 in range(n2):
+                    v = x01 + he_weights_flat[off2 + i2]
+                    s_abs += v if v >= 0 else -v
+        return s_abs
+    if k_legs == 4:
+        l0 = l_beg
+        l1 = l_beg + 1
+        l2 = l_beg + 2
+        l3 = l_beg + 3
+        n0 = leg_w_len[l0]
+        n1 = leg_w_len[l1]
+        n2 = leg_w_len[l2]
+        n3 = leg_w_len[l3]
+        off0 = leg_table_offset[l0] + chosen_f[leg_pos[l0]] * n0
+        off1 = leg_table_offset[l1] + chosen_f[leg_pos[l1]] * n1
+        off2 = leg_table_offset[l2] + chosen_f[leg_pos[l2]] * n2
+        off3 = leg_table_offset[l3] + chosen_f[leg_pos[l3]] * n3
+        s_abs = 0
+        for i0 in range(n0):
+            x0 = he_weights_flat[off0 + i0]
+            for i1 in range(n1):
+                x01 = x0 + he_weights_flat[off1 + i1]
+                for i2 in range(n2):
+                    x012 = x01 + he_weights_flat[off2 + i2]
+                    for i3 in range(n3):
+                        v = x012 + he_weights_flat[off3 + i3]
+                        s_abs += v if v >= 0 else -v
+        return s_abs
+    if k_legs == 1:
+        l0 = l_beg
+        n0 = leg_w_len[l0]
+        off0 = leg_table_offset[l0] + chosen_f[leg_pos[l0]] * n0
+        s_abs = 0
+        for i0 in range(n0):
+            v = he_weights_flat[off0 + i0]
+            s_abs += v if v >= 0 else -v
+        return s_abs
+
+    odo = np.zeros(k_legs, dtype=np.int64)
+    offs = np.empty(k_legs, dtype=np.int64)
+    lens = np.empty(k_legs, dtype=np.int64)
+    for k in range(k_legs):
+        lk = l_beg + k
+        nk = leg_w_len[lk]
+        lens[k] = nk
+        offs[k] = leg_table_offset[lk] + chosen_f[leg_pos[lk]] * nk
+    s_abs = 0
+    while True:
+        v = 0
+        for k in range(k_legs):
+            v += he_weights_flat[offs[k] + odo[k]]
+        s_abs += v if v >= 0 else -v
+        carry = k_legs - 1
+        while carry >= 0:
+            odo[carry] += 1
+            if odo[carry] < lens[carry]:
+                break
+            odo[carry] = 0
+            carry -= 1
+        if carry < 0:
+            break
+    return s_abs
+
+
+@njit(cache=True)
+def _dfs_multi_hyperedge_unrefined_numba(
+    n_active: int,
+    order_2x: int,
+    eff_order_2x: int,
+    coeff_size: int,
+    offset: int,
+    div_e: int,
+    is_branch_eval: bool,
+    keep_pos: int,
+    kf_size: int,
+    arr_size: int,
+    use_cv_shifts: bool,
+    cv_shifts_arr: np.ndarray,
+    active_nf: np.ndarray,
+    active_ranks: np.ndarray,
+    flux_act: np.ndarray,
+    dim2_act: np.ndarray,
+    coeff_act: np.ndarray,
+    coeff_len_act: np.ndarray,
+    suffix_min: np.ndarray,
+    e_pos_start: np.ndarray,
+    e_other_pos: np.ndarray,
+    e_w_arr: np.ndarray,
+    e_t_arr: np.ndarray,
+    e_cur_is_hi: np.ndarray,
+    he_pos_start: np.ndarray,
+    he_pos_ids: np.ndarray,
+    he_scale_num: np.ndarray,
+    he_denom: np.ndarray,
+    he_leg_start: np.ndarray,
+    leg_pos: np.ndarray,
+    leg_w_len: np.ndarray,
+    leg_table_offset: np.ndarray,
+    leg_pot_offset: np.ndarray,
+    he_weights_flat: np.ndarray,
+    he_pots_flat: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray, int]:
+    """Iterative Numba DFS kernel for unrefined multi-hyperedge evaluation.
+
+    Args:
+        n_active (int): Number of active DFS positions after leaf peeling.
+        order_2x (int): Target series truncation order in `2 * Delta` units.
+        eff_order_2x (int): Shifted effective cutoff `order_2x + max_cv_shift`.
+        coeff_size (int): Polynomial buffer length `eff_order_2x + 1`.
+        offset (int): Zero-degree index offset for cut-vertex branch arrays.
+        div_e (int): Flux doubling divisor (`2` when doubled, `1` otherwise).
+        is_branch_eval (bool): Whether evaluating a cut-vertex branch table.
+        keep_pos (int): Retained cut-vertex position in active DFS order.
+        kf_size (int): Number of flux states on `keep_pos`.
+        arr_size (int): Output branch polynomial width.
+        use_cv_shifts (bool): Whether per-flux cut-vertex bounds are active.
+        cv_shifts_arr (np.ndarray): Cut-vertex dimension shift bounds.
+        active_nf (np.ndarray): Flux count per active DFS position.
+        active_ranks (np.ndarray): Flux tuple length per active DFS position.
+        flux_act (np.ndarray): Active flux row array `(n_active, max_nf, r)`.
+        dim2_act (np.ndarray): Shifted local `2 * Delta` array.
+        coeff_act (np.ndarray): Local Casimir polynomial coefficients.
+        coeff_len_act (np.ndarray): Non-zero Casimir length per `(pos, f)`.
+        suffix_min (np.ndarray): Suffix lower bounds on remaining `dim2`.
+        e_pos_start (np.ndarray): CSR row offsets for backward 2-node edges.
+        e_other_pos (np.ndarray): Earlier endpoint positions for 2-node edges.
+        e_w_arr (np.ndarray): Multiplicity array for backward 2-node edges.
+        e_t_arr (np.ndarray): Packed type/charge words for 2-node edges.
+        e_cur_is_hi (np.ndarray): Endpoint ordering flags for 2-node edges.
+        he_pos_start (np.ndarray): CSR row offsets for completing hyperedges.
+        he_pos_ids (np.ndarray): Hyperedge indices completing at each `pos`.
+        he_scale_num (np.ndarray): Numerator multipliers per hyperedge.
+        he_denom (np.ndarray): Denominator divisors per hyperedge.
+        he_leg_start (np.ndarray): CSR leg offsets per hyperedge.
+        leg_pos (np.ndarray): Active DFS position of each hyperedge leg.
+        leg_w_len (np.ndarray): Representation weight count per leg.
+        leg_table_offset (np.ndarray): Flat weight-table offset per leg.
+        leg_pot_offset (np.ndarray): Flat potential-table offset per leg.
+        he_weights_flat (np.ndarray): Flattened per-flux leg weight tables.
+        he_pots_flat (np.ndarray): Flattened per-flux median potentials.
+
+    Returns:
+        tuple[np.ndarray, np.ndarray, int]: `(total_out, branch_out, err_code)`
+        where `err_code` is `0` on success, `1` on 2-edge quarter-integer
+        dimension, `2` on hyperedge quarter-integer dimension, and `3` on
+        `int64` overflow saturation requiring Python big-int fallback.
+    """
+    overflow_lim = np.int64(1) << 61
+    sentinel = np.int64(1) << 58
+
+    total_out = np.zeros(
+        order_2x + 1 if not is_branch_eval else 1, dtype=np.int64
+    )
+    branch_out = np.zeros(
+        (kf_size, arr_size) if is_branch_eval else (1, 1), dtype=np.int64
+    )
+    if n_active == 0:
+        if not is_branch_eval:
+            total_out[0] = 1
+        return total_out, branch_out, 0
+
+    next_f = np.zeros(n_active, dtype=np.int64)
+    chosen_f = np.zeros(n_active, dtype=np.int64)
+    stack_d2 = np.zeros(n_active + 1, dtype=np.int64)
+    stack_coeff = np.zeros((n_active + 1, coeff_size), dtype=np.int64)
+    stack_coeff[0, 0] = 1
+    stack_clen = np.zeros(n_active + 1, dtype=np.int64)
+    stack_clen[0] = 1
+
+    pos = 0
+    while pos >= 0:
+        if pos == n_active:
+            curr_d2 = stack_d2[pos]
+            c_len = stack_clen[pos]
+            if is_branch_eval:
+                kf_f = chosen_f[keep_pos]
+                base_idx = curr_d2 + offset
+                if base_idx < arr_size:
+                    lo_c = 0 if base_idx >= 0 else -base_idx
+                    hi_c = arr_size - base_idx
+                    if c_len < hi_c:
+                        hi_c = c_len
+                    for c_i in range(lo_c, hi_c):
+                        nv = (
+                            branch_out[kf_f, base_idx + c_i]
+                            + stack_coeff[pos, c_i]
+                        )
+                        if nv > overflow_lim or nv < -overflow_lim:
+                            return total_out, branch_out, 3
+                        branch_out[kf_f, base_idx + c_i] = nv
+            else:
+                if curr_d2 <= order_2x:
+                    if curr_d2 >= 0:
+                        rem = order_2x + 1 - curr_d2
+                        if c_len < rem:
+                            rem = c_len
+                        for c_i in range(rem):
+                            nv = (
+                                total_out[curr_d2 + c_i]
+                                + stack_coeff[pos, c_i]
+                            )
+                            if nv > overflow_lim or nv < -overflow_lim:
+                                return total_out, branch_out, 3
+                            total_out[curr_d2 + c_i] = nv
+                    else:
+                        sh = -curr_d2
+                        if sh < c_len:
+                            rem = c_len - sh
+                            if order_2x + 1 < rem:
+                                rem = order_2x + 1
+                            for c_i in range(rem):
+                                nv = total_out[c_i] + stack_coeff[pos, sh + c_i]
+                                if nv > overflow_lim or nv < -overflow_lim:
+                                    return total_out, branch_out, 3
+                                total_out[c_i] = nv
+            pos -= 1
+            continue
+
+        nf = active_nf[pos]
+        f_idx = next_f[pos]
+        if f_idx >= nf:
+            next_f[pos] = 0
+            pos -= 1
+            continue
+        next_f[pos] = f_idx + 1
+
+        d2_loc = dim2_act[pos, f_idx]
+        if d2_loc >= sentinel:
+            continue
+        c_rlen = coeff_len_act[pos, f_idx]
+        if c_rlen <= 0:
+            continue
+
+        chosen_f[pos] = f_idx
+        if (
+            use_cv_shifts
+            and pos == keep_pos
+            and order_2x + cv_shifts_arr[f_idx] < 0
+        ):
+            continue
+        new_d2 = stack_d2[pos] + d2_loc
+
+        r_cur = active_ranks[pos]
+        row_cur = flux_act[pos, f_idx]
+        for e_k in range(e_pos_start[pos], e_pos_start[pos + 1]):
+            o_pos = e_other_pos[e_k]
+            f_o = chosen_f[o_pos]
+            r_o = active_ranks[o_pos]
+            row_o = flux_act[o_pos, f_o]
+            if e_cur_is_hi[e_k] == 1:
+                d2_mix = _eval_2edge_packed_numba(
+                    row_cur, row_o, r_cur, r_o, e_w_arr[e_k], e_t_arr[e_k]
+                )
+            else:
+                d2_mix = _eval_2edge_packed_numba(
+                    row_o, row_cur, r_o, r_cur, e_w_arr[e_k], e_t_arr[e_k]
+                )
+            if div_e == 2 and (d2_mix & 1) != 0:
+                return total_out, branch_out, 1
+            new_d2 += d2_mix // div_e
+
+        for h_ptr in range(he_pos_start[pos], he_pos_start[pos + 1]):
+            h_id = he_pos_ids[h_ptr]
+            s_abs = _eval_hyperedge_s_abs_numba(
+                h_id,
+                chosen_f,
+                he_leg_start,
+                leg_pos,
+                leg_w_len,
+                leg_table_offset,
+                he_weights_flat,
+            )
+            num_val = he_scale_num[h_id] * s_abs
+            den_val = he_denom[h_id]
+            if num_val % den_val != 0:
+                return total_out, branch_out, 2
+            d2_he = num_val // den_val
+            for lk in range(he_leg_start[h_id], he_leg_start[h_id + 1]):
+                p_idx = leg_pot_offset[lk] + chosen_f[leg_pos[lk]]
+                d2_he -= he_pots_flat[p_idx]
+            new_d2 += d2_he
+
+        dyn_bound = (
+            order_2x + cv_shifts_arr[chosen_f[keep_pos]]
+            if (use_cv_shifts and pos >= keep_pos)
+            else eff_order_2x
+        )
+        if new_d2 + suffix_min[pos + 1] > dyn_bound:
+            continue
+
+        prev_len = stack_clen[pos]
+        nxt = pos + 1
+        if c_rlen == 1 and coeff_act[pos, f_idx, 0] == 1:
+            for c_i in range(prev_len):
+                stack_coeff[nxt, c_i] = stack_coeff[pos, c_i]
+            stack_clen[nxt] = prev_len
+        elif prev_len == 1 and stack_coeff[pos, 0] == 1:
+            for c_i in range(c_rlen):
+                stack_coeff[nxt, c_i] = coeff_act[pos, f_idx, c_i]
+            stack_clen[nxt] = c_rlen
+        else:
+            out_len = prev_len + c_rlen - 1
+            if out_len > coeff_size:
+                out_len = coeff_size
+            for c_i in range(out_len):
+                stack_coeff[nxt, c_i] = 0
+            for i_a in range(prev_len):
+                va = stack_coeff[pos, i_a]
+                if va == 0:
+                    continue
+                lim_b = out_len - i_a
+                if c_rlen < lim_b:
+                    lim_b = c_rlen
+                for i_b in range(lim_b):
+                    vb = coeff_act[pos, f_idx, i_b]
+                    if vb != 0:
+                        prod_v = stack_coeff[nxt, i_a + i_b] + va * vb
+                        if prod_v > overflow_lim or prod_v < -overflow_lim:
+                            return total_out, branch_out, 3
+                        stack_coeff[nxt, i_a + i_b] = prod_v
+            stack_clen[nxt] = out_len
+
+        stack_d2[nxt] = new_d2
+        if nxt < n_active:
+            next_f[nxt] = 0
+        pos = nxt
+
+    return total_out, branch_out, 0
+
+
+@njit(cache=True)
+def _dfs_multi_hyperedge_refined_numba(
+    n_active: int,
+    order_2x: int,
+    eff_order_2x: int,
+    coeff_size: int,
+    div_e: int,
+    is_branch_eval: bool,
+    keep_pos: int,
+    kf_size: int,
+    use_cv_shifts: bool,
+    cv_shifts_arr: np.ndarray,
+    active_nf: np.ndarray,
+    active_ranks: np.ndarray,
+    flux_act: np.ndarray,
+    dim2_act: np.ndarray,
+    coeff_act: np.ndarray,
+    coeff_len_act: np.ndarray,
+    suffix_min: np.ndarray,
+    has_w_act: np.ndarray,
+    w_shift_act: np.ndarray,
+    w_off_act: np.ndarray,
+    net_flux_act: np.ndarray,
+    e_pos_start: np.ndarray,
+    e_other_pos: np.ndarray,
+    e_w_arr: np.ndarray,
+    e_t_arr: np.ndarray,
+    e_cur_is_hi: np.ndarray,
+    he_pos_start: np.ndarray,
+    he_pos_ids: np.ndarray,
+    he_scale_num: np.ndarray,
+    he_denom: np.ndarray,
+    he_leg_start: np.ndarray,
+    leg_pos: np.ndarray,
+    leg_w_len: np.ndarray,
+    leg_table_offset: np.ndarray,
+    leg_pot_offset: np.ndarray,
+    he_weights_flat: np.ndarray,
+    he_pots_flat: np.ndarray,
+) -> tuple[Any, int]:
+    """Iterative Numba DFS kernel for refined multi-hyperedge evaluation.
+
+    Args:
+        n_active (int): Number of active DFS positions after leaf peeling.
+        order_2x (int): Target series truncation order in `2 * Delta` units.
+        eff_order_2x (int): Shifted effective cutoff `order_2x + max_cv_shift`.
+        coeff_size (int): Polynomial buffer length `eff_order_2x + 1`.
+        div_e (int): Flux doubling divisor (`2` when doubled, `1` otherwise).
+        is_branch_eval (bool): Whether evaluating a cut-vertex branch table.
+        keep_pos (int): Retained cut-vertex position in active DFS order.
+        kf_size (int): Number of flux states on `keep_pos`.
+        use_cv_shifts (bool): Whether per-flux cut-vertex bounds are active.
+        cv_shifts_arr (np.ndarray): Cut-vertex dimension shift bounds.
+        active_nf (np.ndarray): Flux count per active DFS position.
+        active_ranks (np.ndarray): Flux tuple length per active DFS position.
+        flux_act (np.ndarray): Active flux row array `(n_active, max_nf, r)`.
+        dim2_act (np.ndarray): Shifted local `2 * Delta` array.
+        coeff_act (np.ndarray): Local Casimir polynomial coefficients.
+        coeff_len_act (np.ndarray): Non-zero Casimir length per `(pos, f)`.
+        suffix_min (np.ndarray): Suffix lower bounds on remaining `dim2`.
+        has_w_act (np.ndarray): Flags marking refined topological positions.
+        w_shift_act (np.ndarray): Bit shifts for packed topological weights.
+        w_off_act (np.ndarray): Non-negative offsets for packed net fluxes.
+        net_flux_act (np.ndarray): Summed flux traces per `(pos, f)`.
+        e_pos_start (np.ndarray): CSR row offsets for backward 2-node edges.
+        e_other_pos (np.ndarray): Earlier endpoint positions for 2-node edges.
+        e_w_arr (np.ndarray): Multiplicity array for backward 2-node edges.
+        e_t_arr (np.ndarray): Packed type/charge words for 2-node edges.
+        e_cur_is_hi (np.ndarray): Endpoint ordering flags for 2-node edges.
+        he_pos_start (np.ndarray): CSR row offsets for completing hyperedges.
+        he_pos_ids (np.ndarray): Hyperedge indices completing at each `pos`.
+        he_scale_num (np.ndarray): Numerator multipliers per hyperedge.
+        he_denom (np.ndarray): Denominator divisors per hyperedge.
+        he_leg_start (np.ndarray): CSR leg offsets per hyperedge.
+        leg_pos (np.ndarray): Active DFS position of each hyperedge leg.
+        leg_w_len (np.ndarray): Representation weight count per leg.
+        leg_table_offset (np.ndarray): Flat weight-table offset per leg.
+        leg_pot_offset (np.ndarray): Flat potential-table offset per leg.
+        he_weights_flat (np.ndarray): Flattened per-flux leg weight tables.
+        he_pots_flat (np.ndarray): Flattened per-flux median potentials.
+
+    Returns:
+        tuple[Dict, int]: `(res_dict_flat, err_code)` where `res_dict_flat`
+        maps packed topological weight `int64` keys to flattened `int64[:]`
+        arrays (shape `(order_2x + 1,)` or `(kf_size * coeff_size,)`).
+    """
+    overflow_lim = np.int64(1) << 61
+    sentinel = np.int64(1) << 58
+    res_map = Dict.empty(
+        key_type=types.int64,
+        value_type=types.int64[:],
+    )
+    val_len = kf_size * coeff_size if is_branch_eval else (order_2x + 1)
+
+    if n_active == 0:
+        if not is_branch_eval:
+            arr0 = np.zeros(val_len, dtype=np.int64)
+            arr0[0] = 1
+            res_map[np.int64(0)] = arr0
+        return res_map, 0
+
+    next_f = np.zeros(n_active, dtype=np.int64)
+    chosen_f = np.zeros(n_active, dtype=np.int64)
+    stack_d2 = np.zeros(n_active + 1, dtype=np.int64)
+    stack_w = np.zeros(n_active + 1, dtype=np.int64)
+    stack_coeff = np.zeros((n_active + 1, coeff_size), dtype=np.int64)
+    stack_coeff[0, 0] = 1
+    stack_clen = np.zeros(n_active + 1, dtype=np.int64)
+    stack_clen[0] = 1
+
+    pos = 0
+    while pos >= 0:
+        if pos == n_active:
+            curr_d2 = stack_d2[pos]
+            curr_w = stack_w[pos]
+            c_len = stack_clen[pos]
+            if is_branch_eval:
+                if curr_d2 <= eff_order_2x and curr_d2 >= 0:
+                    kf_f = chosen_f[keep_pos]
+                    if curr_w in res_map:
+                        arr = res_map[curr_w]
+                    else:
+                        arr = np.zeros(val_len, dtype=np.int64)
+                        res_map[curr_w] = arr
+                    rem = coeff_size - curr_d2
+                    if c_len < rem:
+                        rem = c_len
+                    row_off = kf_f * coeff_size + curr_d2
+                    for c_i in range(rem):
+                        nv = arr[row_off + c_i] + stack_coeff[pos, c_i]
+                        if nv > overflow_lim or nv < -overflow_lim:
+                            return res_map, 3
+                        arr[row_off + c_i] = nv
+            else:
+                if curr_d2 <= order_2x:
+                    if curr_w in res_map:
+                        arr = res_map[curr_w]
+                    else:
+                        arr = np.zeros(val_len, dtype=np.int64)
+                        res_map[curr_w] = arr
+                    if curr_d2 >= 0:
+                        rem = order_2x + 1 - curr_d2
+                        if c_len < rem:
+                            rem = c_len
+                        for c_i in range(rem):
+                            nv = arr[curr_d2 + c_i] + stack_coeff[pos, c_i]
+                            if nv > overflow_lim or nv < -overflow_lim:
+                                return res_map, 3
+                            arr[curr_d2 + c_i] = nv
+                    else:
+                        sh = -curr_d2
+                        if sh < c_len:
+                            rem = c_len - sh
+                            if order_2x + 1 < rem:
+                                rem = order_2x + 1
+                            for c_i in range(rem):
+                                nv = arr[c_i] + stack_coeff[pos, sh + c_i]
+                                if nv > overflow_lim or nv < -overflow_lim:
+                                    return res_map, 3
+                                arr[c_i] = nv
+            pos -= 1
+            continue
+
+        nf = active_nf[pos]
+        f_idx = next_f[pos]
+        if f_idx >= nf:
+            next_f[pos] = 0
+            pos -= 1
+            continue
+        next_f[pos] = f_idx + 1
+
+        d2_loc = dim2_act[pos, f_idx]
+        if d2_loc >= sentinel:
+            continue
+        c_rlen = coeff_len_act[pos, f_idx]
+        if c_rlen <= 0:
+            continue
+
+        chosen_f[pos] = f_idx
+        if (
+            use_cv_shifts
+            and pos == keep_pos
+            and order_2x + cv_shifts_arr[f_idx] < 0
+        ):
+            continue
+        new_d2 = stack_d2[pos] + d2_loc
+
+        r_cur = active_ranks[pos]
+        row_cur = flux_act[pos, f_idx]
+        for e_k in range(e_pos_start[pos], e_pos_start[pos + 1]):
+            o_pos = e_other_pos[e_k]
+            f_o = chosen_f[o_pos]
+            r_o = active_ranks[o_pos]
+            row_o = flux_act[o_pos, f_o]
+            if e_cur_is_hi[e_k] == 1:
+                d2_mix = _eval_2edge_packed_numba(
+                    row_cur, row_o, r_cur, r_o, e_w_arr[e_k], e_t_arr[e_k]
+                )
+            else:
+                d2_mix = _eval_2edge_packed_numba(
+                    row_o, row_cur, r_o, r_cur, e_w_arr[e_k], e_t_arr[e_k]
+                )
+            if div_e == 2 and (d2_mix & 1) != 0:
+                return res_map, 1
+            new_d2 += d2_mix // div_e
+
+        for h_ptr in range(he_pos_start[pos], he_pos_start[pos + 1]):
+            h_id = he_pos_ids[h_ptr]
+            s_abs = _eval_hyperedge_s_abs_numba(
+                h_id,
+                chosen_f,
+                he_leg_start,
+                leg_pos,
+                leg_w_len,
+                leg_table_offset,
+                he_weights_flat,
+            )
+            num_val = he_scale_num[h_id] * s_abs
+            den_val = he_denom[h_id]
+            if num_val % den_val != 0:
+                return res_map, 2
+            d2_he = num_val // den_val
+            for lk in range(he_leg_start[h_id], he_leg_start[h_id + 1]):
+                p_idx = leg_pot_offset[lk] + chosen_f[leg_pos[lk]]
+                d2_he -= he_pots_flat[p_idx]
+            new_d2 += d2_he
+
+        dyn_bound = (
+            order_2x + cv_shifts_arr[chosen_f[keep_pos]]
+            if (use_cv_shifts and pos >= keep_pos)
+            else eff_order_2x
+        )
+        if new_d2 + suffix_min[pos + 1] > dyn_bound:
+            continue
+
+        prev_len = stack_clen[pos]
+        nxt = pos + 1
+        if c_rlen == 1 and coeff_act[pos, f_idx, 0] == 1:
+            for c_i in range(prev_len):
+                stack_coeff[nxt, c_i] = stack_coeff[pos, c_i]
+            stack_clen[nxt] = prev_len
+        elif prev_len == 1 and stack_coeff[pos, 0] == 1:
+            for c_i in range(c_rlen):
+                stack_coeff[nxt, c_i] = coeff_act[pos, f_idx, c_i]
+            stack_clen[nxt] = c_rlen
+        else:
+            out_len = prev_len + c_rlen - 1
+            if out_len > coeff_size:
+                out_len = coeff_size
+            for c_i in range(out_len):
+                stack_coeff[nxt, c_i] = 0
+            for i_a in range(prev_len):
+                va = stack_coeff[pos, i_a]
+                if va == 0:
+                    continue
+                lim_b = out_len - i_a
+                if c_rlen < lim_b:
+                    lim_b = c_rlen
+                for i_b in range(lim_b):
+                    vb = coeff_act[pos, f_idx, i_b]
+                    if vb != 0:
+                        prod_v = stack_coeff[nxt, i_a + i_b] + va * vb
+                        if prod_v > overflow_lim or prod_v < -overflow_lim:
+                            return res_map, 3
+                        stack_coeff[nxt, i_a + i_b] = prod_v
+            stack_clen[nxt] = out_len
+
+        next_w = stack_w[pos]
+        if has_w_act[pos] == 1:
+            nf_val = net_flux_act[pos, f_idx] + w_off_act[pos]
+            next_w = next_w | (np.int64(nf_val) << w_shift_act[pos])
+
+        stack_d2[nxt] = new_d2
+        stack_w[nxt] = next_w
+        if nxt < n_active:
+            next_f[nxt] = 0
+        pos = nxt
+
+    return res_map, 0
+
+
 def _evaluate_multi_hyperedge_core(
     quiver: Quiver,
     cycles: list[list[int]],
@@ -977,6 +1704,7 @@ def _evaluate_multi_hyperedge_core(
     weight_offsets: np.ndarray | None = None,
     edge_q_hi: Sequence[int] | None = None,
     edge_q_lo: Sequence[int] | None = None,
+    cv_shifts: np.ndarray | None = None,
 ) -> Any:
     """Evaluate the monopole sum when multi-node hyperedges are present.
 
@@ -1022,6 +1750,9 @@ def _evaluate_multi_hyperedge_core(
             edge charges for arbitrary-charge fallback. Defaults to `None`.
         edge_q_lo (Sequence[int] | None, optional): Exact lower-endpoint
             edge charges for arbitrary-charge fallback. Defaults to `None`.
+        cv_shifts (np.ndarray | None, optional): Per-cut-vertex-flux negative
+            local dimension shifts for dynamic branch pruning. Defaults to
+            `None`.
 
     Returns:
         Any: Series array, `(valid_keys, valid_arrays)` branch tuple, or
@@ -1097,93 +1828,95 @@ def _evaluate_multi_hyperedge_core(
     div_e = 2 if is_doubled else 1
 
     # Peel degree-1 2-edge leaves that are not in any multi-item hyperedge
-    for i in range(num_items - 1):
-        if (
-            i in he_items_set
-            or (is_branch_eval and i == keep_node_flux)
-            or (
-                is_refined
-                and weight_offsets is not None
-                and int(weight_offsets[i]) >= 0
-            )
-        ):
-            continue
-        incident_edges: list[int] = []
-        parent_cand = -1
-        can_peel = True
-        for e_idx in range(num_edges):
-            u_e = int(edge_u[e_idx])
-            v_e = int(edge_v[e_idx])
-            if not (active_mask[u_e] and active_mask[v_e]):
+    peeled_progress = True
+    while peeled_progress:
+        peeled_progress = False
+        for i in range(num_items):
+            if (
+                not active_mask[i]
+                or sum(1 for m_a in active_mask if m_a) <= 1
+                or i in he_items_set
+                or (is_branch_eval and i == keep_node_flux)
+                or (
+                    is_refined
+                    and weight_offsets is not None
+                    and int(weight_offsets[i]) >= 0
+                )
+            ):
                 continue
-            other = v_e if u_e == i else (u_e if v_e == i else -1)
-            if other != -1 and other != i:
-                if other < i:
-                    can_peel = False
-                    break
-                if parent_cand == -1:
-                    parent_cand = other
-                elif parent_cand != other:
-                    can_peel = False
-                    break
-                incident_edges.append(e_idx)
-        if not can_peel or parent_cand == -1:
-            continue
-
-        p = parent_cand
-        nf_p = int(num_fluxes[p])
-        nf_i = int(num_fluxes[i])
-        r_p = int(ranks[p])
-        r_i = int(ranks[i])
-        for f_p in range(nf_p):
-            d2_p = int(dim2_work[p, f_p])
-            if d2_p > eff_order_2x + offset:
-                continue
-            row_p = flux_arr[p, f_p]
-            child_d2s: list[tuple[int, int]] = []
-            for f_i in range(nf_i):
-                d2_i = int(dim2_work[i, f_i])
-                if d2_i >= _PRUNED_DIM2_SENTINEL:
+            incident_edges: list[int] = []
+            parent_cand = -1
+            can_peel = True
+            for e_idx in range(num_edges):
+                u_e = int(edge_u[e_idx])
+                v_e = int(edge_v[e_idx])
+                if not (active_mask[u_e] and active_mask[v_e]):
                     continue
-                row_i = flux_arr[i, f_i]
-                mix_e = 0
-                for e_idx in incident_edges:
-                    u_e = int(edge_u[e_idx])
-                    v_e = int(edge_v[e_idx])
-                    w_e = int(edge_w[e_idx])
-                    t_e = int(edge_t[e_idx])
-                    if u_e == p:
-                        raw_m = _eval_2edge_py(
-                            row_p, row_i, r_p, r_i, w_e, t_e, e_idx
-                        )
-                    else:
-                        raw_m = _eval_2edge_py(
-                            row_i, row_p, r_i, r_p, w_e, t_e, e_idx
-                        )
-                    if div_e == 2 and raw_m % 2 != 0:
-                        raise ValueError(
-                            "Half-integer magnetic flux produces "
-                            "quarter-integer conformal dimension."
-                        )
-                    mix_e += raw_m // div_e
-                child_d2s.append((f_i, d2_i + mix_e))
-            if not child_d2s:
-                dim2_work[p, f_p] = _PRUNED_DIM2_SENTINEL
-                coeff_work[p, f_p, :] = 0
+                other = v_e if u_e == i else (u_e if v_e == i else -1)
+                if other != -1 and other != i:
+                    if parent_cand == -1:
+                        parent_cand = other
+                    elif parent_cand != other:
+                        can_peel = False
+                        break
+                    incident_edges.append(e_idx)
+            if not can_peel or parent_cand == -1:
                 continue
-            min_child_d2 = min(d_val for _, d_val in child_d2s)
-            leaf_poly = np.empty(coeff_size, dtype=object)
-            leaf_poly.fill(0)
-            for f_i, d_val in child_d2s:
-                sh = d_val - min_child_d2
-                if sh < coeff_size:
-                    rem_len = coeff_size - sh
-                    leaf_poly[sh:] += coeff_work[i, f_i, :rem_len]
-            p_poly = coeff_work[p, f_p]
-            conv = np.convolve(p_poly, leaf_poly)[:coeff_size]
-            coeff_work[p, f_p, :] = conv
-            dim2_work[p, f_p] = d2_p + min_child_d2
-        active_mask[i] = False
+
+            p = parent_cand
+            nf_p = int(num_fluxes[p])
+            nf_i = int(num_fluxes[i])
+            r_p = int(ranks[p])
+            r_i = int(ranks[i])
+            p_is_hi = p > i
+            for f_p in range(nf_p):
+                d2_p = int(dim2_work[p, f_p])
+                if d2_p >= _PRUNED_DIM2_SENTINEL:
+                    continue
+                row_p = flux_arr[p, f_p]
+                child_d2s: list[tuple[int, int]] = []
+                for f_i in range(nf_i):
+                    d2_i = int(dim2_work[i, f_i])
+                    if d2_i >= _PRUNED_DIM2_SENTINEL:
+                        continue
+                    row_i = flux_arr[i, f_i]
+                    mix_e = 0
+                    for e_idx in incident_edges:
+                        w_e = int(edge_w[e_idx])
+                        t_e = int(edge_t[e_idx])
+                        if p_is_hi:
+                            raw_m = _eval_2edge_py(
+                                row_p, row_i, r_p, r_i, w_e, t_e, e_idx
+                            )
+                        else:
+                            raw_m = _eval_2edge_py(
+                                row_i, row_p, r_i, r_p, w_e, t_e, e_idx
+                            )
+                        if div_e == 2 and raw_m % 2 != 0:
+                            raise ValueError(
+                                "Half-integer magnetic flux produces "
+                                "quarter-integer conformal dimension."
+                            )
+                        mix_e += raw_m // div_e
+                    child_d2s.append((f_i, d2_i + mix_e))
+                if not child_d2s:
+                    dim2_work[p, f_p] = _PRUNED_DIM2_SENTINEL
+                    coeff_work[p, f_p, :] = 0
+                    continue
+                min_child_d2 = min(d_val for _, d_val in child_d2s)
+                leaf_poly = np.empty(coeff_size, dtype=object)
+                leaf_poly.fill(0)
+                for f_i, d_val in child_d2s:
+                    sh = d_val - min_child_d2
+                    if sh < coeff_size:
+                        rem_len = coeff_size - sh
+                        leaf_poly[sh:] += coeff_work[i, f_i, :rem_len]
+                p_poly = coeff_work[p, f_p]
+                conv = np.convolve(p_poly, leaf_poly)[:coeff_size]
+                coeff_work[p, f_p, :] = conv
+                dim2_work[p, f_p] = d2_p + min_child_d2
+            active_mask[i] = False
+            peeled_progress = True
 
     active_items = [i for i in range(num_items) if active_mask[i]]
     pos_of = {item: pos for pos, item in enumerate(active_items)}
@@ -1195,27 +1928,31 @@ def _evaluate_multi_hyperedge_core(
     for e_idx in range(num_edges):
         u_e = int(edge_u[e_idx])
         v_e = int(edge_v[e_idx])
-        if u_e in pos_of and v_e in pos_of:
+        if u_e in pos_of and v_e in pos_of and u_e != v_e:
             pu = pos_of[u_e]
             pv = pos_of[v_e]
             w_e = int(edge_w[e_idx])
             t_e = int(edge_t[e_idx])
             if pu > pv:
-                edges_by_pos[pu].append((u_e, v_e, w_e, t_e, True, e_idx))
+                edges_by_pos[pu].append(
+                    (u_e, v_e, w_e, t_e, u_e > v_e, e_idx)
+                )
             else:
-                edges_by_pos[pv].append((v_e, u_e, w_e, t_e, False, e_idx))
+                edges_by_pos[pv].append(
+                    (v_e, u_e, w_e, t_e, v_e > u_e, e_idx)
+                )
 
-    # Precompute weight tables for each hyperedge leg
-    he_specs_by_pos: list[
-        list[
-            tuple[
-                int,
-                int,
-                list[tuple[int, list[tuple[int, ...]]]],
-                dict[tuple[tuple[int, ...], ...], int],
-            ]
+    # Precompute weight tables and exact convex potential shifts per hyperedge
+    he_raw_list: list[
+        tuple[
+            int,
+            int,
+            int,
+            list[tuple[int, list[tuple[int, ...]]]],
+            list[list[int]],
         ]
-    ] = [[] for _ in range(n_active)]
+    ] = []
+    dim2_shifted = dim2_work.copy()
 
     for he in multi_hyperedges:
         mult = int(he.get("multiplicity", 1))
@@ -1247,21 +1984,383 @@ def _evaluate_multi_hyperedge_core(
                 leg_tables.append((pos_a, w_tab))
         if max_pos >= 0 and leg_tables:
             scale_num = mult * d_flav
-            he_specs_by_pos[max_pos].append((scale_num, denom, leg_tables, {}))
+            leg_dims = [len(wt[0]) if wt else 1 for _, wt in leg_tables]
+            total_dim_prod = 1
+            for d_l in leg_dims:
+                total_dim_prod *= max(1, d_l)
+            deficits: list[int] = []
+            for pos_a, _ in leg_tables:
+                item_a = active_items[pos_a]
+                nf_a = int(num_fluxes[item_a])
+                valid_d2 = [
+                    int(dim2_shifted[item_a, f_a])
+                    for f_a in range(nf_a)
+                    if int(dim2_shifted[item_a, f_a]) < _PRUNED_DIM2_SENTINEL
+                ]
+                min_a = min(valid_d2) if valid_d2 else 0
+                deficits.append(max(1, -min_a))
+            w_tot = sum(deficits)
+            leg_pots: list[list[int]] = []
+            for idx_l, (pos_a, w_tab) in enumerate(leg_tables):
+                item_a = active_items[pos_a]
+                d_l = max(1, leg_dims[idx_l])
+                other_prod = total_dim_prod // d_l
+                half_d = d_l // 2
+                num_w = deficits[idx_l]
+                pots_l: list[int] = []
+                for f_a, w_tup in enumerate(w_tab):
+                    if (
+                        half_d > 0
+                        and int(dim2_shifted[item_a, f_a])
+                        < _PRUNED_DIM2_SENTINEL
+                    ):
+                        w_sorted = sorted(w_tup)
+                        med_dev = sum(
+                            w_sorted[d_l - 1 - k_m] - w_sorted[k_m]
+                            for k_m in range(half_d)
+                        )
+                        lb_f = (scale_num * other_prod * med_dev) // denom
+                        pot_f = (num_w * lb_f) // w_tot
+                    else:
+                        pot_f = 0
+                    pots_l.append(int(pot_f))
+                    if (
+                        pot_f != 0
+                        and int(dim2_shifted[item_a, f_a])
+                        < _PRUNED_DIM2_SENTINEL
+                    ):
+                        dim2_shifted[item_a, f_a] += int(pot_f)
+                leg_pots.append(pots_l)
+            he_raw_list.append(
+                (max_pos, scale_num, denom, leg_tables, leg_pots)
+            )
 
-    suffix_min = [0] * (n_active + 1)
+    suffix_min_shifted = np.zeros(n_active + 1, dtype=np.int64)
     for pos in range(n_active - 1, -1, -1):
         item = active_items[pos]
         nf = int(num_fluxes[item])
-        min_d = int(np.min(dim2_work[item, :nf])) if nf > 0 else 0
-        suffix_min[pos] = suffix_min[pos + 1] + min(0, min_d)
+        min_d = int(np.min(dim2_shifted[item, :nf])) if nf > 0 else 0
+        suffix_min_shifted[pos] = suffix_min_shifted[pos + 1] + min(0, min_d)
 
-    chosen_f = [0] * n_active
     keep_pos = (
         pos_of.get(keep_node_flux, -1)
         if (is_branch_eval and keep_node_flux != -1)
         else -1
     )
+
+    # Attempt fast Numba iterative DFS path when coefficients fit in int64
+    can_use_numba = (
+        edge_q_hi is None and edge_q_lo is None and order_2x <= 120
+    )
+    max_nf_act = (
+        max((int(num_fluxes[item]) for item in active_items), default=1)
+        if n_active > 0
+        else 1
+    )
+    max_r_act = (
+        max((int(ranks[item]) for item in active_items), default=1)
+        if n_active > 0
+        else 1
+    )
+    coeff_act_i64 = np.zeros(
+        (max(1, n_active), max(1, max_nf_act), coeff_size), dtype=np.int64
+    )
+    coeff_len_i64 = np.zeros(
+        (max(1, n_active), max(1, max_nf_act)), dtype=np.int64
+    )
+    if can_use_numba:
+        coeff_cap = 1 << 30
+        for pos in range(n_active):
+            item = active_items[pos]
+            nf = int(num_fluxes[item])
+            for f_i in range(nf):
+                if int(dim2_shifted[item, f_i]) >= _PRUNED_DIM2_SENTINEL:
+                    continue
+                last_nz = -1
+                for c_k in range(coeff_size):
+                    v_obj = coeff_work[item, f_i, c_k]
+                    if not isinstance(v_obj, (int, np.integer)):
+                        can_use_numba = False
+                        break
+                    v_int = int(v_obj)
+                    if v_int > coeff_cap or v_int < -coeff_cap:
+                        can_use_numba = False
+                        break
+                    if v_int != 0:
+                        coeff_act_i64[pos, f_i, c_k] = v_int
+                        last_nz = c_k
+                if not can_use_numba:
+                    break
+                coeff_len_i64[pos, f_i] = last_nz + 1
+            if not can_use_numba:
+                break
+
+    if can_use_numba:
+        active_nf_arr = np.array(
+            [int(num_fluxes[item]) for item in active_items], dtype=np.int64
+        )
+        active_ranks_arr = np.array(
+            [int(ranks[item]) for item in active_items], dtype=np.int64
+        )
+        flux_act_arr = np.zeros(
+            (max(1, n_active), max(1, max_nf_act), max(1, max_r_act)),
+            dtype=np.int64,
+        )
+        dim2_act_arr = np.full(
+            (max(1, n_active), max(1, max_nf_act)),
+            _PRUNED_DIM2_SENTINEL,
+            dtype=np.int64,
+        )
+        for pos in range(n_active):
+            item = active_items[pos]
+            nf = int(num_fluxes[item])
+            r_it = int(ranks[item])
+            dim2_act_arr[pos, :nf] = dim2_shifted[item, :nf]
+            if nf > 0 and r_it > 0:
+                flux_act_arr[pos, :nf, :r_it] = flux_arr[item, :nf, :r_it]
+
+        e_pos_start = np.zeros(n_active + 1, dtype=np.int64)
+        e_other_list: list[int] = []
+        e_w_list_n: list[int] = []
+        e_t_list_n: list[int] = []
+        e_is_hi_list: list[int] = []
+        for pos in range(n_active):
+            e_pos_start[pos] = len(e_other_list)
+            for _u_cur, v_o, w_e, t_e, cur_is_hi, _e_idx in edges_by_pos[pos]:
+                e_other_list.append(pos_of[v_o])
+                e_w_list_n.append(int(w_e))
+                e_t_list_n.append(int(t_e))
+                e_is_hi_list.append(1 if cur_is_hi else 0)
+        e_pos_start[n_active] = len(e_other_list)
+        e_other_arr = np.array(e_other_list, dtype=np.int64)
+        e_w_arr = np.array(e_w_list_n, dtype=np.int64)
+        e_t_arr = np.array(e_t_list_n, dtype=np.int64)
+        e_cur_is_hi_arr = np.array(e_is_hi_list, dtype=np.int64)
+
+        n_he = len(he_raw_list)
+        he_by_p: list[list[int]] = [[] for _ in range(n_active)]
+        he_scale_arr = np.zeros(max(1, n_he), dtype=np.int64)
+        he_denom_arr = np.ones(max(1, n_he), dtype=np.int64)
+        he_leg_start = np.zeros(n_he + 1, dtype=np.int64)
+        leg_pos_list: list[int] = []
+        leg_w_len_list: list[int] = []
+        leg_tab_off_list: list[int] = []
+        leg_pot_off_list: list[int] = []
+        weights_flat_list: list[int] = []
+        pots_flat_list: list[int] = []
+
+        for h_idx, (m_pos, sc_num, den_v, l_tabs, l_pots) in enumerate(
+            he_raw_list
+        ):
+            he_by_p[m_pos].append(h_idx)
+            he_scale_arr[h_idx] = int(sc_num)
+            he_denom_arr[h_idx] = int(den_v)
+            he_leg_start[h_idx] = len(leg_pos_list)
+            for (p_leg, w_tab), p_tab in zip(l_tabs, l_pots, strict=False):
+                w_len = len(w_tab[0]) if w_tab else 0
+                leg_pos_list.append(int(p_leg))
+                leg_w_len_list.append(int(w_len))
+                leg_tab_off_list.append(len(weights_flat_list))
+                for w_tup in w_tab:
+                    weights_flat_list.extend(w_tup)
+                leg_pot_off_list.append(len(pots_flat_list))
+                pots_flat_list.extend(p_tab)
+        he_leg_start[n_he] = len(leg_pos_list)
+
+        he_pos_start = np.zeros(n_active + 1, dtype=np.int64)
+        he_pos_ids_list: list[int] = []
+        for pos in range(n_active):
+            he_pos_start[pos] = len(he_pos_ids_list)
+            he_pos_ids_list.extend(he_by_p[pos])
+        he_pos_start[n_active] = len(he_pos_ids_list)
+
+        he_pos_ids_arr = np.array(he_pos_ids_list, dtype=np.int64)
+        leg_pos_arr = np.array(leg_pos_list, dtype=np.int64)
+        leg_w_len_arr = np.array(leg_w_len_list, dtype=np.int64)
+        leg_tab_off_arr = np.array(leg_tab_off_list, dtype=np.int64)
+        leg_pot_off_arr = np.array(leg_pot_off_list, dtype=np.int64)
+        he_weights_flat = np.array(weights_flat_list, dtype=np.int64)
+        he_pots_flat = np.array(pots_flat_list, dtype=np.int64)
+
+        kf_sz = (
+            int(num_fluxes[keep_node_flux])
+            if (is_branch_eval and keep_node_flux != -1)
+            else 0
+        )
+        arr_sz = eff_order_2x + offset + 1 if is_branch_eval else 1
+
+        use_cvs = bool(
+            is_branch_eval
+            and keep_pos >= 0
+            and cv_shifts is not None
+            and len(cv_shifts) == kf_sz
+            and kf_sz > 0
+        )
+        cvs_i64 = (
+            np.asarray(cv_shifts, dtype=np.int64)
+            if use_cvs
+            else np.zeros(1, dtype=np.int64)
+        )
+        if not is_refined:
+            tot_i64, br_i64, err_code = _dfs_multi_hyperedge_unrefined_numba(
+                n_active,
+                order_2x,
+                eff_order_2x,
+                coeff_size,
+                offset,
+                div_e,
+                is_branch_eval,
+                keep_pos,
+                kf_sz,
+                arr_sz,
+                use_cvs,
+                cvs_i64,
+                active_nf_arr,
+                active_ranks_arr,
+                flux_act_arr,
+                dim2_act_arr,
+                coeff_act_i64,
+                coeff_len_i64,
+                suffix_min_shifted,
+                e_pos_start,
+                e_other_arr,
+                e_w_arr,
+                e_t_arr,
+                e_cur_is_hi_arr,
+                he_pos_start,
+                he_pos_ids_arr,
+                he_scale_arr,
+                he_denom_arr,
+                he_leg_start,
+                leg_pos_arr,
+                leg_w_len_arr,
+                leg_tab_off_arr,
+                leg_pot_off_arr,
+                he_weights_flat,
+                he_pots_flat,
+            )
+            if err_code == 1:
+                raise ValueError(
+                    "Half-integer magnetic flux produces "
+                    "quarter-integer conformal dimension."
+                )
+            if err_code == 2:
+                raise ValueError(
+                    "Half-integer magnetic flux produces "
+                    "quarter-integer hyperedge conformal dimension."
+                )
+            if err_code == 0:
+                if is_branch_eval:
+                    valid_keys = [
+                        k for k in range(kf_sz) if np.any(br_i64[k])
+                    ]
+                    if not valid_keys:
+                        return (
+                            np.zeros(0, dtype=np.int64),
+                            np.zeros((0, arr_sz), dtype=np.int64),
+                        )
+                    vk_arr = np.array(valid_keys, dtype=np.int64)
+                    return vk_arr, br_i64[vk_arr]
+                return tot_i64
+        else:
+            has_w_arr = np.zeros(max(1, n_active), dtype=np.int64)
+            w_sh_arr = np.zeros(max(1, n_active), dtype=np.int64)
+            w_off_arr = np.zeros(max(1, n_active), dtype=np.int64)
+            net_flux_arr = np.zeros(
+                (max(1, n_active), max(1, max_nf_act)), dtype=np.int64
+            )
+            for pos in range(n_active):
+                item = active_items[pos]
+                if (
+                    weight_offsets is not None
+                    and weight_shifts is not None
+                    and int(weight_offsets[item]) >= 0
+                ):
+                    has_w_arr[pos] = 1
+                    w_sh_arr[pos] = int(weight_shifts[item])
+                    w_off_arr[pos] = int(weight_offsets[item])
+                    for f_i, m_t in enumerate(flux_lists[item]):
+                        net_flux_arr[pos, f_i] = int(sum(m_t))
+
+            res_nb_map, err_code = _dfs_multi_hyperedge_refined_numba(
+                n_active,
+                order_2x,
+                eff_order_2x,
+                coeff_size,
+                div_e,
+                is_branch_eval,
+                keep_pos,
+                kf_sz,
+                use_cvs,
+                cvs_i64,
+                active_nf_arr,
+                active_ranks_arr,
+                flux_act_arr,
+                dim2_act_arr,
+                coeff_act_i64,
+                coeff_len_i64,
+                suffix_min_shifted,
+                has_w_arr,
+                w_sh_arr,
+                w_off_arr,
+                net_flux_arr,
+                e_pos_start,
+                e_other_arr,
+                e_w_arr,
+                e_t_arr,
+                e_cur_is_hi_arr,
+                he_pos_start,
+                he_pos_ids_arr,
+                he_scale_arr,
+                he_denom_arr,
+                he_leg_start,
+                leg_pos_arr,
+                leg_w_len_arr,
+                leg_tab_off_arr,
+                leg_pot_off_arr,
+                he_weights_flat,
+                he_pots_flat,
+            )
+            if err_code == 1:
+                raise ValueError(
+                    "Half-integer magnetic flux produces "
+                    "quarter-integer conformal dimension."
+                )
+            if err_code == 2:
+                raise ValueError(
+                    "Half-integer magnetic flux produces "
+                    "quarter-integer hyperedge conformal dimension."
+                )
+            if err_code == 0:
+                out_py_dict: dict[int, np.ndarray] = {}
+                for w_k, flat_arr in res_nb_map.items():
+                    arr_cp = np.asarray(flat_arr, dtype=np.int64).copy()
+                    if is_branch_eval:
+                        out_py_dict[int(w_k)] = arr_cp.reshape(
+                            (kf_sz, coeff_size)
+                        )
+                    else:
+                        out_py_dict[int(w_k)] = arr_cp
+                return out_py_dict
+
+    # Pure-Python big-integer fallback (with exact potential-shifted pruning)
+    he_specs_by_pos: list[
+        list[
+            tuple[
+                int,
+                int,
+                list[tuple[int, list[tuple[int, ...]]]],
+                list[list[int]],
+                dict[tuple[tuple[int, ...], ...], int],
+            ]
+        ]
+    ] = [[] for _ in range(n_active)]
+    for m_pos, sc_num, den_v, l_tabs, l_pots in he_raw_list:
+        he_specs_by_pos[m_pos].append((sc_num, den_v, l_tabs, l_pots, {}))
+
+    dim2_work = dim2_shifted
+    suffix_min = [int(x) for x in suffix_min_shifted]
+    chosen_f = [0] * n_active
 
     if is_refined:
         res_dict: dict[int, np.ndarray] = {}
@@ -1393,7 +2492,7 @@ def _evaluate_multi_hyperedge_core(
                     )
                 new_d2 += d2_mix // div_e
 
-            for scale_num, denom, leg_tables, cache_dict in he_list:
+            for scale_num, denom, leg_tables, leg_pots, cache_dict in he_list:
                 w_key_he = tuple(
                     w_tab[chosen_f[p_leg]] for p_leg, w_tab in leg_tables
                 )
@@ -1419,7 +2518,13 @@ def _evaluate_multi_hyperedge_core(
                         )
                     d2_he = (scale_num * s_abs) // denom
                     cache_dict[w_key_he] = d2_he
-                new_d2 += d2_he
+                pot_sub = sum(
+                    p_tab[chosen_f[p_leg]]
+                    for (p_leg, _), p_tab in zip(
+                        leg_tables, leg_pots, strict=False
+                    )
+                )
+                new_d2 += d2_he - pot_sub
 
             if new_d2 + suffix_min[pos + 1] > eff_order_2x:
                 continue
@@ -1460,19 +2565,18 @@ def _evaluate_multi_hyperedge_core(
     return total_out
 
 
-def _resolve_ortho_parity_coupling(
+def _resolve_ortho_parity_coupling_full(
     quiver: Quiver,
     gauge_nodes: Sequence[int],
     shift_mask: set[int] | None = None,
     cc_nodes: set[int] | None = None,
-) -> tuple[dict[int, list[int]], list[int]]:
-    """Identify odd-charge gauge neighbors of `O`/`Pin` and CC-gauged nodes.
+) -> tuple[dict[int, list[int]], list[int], dict[int, int]]:
+    r"""Compute odd-coupled parity neighbors and constant coset parity offsets.
 
-    For each gauge node `u` with disconnected orthogonal or Pin global form
-    (`"O"`, `"O+"`, `"O-"`, `"Pin+"`, `"Pin-"`) or in `cc_nodes`, collects
-    adjacent gauge nodes `v` (`alg_v in ("SO", "USp", "U", "SU")` with
-    `rank_v >= 1`) connected by an odd total multiplicity of odd-odd
-    (`(q_u % 2, q_v % 2) == (1, 1)`) hypermultiplet channels.
+    Evaluates exact zero-mode parities of the improper reflection
+    `r_u = diag(-1, +1, ..., +1) in O(N_u) \\ SO(N_u)` across both 2-node edges
+    and multi-leg full/half hyperedges, accounting for shifted half-integer
+    cosets `m_v in (Z + 1/2)^{r_v}`.
 
     Args:
         quiver (Quiver): The quiver graph representation.
@@ -1483,16 +2587,103 @@ def _resolve_ortho_parity_coupling(
             discrete charge conjugation (`chi = -1`). Defaults to `None`.
 
     Returns:
-        tuple[dict[int, list[int]], list[int]]: Pair
-        `(odd_ortho_nbrs, parity_nbr_nodes)` mapping each disconnected
-        orthogonal gauge node `u` to its odd-coupled gauge neighbors and
-        listing all distinct neighbor nodes whose magnetic flux parity
-        enters the charge-conjugation action.
+        tuple[dict[int, list[int]], list[int], dict[int, int]]: Triple
+        `(odd_ortho_nbrs, parity_nbr_nodes, const_ortho_eta)`.
     """
     gauge_set = set(gauge_nodes)
     cc_set = cc_nodes or set()
+    sh_set = shift_mask or set()
     odd_ortho_nbrs: dict[int, list[int]] = {}
+    const_ortho_eta: dict[int, int] = {}
     parity_nbr_set: set[int] = set()
+
+    active_hes = [
+        he
+        for he in _get_quiver_hyperedges(quiver)
+        if int(he.get("multiplicity", 1)) > 0
+        and all(
+            u_b in quiver.graph
+            and getattr(quiver.graph.nodes[u_b]["data"], "N", 0) > 0
+            for u_b in he.get("nodes", ())
+        )
+    ]
+
+    flux_len_by_v: dict[int, int] = {}
+    for v_g in gauge_nodes:
+        nd_vg = quiver.graph.nodes[v_g]["data"]
+        alg_vg = getattr(nd_vg, "algebra", "U")
+        flux_len_by_v[v_g] = (
+            getattr(nd_vg, "N", nd_vg.rank + 1)
+            if alg_vg == "SU"
+            else nd_vg.rank
+        )
+
+    def _eval_he_neg_eig_zero_modes(
+        he: dict[str, Any],
+        idx_u: int,
+        k_neg_0: int,
+        probe_v: int | None,
+    ) -> int:
+        """Evaluate zero-mode count on the `(-1)`-eigenspace of `r_u`.
+
+        Args:
+            he (dict[str, Any]): Active normalized hyperedge dictionary.
+            idx_u (int): Position of orthogonal node `u` inside `he["nodes"]`.
+            k_neg_0 (int): Zero-weight `(-1)`-eigenspace multiplicity on `u`.
+            probe_v (int | None): Optional neighbor gauge node index probed
+                at unit flux increment, or `None` for the base flux point.
+
+        Returns:
+            int: Non-negative integer zero-mode count on `he`.
+        """
+        mult_he = int(he.get("multiplicity", 1))
+        nodes_he = he.get("nodes", ())
+        charges_he = he.get("charges", (1,) * len(nodes_he))
+        reps_he = he.get("reps", ("fundamental",) * len(nodes_he))
+        denom = (
+            4
+            if str(he.get("matter", "full")).strip().lower() == "half"
+            else 2
+        )
+        d_flav = 1
+        w_lists: list[tuple[int, ...]] = []
+        for idx_b, (u_b, q_b, rep_b) in enumerate(
+            zip(nodes_he, charges_he, reps_he, strict=False)
+        ):
+            if idx_b == idx_u:
+                continue
+            nd_b = quiver.graph.nodes[u_b]["data"]
+            if getattr(nd_b, "is_flavor", False) or u_b not in gauge_set:
+                dim_b, _, _ = _node_rep_dim_and_index(nd_b, rep_b, int(q_b))
+                d_flav *= max(1, int(dim_b))
+                continue
+            flen = flux_len_by_v.get(u_b, nd_b.rank)
+            base_val = 1 if u_b in sh_set else 0
+            if probe_v is not None and u_b == probe_v and flen >= 1:
+                alg_b = getattr(nd_b, "algebra", "U")
+                if alg_b == "SU" and flen >= 2:
+                    m_2x = (base_val,) * flen
+                else:
+                    m_2x = (base_val + 2,) + (base_val,) * (flen - 1)
+            else:
+                m_2x = (base_val,) * flen
+            w_b = _get_node_rep_weights_2x(m_2x, nd_b, rep_b, int(q_b))
+            w_lists.append(tuple(int(x) for x in w_b))
+
+        if not w_lists:
+            return 0
+        if len(w_lists) == 1:
+            s_abs = sum(abs(x) for x in w_lists[0])
+        elif len(w_lists) == 2:
+            w0, w1 = w_lists
+            s_abs = sum(abs(x + y) for x in w0 for y in w1)
+        elif len(w_lists) == 3:
+            w0, w1, w2 = w_lists
+            s_abs = sum(abs(x + y + z) for x in w0 for y in w1 for z in w2)
+        else:
+            s_abs = sum(abs(sum(comb)) for comb in itertools.product(*w_lists))
+        return (mult_he * d_flav * k_neg_0 * s_abs) // denom
+
     for u in gauge_nodes:
         node_u = quiver.graph.nodes[u]["data"]
         gf_u = getattr(node_u, "global_form", None)
@@ -1502,17 +2693,15 @@ def _resolve_ortho_parity_coupling(
             alg_u != "SO" or gf_u not in _DISCONNECTED_ORTHO_FORMS
         ):
             continue
-        if (
-            getattr(node_u, "N", 2 * node_u.rank) == 1
-            and gf_u in ("O-", "Pin-")
-        ) or (
-            shift_mask is not None
-            and u in shift_mask
-            and gf_u in ("Pin+", "Pin-")
+        n_u_val = getattr(node_u, "N", 2 * node_u.rank)
+        if (n_u_val == 1 and gf_u in ("O-", "Pin-")) or (
+            u in sh_set and gf_u in ("Pin+", "Pin-")
         ):
             odd_ortho_nbrs[u] = []
+            const_ortho_eta[u] = 0
             continue
-        nbrs_u: list[int] = []
+
+        odd_mult_by_v: dict[int, int] = {}
         for v in quiver.graph.neighbors(u):
             if v == u or v not in gauge_set:
                 continue
@@ -1530,10 +2719,103 @@ def _resolve_ortho_parity_coupling(
                 if mult > 0 and (abs(q_u) % 2 == 1) and (abs(q_v) % 2 == 1):
                     odd_mult += mult
             if odd_mult % 2 == 1:
-                nbrs_u.append(v)
-                parity_nbr_set.add(v)
-        odd_ortho_nbrs[u] = sorted(nbrs_u)
-    return odd_ortho_nbrs, sorted(parity_nbr_set)
+                odd_mult_by_v[v] = odd_mult_by_v.get(v, 0) + 1
+
+        eta_0_u = 0
+        for he in active_hes:
+            nodes_he = he.get("nodes", ())
+            if u not in nodes_he:
+                continue
+            charges_he = he.get("charges", (1,) * len(nodes_he))
+            reps_he = he.get("reps", ("fundamental",) * len(nodes_he))
+            cand_vs = {
+                u_b
+                for u_b in nodes_he
+                if u_b != u
+                and u_b in gauge_set
+                and getattr(quiver.graph.nodes[u_b]["data"], "algebra", "U")
+                in ("SO", "USp", "U", "SU")
+                and getattr(quiver.graph.nodes[u_b]["data"], "rank", 0) > 0
+            }
+            for idx_u, u_leg in enumerate(nodes_he):
+                if u_leg != u:
+                    continue
+                rep_u = reps_he[idx_u]
+                r_u_clean = (
+                    "fundamental"
+                    if rep_u is None
+                    else str(rep_u).strip().lower().replace("-", "_")
+                )
+                q_u_abs = abs(int(charges_he[idx_u]))
+                if r_u_clean in (
+                    "fundamental",
+                    "fund",
+                    "f",
+                    "vector",
+                    "antifundamental",
+                    "antifund",
+                    "af",
+                    "determinant",
+                    "det",
+                ):
+                    k_neg_0 = 1 if (q_u_abs % 2 == 1) else 0
+                elif r_u_clean in ("adjoint", "adj", "antisymmetric", "asym"):
+                    k_neg_0 = 1 if (n_u_val % 2 == 0) else 0
+                else:
+                    k_neg_0 = 0
+                if k_neg_0 == 0:
+                    continue
+                base_n = _eval_he_neg_eig_zero_modes(he, idx_u, k_neg_0, None)
+                eta_0_u = (eta_0_u + base_n) % 2
+                for v_c in cand_vs:
+                    probe_n = _eval_he_neg_eig_zero_modes(
+                        he, idx_u, k_neg_0, v_c
+                    )
+                    if (probe_n - base_n) % 2 != 0:
+                        odd_mult_by_v[v_c] = odd_mult_by_v.get(v_c, 0) + 1
+
+        nbrs_u = sorted(
+            v_c for v_c, m_cnt in odd_mult_by_v.items() if m_cnt % 2 == 1
+        )
+        for v_c in nbrs_u:
+            parity_nbr_set.add(v_c)
+        odd_ortho_nbrs[u] = nbrs_u
+        const_ortho_eta[u] = eta_0_u
+
+    return odd_ortho_nbrs, sorted(parity_nbr_set), const_ortho_eta
+
+
+def _resolve_ortho_parity_coupling(
+    quiver: Quiver,
+    gauge_nodes: Sequence[int],
+    shift_mask: set[int] | None = None,
+    cc_nodes: set[int] | None = None,
+) -> tuple[dict[int, list[int]], list[int]]:
+    """Identify odd-charge gauge neighbors of `O`/`Pin` and CC-gauged nodes.
+
+    Scans both pairwise 2-node edges and multi-leg hyperedges for odd magnetic
+    flux parity couplings to disconnected orthogonal or CC-twisted orthogonal
+    gauge nodes.
+
+    Args:
+        quiver (Quiver): The quiver graph representation.
+        gauge_nodes (Sequence[int]): Active gauge node indices.
+        shift_mask (set[int] | None, optional): Half-integer shifted gauge
+            node indices. Defaults to `None`.
+        cc_nodes (set[int] | None, optional): Gauge node indices twisted by
+            discrete charge conjugation (`chi = -1`). Defaults to `None`.
+
+    Returns:
+        tuple[dict[int, list[int]], list[int]]: Pair
+        `(odd_ortho_nbrs, parity_nbr_nodes)` mapping each disconnected
+        orthogonal gauge node `u` to its odd-coupled gauge neighbors and
+        listing all distinct neighbor nodes whose magnetic flux parity
+        enters the charge-conjugation action.
+    """
+    odd_ortho_nbrs, parity_nbrs, _ = _resolve_ortho_parity_coupling_full(
+        quiver, gauge_nodes, shift_mask=shift_mask, cc_nodes=cc_nodes
+    )
+    return odd_ortho_nbrs, parity_nbrs
 
 
 def _evaluate_hs_coulomb(
@@ -1722,12 +3004,11 @@ def _evaluate_hs_coulomb(
                         break
         dec_nodes_list = [dn_int] if dn_int in gauge_nodes else []
     elif decoupling_node is None:
-        if _has_decoupled_u1(quiver):
-            dec_nodes_list = [
-                u
-                for u in _select_decoupling_nodes_per_component(quiver)
-                if u in gauge_nodes
-            ]
+        dec_nodes_list = [
+            u
+            for u in _select_decoupling_nodes_per_component(quiver)
+            if u in gauge_nodes
+        ]
     elif decoupling_node is True:
         auto_dn_list = [
             u
@@ -1833,7 +3114,11 @@ def _evaluate_hs_coulomb(
     )
     pin_div = 1 << num_shifted_pin
 
-    odd_ortho_nbrs, parity_nbr_nodes = _resolve_ortho_parity_coupling(
+    (
+        odd_ortho_nbrs,
+        parity_nbr_nodes,
+        const_ortho_eta,
+    ) = _resolve_ortho_parity_coupling_full(
         quiver, gauge_nodes, shift_mask, cc_nodes=cc_set
     )
     if not is_branch_eval and _nbr_parity_sector is None and parity_nbr_nodes:
@@ -1898,12 +3183,12 @@ def _evaluate_hs_coulomb(
             return 0
         n_u_val = getattr(nd_u, "N", 2 * nd_u.rank)
         nbr_eta = (
-            sum(
+            const_ortho_eta.get(u_node, 0)
+            + sum(
                 active_sector.get(v_nb, 0)
                 for v_nb in odd_ortho_nbrs.get(u_node, ())
             )
-            % 2
-        )
+        ) % 2
         if n_u_val == 1:
             return 0 if gf_u in ("O-", "Pin-") else nbr_eta
         self_eta = (
@@ -2239,9 +3524,12 @@ def _evaluate_hs_coulomb(
                     active_sector.get(u_mark)
                 )
                 quiver.graph.nodes[u_mark]["_ortho_parity"] = (
-                    sum(
-                        active_sector.get(v_nb, 0)
-                        for v_nb in odd_ortho_nbrs.get(u_mark, ())
+                    (
+                        const_ortho_eta.get(u_mark, 0)
+                        + sum(
+                            active_sector.get(v_nb, 0)
+                            for v_nb in odd_ortho_nbrs.get(u_mark, ())
+                        )
                     )
                     % 2
                     if u_mark in odd_ortho_nbrs
@@ -2624,22 +3912,24 @@ def _evaluate_hs_coulomb(
 
                 dec_rhs_map: dict[int, dict[int, sp.Rational]] = {}
                 if has_dec_u1 and not is_branch_eval and not _skip_z_decoupling:
-                    for dn in dec_nodes_list:
-                        if (
-                            dn in quiver.graph
+                    elim_frac = _solve_u1_fugacity_elimination(
+                        quiver,
+                        [
+                            [dn]
+                            for dn in dec_nodes_list
+                            if dn in quiver.graph
                             and quiver.graph.nodes[dn]["data"].algebra == "U"
-                        ):
-                            u1_w_dn = _u1_decoupling_lacing_weights(quiver, dn)
-                            r0_dn = u1_w_dn.get(
-                                dn, quiver.graph.nodes[dn]["data"].rank
-                            )
-                            rhs_dn: dict[int, sp.Rational] = {}
-                            if r0_dn != 0:
-                                for u_idx, ri_u in u1_w_dn.items():
-                                    if u_idx == dn or u_idx not in refined_set:
-                                        continue
-                                    rhs_dn[u_idx] = sp.Rational(-ri_u, r0_dn)
-                            dec_rhs_map[dn] = rhs_dn
+                        ],
+                        [[u_g] for u_g in gauge_nodes],
+                        refined_set=refined_set,
+                    )
+                    dec_rhs_map = {
+                        dn_k: {
+                            tgt_u: sp.Rational(f_v.numerator, f_v.denominator)
+                            for tgt_u, f_v in rhs_d.items()
+                        }
+                        for dn_k, rhs_d in elim_frac.items()
+                    }
 
                 max_power_2x = int(order_2x)
                 deg_buckets: dict[
@@ -3072,6 +4362,7 @@ def _evaluate_hs_coulomb(
                 is_refined=False,
                 edge_q_hi=edge_q_hi_list if force_py_edges else None,
                 edge_q_lo=edge_q_lo_list if force_py_edges else None,
+                cv_shifts=cv_shifts,
             )
         bits_arr, _ = _compute_dp_bits_and_frontier(
             num_nodes,
@@ -3420,6 +4711,7 @@ def _evaluate_hs_coulomb(
                 weight_offsets=weight_offsets,
                 edge_q_hi=edge_q_hi_list if force_py_edges else None,
                 edge_q_lo=edge_q_lo_list if force_py_edges else None,
+                cv_shifts=cv_shifts,
             )
         elif is_branch_eval:
             if eff_cpus > 1:
@@ -3580,23 +4872,24 @@ def _evaluate_hs_coulomb(
         terms_to_add = []
         dec_rhs_map_main: dict[int, dict[int, sp.Rational]] = {}
         if has_dec_u1 and not _skip_z_decoupling:
-            for dn in dec_nodes_list:
-                if (
-                    dn in quiver.graph
+            elim_frac = _solve_u1_fugacity_elimination(
+                quiver,
+                [
+                    [dn]
+                    for dn in dec_nodes_list
+                    if dn in quiver.graph
                     and quiver.graph.nodes[dn]["data"].algebra == "U"
-                ):
-                    u1_w_dn = _u1_decoupling_lacing_weights(quiver, dn)
-                    r0_dn = u1_w_dn.get(dn, quiver.graph.nodes[dn]["data"].rank)
-                    rhs_dn = {}
-                    if r0_dn != 0:
-                        for u_idx in gauge_nodes:
-                            if u_idx == dn or u_idx not in refined_set:
-                                continue
-                            if u_idx in u1_w_dn:
-                                rhs_dn[u_idx] = sp.Rational(
-                                    -u1_w_dn[u_idx], r0_dn
-                                )
-                    dec_rhs_map_main[dn] = rhs_dn
+                ],
+                [[u_g] for u_g in gauge_nodes],
+                refined_set=refined_set,
+            )
+            dec_rhs_map_main = {
+                dn_k: {
+                    tgt_u: sp.Rational(f_v.numerator, f_v.denominator)
+                    for tgt_u, f_v in rhs_d.items()
+                }
+                for dn_k, rhs_d in elim_frac.items()
+            }
 
         for w_key, series in res_dict.items():
             exp_map: dict[int, int | sp.Rational] = {}
@@ -3877,8 +5170,7 @@ def _solve_bdg_wreathing_parities(
     if not directed_self_rev_edges:
         return {pk: {} for pk in perm_keys}
 
-    _, dec_comps = _count_decoupled_u1(quiver)
-    comp_sets = [set(c) for c in dec_comps]
+    basis_bdg, _ = _get_abelian_matter_kernel(quiver)
     free_u_nodes = [
         u
         for u in u_nodes
@@ -3915,17 +5207,15 @@ def _solve_bdg_wreathing_parities(
     for i_f in range(n_fu):
         _insert_eq(1 << (id_g * n_fu + i_f))
 
-    # Gauge-shift invariance under overall U(1) per unframed unitary component
-    _, signed_lac, _ = _compute_gauge_lacing_ratios(quiver)
-    for c_set in comp_sets:
+    # Gauge-shift invariance under each independent vector in abelian kernel
+    for vec_b in basis_bdg:
         c_odd = [
             u
             for u in free_u_nodes
-            if u in c_set
-            and (
+            if (
                 (
                     quiver.graph.nodes[u]["data"].N
-                    * abs(int(signed_lac.get(u, 1)))
+                    * abs(int(vec_b.get(u, 0)))
                 )
                 & 1
             )
@@ -4322,7 +5612,10 @@ def _average_twisted_hs(
     )
     is_refined = len(refined_set) > 0
 
-    _, dec_comps_avg = _count_decoupled_u1(quiver)
+    basis_avg, _ = _get_abelian_matter_kernel(quiver)
+    dec_comps_avg = [
+        sorted(u for u, v in b.items() if v != 0) for b in basis_avg
+    ]
 
     user_provided_node = (
         decoupling_node is not None and decoupling_node is not True
@@ -4486,90 +5779,174 @@ def _average_twisted_hs(
                 decoupling_node is None or isinstance(decoupling_node, bool)
             ):
                 comp_list_avg = [set(c) for c in dec_comps_avg]
-                visited_comp: set[int] = set()
-                per_comp_decs = set(
-                    _select_decoupling_nodes_per_component(quiver)
+                has_comp_overlap_avg = any(
+                    bool(comp_list_avg[i_a] & comp_list_avg[i_b])
+                    for i_a in range(len(comp_list_avg))
+                    for i_b in range(i_a + 1, len(comp_list_avg))
                 )
-                for c_idx in range(len(comp_list_avg)):
-                    if c_idx in visited_comp:
-                        continue
-                    c_orb_idxs = {c_idx}
-                    c_queue = [c_idx]
-                    while c_queue:
-                        cur_c = c_queue.pop()
-                        rep_u = min(comp_list_avg[cur_c])
-                        for g in group:
-                            img_u = rep_u
-                            for cyc in g:
-                                if rep_u in cyc:
-                                    img_u = cyc[
-                                        (cyc.index(rep_u) + 1) % len(cyc)
-                                    ]
-                                    break
-                            for o_idx, o_set in enumerate(comp_list_avg):
-                                if img_u in o_set and o_idx not in c_orb_idxs:
-                                    c_orb_idxs.add(o_idx)
-                                    c_queue.append(o_idx)
-                    visited_comp.update(c_orb_idxs)
-                    orb_nodes_u: set[int] = set().union(
-                        *(comp_list_avg[i_o] for i_o in c_orb_idxs)
-                    )
-                    u1_w_orb: dict[int, int] = {}
-                    for i_o in c_orb_idxs:
-                        c_set_o = comp_list_avg[i_o]
-                        c_dn = next(
-                            (
-                                u_d
-                                for u_d in sorted(c_set_o)
-                                if u_d in per_comp_decs
-                            ),
-                            min(c_set_o),
-                        )
-                        u1_w_orb.update(
-                            _u1_decoupling_lacing_weights(quiver, c_dn)
-                        )
-                    cv_cand = next(
-                        (
-                            u_d
-                            for u_d in sorted(orb_nodes_u)
-                            if u_d in per_comp_decs
-                        ),
-                        min(orb_nodes_u),
-                    )
-                    orb_ranks_c: dict[sp.Symbol, int] = {}
-                    orb_ref_c: dict[sp.Symbol, bool] = {}
-                    for orbit in global_orbits:
-                        u_orb_c = [
-                            n
-                            for n in orbit
-                            if n in orb_nodes_u
-                            and not quiver.graph.nodes[n]["data"].is_flavor
+                if has_comp_overlap_avg:
+                    u_orbs_avg = [
+                        sorted(orbit)
+                        for orbit in global_orbits
+                        if any(
+                            not quiver.graph.nodes[n]["data"].is_flavor
                             and getattr(
                                 quiver.graph.nodes[n]["data"], "algebra", "U"
                             )
                             == "U"
-                        ]
-                        if not u_orb_c:
-                            continue
-                        rep_s = sp.Symbol(f"z{min(orbit)}", positive=True)
-                        orb_ranks_c[rep_s] = sum(
-                            u1_w_orb.get(n, quiver.graph.nodes[n]["data"].rank)
-                            for n in u_orb_c
+                            for n in orbit
                         )
-                        orb_ref_c[rep_s] = bool(set(u_orb_c) & refined_set)
-                    cv_sym_c = sp.Symbol(f"z{cv_cand}", positive=True)
-                    cv_rep_c = global_z_map.get(cv_sym_c, cv_sym_c)
-                    if cv_rep_c in orb_ranks_c:
-                        elim_rep_syms.add(cv_rep_c)
-                        r_cv_c = orb_ranks_c[cv_rep_c]
-                        rhs_c = sp.Integer(1)
-                        for rep_s, r_rep_s in orb_ranks_c.items():
-                            if rep_s != cv_rep_c and orb_ref_c.get(rep_s, True):
-                                rhs_c *= rep_s ** sp.Rational(-r_rep_s, r_cv_c)
-                        rep_sub_map[cv_rep_c] = rhs_c
-                    for rep_s, is_ref_s in orb_ref_c.items():
-                        if not is_ref_s and rep_s != cv_rep_c:
+                    ]
+                    u_supp_avg = sorted(
+                        {
+                            u
+                            for vec in basis_avg
+                            for u, val in vec.items()
+                            if val != 0
+                        }
+                    )
+                    u_pos_avg = {u: idx for idx, u in enumerate(u_supp_avg)}
+                    b_avg_m = sp.Matrix(
+                        [
+                            [int(vec.get(u, 0)) for u in u_supp_avg]
+                            for vec in basis_avg
+                        ]
+                    )
+                    orb_proj_rows = [
+                        [
+                            sum(
+                                quiver.graph.nodes[u]["data"].rank
+                                * int(b_avg_m[r_i, u_pos_avg[u]])
+                                for u in orb
+                                if u in u_pos_avg
+                            )
+                            for orb in u_orbs_avg
+                        ]
+                        for r_i in range(len(basis_avg))
+                    ]
+                    _, piv_orbs_avg = (
+                        sp.Matrix(orb_proj_rows).rref()
+                        if orb_proj_rows and u_orbs_avg
+                        else (sp.Matrix(), ())
+                    )
+                    fixed_orbs_avg = [u_orbs_avg[int(c)] for c in piv_orbs_avg]
+                    elim_avg = _solve_u1_fugacity_elimination(
+                        quiver,
+                        fixed_orbs_avg,
+                        u_orbs_avg,
+                        refined_set=refined_set,
+                    )
+                    for rep_f, rhs_d in elim_avg.items():
+                        rep_sym_f = sp.Symbol(f"z{rep_f}", positive=True)
+                        elim_rep_syms.add(rep_sym_f)
+                        rhs_e = sp.Integer(1)
+                        for tgt_rep, f_v in rhs_d.items():
+                            rhs_e *= sp.Symbol(
+                                f"z{tgt_rep}", positive=True
+                            ) ** sp.Rational(f_v.numerator, f_v.denominator)
+                        rep_sub_map[rep_sym_f] = rhs_e
+                    for orb in u_orbs_avg:
+                        rep_s = sp.Symbol(f"z{min(orb)}", positive=True)
+                        if rep_s not in elim_rep_syms and not (
+                            set(orb) & refined_set
+                        ):
                             rep_sub_map[rep_s] = sp.Integer(1)
+                else:
+                    visited_comp: set[int] = set()
+                    per_comp_decs = set(
+                        _select_decoupling_nodes_per_component(quiver)
+                    )
+                    for c_idx in range(len(comp_list_avg)):
+                        if c_idx in visited_comp:
+                            continue
+                        c_orb_idxs = {c_idx}
+                        c_queue = [c_idx]
+                        while c_queue:
+                            cur_c = c_queue.pop()
+                            rep_u = min(comp_list_avg[cur_c])
+                            for g in group:
+                                img_u = rep_u
+                                for cyc in g:
+                                    if rep_u in cyc:
+                                        img_u = cyc[
+                                            (cyc.index(rep_u) + 1) % len(cyc)
+                                        ]
+                                        break
+                                for o_idx, o_set in enumerate(comp_list_avg):
+                                    if (
+                                        img_u in o_set
+                                        and o_idx not in c_orb_idxs
+                                    ):
+                                        c_orb_idxs.add(o_idx)
+                                        c_queue.append(o_idx)
+                        visited_comp.update(c_orb_idxs)
+                        orb_nodes_u: set[int] = set().union(
+                            *(comp_list_avg[i_o] for i_o in c_orb_idxs)
+                        )
+                        u1_w_orb: dict[int, int] = {}
+                        for i_o in c_orb_idxs:
+                            c_set_o = comp_list_avg[i_o]
+                            c_dn = next(
+                                (
+                                    u_d
+                                    for u_d in sorted(c_set_o)
+                                    if u_d in per_comp_decs
+                                ),
+                                min(c_set_o),
+                            )
+                            u1_w_orb.update(
+                                _u1_decoupling_lacing_weights(quiver, c_dn)
+                            )
+                        cv_cand = next(
+                            (
+                                u_d
+                                for u_d in sorted(orb_nodes_u)
+                                if u_d in per_comp_decs
+                            ),
+                            min(orb_nodes_u),
+                        )
+                        orb_ranks_c: dict[sp.Symbol, int] = {}
+                        orb_ref_c: dict[sp.Symbol, bool] = {}
+                        for orbit in global_orbits:
+                            u_orb_c = [
+                                n
+                                for n in orbit
+                                if n in orb_nodes_u
+                                and not quiver.graph.nodes[n]["data"].is_flavor
+                                and getattr(
+                                    quiver.graph.nodes[n]["data"],
+                                    "algebra",
+                                    "U",
+                                )
+                                == "U"
+                            ]
+                            if not u_orb_c:
+                                continue
+                            rep_s = sp.Symbol(f"z{min(orbit)}", positive=True)
+                            orb_ranks_c[rep_s] = sum(
+                                u1_w_orb.get(
+                                    n, quiver.graph.nodes[n]["data"].rank
+                                )
+                                for n in u_orb_c
+                            )
+                            orb_ref_c[rep_s] = bool(set(u_orb_c) & refined_set)
+                        cv_sym_c = sp.Symbol(f"z{cv_cand}", positive=True)
+                        cv_rep_c = global_z_map.get(cv_sym_c, cv_sym_c)
+                        if cv_rep_c in orb_ranks_c:
+                            elim_rep_syms.add(cv_rep_c)
+                            r_cv_c = orb_ranks_c[cv_rep_c]
+                            rhs_c = sp.Integer(1)
+                            for rep_s, r_rep_s in orb_ranks_c.items():
+                                if rep_s != cv_rep_c and orb_ref_c.get(
+                                    rep_s, True
+                                ):
+                                    rhs_c *= rep_s ** sp.Rational(
+                                        -r_rep_s, r_cv_c
+                                    )
+                            rep_sub_map[cv_rep_c] = rhs_c
+                        for rep_s, is_ref_s in orb_ref_c.items():
+                            if not is_ref_s and rep_s != cv_rep_c:
+                                rep_sub_map[rep_s] = sp.Integer(1)
             else:
                 if decoupling_node is None or isinstance(decoupling_node, bool):
                     cv = _select_auto_decoupling_node(quiver)
@@ -4579,17 +5956,18 @@ def _average_twisted_hs(
                 else:
                     cv = decoupling_node
 
-                u1_weights = (
-                    _u1_decoupling_lacing_weights(quiver, cv)
-                    if isinstance(cv, int) and not isinstance(cv, bool)
-                    else {}
+                cv_orbit = next(
+                    (
+                        orbit
+                        for orbit in global_orbits
+                        if isinstance(cv, int)
+                        and not isinstance(cv, bool)
+                        and cv in orbit
+                    ),
+                    None,
                 )
-
-                orbit_ranks = {}
-                orbit_refined = {}
+                orbit_refined: dict[sp.Symbol, bool] = {}
                 for orbit in global_orbits:
-                    rep = min(orbit)
-                    rep_sym = sp.Symbol(f"z{rep}", positive=True)
                     u_orbit = [
                         n
                         for n in orbit
@@ -4599,27 +5977,29 @@ def _average_twisted_hs(
                         )
                         == "U"
                     ]
-                    if not u_orbit:
-                        continue
-                    orbit_ranks[rep_sym] = sum(
-                        u1_weights.get(n, quiver.graph.nodes[n]["data"].rank)
-                        for n in u_orbit
+                    if u_orbit:
+                        rep_sym = sp.Symbol(f"z{min(orbit)}", positive=True)
+                        orbit_refined[rep_sym] = bool(
+                            set(u_orbit) & refined_set
+                        )
+
+                cv_rep: sp.Symbol | None = None
+                if cv_orbit is not None:
+                    cv_rep = sp.Symbol(f"z{min(cv_orbit)}", positive=True)
+                    elim_orb = _solve_u1_fugacity_elimination(
+                        quiver,
+                        [cv_orbit],
+                        global_orbits,
+                        refined_set=refined_set,
                     )
-                    orbit_refined[rep_sym] = bool(set(u_orbit) & refined_set)
-
-                cv_sym = sp.Symbol(f"z{cv}", positive=True)
-                cv_rep = global_z_map.get(cv_sym, cv_sym)
-
-                if cv_rep in orbit_ranks:
-                    elim_rep_syms.add(cv_rep)
-                    r_cv = orbit_ranks[cv_rep]
-                    rhs = sp.Integer(1)
-                    for rep_sym, r_rep in orbit_ranks.items():
-                        if rep_sym != cv_rep and orbit_refined.get(
-                            rep_sym, True
-                        ):
-                            rhs *= rep_sym ** sp.Rational(-r_rep, r_cv)
-                    rep_sub_map[cv_rep] = rhs
+                    if min(cv_orbit) in elim_orb:
+                        elim_rep_syms.add(cv_rep)
+                        rhs = sp.Integer(1)
+                        for tgt_rep, f_v in elim_orb[min(cv_orbit)].items():
+                            rhs *= sp.Symbol(
+                                f"z{tgt_rep}", positive=True
+                            ) ** sp.Rational(f_v.numerator, f_v.denominator)
+                        rep_sub_map[cv_rep] = rhs
 
                 for rep_sym, is_ref in orbit_refined.items():
                     if not is_ref and rep_sym != cv_rep:
@@ -4983,9 +6363,12 @@ def _evaluate_hs_twisted_element(
         else:
             gauge_nodes.append(idx)
 
-    _, dec_comps_tw = (
-        _count_decoupled_u1(quiver) if not is_branch_eval else (0, [])
+    basis_tw, _ = (
+        _get_abelian_matter_kernel(quiver) if not is_branch_eval else ([], [])
     )
+    dec_comps_tw = [
+        sorted(u for u, v in b.items() if v != 0) for b in basis_tw
+    ]
     if decoupling_node is None:
         decoupling_node = bool(dec_comps_tw)
 
@@ -5114,6 +6497,7 @@ def _evaluate_hs_twisted_element(
             g_map_all[cycle[idx_c]] = cycle[(idx_c + 1) % len(cycle)]
 
     fix_cycles: list[tuple[int, int]] = []
+    twisted_det_coeffs: list[int] | None = None
     if isinstance(decoupling_node, (int, np.integer)) and not isinstance(
         decoupling_node, bool
     ):
@@ -5125,22 +6509,39 @@ def _evaluate_hs_twisted_element(
     elif isinstance(decoupling_node, (list, tuple, set, frozenset)):
         dn_set_tw = {int(x) for x in decoupling_node}
         comp_sets_tw = [set(c) for c in dec_comps_tw]
-        used_comp_orbs: set[frozenset[int]] = set()
-        for idx, cyc_test in enumerate(cycles):
-            if any(u_c in dn_set_tw for u_c in cyc_test):
-                hit_comps = [
-                    i_c
-                    for i_c, c_s in enumerate(comp_sets_tw)
-                    if any(u_c in c_s for u_c in cyc_test)
-                ]
-                if hit_comps:
-                    orb_key = frozenset(hit_comps)
-                    if orb_key in used_comp_orbs:
-                        continue
-                    used_comp_orbs.add(orb_key)
-                    fix_cycles.append((idx, len(hit_comps)))
-                else:
-                    fix_cycles.append((idx, 1))
+        has_overlap_tw = any(
+            bool(comp_sets_tw[i_a] & comp_sets_tw[i_b])
+            for i_a in range(len(comp_sets_tw))
+            for i_b in range(i_a + 1, len(comp_sets_tw))
+        )
+        if has_overlap_tw and basis_tw:
+            inv_pivs, det_q = _compute_twisted_abelian_kernel_action(
+                quiver,
+                basis_tw,
+                g_map_all,
+                cc_set,
+                cycles,
+                forbid_cc_cycles=True,
+            )
+            fix_cycles = [(c_p, 0) for c_p in inv_pivs]
+            twisted_det_coeffs = det_q
+        else:
+            used_comp_orbs: set[frozenset[int]] = set()
+            for idx, cyc_test in enumerate(cycles):
+                if any(u_c in dn_set_tw for u_c in cyc_test):
+                    hit_comps = [
+                        i_c
+                        for i_c, c_s in enumerate(comp_sets_tw)
+                        if any(u_c in c_s for u_c in cyc_test)
+                    ]
+                    if hit_comps:
+                        orb_key = frozenset(hit_comps)
+                        if orb_key in used_comp_orbs:
+                            continue
+                        used_comp_orbs.add(orb_key)
+                        fix_cycles.append((idx, len(hit_comps)))
+                    else:
+                        fix_cycles.append((idx, 1))
     elif decoupling_node is not False:
         cut_cycles_indices = list(nx.articulation_points(cycle_graph))
         best_cv_idx = None
@@ -5202,69 +6603,95 @@ def _evaluate_hs_twisted_element(
                 fix_cycles = [(c_fix_1, 1)]
         else:
             comp_sets_tw = [set(c) for c in dec_comps_tw]
-            per_comp_cands = set(_select_decoupling_nodes_per_component(quiver))
-            visited_tw: set[int] = set()
-            for c_i in range(len(comp_sets_tw)):
-                if c_i in visited_tw:
-                    continue
-                orb_c = [c_i]
-                visited_tw.add(c_i)
-                cur_ci = c_i
-                while True:
-                    img_u = g_map_all[min(comp_sets_tw[cur_ci])]
-                    nxt_ci = -1
-                    for o_i, o_s in enumerate(comp_sets_tw):
-                        if img_u in o_s:
-                            nxt_ci = o_i
-                            break
-                    if nxt_ci == -1 or nxt_ci in visited_tw:
-                        break
-                    visited_tw.add(nxt_ci)
-                    orb_c.append(nxt_ci)
-                    cur_ci = nxt_ci
-                l_comp = len(orb_c)
-                orb_u_set: set[int] = set().union(
-                    *(comp_sets_tw[k_i] for k_i in orb_c)
+            has_overlap_tw = any(
+                bool(comp_sets_tw[i_a] & comp_sets_tw[i_b])
+                for i_a in range(len(comp_sets_tw))
+                for i_b in range(i_a + 1, len(comp_sets_tw))
+            )
+            if has_overlap_tw and basis_tw:
+                inv_pivs, det_q = _compute_twisted_abelian_kernel_action(
+                    quiver,
+                    basis_tw,
+                    g_map_all,
+                    cc_set,
+                    cycles,
+                    prefer_cycle_idx=(
+                        best_cv_idx if best_cv_idx is not None else -1
+                    ),
+                    forbid_cc_cycles=True,
                 )
-                chosen_cyc = -1
-                if (
-                    best_cv_idx is not None
-                    and set(cycles[best_cv_idx]).issubset(orb_u_set)
-                    and any(
-                        u_x in per_comp_cands for u_x in cycles[best_cv_idx]
+                fix_cycles = [(c_p, 0) for c_p in inv_pivs]
+                twisted_det_coeffs = det_q
+            else:
+                per_comp_cands = set(
+                    _select_decoupling_nodes_per_component(quiver)
+                )
+                visited_tw: set[int] = set()
+                for c_i in range(len(comp_sets_tw)):
+                    if c_idx_skip := (c_i in visited_tw):
+                        _ = c_idx_skip
+                        continue
+                    orb_c = [c_i]
+                    visited_tw.add(c_i)
+                    cur_ci = c_i
+                    while True:
+                        img_u = g_map_all[min(comp_sets_tw[cur_ci])]
+                        nxt_ci = -1
+                        for o_i, o_s in enumerate(comp_sets_tw):
+                            if img_u in o_s:
+                                nxt_ci = o_i
+                                break
+                        if nxt_ci == -1 or nxt_ci in visited_tw:
+                            break
+                        visited_tw.add(nxt_ci)
+                        orb_c.append(nxt_ci)
+                        cur_ci = nxt_ci
+                    l_comp = len(orb_c)
+                    orb_u_set: set[int] = set().union(
+                        *(comp_sets_tw[k_i] for k_i in orb_c)
                     )
-                ):
-                    chosen_cyc = best_cv_idx
-                if chosen_cyc == -1:
-                    for idx, cyc_test in enumerate(cycles):
-                        if (
-                            set(cyc_test).issubset(orb_u_set)
-                            and len(cyc_test) == l_comp
-                            and quiver.graph.nodes[cyc_test[0]]["data"].rank
-                            == 1
-                            and getattr(
-                                quiver.graph.nodes[cyc_test[0]]["data"],
-                                "algebra",
-                                "U",
-                            )
-                            == "U"
-                        ):
-                            chosen_cyc = idx
-                            break
-                if chosen_cyc == -1:
-                    for idx, cyc_test in enumerate(cycles):
-                        if set(cyc_test).issubset(orb_u_set) and any(
-                            u_x in per_comp_cands for u_x in cyc_test
-                        ):
-                            chosen_cyc = idx
-                            break
-                if chosen_cyc == -1:
-                    for idx, cyc_test in enumerate(cycles):
-                        if set(cyc_test).issubset(orb_u_set):
-                            chosen_cyc = idx
-                            break
-                if chosen_cyc != -1:
-                    fix_cycles.append((chosen_cyc, l_comp))
+                    chosen_cyc = -1
+                    if (
+                        best_cv_idx is not None
+                        and set(cycles[best_cv_idx]).issubset(orb_u_set)
+                        and any(
+                            u_x in per_comp_cands
+                            for u_x in cycles[best_cv_idx]
+                        )
+                    ):
+                        chosen_cyc = best_cv_idx
+                    if chosen_cyc == -1:
+                        for idx, cyc_test in enumerate(cycles):
+                            if (
+                                set(cyc_test).issubset(orb_u_set)
+                                and len(cyc_test) == l_comp
+                                and quiver.graph.nodes[cyc_test[0]][
+                                    "data"
+                                ].rank
+                                == 1
+                                and getattr(
+                                    quiver.graph.nodes[cyc_test[0]]["data"],
+                                    "algebra",
+                                    "U",
+                                )
+                                == "U"
+                            ):
+                                chosen_cyc = idx
+                                break
+                    if chosen_cyc == -1:
+                        for idx, cyc_test in enumerate(cycles):
+                            if set(cyc_test).issubset(orb_u_set) and any(
+                                u_x in per_comp_cands for u_x in cyc_test
+                            ):
+                                chosen_cyc = idx
+                                break
+                    if chosen_cyc == -1:
+                        for idx, cyc_test in enumerate(cycles):
+                            if set(cyc_test).issubset(orb_u_set):
+                                chosen_cyc = idx
+                                break
+                    if chosen_cyc != -1:
+                        fix_cycles.append((chosen_cyc, l_comp))
 
     fix_cycle_set = {c_i for c_i, _ in fix_cycles}
     cycle_to_fix = fix_cycles[0][0] if len(fix_cycles) == 1 else -1
@@ -5310,7 +6737,11 @@ def _evaluate_hs_twisted_element(
     )
     pin_div = 1 << num_shifted_pin
 
-    odd_ortho_nbrs, parity_nbr_nodes = _resolve_ortho_parity_coupling(
+    (
+        odd_ortho_nbrs,
+        parity_nbr_nodes,
+        const_ortho_eta,
+    ) = _resolve_ortho_parity_coupling_full(
         quiver, gauge_nodes, shift_mask, cc_nodes=cc_set
     )
     if not is_branch_eval and _nbr_parity_sector is None and parity_nbr_nodes:
@@ -5379,12 +6810,12 @@ def _evaluate_hs_twisted_element(
             return 0
         n_u_val = getattr(nd_u, "N", 2 * nd_u.rank)
         nbr_eta = (
-            sum(
+            const_ortho_eta.get(u_node, 0)
+            + sum(
                 active_sector.get(v_nb, 0)
                 for v_nb in odd_ortho_nbrs.get(u_node, ())
             )
-            % 2
-        )
+        ) % 2
         if n_u_val == 1:
             return 0 if gf_u in ("O-", "Pin-") else nbr_eta
         self_eta = (
@@ -5839,6 +7270,7 @@ def _evaluate_hs_twisted_element(
         and not multi_hyperedges
         and not force_py_tw
         and len(fix_cycles) <= 1
+        and twisted_det_coeffs is None
         and nx.is_connected(cycle_graph)
     ):
         cut_cycles_indices = list(nx.articulation_points(cycle_graph))
@@ -6278,54 +7710,26 @@ def _evaluate_hs_twisted_element(
                             and decoupling_node is not None
                             and cycle_to_fix != -1
                         ):
-                            node0_idx = cycles[cycle_to_fix][0]
                             has_u = any(
                                 quiver.graph.nodes[u]["data"].algebra == "U"
                                 for u in cycles[cycle_to_fix]
                             )
                             if has_u:
                                 dec_rep_node = min(cycles[cycle_to_fix])
-                                u1_weights = _u1_decoupling_lacing_weights(
-                                    quiver, node0_idx
+                                elim_cv = _solve_u1_fugacity_elimination(
+                                    quiver,
+                                    [cycles[cycle_to_fix]],
+                                    cycles,
+                                    refined_set=refined_set,
                                 )
-                                r0_total = sum(
-                                    u1_weights.get(
-                                        u, quiver.graph.nodes[u]["data"].rank
+                                dec_rhs_exps = {
+                                    tgt_r: sp.Rational(
+                                        f_v.numerator, f_v.denominator
                                     )
-                                    for u in cycles[cycle_to_fix]
-                                )
-                                dec_rhs_exps = {}
-                                if r0_total != 0:
-                                    for i_c in range(num_cycles):
-                                        if i_c == cycle_to_fix:
-                                            continue
-                                        if not any(
-                                            u in refined_set
-                                            for u in cycles[i_c]
-                                        ):
-                                            continue
-                                        ri_total = sum(
-                                            u1_weights.get(
-                                                u,
-                                                quiver.graph.nodes[u][
-                                                    "data"
-                                                ].rank,
-                                            )
-                                            for u in cycles[i_c]
-                                            if quiver.graph.nodes[u][
-                                                "data"
-                                            ].algebra
-                                            == "U"
-                                            and u in refined_set
-                                            and (
-                                                not u1_weights
-                                                or u in u1_weights
-                                            )
-                                        )
-                                        if ri_total != 0:
-                                            dec_rhs_exps[min(cycles[i_c])] = (
-                                                sp.Rational(-ri_total, r0_total)
-                                            )
+                                    for tgt_r, f_v in elim_cv.get(
+                                        dec_rep_node, {}
+                                    ).items()
+                                }
 
                         cv_rep_min = min(cycles[best_cv_idx])
                         n_ref_cv = sum(
@@ -6456,43 +7860,74 @@ def _evaluate_hs_twisted_element(
                                             else:
                                                 bucket.pop(full_zk, None)
 
-                        for c_fix_i, l_comp_i in fix_cycles:
-                            u_f0 = cycles[c_fix_i][0]
-                            sgn_cf = (
-                                1
-                                if (
-                                    u_f0 in cc_set
-                                    and getattr(
-                                        quiver.graph.nodes[u_f0]["data"],
-                                        "algebra",
-                                        "U",
-                                    )
-                                    == "U"
-                                )
-                                else -1
-                            )
-                            step_2x = 2 * l_comp_i
-                            fixed_buckets: dict[
+                        if twisted_det_coeffs is not None:
+                            fixed_buckets_det: dict[
                                 int, dict[tuple[tuple[int, int], ...], int]
-                            ] = {
-                                d: dict(b) for d, b in deg_buckets.items() if b
-                            }
-                            for d, b in deg_buckets.items():
-                                if not b:
+                            ] = {}
+                            for d_pow, q_c in enumerate(twisted_det_coeffs):
+                                if q_c == 0:
                                     continue
-                                d_up = d + step_2x
-                                if d_up <= max_power_2x:
-                                    b_up = fixed_buckets.setdefault(d_up, {})
-                                    for full_zk, c_tot in b.items():
-                                        nv = (
-                                            b_up.get(full_zk, 0)
-                                            + sgn_cf * c_tot
+                                step_2x = 2 * d_pow
+                                for d, b in deg_buckets.items():
+                                    if not b:
+                                        continue
+                                    d_up = d + step_2x
+                                    if d_up <= max_power_2x:
+                                        b_up = fixed_buckets_det.setdefault(
+                                            d_up, {}
                                         )
-                                        if nv != 0:
-                                            b_up[full_zk] = nv
-                                        else:
-                                            b_up.pop(full_zk, None)
-                            deg_buckets = fixed_buckets
+                                        for full_zk, c_tot in b.items():
+                                            nv = (
+                                                b_up.get(full_zk, 0)
+                                                + q_c * c_tot
+                                            )
+                                            if nv != 0:
+                                                b_up[full_zk] = nv
+                                            else:
+                                                b_up.pop(full_zk, None)
+                            deg_buckets = fixed_buckets_det
+                        else:
+                            for c_fix_i, l_comp_i in fix_cycles:
+                                u_f0 = cycles[c_fix_i][0]
+                                sgn_cf = (
+                                    1
+                                    if (
+                                        u_f0 in cc_set
+                                        and getattr(
+                                            quiver.graph.nodes[u_f0]["data"],
+                                            "algebra",
+                                            "U",
+                                        )
+                                        == "U"
+                                    )
+                                    else -1
+                                )
+                                step_2x = 2 * l_comp_i
+                                fixed_buckets: dict[
+                                    int, dict[tuple[tuple[int, int], ...], int]
+                                ] = {
+                                    d: dict(b)
+                                    for d, b in deg_buckets.items()
+                                    if b
+                                }
+                                for d, b in deg_buckets.items():
+                                    if not b:
+                                        continue
+                                    d_up = d + step_2x
+                                    if d_up <= max_power_2x:
+                                        b_up = fixed_buckets.setdefault(
+                                            d_up, {}
+                                        )
+                                        for full_zk, c_tot in b.items():
+                                            nv = (
+                                                b_up.get(full_zk, 0)
+                                                + sgn_cf * c_tot
+                                            )
+                                            if nv != 0:
+                                                b_up[full_zk] = nv
+                                            else:
+                                                b_up.pop(full_zk, None)
+                                deg_buckets = fixed_buckets
 
                         z_sym_map = {
                             min(cyc): sp.Symbol(f"z{min(cyc)}", positive=True)
@@ -6646,28 +8081,39 @@ def _evaluate_hs_twisted_element(
                                     if val != 0:
                                         final_res[i_term] += c_int * val
 
-                    for c_fix_i, l_comp_i in fix_cycles:
-                        u_f0 = cycles[c_fix_i][0]
-                        sgn_cf = (
-                            1
-                            if (
-                                u_f0 in cc_set
-                                and getattr(
-                                    quiver.graph.nodes[u_f0]["data"],
-                                    "algebra",
-                                    "U",
-                                )
-                                == "U"
-                            )
-                            else -1
-                        )
-                        step_2x = 2 * l_comp_i
+                    if twisted_det_coeffs is not None:
                         final_res = [
-                            final_res[e]
-                            if e < step_2x
-                            else final_res[e] + sgn_cf * final_res[e - step_2x]
+                            sum(
+                                q_c * final_res[e - 2 * d_pow]
+                                for d_pow, q_c in enumerate(twisted_det_coeffs)
+                                if q_c != 0 and e >= 2 * d_pow
+                            )
                             for e in range(order_2x + 1)
                         ]
+                    else:
+                        for c_fix_i, l_comp_i in fix_cycles:
+                            u_f0 = cycles[c_fix_i][0]
+                            sgn_cf = (
+                                1
+                                if (
+                                    u_f0 in cc_set
+                                    and getattr(
+                                        quiver.graph.nodes[u_f0]["data"],
+                                        "algebra",
+                                        "U",
+                                    )
+                                    == "U"
+                                )
+                                else -1
+                            )
+                            step_2x = 2 * l_comp_i
+                            final_res = [
+                                final_res[e]
+                                if e < step_2x
+                                else final_res[e]
+                                + sgn_cf * final_res[e - step_2x]
+                                for e in range(order_2x + 1)
+                            ]
 
                     if as_list:
                         return [
@@ -7430,42 +8876,29 @@ def _evaluate_hs_twisted_element(
         terms_to_add = []
 
         sub_map = {}
-        for c_fix_i, _ in [] if _skip_z_decoupling else fix_cycles:
-            cyc_f = cycles[c_fix_i]
-            has_u = any(
-                quiver.graph.nodes[u]["data"].algebra == "U" for u in cyc_f
-            )
-            if has_u:
-                u1_weights: dict[int, int] = {}
-                for u_cf in cyc_f:
-                    u1_weights.update(
-                        _u1_decoupling_lacing_weights(quiver, u_cf)
-                    )
-                r0_total = sum(
-                    u1_weights.get(u, quiver.graph.nodes[u]["data"].rank)
-                    for u in cyc_f
+        if not _skip_z_decoupling and fix_cycles:
+            fixed_cyc_groups = [
+                cycles[c_fix_i]
+                for c_fix_i, _ in fix_cycles
+                if any(
+                    quiver.graph.nodes[u]["data"].algebra == "U"
+                    for u in cycles[c_fix_i]
                 )
-                rhs = sp.Integer(1)
-                if r0_total != 0:
-                    for i in range(num_cycles):
-                        if i in fix_cycle_set:
-                            continue
-                        if not any(u in refined_set for u in cycles[i]):
-                            continue
-                        ri_total = sum(
-                            u1_weights.get(
-                                u, quiver.graph.nodes[u]["data"].rank
-                            )
-                            for u in cycles[i]
-                            if quiver.graph.nodes[u]["data"].algebra == "U"
-                            and u in refined_set
-                            and (not u1_weights or u in u1_weights)
+            ]
+            if fixed_cyc_groups:
+                elim_tw = _solve_u1_fugacity_elimination(
+                    quiver,
+                    fixed_cyc_groups,
+                    cycles,
+                    refined_set=refined_set,
+                )
+                for rep_f, rhs_d in elim_tw.items():
+                    rhs = sp.Integer(1)
+                    for tgt_rep, f_v in rhs_d.items():
+                        rhs *= z_map[tgt_rep] ** sp.Rational(
+                            f_v.numerator, f_v.denominator
                         )
-                        if ri_total != 0:
-                            rhs *= z_map[cycles[i][0]] ** sp.Rational(
-                                -ri_total, r0_total
-                            )
-                sub_map[z_map[cyc_f[0]]] = rhs
+                    sub_map[z_map[rep_f]] = rhs
 
         for packed_w, series in res_dict.items():
             term_z = sp.Integer(1)
@@ -7493,26 +8926,38 @@ def _evaluate_hs_twisted_element(
                 term_z = term_z.subs(sub_map)
 
             cur_s_tw = [int(series[e]) for e in range(order_2x + 1)]
-            for c_fix_i, l_comp_i in fix_cycles:
-                u_f0 = cycles[c_fix_i][0]
-                sgn_cf = (
-                    1
-                    if (
-                        u_f0 in cc_set
-                        and getattr(
-                            quiver.graph.nodes[u_f0]["data"], "algebra", "U"
-                        )
-                        == "U"
-                    )
-                    else -1
-                )
-                step_2x = 2 * l_comp_i
+            if twisted_det_coeffs is not None:
                 cur_s_tw = [
-                    cur_s_tw[e]
-                    if e < step_2x
-                    else cur_s_tw[e] + sgn_cf * cur_s_tw[e - step_2x]
+                    sum(
+                        q_c * cur_s_tw[e - 2 * d_pow]
+                        for d_pow, q_c in enumerate(twisted_det_coeffs)
+                        if q_c != 0 and e >= 2 * d_pow
+                    )
                     for e in range(order_2x + 1)
                 ]
+            else:
+                for c_fix_i, l_comp_i in fix_cycles:
+                    u_f0 = cycles[c_fix_i][0]
+                    sgn_cf = (
+                        1
+                        if (
+                            u_f0 in cc_set
+                            and getattr(
+                                quiver.graph.nodes[u_f0]["data"],
+                                "algebra",
+                                "U",
+                            )
+                            == "U"
+                        )
+                        else -1
+                    )
+                    step_2x = 2 * l_comp_i
+                    cur_s_tw = [
+                        cur_s_tw[e]
+                        if e < step_2x
+                        else cur_s_tw[e] + sgn_cf * cur_s_tw[e - step_2x]
+                        for e in range(order_2x + 1)
+                    ]
 
             for e in range(order_2x + 1):
                 c = cur_s_tw[e]
@@ -7527,26 +8972,36 @@ def _evaluate_hs_twisted_element(
         return sp.Add(*terms_to_add) if terms_to_add else sp.Integer(0)
     else:
         tot_ints_tw = [int(total_res[e]) for e in range(order_2x + 1)]
-        for c_fix_i, l_comp_i in fix_cycles:
-            u_f0 = cycles[c_fix_i][0]
-            sgn_cf = (
-                1
-                if (
-                    u_f0 in cc_set
-                    and getattr(
-                        quiver.graph.nodes[u_f0]["data"], "algebra", "U"
-                    )
-                    == "U"
-                )
-                else -1
-            )
-            step_2x = 2 * l_comp_i
+        if twisted_det_coeffs is not None:
             tot_ints_tw = [
-                tot_ints_tw[e]
-                if e < step_2x
-                else tot_ints_tw[e] + sgn_cf * tot_ints_tw[e - step_2x]
+                sum(
+                    q_c * tot_ints_tw[e - 2 * d_pow]
+                    for d_pow, q_c in enumerate(twisted_det_coeffs)
+                    if q_c != 0 and e >= 2 * d_pow
+                )
                 for e in range(order_2x + 1)
             ]
+        else:
+            for c_fix_i, l_comp_i in fix_cycles:
+                u_f0 = cycles[c_fix_i][0]
+                sgn_cf = (
+                    1
+                    if (
+                        u_f0 in cc_set
+                        and getattr(
+                            quiver.graph.nodes[u_f0]["data"], "algebra", "U"
+                        )
+                        == "U"
+                    )
+                    else -1
+                )
+                step_2x = 2 * l_comp_i
+                tot_ints_tw = [
+                    tot_ints_tw[e]
+                    if e < step_2x
+                    else tot_ints_tw[e] + sgn_cf * tot_ints_tw[e - step_2x]
+                    for e in range(order_2x + 1)
+                ]
 
         if as_list:
             return [int(tot_ints_tw[e]) // pin_div for e in range(order_2x + 1)]

@@ -304,7 +304,7 @@ print(mq.compute_excess(q))
 mqtools.classify_quiver(quiver: Quiver) -> str
 ```
 
-We classify a $3\text{d}\ \mathcal{N}=4$ magnetic quiver into the Gaiotto--Witten balance classes ("Good", "Ugly", or "Bad") with `classify_quiver`, combining local gauge excesses $e_v$ with collective block-monopole conformal dimensions $2\Delta(\mathbf{m})$. Here, $2\Delta(\mathbf{m}) > 1$ is required for every gauge-nontrivial monopole in a "Good" theory. On local vertices, "Good" balance holds whenever $e_v \ge 0$ on all gauge nodes (relaxed to $e_v \ge -1/2$ for abelian $\mathrm{Spin}(2)$ and $\mathrm{Pin}^{\pm}(2)$ factors) and no connected unitary block monopole drops to $2\Delta = 1$. Whenever minimal monopoles saturate the free-hypermultiplet unitarity bound $2\Delta = 1$ without a locally bad vertex, the quiver is labeled "Ugly" instead. Local unitarity violations, on the other hand, occur at $e_v < -1$ for $\mathrm{U}(N)$ nodes (or $e_v \le -1$ for $\mathrm{SU}(N)$ and orthosymplectic nodes) and at $e_v < 0$ for exceptional algebras. Any such violation assigns the "Bad" class. Notice that unframed scaled affine quivers $k \cdot \mathfrak{g}^{(1)}$ with $k \ge 2$ satisfy $e_v = 0$ on every vertex and remain "Good" at node level, even though `is_scaled_affine` returns `True`. In that regime, `coulomb_hs` issues an `MqtoolsWarning` because gauge-nontrivial $\Delta = 0$ block monopoles prevent convergence of the monopole sum.
+We classify a $3\text{d}\ \mathcal{N}=4$ magnetic quiver into the Gaiotto--Witten balance classes ("Good", "Ugly", or "Bad") with `classify_quiver`, combining local gauge excesses $e_v$ with collective block-monopole conformal dimensions $2\Delta(\mathbf{m})$. Here, $2\Delta(\mathbf{m}) > 1$ is required for every gauge-nontrivial monopole in a "Good" theory. On local vertices, "Good" balance holds whenever $e_v \ge 0$ on all gauge nodes (relaxed to $e_v \ge -1/2$ for abelian $\mathrm{Spin}(2)$ and $\mathrm{Pin}^{\pm}(2)$ factors) and no collective unitary, mixed-chain, or hyperedge monopole drops to $2\Delta \le 1$. Whenever minimal monopoles saturate the free-hypermultiplet unitarity bound $2\Delta = 1$ without a locally bad vertex, the quiver is labeled "Ugly" instead. Local unitarity violations, on the other hand, occur at $e_v < -1$ for $\mathrm{U}(N)$ nodes (or $e_v \le -1$ for $\mathrm{SU}(N)$ and orthosymplectic nodes) and at $e_v < 0$ for exceptional algebras. Any such violation assigns the "Bad" class. Notice that unframed scaled affine quivers $k \cdot \mathfrak{g}^{(1)}$ with $k \ge 2$ satisfy $e_v = 0$ on every vertex and remain "Good" at node level, even though `is_scaled_affine` returns `True`. In that regime, `coulomb_hs` issues an `MqtoolsWarning` because gauge-nontrivial $\Delta = 0$ block monopoles prevent convergence of the monopole sum.
 
 ```python
 import mqtools as mq
@@ -357,7 +357,7 @@ True False
 mqtools.dim_cb(quiver: Quiver) -> int
 ```
 
-For any magnetic quiver $Q$, `dim_cb` computes $\dim_{\mathbb{H}}\mathcal{M}_C(Q) = \sum_{v \in V_{\text{gauge}}} \mathrm{rk}(\mathfrak{g}_v) - n_{\text{decouple}}$, where $n_{\text{decouple}}$ subtracts one unit per unframed all-unitary component admitting a cycle-consistent overall $\mathrm{U}(1)$ quotient.
+For any magnetic quiver $Q$, `dim_cb` computes $\dim_{\mathbb{H}}\mathcal{M}_C(Q) = \sum_{v \in V_{\text{gauge}}} \mathrm{rk}(\mathfrak{g}_v) - n_{\text{decouple}}$, where $n_{\text{decouple}} = \dim K$ counts the independent generators of the continuous central $\mathrm{U}(1)^k$ matter kernel on unitary gauge vertices.
 
 ```python
 import mqtools as mq
@@ -593,7 +593,7 @@ mqtools.get_wl_hash(
 ) -> str
 ```
 
-`get_wl_hash` computes a relabeling-invariant 32-character hexadecimal Weisfeiler--Lehman digest of `quiver` from its Lie algebras, global forms, ranks, flavor or rebalancing markers, decoupled singlet count, and directed edge or hyperedge charges.
+`get_wl_hash` computes a relabeling-invariant 32-character hexadecimal Weisfeiler--Lehman digest of `quiver` from its Lie algebras, global forms, ranks, flavor or rebalancing markers, decoupled singlet count, and directed edge or conjugate-normalized hyperedge charges.
 
 ```python
 import mqtools as mq

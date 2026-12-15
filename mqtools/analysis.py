@@ -316,6 +316,77 @@ def _canonicalize_two_node_channels(
     return tuple(items)
 
 
+_SELF_CONJ_HYPEREDGE_ALGEBRAS = (
+    "SO",
+    "O",
+    "USp",
+    "G2",
+    "F4",
+    "E7",
+    "E8",
+)
+
+
+def _canonicalize_hyperedge_conjugate_legs(
+    graph: nx.Graph,
+    he: dict[str, Any],
+) -> list[dict[int, tuple[tuple[int, str], ...]]]:
+    """Build canonical conjugate leg-charge dictionaries for a hyperedge.
+
+    Folds `"antifundamental"` legs into negated `"fundamental"` charges,
+    normalizes self-conjugate algebras and `"adjoint"` legs to non-negative
+    charges, and emits either one dictionary (when overall charge negation
+    leaves all incident leg multisets unchanged) or a deterministically sorted
+    pair `[legs_a, legs_b]` representing `(q_1, ..., q_p)` and
+    `(-q_1, ..., -q_p)`.
+
+    Args:
+        graph (nx.Graph): Host quiver graph or subgraph.
+        he (dict[str, Any]): Hyperedge metadata dictionary.
+
+    Returns:
+        list[dict[int, tuple[tuple[int, str], ...]]]: One or two canonical
+        `{node_id: sorted_leg_tuples}` dictionaries.
+    """
+    from .core import _canonicalize_hyperedge_rep
+
+    he_nodes = he.get("nodes", ())
+    he_charges = he.get("charges", (1,) * len(he_nodes))
+    he_reps = he.get("reps", ("fundamental",) * len(he_nodes))
+    raw_plus: dict[int, list[tuple[int, str]]] = {}
+    raw_minus: dict[int, list[tuple[int, str]]] = {}
+    for a, u_a in enumerate(he_nodes):
+        nu = graph.nodes[u_a].get("data")
+        alg_u = getattr(nu, "algebra", "U") if nu is not None else "U"
+        r_norm = _canonicalize_hyperedge_rep(he_reps[a])
+        q_val = int(he_charges[a])
+        if r_norm == "antifundamental":
+            q_val = -q_val
+            r_norm = "fundamental"
+        is_su2 = alg_u == "SU" and int(getattr(nu, "N", 0) or 0) == 2
+        if (
+            r_norm == "adjoint"
+            or alg_u in _SELF_CONJ_HYPEREDGE_ALGEBRAS
+            or is_su2
+        ):
+            q_plus = abs(q_val)
+            q_minus = q_plus
+        else:
+            q_plus = q_val
+            q_minus = -q_val
+        raw_plus.setdefault(u_a, []).append((q_plus, r_norm))
+        raw_minus.setdefault(u_a, []).append((q_minus, r_norm))
+
+    legs_plus = {u_a: tuple(sorted(v)) for u_a, v in raw_plus.items()}
+    legs_minus = {u_a: tuple(sorted(v)) for u_a, v in raw_minus.items()}
+    if legs_plus == legs_minus:
+        return [legs_plus]
+    return sorted(
+        [legs_plus, legs_minus],
+        key=lambda d: tuple(sorted(d.items())),
+    )
+
+
 def _to_directed_charge_graph(graph: nx.Graph) -> nx.DiGraph:
     """Convert an undirected quiver graph into a charge-oriented `DiGraph`.
 
@@ -353,27 +424,48 @@ def _to_directed_charge_graph(graph: nx.Graph) -> nx.DiGraph:
                 dg.add_edge(u, v, weight=uv_ch)
                 dg.add_edge(v, u, weight=vu_ch)
 
-    for he_idx, he in enumerate(graph.graph.get("hyperedges", [])):
-        if int(he.get("multiplicity", 1)) <= 0:
+    agg_hes_dg: list[
+        tuple[list[dict[int, tuple[tuple[int, str], ...]]], str, int]
+    ] = []
+    agg_idx_dg: dict[tuple[Any, ...], int] = {}
+    for he in graph.graph.get("hyperedges", []):
+        mult_he = int(he.get("multiplicity", 1))
+        if mult_he <= 0:
             continue
         he_nodes = he.get("nodes", ())
         if not all(u in graph for u in he_nodes):
             continue
-        he_hub = ("__hyperedge__", he_idx)
-        dg.add_node(
-            he_hub,
-            data=None,
-            hyperedge_spec=(int(he["multiplicity"]), str(he["matter"])),
+        conj_branches = _canonicalize_hyperedge_conjugate_legs(graph, he)
+        matter_he = str(he.get("matter", "full"))
+        he_key = (
+            tuple(tuple(sorted(b.items())) for b in conj_branches),
+            matter_he,
         )
-        legs_by_node: dict[int, list[tuple[int, str]]] = {}
-        for a, u_a in enumerate(he_nodes):
-            legs_by_node.setdefault(u_a, []).append(
-                (int(he["charges"][a]), str(he["reps"][a]))
-            )
-        for u_a, legs in legs_by_node.items():
-            leg_w = ("__he_legs__", tuple(sorted(legs)))
-            dg.add_edge(u_a, he_hub, weight=leg_w)
-            dg.add_edge(he_hub, u_a, weight=leg_w)
+        if he_key in agg_idx_dg:
+            pos_he = agg_idx_dg[he_key]
+            prev_b, prev_m, prev_mult = agg_hes_dg[pos_he]
+            agg_hes_dg[pos_he] = (prev_b, prev_m, prev_mult + mult_he)
+        else:
+            agg_idx_dg[he_key] = len(agg_hes_dg)
+            agg_hes_dg.append((conj_branches, matter_he, mult_he))
+
+    for he_idx, (conj_branches, matter_he, mult_he) in enumerate(agg_hes_dg):
+        he_spec = (mult_he, matter_he)
+        hub_ids: list[tuple[Any, ...]] = [
+            ("__hyperedge__", he_idx)
+            if len(conj_branches) == 1
+            else ("__hyperedge__", he_idx, b_idx)
+            for b_idx in range(len(conj_branches))
+        ]
+        for hub_id, legs_map in zip(hub_ids, conj_branches, strict=True):
+            dg.add_node(hub_id, data=None, hyperedge_spec=he_spec)
+            for u_a, legs_tup in legs_map.items():
+                leg_w = ("__he_legs__", legs_tup)
+                dg.add_edge(u_a, hub_id, weight=leg_w)
+                dg.add_edge(hub_id, u_a, weight=leg_w)
+        if len(hub_ids) == 2:
+            dg.add_edge(hub_ids[0], hub_ids[1], weight="__he_conj__")
+            dg.add_edge(hub_ids[1], hub_ids[0], weight="__he_conj__")
     return dg
 
 
@@ -455,26 +547,46 @@ def get_wl_hash(
                     g_hash.add_edge(u_lo, sub_node, weight=f"q_{abs(q_u)}")
                     g_hash.add_edge(v_hi, sub_node, weight=f"q_{abs(q_v)}")
 
-    for he_idx, he in enumerate(quiver.graph.graph.get("hyperedges", [])):
-        if int(he.get("multiplicity", 1)) <= 0:
+    agg_hes_wl: list[
+        tuple[list[dict[int, tuple[tuple[int, str], ...]]], str, int]
+    ] = []
+    agg_idx_wl: dict[tuple[Any, ...], int] = {}
+    for he in quiver.graph.graph.get("hyperedges", []):
+        mult_he = int(he.get("multiplicity", 1))
+        if mult_he <= 0:
             continue
         he_nodes = he.get("nodes", ())
         if not all(u in quiver.graph for u in he_nodes):
             continue
-        he_hub = ("__hyperedge__", he_idx)
-        g_hash.add_node(
-            he_hub,
-            label=f"__he_{he['multiplicity']}_{he['matter']}__",
+        conj_branches = _canonicalize_hyperedge_conjugate_legs(quiver.graph, he)
+        he_matter = str(he.get("matter", "full"))
+        he_key = (
+            tuple(tuple(sorted(b.items())) for b in conj_branches),
+            he_matter,
         )
-        legs_by_node: dict[int, list[tuple[int, str]]] = {}
-        for a, u_a in enumerate(he_nodes):
-            legs_by_node.setdefault(u_a, []).append(
-                (int(he["charges"][a]), str(he["reps"][a]))
-            )
-        for u_a, legs in legs_by_node.items():
-            legs_tuple = tuple(sorted(legs))
-            w_he = "he_" + "|".join(f"{q}_{r}" for q, r in legs_tuple)
-            g_hash.add_edge(u_a, he_hub, weight=w_he)
+        if he_key in agg_idx_wl:
+            pos_he = agg_idx_wl[he_key]
+            prev_b, prev_m, prev_mult = agg_hes_wl[pos_he]
+            agg_hes_wl[pos_he] = (prev_b, prev_m, prev_mult + mult_he)
+        else:
+            agg_idx_wl[he_key] = len(agg_hes_wl)
+            agg_hes_wl.append((conj_branches, he_matter, mult_he))
+
+    for he_idx, (conj_branches, he_matter, mult_he) in enumerate(agg_hes_wl):
+        he_lbl = f"__he_{mult_he}_{he_matter}__"
+        hub_ids_w: list[tuple[Any, ...]] = [
+            ("__hyperedge__", he_idx)
+            if len(conj_branches) == 1
+            else ("__hyperedge__", he_idx, b_idx)
+            for b_idx in range(len(conj_branches))
+        ]
+        for hub_id, legs_map in zip(hub_ids_w, conj_branches, strict=True):
+            g_hash.add_node(hub_id, label=he_lbl)
+            for u_a, legs_tup in legs_map.items():
+                w_he = "he_" + "|".join(f"{q}_{r}" for q, r in legs_tup)
+                g_hash.add_edge(u_a, hub_id, weight=w_he)
+        if len(hub_ids_w) == 2:
+            g_hash.add_edge(hub_ids_w[0], hub_ids_w[1], weight="__he_conj__")
 
     fh_count = int(getattr(quiver, "free_hypers", 0))
     if include_free_hypers and fh_count > 0:

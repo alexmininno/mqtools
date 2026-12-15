@@ -25,10 +25,10 @@ class mqtools.Quiver(
 `Quiver` represents an interacting or free-singlet-dressed $3\text{d}\ \mathcal{N}=4$ magnetic quiver and inherits its multigraph storage from [`CoreQuiver`](core.md#mqtools.CoreQuiver). Upon initialization, string or dictionary vertex specifications are parsed into `QuiverNode` instances inside an underlying `networkx.Graph`. At the same time, the constructor computes local Gaiotto--Witten excesses and decomposes the quiver into connected clusters. For a simply-laced unitary gauge vertex $v \in V_{\text{gauge}}$ of rank $N_v$ without self-loops or multi-node hyperedges, the excess and quaternionic moduli-space dimensions read
 
 $$
-e_v = \sum_{u \sim v} w_{uv} N_u - 2 N_v \, , \qquad \dim_{\mathbb{H}}\mathcal{M}_C(Q) = \sum_{v \in V_{\text{gauge}}} \mathrm{rk}(\mathfrak{g}_v) - \delta_{\text{decouple}} \, , \qquad \dim_{\mathbb{H}}\mathcal{M}_H(Q) = n_H - n_V + \delta_{\text{decouple}} + h_{\text{free}} \, ,
+e_v = \sum_{u \sim v} w_{uv} N_u - 2 N_v \, , \qquad \dim_{\mathbb{H}}\mathcal{M}_C(Q) = \sum_{v \in V_{\text{gauge}}} \mathrm{rk}(\mathfrak{g}_v) - n_{\text{decouple}} \, , \qquad \dim_{\mathbb{H}}\mathcal{M}_H(Q) = n_H - n_V + n_{\text{decouple}} + h_{\text{free}} \, ,
 $$
 
-where $w_{uv}$ denotes the bifundamental edge multiplicity and $\delta_{\text{decouple}} \in \{0, 1\}$ subtracts an overall decoupled $\mathrm{U}(1)$ factor on unframed all-unitary components. Here, $h_{\text{free}} \ge 0$ counts accompanying gauge-singlet free hypermultiplets.
+where $w_{uv}$ denotes the bifundamental edge multiplicity and $n_{\text{decouple}} \in \mathbb{Z}_{\ge 0}$ is the dimension $k$ of the continuous central $\mathrm{U}(1)^k$ matter kernel on unitary gauge factors. Here, $h_{\text{free}} \ge 0$ counts accompanying gauge-singlet free hypermultiplets.
 
 ##### Parameters
 

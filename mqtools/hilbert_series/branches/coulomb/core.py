@@ -32,6 +32,7 @@ from .evaluation import (
 from .numba_compute import _configure_numba_threads, _validate_max_mem_gb
 from .utils import (
     _resolve_half_integer_coset,
+    _resolve_half_integer_cosets,
     _select_decoupling_nodes_per_component,
     _validate_exceptional_ad_dirac_quantization,
 )
@@ -89,6 +90,38 @@ def _combine_flux_series(
             return sp.expand(hs_int + w * hs_half)
         else:
             return sp.expand(hs_int + hs_half)
+
+
+def _sum_coset_sectors(
+    sectors: Sequence[list[Any] | sp.Expr],
+    as_list: bool,
+    order_2x: int,
+) -> list[Any] | sp.Expr:
+    """Sum multiple non-empty half-integer coset sector Hilbert series.
+
+    Args:
+        sectors (Sequence[list[Any] | sp.Expr]): Evaluated coset sector series.
+        as_list (bool): Whether inputs and outputs are coefficient lists.
+        order_2x (int): Truncation length `2 * order` for zero padding.
+
+    Returns:
+        list[Any] | sp.Expr: Sum across all supplied coset sectors.
+    """
+    if not sectors:
+        return [0] * (order_2x + 1) if as_list else sp.Integer(0)
+    if len(sectors) == 1:
+        return sectors[0]
+    if as_list and all(isinstance(s, list) for s in sectors):
+        max_len = max((len(s) for s in sectors), default=order_2x + 1)
+        padded = [list(s) + [0] * (max_len - len(s)) for s in sectors]
+        out: list[Any] = []
+        for vals in zip(*padded, strict=False):
+            if all(isinstance(v, (int, np.integer)) for v in vals):
+                out.append(sum(int(v) for v in vals))
+            else:
+                out.append(sp.expand(sp.Add(*(sp.sympify(v) for v in vals))))
+        return out
+    return sp.expand(sp.Add(*(sp.sympify(s) for s in sectors)))
 
 
 def _warn_if_unexpected_c0(
@@ -1067,12 +1100,13 @@ def _hilbert_series_coulomb_branch_impl(
             elif alg == "U":
                 has_unitary = True
 
-    shift_mask = _resolve_half_integer_coset(
+    cosets = _resolve_half_integer_cosets(
         quiver,
         half_integer,
         cc_nodes=all_cc_union if half_integer is None else None,
     )
-    use_half_integer = len(shift_mask) > 0
+    shift_mask = cosets[0] if cosets else set()
+    use_half_integer = len(cosets) > 0
 
     if not norm_constraints and not has_dg:
         conn_g = quiver.graph.copy()
@@ -1506,7 +1540,7 @@ def _hilbert_series_coulomb_branch_impl(
             fref_s: dict[int, int] | None,
             _w_f: bool,
         ) -> list[Any] | sp.Expr:
-            """Evaluate half-integer coset for a single discrete element.
+            """Evaluate half-integer cosets for a single discrete element.
 
             Args:
                 cc_s (set[int] | None): Active charge-conjugation node set.
@@ -1514,20 +1548,27 @@ def _hilbert_series_coulomb_branch_impl(
                 _w_f (bool): Unused warning flag.
 
             Returns:
-                list[Any] | sp.Expr: Shifted-coset sector series.
+                list[Any] | sp.Expr: Summed shifted-coset sector series.
             """
-            el_shift = (
-                shift_mask
+            el_cosets = (
+                cosets
                 if not cc_s
-                else _resolve_half_integer_coset(
+                else _resolve_half_integer_cosets(
                     quiver,
                     True if half_integer in (None, True) else half_integer,
                     cc_nodes=cc_s,
                 )
             )
-            if not el_shift:
+            if not el_cosets:
                 return [0] * (order_2x_hi + 1) if as_list else sp.Integer(0)
-            return _run_single_sector(frozenset(el_shift), cc_s, fref_s, False)
+            return _sum_coset_sectors(
+                [
+                    _run_single_sector(frozenset(s_c), cc_s, fref_s, False)
+                    for s_c in el_cosets
+                ],
+                as_list=as_list,
+                order_2x=order_2x_hi,
+            )
 
         hs_int = _average_over_dg_elements(
             lambda cc_s, f_s, w_f: _run_single_sector(
@@ -1824,12 +1865,12 @@ def _hilbert_series_coulomb_branch_wreathed_impl(
             elif alg == "U":
                 has_unitary = True
 
-    shift_mask = _resolve_half_integer_coset(
+    cosets = _resolve_half_integer_cosets(
         quiver,
         half_integer,
         cc_nodes=all_cc_union if half_integer is None else None,
     )
-    use_half_integer = len(shift_mask) > 0
+    use_half_integer = len(cosets) > 0
 
     if has_ortho and has_unitary and bool(eff_refined):
         _emit_user_warning(
@@ -1919,7 +1960,7 @@ def _hilbert_series_coulomb_branch_wreathed_impl(
             fref_s: dict[int, int] | None,
             _w_f: bool,
         ) -> list[Any] | sp.Expr:
-            """Evaluate wreathed half-integer coset for one discrete element.
+            """Evaluate wreathed half-integer cosets for one discrete element.
 
             Args:
                 cc_s (set[int] | None): Active charge-conjugation node set.
@@ -1927,21 +1968,26 @@ def _hilbert_series_coulomb_branch_wreathed_impl(
                 _w_f (bool): Unused warning flag.
 
             Returns:
-                list[Any] | sp.Expr: Wreathed shifted-coset sector series.
+                list[Any] | sp.Expr: Summed wreathed shifted-coset series.
             """
-            el_shift = (
-                shift_mask
+            el_cosets = (
+                cosets
                 if not cc_s
-                else _resolve_half_integer_coset(
+                else _resolve_half_integer_cosets(
                     quiver,
                     True if half_integer in (None, True) else half_integer,
                     cc_nodes=cc_s,
                 )
             )
-            if not el_shift:
+            if not el_cosets:
                 return [0] * (order_2x_w + 1) if as_list else sp.Integer(0)
-            return _run_wreathed_sector(
-                frozenset(el_shift), cc_s, fref_s, False
+            return _sum_coset_sectors(
+                [
+                    _run_wreathed_sector(frozenset(s_c), cc_s, fref_s, False)
+                    for s_c in el_cosets
+                ],
+                as_list=as_list,
+                order_2x=order_2x_w,
             )
 
         hs_int = _average_over_dg_elements(

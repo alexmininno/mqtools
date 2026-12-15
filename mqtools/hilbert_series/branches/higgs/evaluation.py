@@ -2449,17 +2449,19 @@ def _evaluate_hs_higgs(
         )
         constrained_node_support = {u for w in norm_constraints for u in w}
 
-        # U(1) decoupling early (one decoupled U(1) per unframed consistent
-        # all-U(N) gauge component, or explicit fixed-charge decoupling node)
+        # U(1) decoupling early across the rational abelian matter kernel
+        from fractions import Fraction
+
         from mqtools.hilbert_series.branches.coulomb.utils import (
-            _select_auto_decoupling_node_for_component,
+            _get_abelian_matter_kernel,
+            _select_decoupling_nodes_per_component,
         )
-        from mqtools.physics import _count_decoupled_u1
 
         is_fixed_charge = ungauge_mode == "fixed-charge"
         x_decouple_subs: dict[sp.Symbol, sp.Expr] = {}
         decouple_node_indices: set[int] = set()
-        n_dec_u1, dec_comps = _count_decoupled_u1(quiver)
+        basis_vectors, pivot_nodes = _get_abelian_matter_kernel(quiver)
+        n_dec_u1 = len(basis_vectors)
 
         def _apply_node_decoupling(chosen_idx: int) -> None:
             """Eliminate one `U(1)` gauge variable on node `chosen_idx`.
@@ -2473,89 +2475,157 @@ def _evaluate_hs_higgs(
                 x_decouple_subs[u1_dec] = sp.Integer(1)
                 gauge_vars.remove(u1_dec)
 
-        if decoupling_node is not False:
-            explicit_dn = (
-                decoupling_node
-                if (
-                    isinstance(decoupling_node, int)
-                    and not isinstance(decoupling_node, bool)
-                    and decoupling_node in node_to_vars
-                    and not quiver.graph.nodes[decoupling_node][
-                        "data"
-                    ].is_flavor
-                    and quiver.graph.nodes[decoupling_node]["data"].algebra
-                    == "U"
+        def _rank_of_cols(
+            vecs: list[dict[int, int]], cols: list[int]
+        ) -> int:
+            """Compute rational column rank of `cols` on kernel rows `vecs`.
+
+            Args:
+                vecs (list[dict[int, int]]): Integer kernel basis rows.
+                cols (list[int]): Candidate unitary gauge node column indices.
+
+            Returns:
+                int: Rank of the restricted submatrix over `Q`.
+            """
+            if not vecs or not cols:
+                return 0
+            mat = [
+                [Fraction(int(v.get(c_u, 0)), 1) for c_u in cols]
+                for v in vecs
+            ]
+            n_r = len(mat)
+            n_c = len(cols)
+            r_i = 0
+            for c_i in range(n_c):
+                piv = next(
+                    (i for i in range(r_i, n_r) if mat[i][c_i] != 0), None
                 )
-                else None
-            )
-            if is_fixed_charge and explicit_dn is not None:
-                _apply_node_decoupling(explicit_dn)
-                for comp in dec_comps:
-                    comp_set = set(comp)
-                    if explicit_dn in comp_set or (
-                        comp_set & constrained_node_support
+                if piv is None:
+                    continue
+                mat[r_i], mat[piv] = mat[piv], mat[r_i]
+                pv = mat[r_i][c_i]
+                mat[r_i] = [val / pv for val in mat[r_i]]
+                for i in range(n_r):
+                    if i != r_i and mat[i][c_i] != 0:
+                        fac = mat[i][c_i]
+                        mat[i] = [
+                            mat[i][j] - fac * mat[r_i][j] for j in range(n_c)
+                        ]
+                r_i += 1
+            return r_i
+
+        if decoupling_node is not False:
+            if isinstance(decoupling_node, (list, tuple, set, frozenset)):
+                for raw_u in decoupling_node:
+                    u_int = int(raw_u)
+                    if (
+                        u_int in node_to_vars
+                        and not quiver.graph.nodes[u_int]["data"].is_flavor
+                        and quiver.graph.nodes[u_int]["data"].algebra == "U"
                     ):
-                        continue
-                    auto_idx = _select_auto_decoupling_node_for_component(
-                        quiver, comp
+                        _apply_node_decoupling(u_int)
+            else:
+                explicit_dn = (
+                    int(decoupling_node)
+                    if (
+                        isinstance(decoupling_node, int)
+                        and not isinstance(decoupling_node, bool)
+                        and int(decoupling_node) in node_to_vars
+                        and not quiver.graph.nodes[int(decoupling_node)][
+                            "data"
+                        ].is_flavor
+                        and quiver.graph.nodes[int(decoupling_node)][
+                            "data"
+                        ].algebra
+                        == "U"
                     )
-                    if (
-                        isinstance(auto_idx, int)
-                        and not isinstance(auto_idx, bool)
-                        and auto_idx in node_to_vars
-                        and quiver.graph.nodes[auto_idx]["data"].algebra == "U"
-                    ):
-                        _apply_node_decoupling(auto_idx)
-            elif is_fixed_charge and decoupling_node is True and n_dec_u1 == 0:
-                for idx in gauge_node_indices:
-                    if (
-                        idx in node_to_vars
-                        and quiver.graph.nodes[idx]["data"].algebra == "U"
-                        and idx not in constrained_node_support
-                    ):
-                        _apply_node_decoupling(idx)
-                        break
-                else:
+                    else None
+                )
+                active_vecs = [
+                    vec
+                    for vec in basis_vectors
+                    if not (
+                        decoupling_node is None
+                        and (
+                            {u_k for u_k, v_k in vec.items() if v_k != 0}
+                            & constrained_node_support
+                        )
+                    )
+                ]
+                if is_fixed_charge and explicit_dn is not None:
+                    _apply_node_decoupling(explicit_dn)
+                    chosen_cols = [explicit_dn]
+                    cur_rk = _rank_of_cols(active_vecs, chosen_cols)
+                    cand_pool = (
+                        _select_decoupling_nodes_per_component(quiver)
+                        + list(pivot_nodes)
+                        + list(gauge_node_indices)
+                    )
+                    for c_u in cand_pool:
+                        if cur_rk >= len(active_vecs):
+                            break
+                        if (
+                            c_u in chosen_cols
+                            or c_u not in node_to_vars
+                            or quiver.graph.nodes[c_u]["data"].algebra != "U"
+                        ):
+                            continue
+                        nxt_rk = _rank_of_cols(
+                            active_vecs, chosen_cols + [c_u]
+                        )
+                        if nxt_rk > cur_rk:
+                            chosen_cols.append(c_u)
+                            cur_rk = nxt_rk
+                            _apply_node_decoupling(c_u)
+                elif (
+                    is_fixed_charge
+                    and decoupling_node is True
+                    and n_dec_u1 == 0
+                ):
                     for idx in gauge_node_indices:
                         if (
                             idx in node_to_vars
                             and quiver.graph.nodes[idx]["data"].algebra == "U"
+                            and idx not in constrained_node_support
                         ):
                             _apply_node_decoupling(idx)
                             break
-            elif n_dec_u1 > 0:
-                for comp in dec_comps:
-                    comp_set = set(comp)
-                    if decoupling_node is None and (
-                        comp_set & constrained_node_support
-                    ):
-                        continue
-                    chosen_idx: int | None = None
-                    if explicit_dn is not None and explicit_dn in comp_set:
-                        chosen_idx = explicit_dn
-                    if chosen_idx is None:
-                        auto_idx = _select_auto_decoupling_node_for_component(
-                            quiver, comp
-                        )
-                        if (
-                            isinstance(auto_idx, int)
-                            and not isinstance(auto_idx, bool)
-                            and auto_idx in node_to_vars
-                            and quiver.graph.nodes[auto_idx]["data"].algebra
-                            == "U"
-                        ):
-                            chosen_idx = auto_idx
-                    if chosen_idx is None:
+                    else:
                         for idx in gauge_node_indices:
                             if (
-                                idx in comp_set
+                                idx in node_to_vars
                                 and quiver.graph.nodes[idx]["data"].algebra
                                 == "U"
                             ):
-                                chosen_idx = idx
+                                _apply_node_decoupling(idx)
                                 break
-                    if chosen_idx is not None:
-                        _apply_node_decoupling(chosen_idx)
+                elif active_vecs:
+                    chosen_cols = []
+                    cur_rk = 0
+                    cand_pool = []
+                    if explicit_dn is not None:
+                        cand_pool.append(explicit_dn)
+                    cand_pool.extend(
+                        _select_decoupling_nodes_per_component(quiver)
+                    )
+                    cand_pool.extend(pivot_nodes)
+                    cand_pool.extend(gauge_node_indices)
+                    for c_u in cand_pool:
+                        if cur_rk >= len(active_vecs):
+                            break
+                        if (
+                            c_u in chosen_cols
+                            or c_u not in node_to_vars
+                            or quiver.graph.nodes[c_u]["data"].algebra != "U"
+                        ):
+                            continue
+                        nxt_rk = _rank_of_cols(
+                            active_vecs, chosen_cols + [c_u]
+                        )
+                        if nxt_rk > cur_rk:
+                            chosen_cols.append(c_u)
+                            cur_rk = nxt_rk
+                            _apply_node_decoupling(c_u)
 
         constraint_subs: dict[sp.Symbol, sp.Expr] = {}
         constrained_u1_nodes: set[int] = set()
@@ -4038,13 +4108,22 @@ def _evaluate_hs_higgs_twisted_element(
     )
     constrained_node_support = {u for w in norm_constraints for u in w}
 
-    # Overall U(1) decoupling per perm_map-orbit of decoupled U(N) components
-    from mqtools.physics import _count_decoupled_u1
+    # Overall U(1) decoupling across perm_map-orbits of the abelian kernel
+    from mqtools.hilbert_series.branches.coulomb.utils import (
+        _compute_twisted_abelian_kernel_action,
+        _get_abelian_matter_kernel,
+    )
 
     is_fixed_charge = ungauge_mode == "fixed-charge"
     x_decouple_subs: dict[sp.Symbol, sp.Expr] = {}
     decouple_cycle_mult: dict[tuple[int, ...], int] = {}
-    n_dec_u1, dec_comps = _count_decoupled_u1(quiver)
+    kernel_fterm_inv_poly: list[int] | None = None
+    basis_w_sec, _ = _get_abelian_matter_kernel(quiver)
+    dec_comps = [
+        sorted(u_k for u_k, v_k in vec.items() if v_k != 0)
+        for vec in basis_w_sec
+    ]
+    n_dec_u1 = len(dec_comps)
 
     def _apply_cycle_decoupling(
         dec_cyc: tuple[int, ...], mult_orb: int
@@ -4091,54 +4170,95 @@ def _evaluate_hs_higgs_twisted_element(
         ):
             _apply_cycle_decoupling(node_to_cycle[explicit_dn], 1)
         elif n_dec_u1 > 0:
-            node_to_dec_comp: dict[int, int] = {}
-            for c_idx, comp in enumerate(dec_comps):
-                for u_c in comp:
-                    node_to_dec_comp[u_c] = c_idx
-            visited_comp_ids: set[int] = set()
-            for c_idx in range(len(dec_comps)):
-                if c_idx in visited_comp_ids:
-                    continue
-                orb_comp_ids: list[int] = []
-                curr_cid: int | None = c_idx
-                while curr_cid is not None and curr_cid not in visited_comp_ids:
-                    visited_comp_ids.add(curr_cid)
-                    orb_comp_ids.append(curr_cid)
-                    rep_u = dec_comps[curr_cid][0]
-                    curr_cid = node_to_dec_comp.get(perm_map.get(rep_u, rep_u))
-                orb_nodes = {
-                    u_c for cid in orb_comp_ids for u_c in dec_comps[cid]
-                }
-                if decoupling_node is None and (
-                    orb_nodes & constrained_node_support
-                ):
-                    continue
-                m_orb = len(orb_comp_ids)
-
-                chosen_cyc: tuple[int, ...] | None = None
-                if explicit_dn is not None and explicit_dn in orb_nodes:
-                    cand_cyc = node_to_cycle[explicit_dn]
-                    if cand_cyc in cycle_to_vars:
-                        chosen_cyc = cand_cyc
-
-                sorted_cycles = sorted(
-                    gauge_cycles, key=lambda c: (len(c), c[0])
+            has_dec_overlap = n_dec_u1 > 1 and any(
+                bool(set(dec_comps[i_a]) & set(dec_comps[i_b]))
+                for i_a in range(n_dec_u1)
+                for i_b in range(i_a + 1, n_dec_u1)
+            )
+            all_k0_nodes = {u_c for comp in dec_comps for u_c in comp}
+            if has_dec_overlap and not (
+                decoupling_node is None
+                and (all_k0_nodes & constrained_node_support)
+            ):
+                inv_piv_idxs, det_q_h = _compute_twisted_abelian_kernel_action(
+                    quiver,
+                    basis_w_sec,
+                    perm_map,
+                    cc_u_nodes,
+                    gauge_cycles,
+                    forbid_cc_cycles=False,
                 )
-                cand_list = (
-                    [chosen_cyc] + [c for c in sorted_cycles if c != chosen_cyc]
-                    if chosen_cyc is not None
-                    else sorted_cycles
-                )
-                decouple_cyc_orb: tuple[int, ...] | None = None
-                for cyc in cand_list:
-                    if (
-                        cyc[0] in orb_nodes
-                        and quiver.graph.nodes[cyc[0]]["data"].algebra == "U"
+                for c_idx_h in inv_piv_idxs:
+                    dec_cyc_h = gauge_cycles[c_idx_h]
+                    _na_d, u1_d = cycle_to_vars[dec_cyc_h]
+                    if isinstance(u1_d, sp.Symbol) and u1_d in gauge_vars:
+                        x_decouple_subs[u1_d] = sp.Integer(1)
+                        gauge_vars.remove(u1_d)
+                q_deg_h = len(det_q_h) - 1
+                inv_k0 = [0] * (order + 1)
+                inv_k0[0] = 1
+                for n_i in range(1, order + 1):
+                    acc_k0 = 0
+                    for d_i in range(1, min(q_deg_h, n_i) + 1):
+                        acc_k0 -= det_q_h[d_i] * inv_k0[n_i - d_i]
+                    inv_k0[n_i] = acc_k0
+                kernel_fterm_inv_poly = inv_k0
+            else:
+                node_to_dec_comp: dict[int, int] = {}
+                for c_idx, comp in enumerate(dec_comps):
+                    for u_c in comp:
+                        node_to_dec_comp[u_c] = c_idx
+                visited_comp_ids: set[int] = set()
+                for c_idx in range(len(dec_comps)):
+                    if c_idx in visited_comp_ids:
+                        continue
+                    orb_comp_ids: list[int] = []
+                    curr_cid: int | None = c_idx
+                    while (
+                        curr_cid is not None
+                        and curr_cid not in visited_comp_ids
                     ):
-                        decouple_cyc_orb = cyc
-                        break
-                if decouple_cyc_orb is not None:
-                    _apply_cycle_decoupling(decouple_cyc_orb, m_orb)
+                        visited_comp_ids.add(curr_cid)
+                        orb_comp_ids.append(curr_cid)
+                        rep_u = dec_comps[curr_cid][0]
+                        curr_cid = node_to_dec_comp.get(
+                            perm_map.get(rep_u, rep_u)
+                        )
+                    orb_nodes = {
+                        u_c for cid in orb_comp_ids for u_c in dec_comps[cid]
+                    }
+                    if decoupling_node is None and (
+                        orb_nodes & constrained_node_support
+                    ):
+                        continue
+                    m_orb = len(orb_comp_ids)
+
+                    chosen_cyc: tuple[int, ...] | None = None
+                    if explicit_dn is not None and explicit_dn in orb_nodes:
+                        cand_cyc = node_to_cycle[explicit_dn]
+                        if cand_cyc in cycle_to_vars:
+                            chosen_cyc = cand_cyc
+
+                    sorted_cycles = sorted(
+                        gauge_cycles, key=lambda c: (len(c), c[0])
+                    )
+                    cand_list = (
+                        [chosen_cyc]
+                        + [c for c in sorted_cycles if c != chosen_cyc]
+                        if chosen_cyc is not None
+                        else sorted_cycles
+                    )
+                    decouple_cyc_orb: tuple[int, ...] | None = None
+                    for cyc in cand_list:
+                        if (
+                            cyc[0] in orb_nodes
+                            and quiver.graph.nodes[cyc[0]]["data"].algebra
+                            == "U"
+                        ):
+                            decouple_cyc_orb = cyc
+                            break
+                    if decouple_cyc_orb is not None:
+                        _apply_cycle_decoupling(decouple_cyc_orb, m_orb)
             if (
                 is_fixed_charge
                 and explicit_dn is not None
@@ -4253,6 +4373,19 @@ def _evaluate_hs_higgs_twisted_element(
                         acc_q -= q_coeffs[d_i] * inv_c[n_i - d_i]
                     inv_c[n_i] = acc_q
                 constraint_fterm_inv_poly = inv_c
+
+    if kernel_fterm_inv_poly is not None:
+        if constraint_fterm_inv_poly is None:
+            constraint_fterm_inv_poly = kernel_fterm_inv_poly
+        else:
+            constraint_fterm_inv_poly = [
+                sum(
+                    kernel_fterm_inv_poly[a_i]
+                    * constraint_fterm_inv_poly[n_i - a_i]
+                    for a_i in range(n_i + 1)
+                )
+                for n_i in range(order + 1)
+            ]
 
     actual_vars = list(gauge_vars)
     if any_refined:
@@ -5916,12 +6049,24 @@ def _average_twisted_hs_higgs(
             cv = get_best_cut_vertex(quiver)
             eff_decouple = cv if cv in fixed_unitary else fixed_unitary[0]
     elif eff_decouple is None or eff_decouple is True:
-        from mqtools.physics import _count_decoupled_u1
+        from mqtools.hilbert_series.branches.coulomb.utils import (
+            _get_abelian_matter_kernel,
+        )
 
-        n_dec_w, _ = _count_decoupled_u1(quiver)
-        if n_dec_w > 0 and fixed_unitary:
-            cv = get_best_cut_vertex(quiver)
-            eff_decouple = cv if cv in fixed_unitary else fixed_unitary[0]
+        basis_w, _ = _get_abelian_matter_kernel(quiver)
+        if len(basis_w) == 1:
+            vec_w = basis_w[0]
+            min_w = min(
+                (abs(v_k) for v_k in vec_w.values() if v_k != 0), default=1
+            )
+            fixed_supp = [
+                u_f
+                for u_f in fixed_unitary
+                if abs(vec_w.get(u_f, 0)) == min_w and vec_w.get(u_f, 0) != 0
+            ]
+            if fixed_supp:
+                cv = get_best_cut_vertex(quiver)
+                eff_decouple = cv if cv in fixed_supp else fixed_supp[0]
 
     group_list = list(group) if group else [[]]
     group_order = len(group_list)

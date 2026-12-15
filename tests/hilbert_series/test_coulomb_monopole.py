@@ -1429,6 +1429,11 @@ def test_partial_central_quotient_subsets() -> None:
         ["U(1)", "U(2)", "SU(2)", "U(2)", "U(1)"],
         [(0, 1, 1), (1, 2, 1), (3, 2, (1, 2, 1)), (4, 1, (1, 2, 1))],
     )
+    assert cb_utils._resolve_half_integer_cosets(q_c4, True) == [
+        {3, 4},
+        {3},
+        {4},
+    ]
     assert _resolve_half_integer_coset(q_c4, True) == {3, 4}
     assert _resolve_half_integer_coset(q_c4, [3, 4]) == {3, 4}
     assert _resolve_half_integer_coset(
@@ -1437,6 +1442,12 @@ def test_partial_central_quotient_subsets() -> None:
 
     hs_int = q_c4.coulomb_hs(
         order=3, decoupling_node=False, half_integer=False
+    ).to_list()
+    hs_3 = q_c4.coulomb_hs(
+        order=3, decoupling_node=False, half_integer={3}
+    ).to_list()
+    hs_4 = q_c4.coulomb_hs(
+        order=3, decoupling_node=False, half_integer={4}
     ).to_list()
     hs_set = q_c4.coulomb_hs(
         order=3, decoupling_node=False, half_integer={3, 4}, force_dfs=False
@@ -1451,7 +1462,15 @@ def test_partial_central_quotient_subsets() -> None:
         order=3, decoupling_node=False, half_integer=True
     ).to_list()
     assert hs_int == [1, 12, 182, 1754]
-    assert hs_set == hs_dict == hs_auto == [1, 24, 362, 3514]
+    assert hs_set == hs_dict == [1, 24, 362, 3514]
+    assert hs_auto == [1, 39, 680, 6872]
+    assert hs_auto == [
+        hs_int[i]
+        + (hs_3[i] - hs_int[i])
+        + (hs_4[i] - hs_int[i])
+        + (hs_set[i] - hs_int[i])
+        for i in range(4)
+    ]
 
 
 def test_spin_quiver_node_and_parsing() -> None:
@@ -3239,8 +3258,14 @@ def test_half_integer_coset_resolution_and_hyperedge_propagation() -> None:
         [(0, 3, 1), (1, 3, 1), (2, 3, 1)],
         hyperedges=[{"nodes": (0, 1, 2), "multiplicity": 1}],
     )
+    assert cb_utils._resolve_half_integer_cosets(q_he_3g, True) == [
+        {0, 1},
+        {0, 2},
+        {1, 2},
+    ]
+    assert _resolve_half_integer_coset(q_he_3g, True) == {0, 1}
     with pytest.raises(ValueError, match="Half-integer magnetic flux coset"):
-        _resolve_half_integer_coset(q_he_3g, True)
+        _resolve_half_integer_coset(q_he_3g, [0, 1, 2])
 
     q_he_so_fl = mq.Quiver(
         ["U(2)", "U(2)", "[SO(3)]", "[U(3)]"],
@@ -3276,8 +3301,14 @@ def test_half_integer_coset_resolution_and_hyperedge_propagation() -> None:
         [(0, 1, 1), (0, 4, 1), (1, 4, 1), (2, 4, 1), (3, 4, 1)],
         hyperedges=[{"nodes": (1, 2, 3), "multiplicity": 1}],
     )
+    assert cb_utils._resolve_half_integer_cosets(q_cascade, True) == [
+        {0, 1, 2},
+        {0, 1, 3},
+        {2, 3},
+    ]
+    assert _resolve_half_integer_coset(q_cascade, True) == {0, 1, 2}
     with pytest.raises(ValueError, match="Half-integer magnetic flux coset"):
-        _resolve_half_integer_coset(q_cascade, True)
+        _resolve_half_integer_coset(q_cascade, [0, 1, 2, 3])
 
 
 def test_flux_bounds_auto_decoupling_and_routing_complexity() -> None:
@@ -3697,3 +3728,265 @@ def test_flux_primitive_node_strings_cartan_labels_and_validation() -> None:
     for bad_str in ("", "0", b""):
         with pytest.raises(TypeError):
             mq.mixing_dim_2x(bad_str, 0, u_algebra="A0")  # type: ignore[arg-type]
+
+
+def test_arxiv_2612_00127_unitary_trifundamentals_and_b2_identification() -> (
+    None
+):
+    """Verify out-of-the-box Tri222, Tri233 (B2 + 2 free), and Tri223-tail."""
+    t = sp.Symbol("t", positive=True)
+
+    # Tri222 (Eq. 4.3): K = {1}, H^2 x b_3
+    q_tri222 = mq.Quiver(
+        [2, 2, 2, "[1]", "[1]"], [(0, 3, 1), (1, 4, 1)]
+    ).add_hyperedge([0, 1, 2], charges=[1, 1, 1], matter="full")
+    hs_222 = q_tri222.coulomb_hs(order=3, double_charge=True)
+    assert hs_222.to_list() == [1, 4, 31, 104, 413, 1148, 3324]
+
+    # Tri233 (Eq. 4.5): K = U(1) on {0, 2}, (1 - t)^2 * H_f = 1 + 10 t^2 + ...
+    q_tri233 = mq.Quiver([2, 3, 3, "[1]"], [(1, 3, 1)]).add_hyperedge(
+        [0, 1, 2], charges=[1, 1, 1], matter="full"
+    )
+    hs_233 = q_tri233.coulomb_hs(order=3, double_charge=True)
+    h_int_233 = sp.expand((1 - t) ** 2 * hs_233.expr)
+    assert [int(h_int_233.coeff(t, k)) for k in range(7)] == [
+        1,
+        0,
+        10,
+        20,
+        85,
+        180,
+        569,
+    ]
+
+    # Refined Tri233 out-of-the-box and with explicit decoupling_node=2
+    hs_233_un_o2 = q_tri233.coulomb_hs(order=2, double_charge=True)
+    for dec_arg in (None, 2):
+        hs_233_ref = q_tri233.coulomb_hs(
+            order=2,
+            double_charge=True,
+            refined=True,
+            decoupling_node=dec_arg,
+        )
+        assert sp.expand(hs_233_ref.unrefine().expr - hs_233_un_o2.expr) == 0
+        c1 = sp.expand(hs_233_ref.expr).coeff(t, 1)
+        c1_terms = sp.Add.make_args(c1)
+        assert len(c1_terms) == 2
+        assert sp.simplify(c1_terms[0] * c1_terms[1]) == 1
+        alg_info = hs_233_ref.identify_algebra()
+        assert alg_info["algebra"] == "B2"
+        assert alg_info["has_free_hypers"] is True
+        assert alg_info["free_hyper_count"] == 2
+
+    # Tri223-tail (Eq. 4.7): K = U(1)^2, b_3 x b_3
+    q_tri223 = mq.Quiver(
+        [1, 2, 3, 2, 2], [(0, 1, 1), (1, 2, 1)]
+    ).add_hyperedge([2, 3, 4], charges=[1, 1, 1], matter="full")
+    hs_223 = q_tri223.coulomb_hs(order=3, double_charge=True)
+    assert hs_223.to_list() == [1, 0, 42, 0, 777, 0, 8706]
+
+    hs_223_ref = q_tri223.coulomb_hs(order=1, double_charge=True, refined=True)
+    assert len(hs_223_ref.fugacities) == 3
+    assert (
+        sp.expand(
+            hs_223_ref.unrefine().expr
+            - q_tri223.coulomb_hs(order=1, double_charge=True).expr
+        )
+        == 0
+    )
+
+
+def test_arxiv_2612_00127_orthosymplectic_z2k_cosets_and_ortho_parity() -> (
+    None
+):
+    """Verify OOC134, Quadrifundamental, K, Q_12, S_2, and O+/O- hyperedges."""
+    # OOC134 (Eq. 5.2): Z_2 coset {0, 2} with SO(3) neutral
+    q_ooc = mq.Quiver(["USp(2)", "SO(3)", "SO(4)"], []).add_hyperedge(
+        [0, 1, 2], matter="half"
+    )
+    assert q_ooc.coulomb_hs(order=3, double_charge=True).to_list() == [
+        1,
+        0,
+        3,
+        0,
+        23,
+        0,
+        81,
+    ]
+    assert q_ooc.coulomb_hs(
+        order=3, double_charge=True, half_integer=False
+    ).to_list() == [1, 0, 1, 0, 13, 0, 39]
+
+    q_ooc_spin = mq.Quiver(["USp(2)", "SO(3)", "Spin(4)"], []).add_hyperedge(
+        [0, 1, 2], matter="half"
+    )
+    assert q_ooc_spin.coulomb_hs(order=3, double_charge=True).to_list() == [
+        1,
+        0,
+        0,
+        0,
+        8,
+        0,
+        18,
+    ]
+
+    q_ooc_op4 = mq.Quiver(["USp(2)", "SO(3)", "O+(4)"], []).add_hyperedge(
+        [0, 1, 2], matter="half"
+    )
+    q_ooc_om4 = mq.Quiver(["USp(2)", "SO(3)", "O-(4)"], []).add_hyperedge(
+        [0, 1, 2], matter="half"
+    )
+    assert q_ooc_op4.coulomb_hs(order=3, double_charge=True).to_list() == [
+        1,
+        0,
+        1,
+        0,
+        7,
+        0,
+        19,
+    ]
+    assert q_ooc_om4.coulomb_hs(order=3, double_charge=True).to_list() == [
+        1,
+        0,
+        0,
+        0,
+        8,
+        0,
+        18,
+    ]
+
+    # Disconnected O+ parity consistency between 2-node edges and 3-leg
+    # hyperedges carrying a trivial 1D flavor leg ([U(1)] or [SO(1)])
+    q_q3_2e = mq.Quiver("(1)-(2)-O+(3)")
+    q_q3_he = mq.Quiver(
+        ["U(1)", "U(2)", "O+(3)", "[U(1)]"], [(0, 1, 1)]
+    ).add_hyperedge([1, 2, 3], matter="full")
+    assert (
+        q_q3_he.coulomb_hs(order=3, double_charge=True).to_list()
+        == q_q3_2e.coulomb_hs(order=3, double_charge=True).to_list()
+        == [1, 0, 8, 0, 62, 0, 280]
+    )
+
+    for gf_o4, exp_o4 in (
+        ("SO(4)", [1, 0, 0, 0, 5, 0, 6]),
+        ("O+(4)", [1, 0, 0, 0, 3, 0, 1]),
+        ("O-(4)", [1, 0, 0, 0, 2, 0, 2]),
+    ):
+        q_usp_2e = mq.Quiver(
+            ["USp(2)", gf_o4, "[SO(4)]", "[USp(6)]"],
+            [(0, 1, 1), (0, 2, 1), (1, 3, 1)],
+        )
+        q_usp_he = mq.Quiver(
+            ["USp(2)", gf_o4, "[SO(4)]", "[USp(6)]"],
+            [(0, 2, 1), (1, 3, 1)],
+        ).add_hyperedge([0, 1], matter="half")
+        assert (
+            q_usp_he.coulomb_hs(order=3, double_charge=True).to_list()
+            == q_usp_2e.coulomb_hs(order=3, double_charge=True).to_list()
+            == exp_o4
+        )
+
+    # Quadrifundamental (Eq. 5.3): Z_2^2 (4 cosets), Z_2 (2 cosets), and G_s
+    q_quad = mq.Quiver(
+        ["USp(2)", "USp(2)", "USp(2)", "SO(3)"], []
+    ).add_hyperedge([0, 1, 2, 3], matter="half")
+    assert q_quad.coulomb_hs(order=3, double_charge=True).to_list() == [
+        1,
+        0,
+        3,
+        0,
+        23,
+        0,
+        81,
+    ]
+    assert q_quad.coulomb_hs(
+        order=3, double_charge=True, half_integer=[0, 1]
+    ).to_list() == [1, 0, 1, 0, 13, 0, 39]
+    assert q_quad.coulomb_hs(
+        order=3, double_charge=True, half_integer=False
+    ).to_list() == [1, 0, 0, 0, 8, 0, 18]
+
+    # Symplectic junction K (Eq. 5.5): Z_2^2 (4 cosets) and G
+    q_k = mq.Quiver(
+        ["USp(2)", "USp(4)", "USp(4)", "SO(2)", "SO(4)", "USp(2)", "SO(2)"],
+        [(1, 3, 1), (2, 4, 1), (4, 5, 1), (5, 6, 1)],
+    ).add_hyperedge([0, 1, 2], matter="half")
+    assert q_k.coulomb_hs(order=3, double_charge=True).to_list() == [
+        1,
+        12,
+        99,
+        616,
+        3171,
+        14028,
+        54970,
+    ]
+    assert q_k.coulomb_hs(
+        order=3, double_charge=True, half_integer=False
+    ).to_list() == [1, 0, 57, 0, 1639, 0, 27758]
+
+    # Two-junction network Q_12 (Eq. 5.8): Z_2^3 (8 cosets) and G
+    q_q12 = (
+        mq.Quiver(
+            [
+                "USp(4)",
+                "USp(2)",
+                "USp(2)",
+                "SO(2)",
+                "USp(2)",
+                "USp(2)",
+                "SO(2)",
+                "SO(4)",
+                "USp(2)",
+                "SO(2)",
+            ],
+            [(2, 3, 1), (5, 6, 1), (0, 7, 1), (7, 8, 1), (8, 9, 1)],
+        )
+        .add_hyperedge([0, 1, 2], matter="half")
+        .add_hyperedge([0, 4, 5], matter="half")
+    )
+    assert q_q12.coulomb_hs(order=3, double_charge=True).to_list() == [
+        1,
+        8,
+        88,
+        536,
+        3255,
+        15456,
+        69160,
+    ]
+    assert q_q12.coulomb_hs(
+        order=3, double_charge=True, half_integer=False
+    ).to_list() == [1, 0, 32, 0, 899, 0, 17904]
+
+    # Pure unitary S_2 (Eq. 2.4): half_integer=None defaults to False
+    q_s2 = mq.Quiver("(1)-(2)@sym")
+    assert q_s2.coulomb_hs(order=3, double_charge=True).to_list() == [
+        1,
+        0,
+        11,
+        0,
+        56,
+        0,
+        192,
+    ]
+    assert q_s2.coulomb_hs(
+        order=3, double_charge=True, half_integer=True
+    ).to_list() == [1, 2, 11, 20, 56, 92, 192]
+
+    # Pure continuous kernel K_0=U(1) rejects half_integer=True; wreathed k=2 Tri223-tail
+    q_233_chk = mq.Quiver([2, 3, 3, "[1]"], [(1, 3)]).add_hyperedge([0, 1, 2])
+    with pytest.raises(ValueError, match="inadmissible"):
+        q_233_chk.coulomb_hs(order=1, half_integer=True)
+    q_223_w = mq.Quiver([1, 2, 3, 2, 2], [(0, 1), (1, 2)]).add_hyperedge(
+        [2, 3, 4]
+    )
+    assert str(q_223_w.wreathed_hs("Z2", branch="higgs", order=1)) == "1"
+    cb_223_w = q_223_w.wreathed_hs(
+        "Z2", branch="coulomb", order=1, double_charge=True
+    )
+    assert cb_223_w.to_list() == [1, 0, 21]
+    assert (
+        q_223_w.wreathed_hs(
+            "Z2", branch="coulomb", order=1, double_charge=True, refined=True
+        ).unrefine()
+        == cb_223_w
+    )

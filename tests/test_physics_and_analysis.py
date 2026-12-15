@@ -27,11 +27,13 @@ from mqtools.hilbert_series.branches.coulomb.core import (
 )
 from mqtools.physics import (
     _classify_non_alternating_os_monopole,
+    _compute_abelian_matter_kernel,
     _compute_gauge_lacing_ratios,
     _compute_node_excess,
     _count_decoupled_u1,
     _diagnose_higgs_branch,
     _find_parity_anomalous_nodes,
+    _has_collective_bad_monopole,
     _has_collective_ugly_monopole,
     _has_collective_zero_monopole,
     _has_decoupled_u1,
@@ -2153,7 +2155,8 @@ def test_diagnose_hb_decoupling_lattice_constraints_and_kernels() -> None:
             }
         ],
     )
-    val_k3, reason_k3 = _diagnose_higgs_branch(q_kern3)
+    assert _diagnose_higgs_branch(q_kern3) == (3, None)
+    val_k3, reason_k3 = _diagnose_higgs_branch(q_kern3, decoupling_node=False)
     assert val_k3 is None
     assert reason_k3 is not None
     assert "abelian gauge subgroup is uncharged" in reason_k3
@@ -2171,6 +2174,23 @@ def test_diagnose_hb_decoupling_lattice_constraints_and_kernels() -> None:
     assert val_k3_f is None
     assert reason_k3_f is not None
     assert "abelian gauge subgroup is uncharged" in reason_k3_f
+
+    q_so2_kern = Quiver(
+        ["SO(2)", "U(1)", "[2]"],
+        [(1, 2, 1)],
+        hyperedges=[
+            {
+                "nodes": (0, 1),
+                "reps": ("adjoint", "fundamental"),
+                "charges": (1, 1),
+                "mult": 1,
+            }
+        ],
+    )
+    val_sk, reason_sk = _diagnose_higgs_branch(q_so2_kern)
+    assert val_sk is None
+    assert reason_sk is not None
+    assert "carries no charged hypermultiplets" in reason_sk
 
 
 def test_collective_ugly_monopole_single_entry_and_self_loops() -> None:
@@ -2700,7 +2720,8 @@ def test_uncharged_abelian_gauge_kernel_hyperedges_and_self_loops() -> None:
     )
     assert _has_uncharged_abelian_gauge_kernel(q_he_so2_so2) is False
 
-    # Collinear edge + framed hyperedge on U(1) x U(1) leaves rank-1 kernel:
+    # Collinear edge + framed hyperedge on U(1) x U(1) leaves rank-1 kernel
+    # (auto-decoupled when allow_decoupled_u1=True, flagged when False):
     # 1) (fund, afund) with charges (1, 1) aligned with edge [1, -1].
     q_collinear_afund = Quiver(
         ["U(1)", "U(1)", "[2]"],
@@ -2714,8 +2735,19 @@ def test_uncharged_abelian_gauge_kernel_hyperedges_and_self_loops() -> None:
             }
         ],
     )
-    assert _has_uncharged_abelian_gauge_kernel(q_collinear_afund) is True
-    assert classify_quiver(q_collinear_afund) == "Bad"
+    assert (
+        _has_uncharged_abelian_gauge_kernel(
+            q_collinear_afund, allow_decoupled_u1=True
+        )
+        is False
+    )
+    assert (
+        _has_uncharged_abelian_gauge_kernel(
+            q_collinear_afund, allow_decoupled_u1=False
+        )
+        is True
+    )
+    assert classify_quiver(q_collinear_afund) == "Good"
 
     # 2) (symmetric q=2, afund q=4) gives [4, -4], aligned with edge [4, -4].
     q_collinear_sym = Quiver(
@@ -2730,7 +2762,18 @@ def test_uncharged_abelian_gauge_kernel_hyperedges_and_self_loops() -> None:
             }
         ],
     )
-    assert _has_uncharged_abelian_gauge_kernel(q_collinear_sym) is True
+    assert (
+        _has_uncharged_abelian_gauge_kernel(
+            q_collinear_sym, allow_decoupled_u1=True
+        )
+        is False
+    )
+    assert (
+        _has_uncharged_abelian_gauge_kernel(
+            q_collinear_sym, allow_decoupled_u1=False
+        )
+        is True
+    )
 
 
 def test_collective_zero_monopole_scaled_components_and_framing() -> None:
@@ -3022,3 +3065,398 @@ def test_classify_quiver_spin2_and_positive_unitary_excess() -> None:
 
     q_spin2_half = Quiver(["Spin(2)", "[SO(1)]"], [(0, 1, 1)])
     assert classify_quiver(q_spin2_half) == "Good"
+
+
+def test_abelian_matter_kernel_tri233_and_appendix_f_variants() -> None:
+    """Verify `_compute_abelian_matter_kernel` on `Tri233` and Appendix F."""
+    # Standard unframed unitary chain and disconnected U(1)^2
+    assert _compute_abelian_matter_kernel(Quiver("(1)-(2)-(3)")) == (
+        [{0: 1, 1: 1, 2: 1}],
+        [0],
+    )
+    assert _compute_abelian_matter_kernel(Quiver([1, 1])) == (
+        [{0: 1}, {1: 1}],
+        [0, 1],
+    )
+
+    # Non-simply-laced 1:2 edge upgrades pivot to unimodular |L[1]| == 1
+    q_nsl = Quiver([1, 2], [(0, 1, (1, 1, 2))])
+    assert _compute_abelian_matter_kernel(q_nsl) == ([{0: 2, 1: 1}], [1])
+
+    # Tri233 (arXiv:2612.00127 Eq. 4.5): K = U(1), dim_cb = 7, dim_hb = 0
+    tri233 = Quiver([2, 3, 3, "[1]"], [(1, 3, 1)]).add_hyperedge(
+        [0, 1, 2], charges=[1, 1, 1], matter="full"
+    )
+    basis_233, piv_233 = _compute_abelian_matter_kernel(tri233)
+    assert basis_233 == [{0: 1, 2: -1}]
+    assert piv_233 == [0]
+    assert _count_decoupled_u1(tri233) == (1, [[0, 2]])
+    assert dim_cb(tri233) == 7
+    assert dim_hb(tri233) == 0
+
+    # Helper to construct Tri223-tail with arbitrary fundamental [1] framings
+    def _tri223_variant(framed_nodes: list[int]) -> Quiver:
+        nodes: list[int | str] = [1, 2, 3, 2, 2]
+        edges: list[tuple[int, int, int]] = [(0, 1, 1), (1, 2, 1)]
+        for g_u in framed_nodes:
+            f_idx = len(nodes)
+            nodes.append("[1]")
+            edges.append((g_u, f_idx, 1))
+        return Quiver(nodes, edges).add_hyperedge(
+            [2, 3, 4], charges=[1, 1, 1], matter="full"
+        )
+
+    # Row 1: unframed Tri223-tail -> K = U(1)^2, dim_cb = 8, dim_hb = 0
+    q_r1 = _tri223_variant([])
+    b_r1, p_r1 = _compute_abelian_matter_kernel(q_r1)
+    assert len(b_r1) == 2
+    assert p_r1[0] == 0
+    assert p_r1[1] in (3, 4)
+    for j_idx, p_j in enumerate(p_r1):
+        assert abs(b_r1[j_idx][p_j]) == 1
+        for i_idx, p_i in enumerate(p_r1):
+            if i_idx != j_idx:
+                assert b_r1[j_idx].get(p_i, 0) == 0
+
+    # All 7 Appendix F variants: (framed_nodes, dim_K, exp_cb, exp_hb)
+    appendix_f_cases = [
+        ([], 2, 8, 0),
+        ([3], 1, 9, 1),
+        ([3, 4], 0, 10, 2),
+        ([1], 1, 9, 1),
+        ([0, 1], 1, 9, 2),
+        ([2], 1, 9, 2),
+        ([1, 3], 0, 10, 2),
+    ]
+    for framed, exp_k, exp_cb, exp_hb in appendix_f_cases:
+        q_v = _tri223_variant(framed)
+        b_v, p_v = _compute_abelian_matter_kernel(q_v)
+        assert len(b_v) == exp_k
+        assert len(p_v) == exp_k
+        assert dim_cb(q_v) == exp_cb
+        assert dim_hb(q_v) == exp_hb
+
+    # [1] on tail U(1) node 0 gives K = U(1), dim_cb = 9, dim_hb = 0
+    q_tail_u1 = _tri223_variant([0])
+    assert dim_cb(q_tail_u1) == 9
+    assert dim_hb(q_tail_u1) == 0
+
+    # Multi-U(1) trifundamental crossing U(1) and U(2) without false warning
+    q_u1_u1_u2 = Quiver([1, 1, 2, "[2]"], [(2, 3, 1)]).add_hyperedge(
+        [0, 1, 2], charges=[1, 1, 1], matter="full"
+    )
+    assert _has_uncharged_abelian_gauge_kernel(q_u1_u1_u2) is False
+    assert dim_cb(q_u1_u1_u2) == 3
+    assert dim_hb(q_u1_u1_u2) == 1
+
+
+def test_hyperedge_charge_sign_negation_isomorphism_and_symmetries() -> None:
+    """Verify `P4` hyperedge overall charge-sign invariance and symmetries."""
+    q_a = Quiver(
+        [2, 2, 2, "[1]", "[1]"], [(0, 3, 1), (1, 4, 1)]
+    ).add_hyperedge([0, 1, 2], charges=[1, 1, -1], matter="full")
+    q_b = Quiver(
+        [2, 2, 2, "[1]", "[1]"], [(0, 3, 1), (1, 4, 1)]
+    ).add_hyperedge([0, 1, 2], charges=[-1, -1, 1], matter="full")
+    q_afund = Quiver(
+        [2, 2, 2, "[1]", "[1]"], [(0, 3, 1), (1, 4, 1)]
+    ).add_hyperedge(
+        [0, 1, 2],
+        charges=[1, 1, 1],
+        reps=["fundamental", "fundamental", "antifundamental"],
+        matter="full",
+    )
+    q_relabeled = Quiver(
+        [2, 2, 2, "[1]", "[1]"], [(1, 3, 1), (2, 4, 1)]
+    ).add_hyperedge([0, 1, 2], charges=[1, -1, -1], matter="full")
+
+    assert q_a.is_isomorphic(q_b) is True
+    assert q_a.get_wl_hash() == q_b.get_wl_hash()
+    assert q_a.is_isomorphic(q_afund) is True
+    assert q_a.get_wl_hash() == q_afund.get_wl_hash()
+    assert q_a.is_isomorphic(q_relabeled) is True
+    assert q_a.get_wl_hash() == q_relabeled.get_wl_hash()
+
+    # Relative sign flip on one leg vs all three legs remains distinct
+    q_all_pos = Quiver(
+        [2, 2, 2, "[1]", "[1]"], [(0, 3, 1), (1, 4, 1)]
+    ).add_hyperedge([0, 1, 2], charges=[1, 1, 1], matter="full")
+    assert q_a.is_isomorphic(q_all_pos) is False
+    assert q_a.get_wl_hash() != q_all_pos.get_wl_hash()
+
+    # Repeated-vertex hyperedge overall sign negation
+    q_rep_pos = Quiver(
+        [1, 1],
+        [],
+        hyperedges=[{"nodes": (0, 0, 1), "charges": (1, 2, -3), "mult": 1}],
+    )
+    q_rep_neg = Quiver(
+        [1, 1],
+        [],
+        hyperedges=[{"nodes": (0, 0, 1), "charges": (-1, -2, 3), "mult": 1}],
+    )
+    assert q_rep_pos.is_isomorphic(q_rep_neg) is True
+    assert q_rep_pos.get_wl_hash() == q_rep_neg.get_wl_hash()
+
+    # Half-hyperedge sign invariance and automorphism group orders
+    ooc_pos = Quiver(["USp(2)", "SO(3)", "SO(4)"], []).add_hyperedge(
+        [0, 1, 2], charges=[1, 1, 1], matter="half"
+    )
+    ooc_neg = Quiver(["USp(2)", "SO(3)", "SO(4)"], []).add_hyperedge(
+        [0, 1, 2], charges=[-1, -1, -1], matter="half"
+    )
+    assert ooc_pos.is_isomorphic(ooc_neg) is True
+    assert ooc_pos.get_wl_hash() == ooc_neg.get_wl_hash()
+
+    sym_tri222 = q_all_pos.get_symmetries()
+    assert sym_tri222.order == 2
+    assert sym_tri222.name == "Z2"
+    assert len(set(sym_tri222.cycle_strings())) == 2
+
+    quad = Quiver(["USp(2)", "USp(2)", "USp(2)", "SO(3)"], []).add_hyperedge(
+        [0, 1, 2, 3], matter="half"
+    )
+    sym_quad = quad.get_symmetries()
+    assert sym_quad.order == 6
+    assert sym_quad.name == "S3"
+    assert len(set(sym_quad.cycle_strings())) == 6
+
+
+def test_collective_bad_monopoles_and_good_trifundamental_survivors() -> None:
+    """Verify `P6` collective bad-quiver detection vs good survivors."""
+    # 5 locally-good but globally-bad counterexamples from arXiv:2612.00127
+    q_su2_fork = Quiver(
+        [1, 2, 3, "SU(2)", "SU(2)"],
+        [(0, 1, 1), (1, 2, 1), (2, 3, 1), (2, 4, 1)],
+    )
+    q_fig2_chain = Quiver(["SO(4)", 3, "USp(2)"], [(0, 1, 1), (1, 2, 1)])
+    q_fig3_star = Quiver(
+        ["USp(4)", "SO(3)", "SO(3)", 2],
+        [(0, 1, 1), (0, 2, 1), (0, 3, 1)],
+    )
+    q_fig4b_tri244 = Quiver([2, 4, 4], []).add_hyperedge(
+        [0, 1, 2], charges=[1, 1, 1], matter="full"
+    )
+    q_fig6a_half = Quiver(
+        ["USp(2)", "USp(4)", "USp(4)", "SO(2)", "SO(2)"],
+        [(1, 3, 1), (2, 4, 1)],
+    ).add_hyperedge([0, 1, 2], matter="half")
+
+    # Additional Appendix C bad exclusions: unequal-rank (C1,C2,C3) + arm,
+    # bare C1^3 x SO(2), double-@sym path, and U(4)@2asym-[2]
+    q_c123_so6 = Quiver(
+        [
+            "USp(2)",
+            "USp(4)",
+            "USp(6)",
+            "SO(6)",
+            "USp(4)",
+            "SO(4)",
+            "USp(2)",
+            "SO(2)",
+        ],
+        [(2, 3, 1), (3, 4, 1), (4, 5, 1), (5, 6, 1), (6, 7, 1)],
+    ).add_hyperedge([0, 1, 2], matter="half")
+    q_c123_u3 = Quiver(
+        ["USp(2)", "USp(4)", "USp(6)", 3],
+        [(2, 3, 1)],
+    ).add_hyperedge([0, 1, 2], matter="half")
+    q_c1_3_so2 = Quiver(
+        ["USp(2)", "USp(2)", "USp(2)", "SO(2)"], []
+    ).add_hyperedge([0, 1, 2, 3], matter="half")
+    q_sym_asym_path = Quiver("(3)@sym-(2)@asym")
+    q_sym_usp_path = Quiver("(3)@sym-USp(2)")
+    q_u4_2asym = Quiver("(4)@2asym-[2]")
+
+    for q_bad in (
+        q_su2_fork,
+        q_fig2_chain,
+        q_fig3_star,
+        q_fig4b_tri244,
+        q_fig6a_half,
+        q_c123_so6,
+        q_c123_u3,
+        q_c1_3_so2,
+        q_sym_asym_path,
+        q_sym_usp_path,
+        q_u4_2asym,
+    ):
+        assert all(e >= 0 for e in compute_excess(q_bad).values())
+        assert _has_collective_bad_monopole(q_bad) is True
+        assert classify_quiver(q_bad) == "Bad"
+
+    # Overbalanced (2)@sym-(2)@sym has 2*Delta > 0 and remains Good
+    assert classify_quiver(Quiver("(2)@sym-(2)@sym")) == "Good"
+
+    # Genuinely Good survivors across all families in arXiv:2612.00127
+    good_survivors = [
+        Quiver("(1)-(2)@sym"),
+        Quiver("(1)-(2)-(3)@sym"),
+        Quiver("(1)-(2)-(3)-(4)@sym"),
+        Quiver("(1)-(2)-(3)-(4)-(5)@sym"),
+        Quiver("(1)-(2)-(3)-(4)-(5)-(6)@sym"),
+        Quiver("(1)-(2)-(3)@asym-(2)-(1)"),
+        Quiver.star(2, [[1], [1], [1]]).add_matter(0, "antisymmetric"),
+        Quiver("(1)-(2)-SO(3)"),
+        Quiver("(1)-(2)-(3)-SO(4)"),
+        Quiver("(1)-(2)-(3)-(4)-SO(5)"),
+        Quiver("(2)-SO(4)-USp(2)-SO(2)"),
+        Quiver("(3)-SO(6)-USp(4)-SO(4)-USp(2)-SO(2)"),
+        Quiver("(2)-(4)-SO(6)-USp(2)"),
+        Quiver.star(
+            "USp(4)",
+            [["SO(3)"], ["SO(3)"], ["SO(4)", "USp(2)", "SO(2)"]],
+        ),
+        Quiver.star(
+            "USp(6)",
+            [
+                ["SO(4)"],
+                ["SO(4)"],
+                ["SO(6)", "USp(4)", "SO(4)", "USp(2)", "SO(2)"],
+            ],
+        ),
+        Quiver(
+            [
+                "USp(2)",
+                "SO(6)",
+                "USp(8)",
+                "SO(5)",
+                "SO(7)",
+                "USp(4)",
+                "SO(3)",
+            ],
+            [
+                (0, 1, 1),
+                (1, 2, 1),
+                (2, 3, 1),
+                (2, 4, 1),
+                (4, 5, 1),
+                (5, 6, 1),
+            ],
+        ),
+        Quiver(
+            [
+                "USp(4)",
+                "SO(10)",
+                "USp(14)",
+                "SO(8)",
+                "SO(12)",
+                "USp(8)",
+                "SO(6)",
+                "USp(2)",
+            ],
+            [
+                (0, 1, 1),
+                (1, 2, 1),
+                (2, 3, 1),
+                (2, 4, 1),
+                (4, 5, 1),
+                (5, 6, 1),
+                (6, 7, 1),
+            ],
+        ),
+        Quiver([2, 2, 2, "[1]", "[1]"], [(0, 3, 1), (1, 4, 1)]).add_hyperedge(
+            [0, 1, 2], charges=[1, 1, 1], matter="full"
+        ),
+        Quiver([2, 3, 3, "[1]"], [(1, 3, 1)]).add_hyperedge(
+            [0, 1, 2], charges=[1, 1, 1], matter="full"
+        ),
+        Quiver([1, 2, 3, 2, 2], [(0, 1, 1), (1, 2, 1)]).add_hyperedge(
+            [2, 3, 4], charges=[1, 1, 1], matter="full"
+        ),
+        Quiver(["USp(2)", "SO(3)", "SO(4)"], []).add_hyperedge(
+            [0, 1, 2], matter="half"
+        ),
+        Quiver(["USp(2)", "USp(2)", "USp(2)", "SO(3)"], []).add_hyperedge(
+            [0, 1, 2, 3], matter="half"
+        ),
+        Quiver(
+            ["USp(2)", "USp(4)", "USp(4)", "SO(2)", "SO(4)", "USp(2)", "SO(2)"],
+            [(1, 3, 1), (2, 4, 1), (4, 5, 1), (5, 6, 1)],
+        ).add_hyperedge([0, 1, 2], matter="half"),
+        Quiver(
+            [
+                "USp(4)",
+                "USp(2)",
+                "USp(2)",
+                "SO(2)",
+                "USp(2)",
+                "USp(2)",
+                "SO(2)",
+                "SO(4)",
+                "USp(2)",
+                "SO(2)",
+            ],
+            [(2, 3, 1), (5, 6, 1), (0, 7, 1), (7, 8, 1), (8, 9, 1)],
+        )
+        .add_hyperedge([0, 1, 2], matter="half")
+        .add_hyperedge([0, 4, 5], matter="half"),
+        Quiver(
+            [
+                "USp(2)",
+                "USp(4)",
+                "USp(4)",
+                "USp(2)",
+                "USp(2)",
+                "USp(2)",
+                "USp(2)",
+                "SO(2)",
+                "SO(2)",
+                "SO(2)",
+            ],
+            [(3, 7, 1), (5, 8, 1), (6, 9, 1)],
+        )
+        .add_hyperedge([0, 1, 2], matter="half")
+        .add_hyperedge([1, 3, 4], matter="half")
+        .add_hyperedge([2, 5, 6], matter="half"),
+        Quiver(
+            [
+                "USp(4)",
+                "USp(2)",
+                "USp(2)",
+                "SO(2)",
+                "SO(6)",
+                "USp(6)",
+                "USp(2)",
+                "USp(2)",
+                "SO(2)",
+                "SO(4)",
+            ],
+            [(2, 3, 1), (0, 4, 1), (4, 5, 1), (5, 9, 1), (7, 8, 1)],
+        )
+        .add_hyperedge([0, 1, 2], matter="half")
+        .add_hyperedge([5, 6, 7], matter="half"),
+    ]
+    for q_good in good_survivors:
+        assert classify_quiver(q_good) == "Good"
+
+    # Mixed U(1)+SO(2) hyperedge pins both abelian fluxes; Ugly+collective Bad -> Bad
+    q_uso = Quiver(["U(1)", "SO(2)", "[USp(4)]"], [(1, 2)]).add_hyperedge(
+        [0, 1, 2]
+    )
+    assert classify_quiver(q_uso) == "Good"
+    assert q_uso.dim_hb == 10
+    q_ugly_bad = Quiver(
+        ["U(1)", "[U(1)]", "SU(2)", "SU(2)", "[USp(4)]"], [(0, 1)]
+    ).add_hyperedge([2, 3, 4], matter="half")
+    assert classify_quiver(q_ugly_bad) == "Bad"
+
+    # Self-conjugate SU(2) hyperedge leg & split conjugate multiplicity canonicalization
+    q_su2_a = Quiver(["SU(2)", "U(2)", "U(2)"], []).add_hyperedge(
+        [0, 1, 2], charges=[1, 1, 1]
+    )
+    q_su2_b = Quiver(["SU(2)", "U(2)", "U(2)"], []).add_hyperedge(
+        [0, 1, 2], charges=[-1, 1, 1]
+    )
+    assert q_su2_a.is_isomorphic(q_su2_b)
+    assert q_su2_a.get_wl_hash() == q_su2_b.get_wl_hash()
+    q_m2 = Quiver([2, 2, 2], []).add_hyperedge(
+        [0, 1, 2], multiplicity=2, charges=[1, 1, 1]
+    )
+    q_split = (
+        Quiver([2, 2, 2], [])
+        .add_hyperedge([0, 1, 2], charges=[1, 1, 1])
+        .add_hyperedge([0, 1, 2], charges=[-1, -1, -1])
+    )
+    assert q_m2.is_isomorphic(q_split)
+    assert q_m2.get_wl_hash() == q_split.get_wl_hash()

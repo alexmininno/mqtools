@@ -833,90 +833,286 @@ def _compute_gauge_lacing_ratios(
     return abs_ratios, signed_int_lacing, components
 
 
-def _count_decoupled_u1(quiver: Quiver) -> tuple[int, list[list[int]]]:
-    """Count decoupled overall U(1) subgroups across connected gauge components.
+def _compute_abelian_matter_kernel(
+    quiver: Quiver,
+) -> tuple[list[dict[int, int]], list[int]]:
+    """Compute the exact integer basis of the continuous central U(1)^k kernel.
 
-    Each connected gauge component contributes one decoupled `U(1)` subgroup
-    iff all of its gauge nodes have algebra `"U"` with `N > 0`, its gauge-gauge
-    and hyperedge charge ratios admit a 1D neutral kernel (`consistent` is
-    `True`), and no active 2-node edge or hyperedge couples the component to a
-    flavor node (`N > 0`) or external gauge node (`N > 0`).
+    Solves the rational linear neutrality system on central `U(1)` coweight
+    shifts `L_u` across all unitary gauge nodes (`algebra == "U"`, `N > 0`)
+    induced by active 2-node edges, self-loops, and multi-node hyperedges.
+    Columns are ordered in descending `(N_u, u)` during RREF so free columns
+    prefer lowest-rank unitary nodes (`U(1)` first, then `U(2)`, etc.), and
+    pivots are upgraded to unimodular entries (`|L_j[p_j]| == 1`) whenever an
+    exclusive unimodular support node exists.
 
     Args:
         quiver (Quiver): The quiver object to inspect.
 
     Returns:
-        tuple[int, list[list[int]]]: Pair `(count, decoupled_components)`
-        giving the total number of decoupled `U(1)` factors and the ordered
-        list of gauge-node index lists for each decoupled component.
+        tuple[list[dict[int, int]], list[int]]: Pair
+        `(basis_vectors, pivot_nodes)` sorted by `pivot_nodes`, where each
+        `basis_vectors[j]` is a non-zero `{node_id: int_weight}` mapping with
+        `basis_vectors[j][pivot_nodes[j]] > 0` and
+        `basis_vectors[j].get(pivot_nodes[i], 0) == 0` for all `i != j`.
     """
-    _, _, components = _compute_gauge_lacing_ratios(quiver)
-    if not components:
-        return 0, []
-
-    active_hyperedges = [
-        he
-        for he in _get_quiver_hyperedges(quiver)
-        if int(he.get("multiplicity", 1)) > 0
-        and all(
-            quiver.graph.nodes[u_a]["data"].N > 0 for u_a in he.get("nodes", ())
-        )
+    u_nodes = [
+        u
+        for u in sorted(quiver.graph.nodes())
+        if not quiver.graph.nodes[u]["data"].is_flavor
+        and quiver.graph.nodes[u]["data"].algebra == "U"
+        and quiver.graph.nodes[u]["data"].N > 0
     ]
+    if not u_nodes:
+        return [], []
 
-    if len(components) == 1:
+    active_hyperedges: list[dict[str, Any]] = []
+    for he in _get_quiver_hyperedges(quiver):
+        if int(he.get("multiplicity", 1)) <= 0:
+            continue
+        he_nodes = he.get("nodes", ())
+        if not he_nodes:
+            continue
+        he_charges = he.get("charges", (1,) * len(he_nodes))
+        he_reps = he.get("reps", ("fundamental",) * len(he_nodes))
+        if all(
+            quiver.graph.nodes[u_a]["data"].N > 0
+            and _node_rep_dim_and_index(
+                quiver.graph.nodes[u_a]["data"],
+                he_reps[a],
+                he_charges[a],
+            )[0]
+            > 0
+            for a, u_a in enumerate(he_nodes)
+        ):
+            active_hyperedges.append(he)
+
+    gauge_nodes = [
+        idx
+        for idx in sorted(quiver.graph.nodes())
+        if not quiver.graph.nodes[idx]["data"].is_flavor
+    ]
+    gauge_set = set(gauge_nodes)
+    conn_adj: dict[int, set[int]] = {u: set() for u in gauge_nodes}
+    for u, v, edata in quiver.graph.edges(data=True):
+        if u == v or u not in gauge_set or v not in gauge_set:
+            continue
+        if any(
+            m_e > 0
+            for m_e, _, _ in _unpack_edge_channels(
+                edata.get("weight", 1), u, v, False, False
+            )
+        ):
+            conn_adj[u].add(v)
+            conn_adj[v].add(u)
+    for he in active_hyperedges:
+        g_legs = [u_a for u_a in he.get("nodes", ()) if u_a in gauge_set]
+        for idx_a in range(len(g_legs)):
+            for idx_b in range(idx_a + 1, len(g_legs)):
+                ua, ub = g_legs[idx_a], g_legs[idx_b]
+                if ua != ub:
+                    conn_adj[ua].add(ub)
+                    conn_adj[ub].add(ua)
+
+    n_gauge_comps = 0
+    vis_g: set[int] = set()
+    for root_g in gauge_nodes:
+        if root_g in vis_g:
+            continue
+        n_gauge_comps += 1
+        dq_g: deque[int] = deque([root_g])
+        vis_g.add(root_g)
+        while dq_g:
+            cur_g = dq_g.popleft()
+            for nb_g in conn_adj[cur_g]:
+                if nb_g not in vis_g:
+                    vis_g.add(nb_g)
+                    dq_g.append(nb_g)
+
+    if n_gauge_comps == 1:
         for i in quiver.graph.nodes():
             nd_i = quiver.graph.nodes[i]["data"]
             if (
                 nd_i.is_flavor
                 and nd_i.N > 0
                 and all(nb == i for nb in quiver.graph.neighbors(i))
-                and not any(i in he["nodes"] for he in active_hyperedges)
+                and not any(
+                    i in he.get("nodes", ()) for he in active_hyperedges
+                )
             ):
-                return 0, []
+                return [], []
 
-    dec_comps: list[list[int]] = []
-    for comp, consistent in components:
-        if not consistent or not comp:
-            continue
-        comp_set = set(comp)
-        if not all(
-            quiver.graph.nodes[u]["data"].algebra == "U"
-            and quiver.graph.nodes[u]["data"].N > 0
-            for u in comp
-        ):
-            continue
-        has_external = False
-        for u in comp:
-            for nb in quiver.graph.neighbors(u):
-                if nb == u or nb in comp_set:
+    u_ordered = sorted(
+        u_nodes,
+        key=lambda u: (quiver.graph.nodes[u]["data"].N, u),
+        reverse=True,
+    )
+    m_cols = len(u_ordered)
+    col_of = {u: idx for idx, u in enumerate(u_ordered)}
+    u_set = set(u_nodes)
+    rows: list[list[Fraction]] = []
+    seen_rows: set[tuple[tuple[int, int], ...]] = set()
+
+    def _append_row(row_dict: dict[int, int]) -> None:
+        """Normalize and append a linear equation `sum_u c_u * L_u = 0`.
+
+        Args:
+            row_dict (dict[int, int]): Sparse `{node_id: int_coeff}` row.
+        """
+        nz = [
+            (col_of[u], int(val))
+            for u, val in row_dict.items()
+            if val != 0 and u in col_of
+        ]
+        if not nz:
+            return
+        nz.sort()
+        g_val = math.gcd(*(abs(v) for _, v in nz))
+        sgn = -1 if nz[0][1] < 0 else 1
+        norm_nz = tuple((c, (sgn * v) // g_val) for c, v in nz)
+        if norm_nz in seen_rows:
+            return
+        seen_rows.add(norm_nz)
+        row = [Fraction(0, 1)] * m_cols
+        for c_i, v_i in norm_nz:
+            row[c_i] = Fraction(v_i, 1)
+        rows.append(row)
+
+    for u, v, edata in quiver.graph.edges(data=True):
+        nd_u = quiver.graph.nodes[u]["data"]
+        nd_v = quiver.graph.nodes[v]["data"]
+        w = edata.get("weight", 1)
+        if u == v:
+            if u not in u_set:
+                continue
+            for mult_s, q_s, rep_s, _ in _unpack_self_loop_channels(w, "U"):
+                if mult_s <= 0:
                     continue
-                nd_nb = quiver.graph.nodes[nb]["data"]
-                if nd_nb.N <= 0:
-                    continue
-                w_e = quiver.graph.edges[u, nb].get("weight", 1)
-                if any(
-                    m_e > 0
-                    for m_e, _, _ in _unpack_edge_channels(
-                        w_e, u, nb, False, nd_nb.is_flavor
-                    )
-                ):
-                    has_external = True
-                    break
-            if has_external:
-                break
-        if has_external:
-            continue
-        for he in active_hyperedges:
-            he_nodes = he["nodes"]
-            if any(u_a in comp_set for u_a in he_nodes) and any(
-                u_a not in comp_set for u_a in he_nodes
+                eff_rep = (
+                    ("fundamental" if abs(q_s) > 1 else "adjoint")
+                    if rep_s is None
+                    else rep_s
+                )
+                _, _, ab_s = _node_rep_dim_and_index(nd_u, eff_rep, q_s)
+                if ab_s != 0:
+                    _append_row({u: int(ab_s)})
+        elif nd_u.N > 0 and nd_v.N > 0:
+            if u not in u_set and v not in u_set:
+                continue
+            for mult_e, q_u, q_v in _unpack_edge_channels(
+                w, u, v, nd_u.is_flavor, nd_v.is_flavor
             ):
-                has_external = True
-                break
-        if not has_external:
-            dec_comps.append(list(comp))
+                if mult_e <= 0:
+                    continue
+                if u in u_set and v in u_set:
+                    _append_row({u: int(q_u), v: -int(q_v)})
+                elif u in u_set:
+                    _append_row({u: int(q_u)})
+                else:
+                    _append_row({v: int(q_v)})
 
-    return len(dec_comps), dec_comps
+    for he in active_hyperedges:
+        he_nodes = he.get("nodes", ())
+        he_charges = he.get("charges", (1,) * len(he_nodes))
+        he_reps = he.get("reps", ("fundamental",) * len(he_nodes))
+        row_he: dict[int, int] = {}
+        for a, u_a in enumerate(he_nodes):
+            if u_a not in u_set:
+                continue
+            nd_a = quiver.graph.nodes[u_a]["data"]
+            _, _, ab_s = _node_rep_dim_and_index(
+                nd_a, he_reps[a], he_charges[a]
+            )
+            if ab_s != 0:
+                row_he[u_a] = row_he.get(u_a, 0) + int(ab_s)
+        _append_row(row_he)
+
+    piv_cols: list[int] = []
+    r_idx = 0
+    for c_idx in range(m_cols):
+        piv = next(
+            (i for i in range(r_idx, len(rows)) if rows[i][c_idx] != 0),
+            None,
+        )
+        if piv is None:
+            continue
+        rows[r_idx], rows[piv] = rows[piv], rows[r_idx]
+        pv = rows[r_idx][c_idx]
+        rows[r_idx] = [val / pv for val in rows[r_idx]]
+        for i in range(len(rows)):
+            if i != r_idx and rows[i][c_idx] != 0:
+                fac = rows[i][c_idx]
+                rows[i] = [
+                    rows[i][j] - fac * rows[r_idx][j] for j in range(m_cols)
+                ]
+        piv_cols.append(c_idx)
+        r_idx += 1
+
+    piv_set = set(piv_cols)
+    free_cols = [c_idx for c_idx in range(m_cols) if c_idx not in piv_set]
+    if not free_cols:
+        return [], []
+
+    raw_pairs: list[tuple[int, dict[int, int]]] = []
+    for fc in free_cols:
+        p_node = u_ordered[fc]
+        vec_f: dict[int, Fraction] = {p_node: Fraction(1, 1)}
+        for p_row, p_col in enumerate(piv_cols):
+            val_p = -rows[p_row][fc]
+            if val_p != 0:
+                vec_f[u_ordered[p_col]] = val_p
+        denom_lcm = 1
+        for fv in vec_f.values():
+            denom_lcm = math.lcm(denom_lcm, fv.denominator)
+        int_vec = {u: int(fv * denom_lcm) for u, fv in vec_f.items() if fv != 0}
+        num_gcd = math.gcd(*(abs(iv) for iv in int_vec.values()))
+        if num_gcd > 1:
+            int_vec = {u: iv // num_gcd for u, iv in int_vec.items()}
+        if int_vec[p_node] < 0:
+            int_vec = {u: -iv for u, iv in int_vec.items()}
+        raw_pairs.append((p_node, int_vec))
+
+    for j_idx, (p_node, int_vec) in enumerate(raw_pairs):
+        if int_vec[p_node] > 1:
+            uni_cands = [
+                u_c
+                for u_c, val_c in int_vec.items()
+                if abs(val_c) == 1
+                and all(
+                    u_c not in raw_pairs[i_idx][1]
+                    for i_idx in range(len(raw_pairs))
+                    if i_idx != j_idx
+                )
+            ]
+            if uni_cands:
+                u_best = min(
+                    uni_cands,
+                    key=lambda u: (quiver.graph.nodes[u]["data"].N, u),
+                )
+                if int_vec[u_best] < 0:
+                    int_vec = {u: -iv for u, iv in int_vec.items()}
+                raw_pairs[j_idx] = (u_best, int_vec)
+
+    raw_pairs.sort(key=lambda pair: pair[0])
+    return (
+        [vec for _, vec in raw_pairs],
+        [p_u for p_u, _ in raw_pairs],
+    )
+
+
+def _count_decoupled_u1(quiver: Quiver) -> tuple[int, list[list[int]]]:
+    """Count continuous decoupled U(1) kernel generators across unitary nodes.
+
+    Args:
+        quiver (Quiver): The quiver object to inspect.
+
+    Returns:
+        tuple[int, list[list[int]]]: Pair `(count, decoupled_supports)` giving
+        the dimension `k` of the continuous central `U(1)^k` matter kernel and
+        the ordered support node-index lists of each canonical basis vector.
+    """
+    basis_vectors, _ = _compute_abelian_matter_kernel(quiver)
+    return len(basis_vectors), [sorted(b.keys()) for b in basis_vectors]
 
 
 def _has_decoupled_u1(quiver: Quiver) -> bool:
@@ -1594,7 +1790,9 @@ def _diagnose_higgs_branch(
                         "3d N=4 Lagrangian hypermultiplet representation."
                     )
 
-    n_dec_u1, dec_comps = _count_decoupled_u1(quiver)
+    kernel_basis, kernel_pivots = _compute_abelian_matter_kernel(quiver)
+    n_dec_u1 = len(kernel_basis)
+    dec_comps = [sorted(b.keys()) for b in kernel_basis]
     eff_u1_reduction = n_dec_u1
     constrained_u1_support: set[int] = set()
     explicit_dec_set: set[int] = set()
@@ -1621,6 +1819,22 @@ def _diagnose_higgs_branch(
             if not quiver.graph.nodes[idx_g]["data"].is_flavor
             and quiver.graph.nodes[idx_g]["data"].algebra == "U"
         ]
+
+        def _pick_unconstrained_pivot(comp: list[int], p_u: int) -> None:
+            """Select a distinct `U(N)` decoupling node for a kernel vector.
+
+            Args:
+                comp (list[int]): Support node indices of the basis vector.
+                p_u (int): Canonical pivot node index of the basis vector.
+            """
+            if p_u in u_gauge and p_u not in explicit_dec_set:
+                explicit_dec_set.add(p_u)
+                return
+            for u_c in comp:
+                if u_c in u_gauge and u_c not in explicit_dec_set:
+                    explicit_dec_set.add(u_c)
+                    return
+
         if (
             isinstance(decoupling_node, int)
             and not isinstance(decoupling_node, bool)
@@ -1630,29 +1844,20 @@ def _diagnose_higgs_branch(
                 decoupling_node in c for c in dec_comps
             ):
                 explicit_dec_set.add(decoupling_node)
-            for comp in dec_comps:
+            for comp, p_u in zip(dec_comps, kernel_pivots, strict=True):
                 if decoupling_node not in comp and not (set(comp) & c_nodes):
-                    for u_c in comp:
-                        if u_c in u_gauge:
-                            explicit_dec_set.add(u_c)
-                            break
+                    _pick_unconstrained_pivot(comp, p_u)
         elif decoupling_node is True and mode_norm == "fixed-charge":
             if dec_comps:
-                for comp in dec_comps:
+                for comp, p_u in zip(dec_comps, kernel_pivots, strict=True):
                     if not (set(comp) & c_nodes):
-                        for u_c in comp:
-                            if u_c in u_gauge:
-                                explicit_dec_set.add(u_c)
-                                break
+                        _pick_unconstrained_pivot(comp, p_u)
             elif u_gauge:
                 explicit_dec_set.add(u_gauge[0])
         else:
-            for comp in dec_comps:
+            for comp, p_u in zip(dec_comps, kernel_pivots, strict=True):
                 if not (set(comp) & c_nodes):
-                    for u_c in comp:
-                        if u_c in u_gauge:
-                            explicit_dec_set.add(u_c)
-                            break
+                    _pick_unconstrained_pivot(comp, p_u)
 
         rem_u = [u for u in u_gauge if u not in explicit_dec_set]
         c_rank = 0
@@ -2293,6 +2498,38 @@ def _has_collective_ugly_monopole(quiver: Quiver) -> bool:
     return False
 
 
+def _int_matrix_rank(mat: list[list[int]]) -> int:
+    """Compute the exact rational rank of a small integer matrix.
+
+    Args:
+        mat (list[list[int]]): Rectangular 2D list of integer rows.
+
+    Returns:
+        int: Exact matrix rank over `Q`.
+    """
+    if not mat or not mat[0]:
+        return 0
+    m_c = len(mat[0])
+    f_rows = [[Fraction(val, 1) for val in r] for r in mat]
+    r_idx = 0
+    for c_idx in range(m_c):
+        piv = next(
+            (i for i in range(r_idx, len(f_rows)) if f_rows[i][c_idx] != 0),
+            None,
+        )
+        if piv is None:
+            continue
+        f_rows[r_idx], f_rows[piv] = f_rows[piv], f_rows[r_idx]
+        pv = f_rows[r_idx][c_idx]
+        for i in range(r_idx + 1, len(f_rows)):
+            if f_rows[i][c_idx] != 0:
+                fac = f_rows[i][c_idx] / pv
+                for j in range(c_idx, m_c):
+                    f_rows[i][j] -= fac * f_rows[r_idx][j]
+        r_idx += 1
+    return r_idx
+
+
 def _has_uncharged_abelian_gauge_kernel(
     quiver: Quiver,
     *,
@@ -2402,7 +2639,6 @@ def _has_uncharged_abelian_gauge_kernel(
             continue
         he_charges = he["charges"]
         he_reps = he["reps"]
-        has_so_leg = False
         u1_row = [0] * n_ab
         for a, u_a in enumerate(he_nodes):
             if u_a not in ab_set:
@@ -2415,7 +2651,6 @@ def _has_uncharged_abelian_gauge_kernel(
             if q_a == 0 or rep_a in ("adjoint", "antisymmetric"):
                 continue
             if nd_a.algebra == "SO":
-                has_so_leg = True
                 _pin_node(u_a, q_a)
             else:
                 s_q = (
@@ -2424,13 +2659,25 @@ def _has_uncharged_abelian_gauge_kernel(
                     else (2 * q_a if rep_a == "symmetric" else q_a)
                 )
                 u1_row[ab_idx[u_a]] += s_q
-        if not has_so_leg and any(u1_row):
+        if any(u1_row):
             rows.append(u1_row)
 
     fixed_set = set(extra_fixed_nodes or ())
     if allow_decoupled_u1 and not fixed_set and not extra_constraints:
-        _, dec_comps = _count_decoupled_u1(quiver)
-        n_legit = sum(1 for comp in dec_comps if set(comp).issubset(ab_set))
+        kernel_basis, _ = _compute_abelian_matter_kernel(quiver)
+        if not kernel_basis:
+            n_legit = 0
+        else:
+            non_ab_u = sorted(
+                {u for b in kernel_basis for u in b if u not in ab_set}
+            )
+            if not non_ab_u:
+                n_legit = len(kernel_basis)
+            else:
+                leak_rows = [
+                    [b.get(u, 0) for b in kernel_basis] for u in non_ab_u
+                ]
+                n_legit = len(kernel_basis) - _int_matrix_rank(leak_rows)
     else:
         for u_f in fixed_set:
             _pin_node(u_f, 1)
@@ -2447,9 +2694,7 @@ def _has_uncharged_abelian_gauge_kernel(
 
     if not rows:
         return n_ab > n_legit
-    import sympy as sp
-
-    rk = int(sp.Matrix(rows).rank())
+    rk = _int_matrix_rank(rows)
     return (n_ab - rk) > n_legit
 
 
@@ -2910,15 +3155,919 @@ def _classify_non_alternating_os_monopole(quiver: Quiver) -> str:
     return "Ugly" if found_ugly else "Good"
 
 
+def _has_collective_bad_monopole(quiver: Quiver) -> bool:
+    """Detect collective `2*Delta <= 0` monopoles on mixed or hyperedge quivers.
+
+    Evaluates exact bare monopole dimensions `2 * Delta(m)` across deterministic
+    auxiliary-graph cycle, 4-arm star, and double-branching probes on mixed
+    `U`/`SU`/`SO`/`USp` and `@sym`/`@asym` gauge subgraphs, as well as pairwise
+    and full-rank probes on multi-leg hyperedges, while filtering out any
+    gauge-trivial shift in the continuous central `U(1)^k` matter kernel.
+
+    Args:
+        quiver (Quiver): Quiver whose local gauge node excesses are `>= 0`
+            (or `>= -0.5` on `Spin(2)` / `Pin(2)`).
+
+    Returns:
+        bool: `True` if a gauge-nontrivial magnetic flux satisfies
+        `2 * Delta(m) <= 0`, `False` otherwise.
+    """
+    import itertools
+
+    gauge_nodes = [
+        u
+        for u in sorted(quiver.graph.nodes())
+        if not quiver.graph.nodes[u]["data"].is_flavor
+        and quiver.graph.nodes[u]["data"].rank >= 1
+        and quiver.graph.nodes[u]["data"].N > 0
+    ]
+    if not gauge_nodes:
+        return False
+
+    has_u_or_su = any(
+        quiver.graph.nodes[u]["data"].algebra in ("U", "SU")
+        for u in gauge_nodes
+    )
+    has_non_u_gauge = any(
+        quiver.graph.nodes[u]["data"].algebra != "U" for u in gauge_nodes
+    )
+    sym_asym_nodes: list[int] = []
+    for u in gauge_nodes:
+        nd_u = quiver.graph.nodes[u]["data"]
+        if (
+            nd_u.algebra in ("U", "SU")
+            and nd_u.N >= 2
+            and quiver.graph.has_edge(u, u)
+        ):
+            w_s = quiver.graph.edges[u, u].get("weight", 1)
+            if any(
+                m_s > 0 and rep_s in ("symmetric", "antisymmetric")
+                for m_s, _, rep_s, _ in _unpack_self_loop_channels(
+                    w_s, nd_u.algebra
+                )
+            ):
+                sym_asym_nodes.append(u)
+
+    active_hyperedges: list[dict[str, Any]] = []
+    for he in _get_quiver_hyperedges(quiver):
+        if int(he.get("multiplicity", 1)) <= 0:
+            continue
+        he_nodes = he.get("nodes", ())
+        if not he_nodes:
+            continue
+        he_charges = he.get("charges", (1,) * len(he_nodes))
+        he_reps = he.get("reps", ("fundamental",) * len(he_nodes))
+        if all(
+            quiver.graph.nodes[u_a]["data"].N > 0
+            and _node_rep_dim_and_index(
+                quiver.graph.nodes[u_a]["data"],
+                he_reps[a],
+                he_charges[a],
+            )[0]
+            > 0
+            for a, u_a in enumerate(he_nodes)
+        ):
+            active_hyperedges.append(he)
+
+    has_nontrivial_he = any(
+        len(he.get("nodes", ())) >= 3
+        or any(
+            not quiver.graph.nodes[u_a]["data"].is_flavor
+            and quiver.graph.nodes[u_a]["data"].algebra != "U"
+            for u_a in he.get("nodes", ())
+        )
+        for he in active_hyperedges
+    )
+    if not has_non_u_gauge and not sym_asym_nodes and not has_nontrivial_he:
+        return False
+
+    kernel_cache: tuple[list[dict[int, int]], list[int]] | None = None
+    u_nodes_all = [
+        u for u in gauge_nodes if quiver.graph.nodes[u]["data"].algebra == "U"
+    ]
+    has_exc_node = any(
+        quiver.graph.nodes[u]["data"].algebra in _EXCEPTIONAL_DIM_G
+        for u in quiver.graph.nodes()
+    )
+    delta_fn_exc: Any = None
+
+    def _is_gauge_nontrivial(flux_map: dict[int, tuple[int, ...]]) -> bool:
+        """Return True if `flux_map` is non-zero modulo the `U(1)^k` kernel.
+
+        Args:
+            flux_map (dict[int, tuple[int, ...]]): Sparse non-zero node fluxes.
+
+        Returns:
+            bool: `True` if gauge-nontrivial in `G / K`, `False` otherwise.
+        """
+        nonlocal kernel_cache
+        if not flux_map:
+            return False
+        for u, m_u in flux_map.items():
+            nd = quiver.graph.nodes[u]["data"]
+            if nd.algebra != "U":
+                return True
+            if len(m_u) != nd.N or max(m_u) != min(m_u):
+                return True
+        if kernel_cache is None:
+            kernel_cache = _compute_abelian_matter_kernel(quiver)
+        kernel_basis, kernel_pivots = kernel_cache
+        if not kernel_basis:
+            return True
+        c_vec = {u: flux_map[u][0] for u in flux_map}
+        coeffs = [
+            Fraction(c_vec.get(kernel_pivots[j], 0), kernel_basis[j][p_j])
+            for j, p_j in enumerate(kernel_pivots)
+        ]
+        return any(
+            Fraction(c_vec.get(u, 0), 1)
+            != sum(
+                (
+                    coeffs[j] * kernel_basis[j].get(u, 0)
+                    for j in range(len(kernel_basis))
+                ),
+                Fraction(0, 1),
+            )
+            for u in u_nodes_all
+        )
+
+    def _flux_hist(u: int, m_u: tuple[int, ...] | None) -> dict[int, int]:
+        """Build a value-count histogram for node `u`'s raw flux tuple.
+
+        Args:
+            u (int): Node index in `quiver.graph`.
+            m_u (tuple[int, ...] | None): Active flux tuple or `None`.
+
+        Returns:
+            dict[int, int]: Histogram `{flux_entry: multiplicity}`.
+        """
+        nd = quiver.graph.nodes[u]["data"]
+        f_len = nd.N if nd.algebra in ("U", "SU") else nd.rank
+        if f_len <= 0:
+            return {}
+        if m_u is None:
+            return {0: f_len}
+        hist: dict[int, int] = {}
+        for x in m_u:
+            hist[x] = hist.get(x, 0) + 1
+        return hist
+
+    def _leg_rep_hist(
+        nd_a: Any, m_a: tuple[int, ...] | None, rep_a: str | None, q_a: int
+    ) -> dict[int, int]:
+        """Build a weight histogram for one hyperedge leg representation.
+
+        Args:
+            nd_a (Any): `QuiverNode` metadata on the leg.
+            m_a (tuple[int, ...] | None): Active flux tuple or `None`.
+            rep_a (str | None): Leg representation name.
+            q_a (int): Integer charge multiplier on the leg.
+
+        Returns:
+            dict[int, int]: Histogram `{weight_value: count}`.
+        """
+        d_a, _, _ = _node_rep_dim_and_index(nd_a, rep_a, q_a)
+        if nd_a.is_flavor or m_a is None or q_a == 0:
+            return {0: d_a} if d_a > 0 else {}
+        r_key = _SELF_LOOP_REP_ALIASES.get(
+            str(rep_a or "fundamental").strip().lower(), "fundamental"
+        )
+        alg = nd_a.algebra
+        q = int(q_a)
+        weights: list[int]
+        if alg in ("U", "SU"):
+            n_m = len(m_a)
+            if r_key == "fundamental":
+                weights = [q * x for x in m_a]
+            elif r_key == "antifundamental":
+                weights = [-q * x for x in m_a]
+            elif r_key == "determinant":
+                weights = [q * sum(m_a)]
+            elif r_key == "adjoint":
+                n_z = n_m - 1 if alg == "SU" else n_m
+                weights = [
+                    q * (m_a[i] - m_a[j])
+                    for i in range(n_m)
+                    for j in range(n_m)
+                    if i != j
+                ] + [0] * max(0, n_z)
+            elif r_key == "antisymmetric":
+                weights = [
+                    q * (m_a[i] + m_a[j])
+                    for i in range(n_m)
+                    for j in range(i + 1, n_m)
+                ]
+            else:
+                weights = [
+                    q * (m_a[i] + m_a[j])
+                    for i in range(n_m)
+                    for j in range(i + 1, n_m)
+                ] + [2 * q * x for x in m_a]
+        else:
+            fund_w = (
+                [q * x for x in m_a]
+                + [-q * x for x in m_a]
+                + ([0] if (alg == "SO" and nd_a.N % 2 == 1) else [])
+            )
+            nf_w = len(fund_w)
+            if r_key in ("fundamental", "antifundamental"):
+                weights = fund_w
+            elif r_key == "determinant":
+                weights = [0]
+            elif (alg == "USp" and r_key in ("adjoint", "symmetric")) or (
+                alg == "SO" and r_key == "symmetric"
+            ):
+                weights = [
+                    fund_w[i] + fund_w[j]
+                    for i in range(nf_w)
+                    for j in range(i, nf_w)
+                ]
+            else:
+                weights = [
+                    fund_w[i] + fund_w[j]
+                    for i in range(nf_w)
+                    for j in range(i + 1, nf_w)
+                ]
+        out_h: dict[int, int] = {}
+        for w_val in weights:
+            out_h[w_val] = out_h.get(w_val, 0) + 1
+        return out_h
+
+    def _eval_two_delta(flux_map: dict[int, tuple[int, ...]]) -> float:
+        """Evaluate exact `2 * Delta(m)` for sparse classical/general fluxes.
+
+        Args:
+            flux_map (dict[int, tuple[int, ...]]): Sparse non-zero node fluxes.
+
+        Returns:
+            float: Twice the bare conformal dimension `2 * Delta(m)`.
+        """
+        nonlocal delta_fn_exc
+        if has_exc_node:
+            if delta_fn_exc is None:
+                from .hilbert_series.branches.coulomb.utils import (
+                    delta_contribution,
+                )
+
+                delta_fn_exc = delta_contribution
+            return float(2 * delta_fn_exc(quiver, flux_map, as_exponent=True))
+
+        total_4x = 0
+        hists = {u: _flux_hist(u, m_u) for u, m_u in flux_map.items()}
+
+        for u, m_u in flux_map.items():
+            nd_u = quiver.graph.nodes[u]["data"]
+            alg_u = nd_u.algebra
+            eps_u = int(getattr(nd_u, "epsilon", 0))
+            hc_u = hists[u]
+            items_u = list(hc_u.items())
+            if alg_u in ("U", "SU"):
+                vec_2x = 2 * sum(
+                    c1 * c2 * (v1 - v2)
+                    for v1, c1 in items_u
+                    for v2, c2 in items_u
+                    if v1 > v2
+                )
+            else:
+                pos_sum = sum(c * (c - 1) * abs(v) for v, c in items_u) + sum(
+                    c1 * c2 * (abs(v1 - v2) + abs(v1 + v2))
+                    for v1, c1 in items_u
+                    for v2, c2 in items_u
+                    if v1 > v2
+                )
+                if alg_u == "USp":
+                    pos_sum += 2 * sum(c * abs(v) for v, c in items_u)
+                elif alg_u == "SO" and eps_u == 1:
+                    pos_sum += sum(c * abs(v) for v, c in items_u)
+                vec_2x = 2 * pos_sum
+            total_4x -= 2 * vec_2x
+
+            if quiver.graph.has_edge(u, u):
+                raw_ws = quiver.graph.edges[u, u].get("weight", 1)
+                for w_m, q_s, rep_s, _ in _unpack_self_loop_channels(
+                    raw_ws, alg_u
+                ):
+                    if w_m <= 0:
+                        continue
+                    if rep_s == "determinant":
+                        total_4x += 2 * w_m * abs(q_s * sum(m_u))
+                    elif (rep_s is None and abs(q_s) > 1) or rep_s in (
+                        "fundamental",
+                        "antifundamental",
+                    ):
+                        q_abs = max(1, abs(q_s))
+                        fac_s = 2 if alg_u in ("U", "SU") else 4
+                        total_4x += (
+                            fac_s * w_m * q_abs * sum(abs(x) for x in m_u)
+                        )
+                    elif alg_u in ("U", "SU"):
+                        q_abs = max(1, abs(q_s))
+                        if rep_s == "antisymmetric":
+                            s_sum = sum(
+                                abs(m_u[a] + m_u[b])
+                                for a in range(len(m_u))
+                                for b in range(a + 1, len(m_u))
+                            )
+                            total_4x += 2 * w_m * q_abs * s_sum
+                        elif rep_s == "symmetric":
+                            s_sum = sum(
+                                abs(m_u[a] + m_u[b])
+                                for a in range(len(m_u))
+                                for b in range(a + 1, len(m_u))
+                            ) + sum(abs(2 * x) for x in m_u)
+                            total_4x += 2 * w_m * q_abs * s_sum
+                        else:
+                            s_sum = sum(
+                                abs(m_u[a] - m_u[b])
+                                for a in range(len(m_u))
+                                for b in range(a + 1, len(m_u))
+                            )
+                            total_4x += 4 * w_m * q_abs * s_sum
+                    else:
+                        q_abs = max(1, abs(q_s))
+                        s_sum = sum(
+                            abs(m_u[a] - m_u[b]) + abs(m_u[a] + m_u[b])
+                            for a in range(len(m_u))
+                            for b in range(a + 1, len(m_u))
+                        )
+                        term_2x = 2 * w_m * q_abs * s_sum
+                        if alg_u == "USp" and rep_s in ("adjoint", "symmetric"):
+                            term_2x += (
+                                4 * w_m * q_abs * sum(abs(x) for x in m_u)
+                            )
+                        elif alg_u == "SO" and rep_s == "symmetric":
+                            term_2x += (
+                                4 * w_m * q_abs * sum(abs(x) for x in m_u)
+                            )
+                            if eps_u == 1:
+                                term_2x += (
+                                    2 * w_m * q_abs * sum(abs(x) for x in m_u)
+                                )
+                        elif eps_u == 1:
+                            term_2x += (
+                                2 * w_m * q_abs * sum(abs(x) for x in m_u)
+                            )
+                        total_4x += 2 * term_2x
+
+            for nb in quiver.graph.neighbors(u):
+                if nb == u or (nb in flux_map and u > nb):
+                    continue
+                nd_nb = quiver.graph.nodes[nb]["data"]
+                if nd_u.N <= 0 or nd_nb.N <= 0:
+                    continue
+                hc_nb = hists[nb] if nb in hists else _flux_hist(nb, None)
+                alg_nb = nd_nb.algebra
+                eps_nb = int(getattr(nd_nb, "epsilon", 0))
+                raw_we = quiver.graph.edges[u, nb].get("weight", 1)
+                for w_e, q_u, q_nb in _unpack_edge_channels(
+                    raw_we, u, nb, nd_u.is_flavor, nd_nb.is_flavor
+                ):
+                    if w_e <= 0:
+                        continue
+                    if alg_u in ("U", "SU") and alg_nb in ("U", "SU"):
+                        p_sum = sum(
+                            cu * cv * abs(q_u * x - q_nb * y)
+                            for x, cu in hc_u.items()
+                            for y, cv in hc_nb.items()
+                        )
+                        total_4x += 2 * w_e * p_sum
+                    else:
+                        p_sum = sum(
+                            cu
+                            * cv
+                            * (
+                                abs(q_u * x - q_nb * y)
+                                + abs(q_u * x + q_nb * y)
+                            )
+                            for x, cu in hc_u.items()
+                            for y, cv in hc_nb.items()
+                        )
+                        e_2x = w_e * p_sum
+                        if eps_u == 1:
+                            e_2x += w_e * sum(
+                                cv * abs(q_nb * y) for y, cv in hc_nb.items()
+                            )
+                        if eps_nb == 1:
+                            e_2x += w_e * sum(
+                                cu * abs(q_u * x) for x, cu in hc_u.items()
+                            )
+                        total_4x += 2 * e_2x
+
+        for he in active_hyperedges:
+            he_nodes = he.get("nodes", ())
+            if not any(u_a in flux_map for u_a in he_nodes):
+                continue
+            he_charges = he.get("charges", (1,) * len(he_nodes))
+            he_reps = he.get("reps", ("fundamental",) * len(he_nodes))
+            conv: dict[int, int] = {0: 1}
+            for a, u_a in enumerate(he_nodes):
+                nd_a = quiver.graph.nodes[u_a]["data"]
+                leg_h = _leg_rep_hist(
+                    nd_a, flux_map.get(u_a), he_reps[a], int(he_charges[a])
+                )
+                nxt: dict[int, int] = {}
+                for w_acc, c_acc in conv.items():
+                    for w_l, c_l in leg_h.items():
+                        w_sum = w_acc + w_l
+                        nxt[w_sum] = nxt.get(w_sum, 0) + c_acc * c_l
+                conv = nxt
+            sum_abs = sum(abs(w_tot) * cnt for w_tot, cnt in conv.items())
+            scale_4x = 1 if he.get("matter", "full") == "half" else 2
+            total_4x += int(he.get("multiplicity", 1)) * scale_4x * sum_abs
+
+        return 0.5 * total_4x
+
+    checked_fluxes: set[tuple[tuple[int, tuple[int, ...]], ...]] = set()
+
+    def _is_bad_probe(flux_map: dict[int, tuple[int, ...]]) -> bool:
+        """Return True if `flux_map` is gauge-nontrivial and `2*Delta <= 0`.
+
+        Args:
+            flux_map (dict[int, tuple[int, ...]]): Candidate magnetic flux map.
+
+        Returns:
+            bool: `True` if `flux_map` certifies a `Delta <= 0` monopole.
+        """
+        norm = tuple(
+            sorted(
+                (u, tuple(m))
+                for u, m in flux_map.items()
+                if any(x != 0 for x in m)
+            )
+        )
+        if not norm or norm in checked_fluxes:
+            return False
+        checked_fluxes.add(norm)
+        clean_map = dict(norm)
+        if not _is_gauge_nontrivial(clean_map):
+            return False
+        return _eval_two_delta(clean_map) <= 0
+
+    # 1. Single-node opposite-sign probe on @sym / @asym U(N>=2) or SU(N>=2)
+    for u in sym_asym_nodes:
+        n_val = quiver.graph.nodes[u]["data"].N
+        if _is_bad_probe({u: (1,) + (0,) * (n_val - 2) + (-1,)}):
+            return True
+
+    # 2. Auxiliary-graph cycle, repeated-bond, 4-arm, and double-star probes
+    if (has_u_or_su and has_non_u_gauge) or sym_asym_nodes:
+        cl_nodes = [
+            u
+            for u in gauge_nodes
+            if quiver.graph.nodes[u]["data"].algebra in ("U", "SU", "SO", "USp")
+        ]
+        cl_set = set(cl_nodes)
+        adj_aux: dict[tuple[int, int], set[tuple[int, int]]] = {}
+
+        def _add_aux_edge(va: tuple[int, int], vb: tuple[int, int]) -> None:
+            """Add an undirected edge `{va, vb}` to `adj_aux`.
+
+            Args:
+                va (tuple[int, int]): First auxiliary vertex.
+                vb (tuple[int, int]): Second auxiliary vertex.
+            """
+            if va != vb:
+                adj_aux.setdefault(va, set()).add(vb)
+                adj_aux.setdefault(vb, set()).add(va)
+
+        for u in cl_nodes:
+            nd_u = quiver.graph.nodes[u]["data"]
+            if nd_u.algebra == "U":
+                adj_aux.setdefault((u, 1), set())
+                adj_aux.setdefault((u, -1), set())
+                if u in sym_asym_nodes:
+                    _add_aux_edge((u, 1), (u, -1))
+            elif nd_u.algebra != "SU" or nd_u.N >= 2:
+                adj_aux.setdefault((u, 0), set())
+
+        multi_bond_pairs: list[tuple[int, int]] = []
+        for u, v, edata in quiver.graph.edges(data=True):
+            if u >= v or u not in cl_set or v not in cl_set:
+                continue
+            ch_act = [
+                (m_e, q_u, q_v)
+                for m_e, q_u, q_v in _unpack_edge_channels(
+                    edata.get("weight", 1), u, v, False, False
+                )
+                if m_e > 0 and q_u != 0 and q_v != 0
+            ]
+            if not ch_act:
+                continue
+            tot_m = sum(c[0] for c in ch_act)
+            if tot_m >= 2:
+                multi_bond_pairs.append((u, v))
+            alg_u = quiver.graph.nodes[u]["data"].algebra
+            alg_v = quiver.graph.nodes[v]["data"].algebra
+            if alg_u != "U" and alg_v != "U":
+                _add_aux_edge((u, 0), (v, 0))
+            elif alg_u != "U":
+                _add_aux_edge((u, 0), (v, 1))
+                _add_aux_edge((u, 0), (v, -1))
+            elif alg_v != "U":
+                _add_aux_edge((u, 1), (v, 0))
+                _add_aux_edge((u, -1), (v, 0))
+            else:
+                for _, q_u, q_v in ch_act:
+                    sgn = -1 if (q_u * q_v < 0) else 1
+                    _add_aux_edge((u, 1), (v, sgn))
+                    _add_aux_edge((u, -1), (v, -sgn))
+
+        def _bfs_path(
+            src: tuple[int, int],
+            dst: tuple[int, int],
+            skip_edge: tuple[tuple[int, int], tuple[int, int]] | None = None,
+        ) -> list[tuple[int, int]] | None:
+            """Find shortest auxiliary path from `src` to `dst`.
+
+            Args:
+                src (tuple[int, int]): Source auxiliary vertex.
+                dst (tuple[int, int]): Destination auxiliary vertex.
+                skip_edge (tuple | None, optional): Optional undirected edge
+                    pair to omit during BFS. Defaults to `None`.
+
+            Returns:
+                list[tuple[int, int]] | None: Vertex path `[src, ..., dst]`, or
+                `None` if unreachable.
+            """
+            prev: dict[tuple[int, int], tuple[int, int] | None] = {src: None}
+            dq_p: deque[tuple[int, int]] = deque([src])
+            while dq_p:
+                cur_p = dq_p.popleft()
+                if cur_p == dst:
+                    out_p: list[tuple[int, int]] = []
+                    step: tuple[int, int] | None = dst
+                    while step is not None:
+                        out_p.append(step)
+                        step = prev[step]
+                    out_p.reverse()
+                    return out_p
+                for nb_p in sorted(adj_aux[cur_p]):
+                    if skip_edge is not None and (
+                        (cur_p == skip_edge[0] and nb_p == skip_edge[1])
+                        or (cur_p == skip_edge[1] and nb_p == skip_edge[0])
+                    ):
+                        continue
+                    if nb_p not in prev:
+                        prev[nb_p] = cur_p
+                        dq_p.append(nb_p)
+            return None
+
+        def _aux_occ_to_flux(
+            occ: dict[tuple[int, int], int],
+        ) -> dict[int, tuple[int, ...]] | None:
+            """Convert auxiliary-graph occupations into GNO-sorted node fluxes.
+
+            Args:
+                occ (dict[tuple[int, int], int]): Auxiliary vertex occupations.
+
+            Returns:
+                dict[int, tuple[int, ...]] | None: Node flux dictionary, or
+                `None` when any occupation exceeds the node's Cartan capacity.
+            """
+            touched = {u for u, _ in occ}
+            out_f: dict[int, tuple[int, ...]] = {}
+            for u in touched:
+                nd = quiver.graph.nodes[u]["data"]
+                if nd.algebra in ("SO", "USp"):
+                    p = occ.get((u, 0), 0)
+                    if p > nd.rank:
+                        return None
+                    if p > 0:
+                        out_f[u] = (1,) * p + (0,) * (nd.rank - p)
+                elif nd.algebra == "SU":
+                    p = occ.get((u, 0), 0)
+                    if 2 * p > nd.N:
+                        return None
+                    if p > 0:
+                        out_f[u] = (1,) * p + (0,) * (nd.N - 2 * p) + (-1,) * p
+                else:
+                    p_pos = occ.get((u, 1), 0)
+                    p_neg = occ.get((u, -1), 0)
+                    if p_pos + p_neg > nd.N:
+                        return None
+                    if p_pos > 0 or p_neg > 0:
+                        out_f[u] = (
+                            (1,) * p_pos
+                            + (0,) * (nd.N - p_pos - p_neg)
+                            + (-1,) * p_neg
+                        )
+            return out_f
+
+        for u_mb, v_mb in multi_bond_pairs:
+            occ_mb: dict[tuple[int, int], int] = {}
+            for w_mb in (u_mb, v_mb):
+                if quiver.graph.nodes[w_mb]["data"].algebra == "U":
+                    occ_mb[(w_mb, 1)] = 1
+                    if quiver.graph.nodes[w_mb]["data"].N >= 2:
+                        occ_mb[(w_mb, -1)] = 1
+                else:
+                    occ_mb[(w_mb, 0)] = 1
+            fm_mb = _aux_occ_to_flux(occ_mb)
+            if fm_mb is not None and _is_bad_probe(fm_mb):
+                return True
+
+        vis_aux: set[tuple[int, int]] = set()
+        aux_comps: list[list[tuple[int, int]]] = []
+        non_tree_edges: list[tuple[tuple[int, int], tuple[int, int]]] = []
+        for root_a in sorted(adj_aux):
+            if root_a in vis_aux:
+                continue
+            comp_a: list[tuple[int, int]] = []
+            parent_a: dict[tuple[int, int], tuple[int, int] | None] = {
+                root_a: None
+            }
+            dq_a: deque[tuple[int, int]] = deque([root_a])
+            vis_aux.add(root_a)
+            while dq_a:
+                cur_a = dq_a.popleft()
+                comp_a.append(cur_a)
+                for nb_a in sorted(adj_aux[cur_a]):
+                    if nb_a not in vis_aux:
+                        vis_aux.add(nb_a)
+                        parent_a[nb_a] = cur_a
+                        dq_a.append(nb_a)
+                    elif parent_a[cur_a] != nb_a and cur_a < nb_a:
+                        non_tree_edges.append((cur_a, nb_a))
+            aux_comps.append(comp_a)
+
+        cyc_edges: set[tuple[tuple[int, int], tuple[int, int]]] = set()
+        for x_nt, y_nt in non_tree_edges[:24]:
+            sp_nt = _bfs_path(x_nt, y_nt, skip_edge=(x_nt, y_nt))
+            if sp_nt is not None:
+                fm_c = _aux_occ_to_flux(dict.fromkeys(sp_nt, 1))
+                if fm_c is not None and _is_bad_probe(fm_c):
+                    return True
+                for i_c in range(len(sp_nt)):
+                    ea, eb = sp_nt[i_c], sp_nt[(i_c + 1) % len(sp_nt)]
+                    cyc_edges.add((ea, eb) if ea < eb else (eb, ea))
+
+        for x_e, y_e in sorted(cyc_edges)[:24]:
+            sp_cyc = _bfs_path(x_e, y_e, skip_edge=(x_e, y_e))
+            if sp_cyc is not None:
+                fm_sp = _aux_occ_to_flux(dict.fromkeys(sp_cyc, 1))
+                if fm_sp is not None and _is_bad_probe(fm_sp):
+                    return True
+
+        for x_v in sorted(adj_aux):
+            if len(adj_aux[x_v]) >= 4:
+                nbrs_x = sorted(adj_aux[x_v])
+                for arms in itertools.islice(
+                    itertools.combinations(nbrs_x, 4), 15
+                ):
+                    occ_s = {x_v: 2, **dict.fromkeys(arms, 1)}
+                    if (
+                        fm_s := _aux_occ_to_flux(occ_s)
+                    ) is not None and _is_bad_probe(fm_s):
+                        return True
+
+        for comp_aux in aux_comps:
+            b_verts = [x_b for x_b in comp_aux if len(adj_aux[x_b]) >= 3]
+            for x_b, y_b in itertools.islice(
+                itertools.combinations(b_verts, 2), 16
+            ):
+                sp_b = _bfs_path(x_b, y_b)
+                if sp_b is None:
+                    continue
+                sp_set = set(sp_b)
+                arms_x = [nb for nb in sorted(adj_aux[x_b]) if nb not in sp_set]
+                arms_y = [nb for nb in sorted(adj_aux[y_b]) if nb not in sp_set]
+                if len(arms_x) >= 2 and len(arms_y) >= 2:
+                    occ_d = dict.fromkeys(sp_b, 2)
+                    for ax in arms_x[:2]:
+                        occ_d[ax] = max(occ_d.get(ax, 0), 1)
+                    for ay in arms_y[:2]:
+                        occ_d[ay] = max(occ_d.get(ay, 0), 1)
+                    if (
+                        fm_d := _aux_occ_to_flux(occ_d)
+                    ) is not None and _is_bad_probe(fm_d):
+                        return True
+
+    # 3. Multi-leg hyperedge collective probes
+    if active_hyperedges:
+        all_he_gauge = {
+            u_a
+            for he in active_hyperedges
+            for u_a in he.get("nodes", ())
+            if not quiver.graph.nodes[u_a]["data"].is_flavor
+        }
+        os_gauge_set = {
+            u
+            for u in gauge_nodes
+            if quiver.graph.nodes[u]["data"].algebra in ("SO", "USp")
+        }
+
+        def _unit_u_su_flux(u: int, sgn: int) -> tuple[int, ...]:
+            """Build a signed single-entry `U(N)` or traceless `SU(N)` flux.
+
+            Args:
+                u (int): Target `U(N)` or `SU(N)` gauge node index.
+                sgn (int): Sign (`+1` or `-1`) for `U(N)` active entry.
+
+            Returns:
+                tuple[int, ...]: Dominant Weyl-chamber flux tuple on `u`.
+            """
+            nd = quiver.graph.nodes[u]["data"]
+            if nd.algebra == "SU":
+                return (1,) + (0,) * (nd.N - 2) + (-1,)
+            if sgn >= 0:
+                return (1,) + (0,) * (nd.N - 1)
+            return (0,) * (nd.N - 1) + (-1,)
+
+        for he in active_hyperedges:
+            he_nodes = he.get("nodes", ())
+            he_charges = he.get("charges", (1,) * len(he_nodes))
+            he_reps = he.get("reps", ("fundamental",) * len(he_nodes))
+            g_pos = [
+                pos
+                for pos, u_a in enumerate(he_nodes)
+                if not quiver.graph.nodes[u_a]["data"].is_flavor
+                and quiver.graph.nodes[u_a]["data"].rank >= 1
+                and quiver.graph.nodes[u_a]["data"].N > 0
+            ]
+            for idx_1 in range(len(g_pos)):
+                for idx_2 in range(idx_1 + 1, len(g_pos)):
+                    pa, pb = g_pos[idx_1], g_pos[idx_2]
+                    ua, ub = he_nodes[pa], he_nodes[pb]
+                    if ua == ub:
+                        continue
+                    nda = quiver.graph.nodes[ua]["data"]
+                    ndb = quiver.graph.nodes[ub]["data"]
+                    if nda.algebra in ("U", "SU") and ndb.algebra in (
+                        "U",
+                        "SU",
+                    ):
+                        ra_k = _SELF_LOOP_REP_ALIASES.get(
+                            str(he_reps[pa] or "fundamental").strip().lower(),
+                            "fundamental",
+                        )
+                        rb_k = _SELF_LOOP_REP_ALIASES.get(
+                            str(he_reps[pb] or "fundamental").strip().lower(),
+                            "fundamental",
+                        )
+                        eff_qa = (
+                            -int(he_charges[pa])
+                            if ra_k == "antifundamental"
+                            else int(he_charges[pa])
+                        )
+                        eff_qb = (
+                            -int(he_charges[pb])
+                            if rb_k == "antifundamental"
+                            else int(he_charges[pb])
+                        )
+                        sa = 1 if eff_qa >= 0 else -1
+                        sb = -1 if eff_qb >= 0 else 1
+                        base_pair = {
+                            ua: _unit_u_su_flux(ua, sa),
+                            ub: _unit_u_su_flux(ub, sb),
+                        }
+                        if _is_bad_probe(base_pair):
+                            return True
+                        arm_pair = dict(base_pair)
+                        for root_u, root_s in ((ua, sa), (ub, sb)):
+                            nd_rt = quiver.graph.nodes[root_u]["data"]
+                            if nd_rt.algebra != "U":
+                                continue
+                            dq_arm: deque[int] = deque([root_u])
+                            vis_arm = {root_u}
+                            while dq_arm:
+                                cur_u = dq_arm.popleft()
+                                for nb_u in sorted(
+                                    quiver.graph.neighbors(cur_u)
+                                ):
+                                    nd_nb = quiver.graph.nodes[nb_u]["data"]
+                                    if (
+                                        nb_u == cur_u
+                                        or nb_u in vis_arm
+                                        or nb_u in all_he_gauge
+                                        or nd_nb.is_flavor
+                                        or nd_nb.algebra != "U"
+                                        or nd_nb.N <= 0
+                                    ):
+                                        continue
+                                    vis_arm.add(nb_u)
+                                    arm_pair[nb_u] = _unit_u_su_flux(
+                                        nb_u, root_s
+                                    )
+                                    dq_arm.append(nb_u)
+                        if len(arm_pair) > 2 and _is_bad_probe(arm_pair):
+                            return True
+                    elif nda.algebra in ("SO", "USp") and ndb.algebra in (
+                        "SO",
+                        "USp",
+                    ):
+                        r1_pair = {
+                            ua: (1,) + (0,) * (nda.rank - 1),
+                            ub: (1,) + (0,) * (ndb.rank - 1),
+                        }
+                        if _is_bad_probe(r1_pair):
+                            return True
+                        fr_pair = {
+                            ua: (1,) * nda.rank,
+                            ub: (1,) * ndb.rank,
+                        }
+                        if _is_bad_probe(fr_pair):
+                            return True
+                        hi_u = ua if nda.rank >= ndb.rank else ub
+                        hi_r = quiver.graph.nodes[hi_u]["data"].rank
+                        for nb1 in sorted(quiver.graph.neighbors(hi_u)):
+                            if nb1 == hi_u or nb1 in all_he_gauge:
+                                continue
+                            nd1 = quiver.graph.nodes[nb1]["data"]
+                            if nd1.is_flavor or nd1.rank < 1:
+                                continue
+                            if nd1.algebra in ("U", "SU") and nd1.N >= 2:
+                                ext_u = {
+                                    **fr_pair,
+                                    nb1: (1,) + (0,) * (nd1.N - 2) + (-1,),
+                                }
+                                if _is_bad_probe(ext_u):
+                                    return True
+                            elif nd1.algebra in ("SO", "USp"):
+                                p1 = min(nd1.rank, max(1, hi_r - 1))
+                                ext1 = {
+                                    **fr_pair,
+                                    nb1: (1,) * p1 + (0,) * (nd1.rank - p1),
+                                }
+                                if _is_bad_probe(ext1):
+                                    return True
+                                for nb2 in sorted(quiver.graph.neighbors(nb1)):
+                                    if (
+                                        nb2 in (nb1, hi_u)
+                                        or nb2 in all_he_gauge
+                                        or nb2 not in os_gauge_set
+                                    ):
+                                        continue
+                                    nd2 = quiver.graph.nodes[nb2]["data"]
+                                    p2 = min(nd2.rank, max(1, p1 - 1))
+                                    ext2 = {
+                                        **ext1,
+                                        nb2: (1,) * p2 + (0,) * (nd2.rank - p2),
+                                    }
+                                    if _is_bad_probe(ext2):
+                                        return True
+
+            os_legs = sorted(
+                {
+                    he_nodes[pos]
+                    for pos in g_pos
+                    if quiver.graph.nodes[he_nodes[pos]]["data"].algebra
+                    in ("SO", "USp")
+                }
+            )
+            if len(os_legs) >= 2:
+                if _is_bad_probe(
+                    {
+                        u_o: (1,)
+                        + (0,) * (quiver.graph.nodes[u_o]["data"].rank - 1)
+                        for u_o in os_legs
+                    }
+                ):
+                    return True
+                if _is_bad_probe(
+                    {
+                        u_o: (1,) * quiver.graph.nodes[u_o]["data"].rank
+                        for u_o in os_legs
+                    }
+                ):
+                    return True
+                comp_os: set[int] = set(os_legs)
+                dq_os: deque[int] = deque(os_legs)
+                while dq_os:
+                    cur_o = dq_os.popleft()
+                    for nb_o in quiver.graph.neighbors(cur_o):
+                        if nb_o in os_gauge_set and nb_o not in comp_os:
+                            comp_os.add(nb_o)
+                            dq_os.append(nb_o)
+                if len(comp_os) > len(os_legs):
+                    if _is_bad_probe(
+                        {
+                            u_o: (1,)
+                            + (0,) * (quiver.graph.nodes[u_o]["data"].rank - 1)
+                            for u_o in sorted(comp_os)
+                        }
+                    ):
+                        return True
+                    if _is_bad_probe(
+                        {
+                            u_o: (1,) * quiver.graph.nodes[u_o]["data"].rank
+                            for u_o in sorted(comp_os)
+                        }
+                    ):
+                        return True
+
+    return False
+
+
 def classify_quiver(quiver: Quiver) -> str:
     """Classify quiver balance from gauge node excesses and minimal monopoles.
 
     Classes:
         - `'Good'`: All gauge nodes satisfy e_i >= 0 (or e_i >= -0.5 for
           `Spin(2)`, `Pin+(2)`, or `Pin-(2)`), no abelian gauge subgroup is
-          uncharged, and no collective unitary or non-alternating
-          orthosymplectic diagonal monopole hits 2*Delta <= 1.
-        - `'Ugly'`: No gauge node or diagonal monopole is bad, and either at
+          uncharged, and no collective unitary, mixed, hyperedge, or
+          non-alternating orthosymplectic monopole hits 2*Delta <= 0 (or
+          2*Delta == 1 on unitary/OS diagonal blocks).
+        - `'Ugly'`: No gauge node or collective monopole is bad, and either at
           least one `U(N)` gauge node has e_i == -1, at least one `SU(N)`,
           `SO(N)`, or `USp(2r)` gauge node has -1 < e_i < 0 (or -1 < e_i < -0.5
           for `Spin(2)`, `Pin+(2)`, or `Pin-(2)`), or a collective unitary or
@@ -2928,8 +4077,8 @@ def classify_quiver(quiver: Quiver) -> str:
           `SU(N)`, `SO(N)`, or `USp(2r)` gauge node has e_i <= -1, at least
           one exceptional gauge node (`G2`, `F4`, `E6`, `E7`, `E8`) has
           e_i < 0, a non-decoupled abelian gauge subgroup is completely
-          uncharged, or a non-alternating orthosymplectic diagonal monopole
-          has 2*Delta <= 0.
+          uncharged, or a non-alternating orthosymplectic, mixed auxiliary, or
+          hyperedge collective monopole has 2*Delta <= 0.
 
     Args:
         quiver (Quiver): The quiver object to classify.
@@ -2974,6 +4123,8 @@ def classify_quiver(quiver: Quiver) -> str:
         return "Bad"
     if os_mono_status == "Ugly":
         has_ugly = True
+    if _has_collective_bad_monopole(quiver):
+        return "Bad"
     if has_ugly or _has_collective_ugly_monopole(quiver):
         return "Ugly"
     return "Good"

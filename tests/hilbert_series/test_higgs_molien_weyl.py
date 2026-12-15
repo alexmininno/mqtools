@@ -250,12 +250,24 @@ def test_hyperedge_rank2_baryon_charges_and_abelian_kernel() -> None:
     assert hs_cc is not None
     assert all(isinstance(c, int) and c >= 0 for c in hs_cc.to_list())
 
-    q_bad_tri = mq.Quiver(
+    q_framed_kernel_tri = mq.Quiver(
         ["U(1)", "U(1)", "[U(2)]"],
         [],
         hyperedges=[
             {"nodes": [0, 1, 2], "multiplicity": 2, "charges": [1, 1, -1]}
         ],
+    )
+    q_sqed4 = mq.Quiver.from_string("(1)-[4]")
+    assert q_framed_kernel_tri.classification == "Good"
+    assert mq.dim_cb(q_framed_kernel_tri) == 1
+    assert mq.dim_hb(q_framed_kernel_tri) == 3
+    assert q_framed_kernel_tri.higgs_hs(order=3) == q_sqed4.higgs_hs(order=3)
+    assert q_framed_kernel_tri.coulomb_hs(order=3) == q_sqed4.coulomb_hs(
+        order=3
+    )
+
+    q_bad_tri = mq.Quiver([2, 4, 4], []).add_hyperedge(
+        [0, 1, 2], charges=[1, 1, 1], matter="full"
     )
     assert q_bad_tri.classification == "Bad"
     assert mq.dim_hb(q_bad_tri, warn=False) is None
@@ -2280,3 +2292,44 @@ def test_bifundamental_rejects_composite_and_invalid_cartan_endpoints() -> None:
     for bad_dynkin_comp in ("SO(5) + U(1)", "E6 + U1", "U(1) + SU(3)"):
         with pytest.raises(ValueError, match="Composite direct-sum"):
             mq.get_dynkin(bad_dynkin_comp)
+
+
+def test_arxiv_2612_00127_trivial_higgs_branch_trifundamentals() -> None:
+    """Verify point Higgs branch (HS == 1) on Tri222, Tri233, Tri223, OOC134."""
+    import warnings
+
+    q_tri222 = Quiver(
+        [2, 2, 2, "[1]", "[1]"], [(0, 3, 1), (1, 4, 1)]
+    ).add_hyperedge([0, 1, 2], charges=[1, 1, 1], matter="full")
+    q_tri233 = Quiver([2, 3, 3, "[1]"], [(1, 3, 1)]).add_hyperedge(
+        [0, 1, 2], charges=[1, 1, 1], matter="full"
+    )
+    q_tri223 = Quiver(
+        [1, 2, 3, 2, 2], [(0, 1, 1), (1, 2, 1)]
+    ).add_hyperedge([2, 3, 4], charges=[1, 1, 1], matter="full")
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        hs_222 = q_tri222.higgs_hs(order=2)
+        hs_233 = q_tri233.higgs_hs(order=2)
+        hs_233_dec2 = q_tri233.higgs_hs(order=2, decoupling_node=2)
+        hs_223 = q_tri223.higgs_hs(order=2)
+        hs_223_list = q_tri223.higgs_hs(order=2, decoupling_node=[0, 4])
+
+    assert len(caught) == 0
+    for hs_res in (hs_222, hs_233, hs_233_dec2, hs_223, hs_223_list):
+        assert hs_res is not None
+        assert hs_res.expr == 1
+
+    for gf4 in ("SO(4)", "Spin(4)", "O+(4)", "O-(4)"):
+        q_ooc = Quiver(["USp(2)", "SO(3)", gf4], []).add_hyperedge(
+            [0, 1, 2], matter="half"
+        )
+        hs_ooc = q_ooc.higgs_hs(order=2)
+        assert hs_ooc is not None and hs_ooc.expr == 1
+
+    q_quad = Quiver(
+        ["USp(2)", "USp(2)", "USp(2)", "SO(3)"], []
+    ).add_hyperedge([0, 1, 2, 3], matter="half")
+    hs_quad = q_quad.higgs_hs(order=2)
+    assert hs_quad is not None and hs_quad.expr == 1

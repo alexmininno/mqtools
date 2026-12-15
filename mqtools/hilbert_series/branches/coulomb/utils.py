@@ -3237,6 +3237,11 @@ def _resolve_per_node_max_flux(
     )
     abs_ratios, _, components = _compute_gauge_lacing_ratios(quiver)
     hyperedges = _get_quiver_hyperedges(quiver)
+    abs_ratios_2e: dict[int, Fraction] | None = None
+    if hyperedges:
+        abs_ratios_2e, _, _ = _compute_gauge_lacing_ratios(
+            quiver, include_hyperedges=False
+        )
 
     default_map: dict[int, int] = {}
     for comp, _ in components:
@@ -3263,13 +3268,51 @@ def _resolve_per_node_max_flux(
             ),
             default=0,
         )
+        comp_active_hes = [
+            he
+            for he in hyperedges
+            if int(he.get("multiplicity", 1)) > 0
+            and any(u_a in comp_set for u_a in he.get("nodes", ()))
+        ]
         max_he_gauge_legs = max(
             (
                 sum(1 for u_a in he.get("nodes", ()) if u_a in comp_set)
-                for he in hyperedges
-                if int(he.get("multiplicity", 1)) > 0
+                for he in comp_active_hes
             ),
             default=0,
+        )
+        unit_charge_hes = all(
+            all(
+                abs(int(q_a)) <= 1
+                and (
+                    rep_a is None
+                    or str(rep_a).strip().lower()
+                    in (
+                        "fundamental",
+                        "fund",
+                        "f",
+                        "vector",
+                        "antifundamental",
+                        "antifund",
+                        "af",
+                        "adjoint",
+                        "adj",
+                    )
+                )
+                for q_a, rep_a in zip(
+                    he.get("charges", (1,) * len(he.get("nodes", ()))),
+                    he.get(
+                        "reps", ("fundamental",) * len(he.get("nodes", ()))
+                    ),
+                    strict=False,
+                )
+            )
+            for he in comp_active_hes
+        )
+        comp_ratios = (
+            abs_ratios_2e
+            if (abs_ratios_2e is not None and unit_charge_hes)
+            else abs_ratios
         )
         comp_base = base_flux
         if not comp_has_flavor and max_su_n >= 3:
@@ -3280,7 +3323,7 @@ def _resolve_per_node_max_flux(
         if max_he_gauge_legs >= 2:
             comp_base = max(
                 comp_base,
-                2 * max_he_gauge_legs * base_flux,
+                4 * base_order if is_fixed_charge else 2 * base_order,
             )
 
         for u in comp:
@@ -3301,7 +3344,7 @@ def _resolve_per_node_max_flux(
                 and node_d.excess_number < 0
             ):
                 node_base = max(node_base, 2 * base_order)
-            ratio_u = abs_ratios.get(u, Fraction(1, 1))
+            ratio_u = comp_ratios.get(u, Fraction(1, 1))
             default_map[u] = int(math.ceil(ratio_u * node_base))
 
     if isinstance(max_flux, dict):
@@ -3379,50 +3422,370 @@ def _select_auto_decoupling_node_for_component(
     )
 
 
-def _select_decoupling_nodes_per_component(quiver) -> list[int]:
-    """Select one decoupling `U(N)` node per decoupled unitary component.
+def _compute_abelian_matter_kernel_fallback(
+    quiver,
+) -> tuple[list[dict[int, int]], list[int]]:
+    """Compute the rational abelian matter kernel and unimodular pivot nodes.
+
+    Solves the linear neutrality system across all `U(N)` (`N > 0`) gauge nodes
+    subject to 2-node gauge-gauge edges (`q_u L_u - q_v L_v = 0`), gauge-flavor
+    and `U`-non-`U` edges (`q_u L_u = 0`), charged self-loops, and active
+    multi-leg hyperedges (`sum_{a in U_gauge} ab_s_a L_{u_a} = 0`).
 
     Args:
         quiver (Quiver): The quiver graph representation.
 
     Returns:
-        list[int]: Selected decoupling node indices, one per decoupled `U(N)`
-        component reported by `_count_decoupled_u1(quiver)`.
+        tuple[list[dict[int, int]], list[int]]: Pair
+        `(basis_vectors, pivot_nodes)` of `k = dim ker_Q(M)` primitive integer
+        shift maps `{u: shift_u}` and `k` distinct `U(N)` pivot node IDs
+        `[p_0, ..., p_{k-1}]` with `L_j[p_i] == 0` for `i != j` and
+        `L_j[p_j] > 0`.
     """
+    import mqtools.physics as _phys
+
+    fn = getattr(_phys, "_compute_abelian_matter_kernel", None)
+    if fn is not None:
+        return fn(quiver)
+
     from mqtools.physics import (
         _compute_gauge_lacing_ratios,
-        _count_decoupled_u1,
+        _get_quiver_hyperedges,
+        _node_rep_dim_and_index,
+        _unpack_edge_channels,
+        _unpack_self_loop_channels,
     )
+
+    _, _, components = _compute_gauge_lacing_ratios(quiver)
+    if not components:
+        return [], []
+
+    active_hyperedges = [
+        he
+        for he in _get_quiver_hyperedges(quiver)
+        if int(he.get("multiplicity", 1)) > 0
+        and all(
+            getattr(quiver.graph.nodes[u_a]["data"], "N", 0) > 0
+            for u_a in he.get("nodes", ())
+        )
+    ]
+
+    if len(components) == 1:
+        for i in quiver.graph.nodes():
+            nd_i = quiver.graph.nodes[i]["data"]
+            if (
+                nd_i.is_flavor
+                and getattr(nd_i, "N", 0) > 0
+                and all(nb == i for nb in quiver.graph.neighbors(i))
+                and not any(i in he["nodes"] for he in active_hyperedges)
+            ):
+                return [], []
+
+    u_nodes = [
+        int(u)
+        for u in sorted(quiver.graph.nodes())
+        if not quiver.graph.nodes[u]["data"].is_flavor
+        and getattr(quiver.graph.nodes[u]["data"], "algebra", "U") == "U"
+        and getattr(
+            quiver.graph.nodes[u]["data"],
+            "N",
+            quiver.graph.nodes[u]["data"].rank,
+        )
+        > 0
+    ]
+    if not u_nodes:
+        return [], []
+
+    # Order columns with higher-rank nodes first so RREF leaves lower-rank
+    # independent nodes as the free variables (pivot_nodes).
+    ordered_u = sorted(
+        u_nodes,
+        key=lambda u: (
+            -int(
+                getattr(
+                    quiver.graph.nodes[u]["data"],
+                    "N",
+                    quiver.graph.nodes[u]["data"].rank,
+                )
+            ),
+            -u,
+        ),
+    )
+    col_of = {u: idx for idx, u in enumerate(ordered_u)}
+    n_cols = len(ordered_u)
+    rows: list[list[Fraction]] = []
+
+    for u, v, edata in quiver.graph.edges(data=True):
+        nd_u = quiver.graph.nodes[u]["data"]
+        nd_v = quiver.graph.nodes[v]["data"]
+        if getattr(nd_u, "N", 0) <= 0 or getattr(nd_v, "N", 0) <= 0:
+            continue
+        w = edata.get("weight", 1)
+        if u == v:
+            if u in col_of:
+                for mult, q_self, rep, _ in _unpack_self_loop_channels(w, "U"):
+                    if mult <= 0 or q_self == 0:
+                        continue
+                    if rep in (None, "adjoint"):
+                        continue
+                    row = [Fraction(0, 1)] * n_cols
+                    row[col_of[u]] = Fraction(1, 1)
+                    rows.append(row)
+        else:
+            for mult, q_u, q_v in _unpack_edge_channels(
+                w, u, v, nd_u.is_flavor, nd_v.is_flavor
+            ):
+                if mult <= 0:
+                    continue
+                row = [Fraction(0, 1)] * n_cols
+                if u in col_of:
+                    row[col_of[u]] += Fraction(int(q_u), 1)
+                if v in col_of:
+                    row[col_of[v]] -= Fraction(int(q_v), 1)
+                if any(x != 0 for x in row):
+                    rows.append(row)
+
+    for he in active_hyperedges:
+        he_nodes = he["nodes"]
+        he_charges = he.get("charges", (1,) * len(he_nodes))
+        he_reps = he.get("reps", ("fundamental",) * len(he_nodes))
+        row = [Fraction(0, 1)] * n_cols
+        for u_a, q_a, rep_a in zip(he_nodes, he_charges, he_reps, strict=False):
+            if u_a not in col_of:
+                continue
+            nd_a = quiver.graph.nodes[u_a]["data"]
+            _, _, ab_s = _node_rep_dim_and_index(nd_a, rep_a, int(q_a))
+            row[col_of[u_a]] += Fraction(int(ab_s), 1)
+        if any(x != 0 for x in row):
+            rows.append(row)
+
+    piv_cols: list[int] = []
+    r_idx = 0
+    for c_idx in range(n_cols):
+        piv = next(
+            (i for i in range(r_idx, len(rows)) if rows[i][c_idx] != 0),
+            None,
+        )
+        if piv is None:
+            continue
+        rows[r_idx], rows[piv] = rows[piv], rows[r_idx]
+        pv = rows[r_idx][c_idx]
+        rows[r_idx] = [val / pv for val in rows[r_idx]]
+        for i in range(len(rows)):
+            if i != r_idx and rows[i][c_idx] != 0:
+                fac = rows[i][c_idx]
+                rows[i] = [
+                    rows[i][j] - fac * rows[r_idx][j] for j in range(n_cols)
+                ]
+        piv_cols.append(c_idx)
+        r_idx += 1
+
+    free_cols = [c for c in range(n_cols) if c not in piv_cols]
+    if not free_cols:
+        return [], []
+
+    # Order free columns in ascending node order for deterministic pivots
+    free_cols.sort(
+        key=lambda c: (
+            quiver.graph.nodes[ordered_u[c]]["data"].rank,
+            ordered_u[c],
+        )
+    )
+
+    raw_basis: list[dict[int, Fraction]] = []
+    pivots: list[int] = []
+    for fc in free_cols:
+        vec_f: dict[int, Fraction] = {ordered_u[fc]: Fraction(1, 1)}
+        for p_row, p_col in enumerate(piv_cols):
+            val = -rows[p_row][fc]
+            if val != 0:
+                vec_f[ordered_u[p_col]] = val
+        raw_basis.append(vec_f)
+        pivots.append(ordered_u[fc])
+
+    # If any free pivot ended up on a short node (non-unit integer entry after
+    # clearing denominators), swap to an isolated long node in that vector
+    # (`L_i[v] == 0` for `i != j`) with minimal `|L_j[v]|`.
+    basis_vectors: list[dict[int, int]] = []
+    for j, vec_f in enumerate(raw_basis):
+        denom_lcm = 1
+        for val in vec_f.values():
+            denom_lcm = math.lcm(denom_lcm, val.denominator)
+        int_vec = {
+            u: int(val * denom_lcm) for u, val in vec_f.items() if val != 0
+        }
+        g_all = 0
+        for v_int in int_vec.values():
+            g_all = math.gcd(g_all, abs(v_int))
+        if g_all > 1:
+            int_vec = {u: v_int // g_all for u, v_int in int_vec.items()}
+        p_j = pivots[j]
+        if abs(int_vec.get(p_j, 0)) > 1:
+            iso_cands = [
+                u_cand
+                for u_cand, v_cand in int_vec.items()
+                if v_cand != 0
+                and all(
+                    raw_basis[i_other].get(u_cand, 0) == 0
+                    for i_other in range(len(raw_basis))
+                    if i_other != j
+                )
+            ]
+            if iso_cands:
+                best_u = min(
+                    iso_cands,
+                    key=lambda u_c: (
+                        abs(int_vec[u_c]),
+                        quiver.graph.nodes[u_c]["data"].rank,
+                        u_c,
+                    ),
+                )
+                if abs(int_vec[best_u]) < abs(int_vec[p_j]):
+                    pivots[j] = best_u
+                    p_j = best_u
+        if int_vec.get(p_j, 0) < 0:
+            int_vec = {u: -v_int for u, v_int in int_vec.items()}
+        basis_vectors.append(dict(sorted(int_vec.items())))
+
+    return basis_vectors, pivots
+
+
+def _get_abelian_matter_kernel(
+    quiver,
+) -> tuple[list[dict[int, int]], list[int]]:
+    """Return `(basis_vectors, pivot_nodes)` of the abelian matter kernel.
+
+    Args:
+        quiver (Quiver): The quiver graph representation.
+
+    Returns:
+        tuple[list[dict[int, int]], list[int]]: Primitive integer kernel basis
+        maps and corresponding distinct unitary pivot node indices.
+    """
+    return _compute_abelian_matter_kernel_fallback(quiver)
+
+
+def _select_decoupling_nodes_per_component(quiver) -> list[int]:
+    """Select decoupling `U(N)` pivot nodes across the abelian matter kernel.
+
+    Preserves cut-vertex and long-node preferences on standard 1D unframed
+    unitary components while returning valid `k`-dimensional kernel pivots on
+    framed residual-`U(1)` quivers (e.g. `Tri233`) and multi-`U(1)` hyperedge
+    quivers (e.g. `Tri223-tail`).
+
+    Args:
+        quiver (Quiver): The quiver graph representation.
+
+    Returns:
+        list[int]: Selected unitary decoupling node indices, one per
+        independent decoupled `U(1)` direction in the abelian matter kernel.
+    """
+    from mqtools.physics import _compute_gauge_lacing_ratios
 
     from ...utils.factorization import _get_best_cut_vertex_graph
 
-    _, dec_comps = _count_decoupled_u1(quiver)
-    if not dec_comps:
+    basis_vectors, pivot_nodes = _get_abelian_matter_kernel(quiver)
+    if not basis_vectors:
         return []
-    abs_ratios, signed_int_lacing, _ = _compute_gauge_lacing_ratios(quiver)
+
+    _, _, components = _compute_gauge_lacing_ratios(quiver)
     cv_best = _get_best_cut_vertex_graph(quiver)
     out: list[int] = []
-    for comp in dec_comps:
-        sel = _select_auto_decoupling_node_for_component(
-            quiver,
-            comp,
-            abs_ratios=abs_ratios,
-            signed_int_lacing=signed_int_lacing,
-            cv_best=cv_best,
-        )
-        if isinstance(sel, int) and not isinstance(sel, bool):
-            out.append(sel)
+    used_j: set[int] = set()
+
+    for comp, _ in components:
+        comp_set = set(comp)
+        js = [
+            j
+            for j, b in enumerate(basis_vectors)
+            if j not in used_j and any(u in comp_set for u in b)
+        ]
+        if not js:
+            continue
+        used_j.update(js)
+        if len(js) == 1:
+            j0 = js[0]
+            vec = basis_vectors[j0]
+            supp = [u for u in sorted(vec) if vec[u] != 0]
+            if not supp:
+                continue
+            min_abs = min(abs(vec[u]) for u in supp)
+            cands = [u for u in supp if abs(vec[u]) == min_abs]
+            if len(supp) == len(comp) and all(
+                getattr(quiver.graph.nodes[u]["data"], "algebra", "U") == "U"
+                for u in comp
+            ):
+                if cv_best is not None and cv_best in cands:
+                    out.append(int(cv_best))
+                else:
+                    out.append(
+                        int(
+                            max(
+                                cands,
+                                key=lambda u: quiver.graph.nodes[u][
+                                    "data"
+                                ].rank,
+                            )
+                        )
+                    )
+            else:
+                p0 = pivot_nodes[j0] if j0 < len(pivot_nodes) else -1
+                if p0 in cands:
+                    out.append(int(p0))
+                elif cv_best is not None and cv_best in cands:
+                    out.append(int(cv_best))
+                else:
+                    out.append(
+                        int(
+                            min(
+                                cands,
+                                key=lambda u: (
+                                    quiver.graph.nodes[u]["data"].rank,
+                                    u,
+                                ),
+                            )
+                        )
+                    )
+        else:
+            for j in js:
+                vec = basis_vectors[j]
+                p_j = pivot_nodes[j] if j < len(pivot_nodes) else -1
+                if p_j in vec and vec[p_j] != 0:
+                    iso_cands = [
+                        u_c
+                        for u_c, v_c in vec.items()
+                        if v_c != 0
+                        and all(
+                            basis_vectors[i_o].get(u_c, 0) == 0
+                            for i_o in js
+                            if i_o != j
+                        )
+                    ]
+                    if iso_cands and abs(vec[p_j]) > 1:
+                        p_j = min(
+                            iso_cands,
+                            key=lambda u_c: (
+                                abs(vec[u_c]),
+                                quiver.graph.nodes[u_c]["data"].rank,
+                                u_c,
+                            ),
+                        )
+                    out.append(int(p_j))
+
+    for j in range(len(basis_vectors)):
+        if j not in used_j and j < len(pivot_nodes):
+            out.append(int(pivot_nodes[j]))
     return out
 
 
 def _select_auto_decoupling_node(quiver) -> int | bool:
     """Select an eligible `U(N)` gauge node to decouple an overall `U(1)`.
 
-    Restricts candidates strictly to unframed cycle-consistent all-`U(N)`
-    components (`_count_decoupled_u1`) whenever at least one such component
-    exists, so framed or non-unitary components are never chosen on
-    disconnected quivers. Falls back to general `U(N)` gauge nodes only when
-    invoked explicitly on a quiver with zero decoupled `U(1)` components.
+    Restricts candidates strictly to kernel-participating `U(N)` gauge pivots
+    whenever the abelian matter kernel is non-trivial, so flavor-pinned or
+    non-unitary nodes are never chosen. Falls back to general `U(N)` gauge
+    nodes only when invoked explicitly on a quiver with zero decoupled `U(1)`
+    directions.
 
     Args:
         quiver (Quiver): The quiver graph representation.
@@ -3480,11 +3843,12 @@ def _select_auto_decoupling_node(quiver) -> int | bool:
 
 
 def _u1_decoupling_lacing_weights(quiver, target_node: int) -> dict[int, int]:
-    """Compute effective `U(1)` topological fugacity weights on a component.
+    """Compute effective `U(1)` topological fugacity weights for `target_node`.
 
-    Under the decoupled shift `m_{u,a} -> m_{u,a} + k * L_u`, topological
-    fugacities on the connected component of `target_node` obey
-    `prod_u z_u^(N_u * L_u) = 1`.
+    Under a decoupled kernel shift `m_{u,a} -> m_{u,a} + k * L_u`, topological
+    fugacities obey `prod_u z_u^(N_u * L_u) = 1`. Uses the exact abelian matter
+    kernel basis vector active at `target_node` when one exists, falling back
+    to component lacing ratios only when forced on a node outside the kernel.
 
     Args:
         quiver (Quiver): The quiver graph representation.
@@ -3492,9 +3856,26 @@ def _u1_decoupling_lacing_weights(quiver, target_node: int) -> dict[int, int]:
             decoupled.
 
     Returns:
-        dict[int, int]: Mapping `{u: N_u * L_u}` across `U(N)` gauge nodes
-        in the connected gauge component of `target_node`.
+        dict[int, int]: Mapping `{u: N_u * L_u}` across participating `U(N)`
+        gauge nodes.
     """
+    if target_node not in quiver.graph:
+        return {}
+
+    basis_vectors, _ = _get_abelian_matter_kernel(quiver)
+    matching = [
+        vec for vec in basis_vectors if vec.get(int(target_node), 0) != 0
+    ]
+    if len(matching) == 1:
+        vec = matching[0]
+        sgn = -1 if all(v <= 0 for v in vec.values()) else 1
+        return {
+            u: int(quiver.graph.nodes[u]["data"].rank * sgn * val)
+            for u, val in vec.items()
+            if val != 0
+            and getattr(quiver.graph.nodes[u]["data"], "algebra", "U") == "U"
+        }
+
     from mqtools.physics import _compute_gauge_lacing_ratios
 
     _, signed_int_lacing, components = _compute_gauge_lacing_ratios(quiver)
@@ -3509,6 +3890,175 @@ def _u1_decoupling_lacing_weights(quiver, target_node: int) -> dict[int, int]:
                 if getattr(quiver.graph.nodes[u]["data"], "algebra", "U") == "U"
             }
     return {}
+
+
+def _solve_u1_fugacity_elimination(
+    quiver,
+    fixed_groups: Sequence[Sequence[int]],
+    all_groups: Sequence[Sequence[int]],
+    refined_set: set[int] | None = None,
+) -> dict[int, dict[int, Fraction]]:
+    """Solve `k x k` rational topological fugacity elimination for fixed groups.
+
+    Given `basis_vectors` `{L_j}` of the abelian matter kernel, each `L_j`
+    imposes `prod_u z_{rep(u)}^(N_u * L_{j,u}) = 1`. Performs rational Gaussian
+    elimination so every fixed group fugacity `z_{min(G_f)}` is expressed purely
+    in terms of the remaining unfixed refined group fugacities `z_{min(G_r)}`.
+
+    Args:
+        quiver (Quiver): The quiver graph representation.
+        fixed_groups (Sequence[Sequence[int]]): Disjoint decoupled node groups
+            (singleton lists, twisted cycles, or wreathing orbits).
+        all_groups (Sequence[Sequence[int]]): All disjoint node groups carrying
+            candidate topological fugacities.
+        refined_set (set[int] | None, optional): Active refined node set on
+            unfixed groups (`None` treats all `U` nodes as refined). Defaults
+            to `None`.
+
+    Returns:
+        dict[int, dict[int, Fraction]]: Mapping `{rep_fixed: {rep_unfixed:
+        exponent}}` such that `z_{rep_fixed} = prod z_{rep_unfixed}^exponent`.
+    """
+    if not fixed_groups:
+        return {}
+
+    fixed_tuples = [
+        tuple(int(u) for u in g if u in quiver.graph) for g in fixed_groups
+    ]
+    fixed_tuples = [g for g in fixed_tuples if g]
+    if not fixed_tuples:
+        return {}
+
+    fixed_reps = [min(g) for g in fixed_tuples]
+    fixed_rep_set = set(fixed_reps)
+
+    unfixed_tuples: list[tuple[int, ...]] = []
+    unfixed_reps: list[int] = []
+    for g in all_groups:
+        gt = tuple(int(u) for u in g if u in quiver.graph)
+        if not gt:
+            continue
+        rep_g = min(gt)
+        if rep_g in fixed_rep_set:
+            continue
+        if refined_set is not None and not any(u in refined_set for u in gt):
+            continue
+        if not any(
+            not quiver.graph.nodes[u]["data"].is_flavor
+            and getattr(quiver.graph.nodes[u]["data"], "algebra", "U") == "U"
+            for u in gt
+        ):
+            continue
+        unfixed_tuples.append(gt)
+        unfixed_reps.append(rep_g)
+
+    n_fix = len(fixed_tuples)
+    n_unfix = len(unfixed_tuples)
+    n_tot = n_fix + n_unfix
+
+    basis_vectors, _ = _get_abelian_matter_kernel(quiver)
+    out_map: dict[int, dict[int, Fraction]] = {}
+    solved_fix_indices: set[int] = set()
+
+    if basis_vectors:
+        rows: list[list[Fraction]] = []
+        for vec in basis_vectors:
+            row = [Fraction(0, 1)] * n_tot
+            for f_i, gt in enumerate(fixed_tuples):
+                w_sum = sum(
+                    quiver.graph.nodes[u]["data"].rank * vec.get(u, 0)
+                    for u in gt
+                    if not quiver.graph.nodes[u]["data"].is_flavor
+                    and getattr(quiver.graph.nodes[u]["data"], "algebra", "U")
+                    == "U"
+                )
+                row[f_i] = Fraction(int(w_sum), 1)
+            for u_i, gt in enumerate(unfixed_tuples):
+                w_sum = sum(
+                    quiver.graph.nodes[u]["data"].rank * vec.get(u, 0)
+                    for u in gt
+                    if not quiver.graph.nodes[u]["data"].is_flavor
+                    and getattr(quiver.graph.nodes[u]["data"], "algebra", "U")
+                    == "U"
+                    and (refined_set is None or u in refined_set)
+                )
+                row[n_fix + u_i] = Fraction(int(w_sum), 1)
+            if any(row[f_i] != 0 for f_i in range(n_fix)):
+                rows.append(row)
+
+        piv_cols: list[int] = []
+        r_idx = 0
+        for c_idx in range(n_fix):
+            piv = next(
+                (i for i in range(r_idx, len(rows)) if rows[i][c_idx] != 0),
+                None,
+            )
+            if piv is None:
+                continue
+            rows[r_idx], rows[piv] = rows[piv], rows[r_idx]
+            pv = rows[r_idx][c_idx]
+            rows[r_idx] = [val / pv for val in rows[r_idx]]
+            for i in range(len(rows)):
+                if i != r_idx and rows[i][c_idx] != 0:
+                    fac = rows[i][c_idx]
+                    rows[i] = [
+                        rows[i][j] - fac * rows[r_idx][j] for j in range(n_tot)
+                    ]
+            piv_cols.append(c_idx)
+            r_idx += 1
+
+        for p_row, p_col in enumerate(piv_cols):
+            if any(
+                rows[p_row][other_f] != 0
+                for other_f in range(n_fix)
+                if other_f != p_col
+            ):
+                continue
+            rhs_dict: dict[int, Fraction] = {}
+            for u_i in range(n_unfix):
+                coeff = -rows[p_row][n_fix + u_i]
+                if coeff != 0:
+                    rhs_dict[unfixed_reps[u_i]] = coeff
+            out_map[fixed_reps[p_col]] = rhs_dict
+            solved_fix_indices.add(p_col)
+
+    # Fallback for any explicitly forced decoupling group outside the kernel
+    for f_i, gt in enumerate(fixed_tuples):
+        if f_i in solved_fix_indices:
+            continue
+        has_u = any(
+            not quiver.graph.nodes[u]["data"].is_flavor
+            and getattr(quiver.graph.nodes[u]["data"], "algebra", "U") == "U"
+            for u in gt
+        )
+        if not has_u:
+            continue
+        u1_w: dict[int, int] = {}
+        for u_cf in gt:
+            u1_w.update(_u1_decoupling_lacing_weights(quiver, u_cf))
+        r0_tot = sum(
+            u1_w.get(u, quiver.graph.nodes[u]["data"].rank)
+            for u in gt
+            if not quiver.graph.nodes[u]["data"].is_flavor
+            and getattr(quiver.graph.nodes[u]["data"], "algebra", "U") == "U"
+        )
+        rhs_fb: dict[int, Fraction] = {}
+        if r0_tot != 0:
+            for u_i, ug_t in enumerate(unfixed_tuples):
+                ri_tot = sum(
+                    u1_w.get(u, quiver.graph.nodes[u]["data"].rank)
+                    for u in ug_t
+                    if not quiver.graph.nodes[u]["data"].is_flavor
+                    and getattr(quiver.graph.nodes[u]["data"], "algebra", "U")
+                    == "U"
+                    and (refined_set is None or u in refined_set)
+                    and (not u1_w or u in u1_w)
+                )
+                if ri_tot != 0:
+                    rhs_fb[unfixed_reps[u_i]] = Fraction(-ri_tot, r0_tot)
+        out_map[fixed_reps[f_i]] = rhs_fb
+
+    return out_map
 
 
 def _count_weyl_chamber_fluxes(
@@ -3958,7 +4508,7 @@ def _truncate_poly(expr, grading_var, order):
     return sp.Add(*res_terms) if res_terms else sp.Integer(0)
 
 
-def _resolve_half_integer_coset(
+def _resolve_half_integer_cosets(
     quiver,
     half_integer: (
         bool
@@ -3969,38 +4519,37 @@ def _resolve_half_integer_coset(
         | None
     ),
     cc_nodes: set[int] | frozenset[int] | None = None,
-) -> set[int]:
-    """Resolve the Dirac-admissible Z_2 half-integer magnetic flux coset.
+) -> list[set[int]]:
+    """Resolve all non-empty Dirac-admissible Z_2^k half-integer flux cosets.
 
-    Determines the set of gauge node indices `u` whose magnetic fluxes take
-    half-integer values `m_u in (Z + 1/2)^{r_u}` in the shifted topological
-    sector. Nodes `u` with `SO(2r+1)`, `SU(2k+1)`, odd `4 * Delta_loc`, odd
-    `[SO(2k+1)]` flavor pairings, or odd charge `q_u` on a gauge-gauge bond
-    `(u, v)` whose opposite charge `q_v` is even are pinned to integer flux
-    `s_u = 0`, and integer-flux pinning propagates across all odd-odd
-    (`(q_u % 2, q_v % 2) == (1, 1)`) gauge-gauge bonds and hyperedges.
+    Solves the exact `F_2` matter-kernel nullspace across gauge nodes subject
+    to single-node lattice/global-form pinning, pairwise 2-edge charge-parity
+    equations, multi-leg hyperedge Dirac-quantization parity rows, and even
+    `4 * Delta` integrality.
 
     Args:
         quiver (Quiver): The quiver graph representation.
         half_integer (bool | Sequence[int] | set[int] | dict | None):
-            Half-integer sector specification. `False` returns an empty set;
-            `None` auto-activates when `SO(2r)` or `USp(2r)` gauge nodes are
-            present without `SO(2r+1)` gauge nodes; `True` starts from all
-            gauge nodes; a sequence, set, or `{node_id: phase}` mapping
-            starts from the specified subset of gauge nodes.
+            Half-integer sector specification. `False` returns `[]`; `None`
+            solves the `F_2` nullspace on connected gauge components containing
+            at least one `"SO"` or `"USp"` gauge node; `True` solves the `F_2`
+            nullspace across all gauge nodes; an explicit collection or dict
+            validates that single shift mask `S` and returns `[S]`.
         cc_nodes (set[int] | frozenset[int] | None, optional): Gauge nodes
             twisted by `Z_2` charge conjugation where the shifted coset is
             forbidden (`SO(2r)` and odd-rank `U(2k+1)`/`SU(2k+1)`). Defaults
             to `None`.
 
     Returns:
-        set[int]: Dirac-admissible subset of gauge node indices shifted by
-        `1/2`.
+        list[set[int]]: Non-empty Dirac-admissible half-integer shift masks
+        `[S_1, ..., S_{2^k - 1}]` ordered by descending cardinality and then
+        lexicographically.
 
     Raises:
-        ValueError: If `half_integer` explicitly forces a shifted sector that
-            violates Dirac quantization or produces quarter-integer `Delta`
-            (`4 * Delta` odd).
+        ValueError: If `half_integer` references a non-gauge node, if an
+            explicit shift mask violates Dirac quantization or even `4 * Delta`,
+            or if `half_integer is True` (with `not cc_nodes`) admits zero
+            non-empty cosets.
     """
     from mqtools.physics import (
         _get_quiver_hyperedges,
@@ -4008,65 +4557,103 @@ def _resolve_half_integer_coset(
         _unpack_self_loop_channels,
     )
 
-    gauge_nodes = [
+    gauge_nodes = sorted(
         n
         for n, d in quiver.graph.nodes(data=True)
         if not getattr(d.get("data"), "is_flavor", False)
-    ]
+    )
     gauge_set = set(gauge_nodes)
     if half_integer is False or not gauge_set:
-        return set()
+        return []
 
+    hyperedges = _get_quiver_hyperedges(quiver)
     explicit_mask = False
+    candidates: set[int] = set()
+    pinned_zero: set[int] = set()
+
     if half_integer is None:
-        has_ortho = any(
+        has_any_ortho = any(
             getattr(quiver.graph.nodes[n]["data"], "algebra", "U")
             in ("SO", "USp")
             for n in gauge_nodes
         )
-        has_so_odd = any(
-            getattr(quiver.graph.nodes[n]["data"], "algebra", "U") == "SO"
-            and getattr(quiver.graph.nodes[n]["data"], "N", 0) % 2 == 1
-            for n in gauge_nodes
-        )
-        has_spin = any(
-            getattr(quiver.graph.nodes[n]["data"], "global_form", None)
-            in ("Spin", "O", "O+", "O-", "Pin+", "Pin-")
-            for n in gauge_nodes
-        )
-        if not (has_ortho and not has_so_odd and not has_spin):
-            return set()
-        candidates = set(gauge_set)
-    elif half_integer is True:
-        candidates = set(gauge_set)
-    elif isinstance(half_integer, dict):
-        explicit_mask = True
-        for u_raw in half_integer:
-            if int(u_raw) not in gauge_set:
-                raise ValueError(
-                    f"half_integer references non-gauge node {u_raw}."
+        if not has_any_ortho:
+            return []
+        # Pin pure non-orthosymplectic connected gauge components so
+        # disconnected quivers match component-factorized evaluation.
+        g_adj: dict[int, set[int]] = defaultdict(set)
+        for u, v, edata in quiver.graph.edges(data=True):
+            if u != v and u in gauge_set and v in gauge_set:
+                w = edata.get("weight", 1)
+                if any(
+                    m_e > 0
+                    for m_e, _, _ in _unpack_edge_channels(
+                        w, u, v, False, False
+                    )
+                ):
+                    g_adj[u].add(v)
+                    g_adj[v].add(u)
+        for he in hyperedges:
+            if int(he.get("multiplicity", 1)) <= 0:
+                continue
+            he_g = [u_a for u_a in he.get("nodes", ()) if u_a in gauge_set]
+            for i_a in range(len(he_g)):
+                for i_b in range(i_a + 1, len(he_g)):
+                    if he_g[i_a] != he_g[i_b]:
+                        g_adj[he_g[i_a]].add(he_g[i_b])
+                        g_adj[he_g[i_b]].add(he_g[i_a])
+        vis_g: set[int] = set()
+        for root_g in gauge_nodes:
+            if root_g in vis_g:
+                continue
+            comp_g: list[int] = []
+            q_g = [root_g]
+            vis_g.add(root_g)
+            while q_g:
+                cur_g = q_g.pop()
+                comp_g.append(cur_g)
+                for nb_g in g_adj.get(cur_g, ()):
+                    if nb_g not in vis_g:
+                        vis_g.add(nb_g)
+                        q_g.append(nb_g)
+            if not any(
+                getattr(quiver.graph.nodes[n]["data"], "algebra", "U")
+                in ("SO", "USp")
+                for n in comp_g
+            ):
+                pinned_zero.update(comp_g)
+    elif half_integer is not True:
+        if isinstance(half_integer, dict):
+            explicit_mask = True
+            for u_raw in half_integer:
+                if int(u_raw) not in gauge_set:
+                    raise ValueError(
+                        f"half_integer references non-gauge node {u_raw}."
+                    )
+            candidates = {
+                int(u)
+                for u, val in half_integer.items()
+                if int(u) in gauge_set
+                and (
+                    int(val) % 2 == 1
+                    if isinstance(val, int) and not isinstance(val, bool)
+                    else bool(val)
                 )
-        candidates = {
-            int(u)
-            for u, val in half_integer.items()
-            if int(u) in gauge_set
-            and (
-                int(val) % 2 == 1
-                if isinstance(val, int) and not isinstance(val, bool)
-                else bool(val)
-            )
-        }
-    else:
-        explicit_mask = True
-        for u_raw in half_integer:
-            if int(u_raw) not in gauge_set:
-                raise ValueError(
-                    f"half_integer references non-gauge node {u_raw}."
-                )
-        candidates = {int(u) for u in half_integer if int(u) in gauge_set}
-
-    if not candidates:
-        return set()
+            }
+            if not candidates:
+                return []
+            pinned_zero.update(gauge_set - candidates)
+        else:
+            explicit_mask = True
+            for u_raw in half_integer:
+                if int(u_raw) not in gauge_set:
+                    raise ValueError(
+                        f"half_integer references non-gauge node {u_raw}."
+                    )
+            candidates = {int(u) for u in half_integer if int(u) in gauge_set}
+            if not candidates:
+                return []
+            pinned_zero.update(gauge_set - candidates)
 
     flavor_map = {
         n: 0
@@ -4074,7 +4661,6 @@ def _resolve_half_integer_coset(
         if getattr(d.get("data"), "is_flavor", False)
     }
     cc_set = set(cc_nodes) if cc_nodes else set()
-    pinned_zero: set[int] = set(gauge_set - candidates)
 
     for u in gauge_nodes:
         nd = quiver.graph.nodes[u]["data"]
@@ -4082,7 +4668,9 @@ def _resolve_half_integer_coset(
         gf = getattr(nd, "global_form", None)
         n_val = getattr(nd, "N", 2 * nd.rank)
         if (
-            alg in _EXCEPTIONAL_ALGEBRAS
+            nd.rank <= 0
+            or n_val <= 0
+            or alg in _EXCEPTIONAL_ALGEBRAS
             or (alg in ("SO", "SU") and n_val % 2 == 1)
             or gf in ("Spin", "O", "O+", "O-", "Pin+", "Pin-")
         ):
@@ -4104,7 +4692,7 @@ def _resolve_half_integer_coset(
         if d4_loc % 2 != 0:
             pinned_zero.add(u)
 
-    odd_odd_adj: dict[int, set[int]] = defaultdict(set)
+    odd_odd_pairs: list[tuple[int, int]] = []
     for u, v, data in quiver.graph.edges(data=True):
         w = data.get("weight", 1)
         if u == v:
@@ -4122,10 +4710,6 @@ def _resolve_half_integer_coset(
                             if (abs(q_self) * n_u) % 2 == 1:
                                 pinned_zero.add(u)
                         elif (
-                            # Rank-2 tensor weights m_a + m_b (and adjoint
-                            # differences m_a - m_b) remain integral on
-                            # (Z + 1/2)^N because 1/2 + 1/2 = 1 in Z; only odd
-                            # fundamental charges |q_self| > 1 pin u to Z^N.
                             rep not in ("antisymmetric", "symmetric", "adjoint")
                             and abs(q_self) > 1
                             and abs(q_self) % 2 == 1
@@ -4141,8 +4725,7 @@ def _resolve_half_integer_coset(
                 elif pu == 1 and pv == 0:
                     pinned_zero.add(u)
                 elif pu == 1 and pv == 1:
-                    odd_odd_adj[u].add(v)
-                    odd_odd_adj[v].add(u)
+                    odd_odd_pairs.append((u, v))
         else:
             g_node = u if u in gauge_set else v
             f_node = v if u in gauge_set else u
@@ -4157,114 +4740,431 @@ def _resolve_half_integer_coset(
                         if mult > 0 and abs(q_g) % 2 == 1:
                             pinned_zero.add(g_node)
 
-    queue = list(pinned_zero)
-    while queue:
-        curr = queue.pop()
-        for nb in odd_odd_adj.get(curr, ()):
-            if nb not in pinned_zero:
-                pinned_zero.add(nb)
-                queue.append(nb)
-
-    hyperedges = _get_quiver_hyperedges(quiver)
-    if hyperedges:
-        changed = True
-        while changed:
-            changed = False
-            active = gauge_set - pinned_zero
-            for he in hyperedges:
-                if int(he.get("multiplicity", 1)) <= 0:
-                    continue
-                nodes_he = he.get("nodes", ())
-                charges_he = he.get("charges", (1,) * len(nodes_he))
-                reps_he = he.get("reps", ("fundamental",) * len(nodes_he))
-                odd_active_legs: list[int] = []
-                odd_pinned_or_so_flav = False
-                for u_a, q_a, rep_a in zip(
-                    nodes_he, charges_he, reps_he, strict=False
+    active_hes: list[dict] = []
+    he_gauge_parities: list[dict[int, int]] = []
+    for he in hyperedges:
+        if int(he.get("multiplicity", 1)) <= 0:
+            continue
+        nodes_he = he.get("nodes", ())
+        if any(
+            getattr(quiver.graph.nodes[u_a]["data"], "N", 0) <= 0
+            for u_a in nodes_he
+        ):
+            continue
+        charges_he = he.get("charges", (1,) * len(nodes_he))
+        reps_he = he.get("reps", ("fundamental",) * len(nodes_he))
+        has_odd_so_flav = False
+        par_map: dict[int, int] = {}
+        for u_a, q_a, rep_a in zip(
+            nodes_he, charges_he, reps_he, strict=False
+        ):
+            if u_a in flavor_map:
+                f_nd = quiver.graph.nodes[u_a]["data"]
+                f_alg = getattr(f_nd, "algebra", "U")
+                f_n = getattr(f_nd, "N", 2 * f_nd.rank)
+                if (
+                    f_alg in ("SO", "O")
+                    and f_n % 2 == 1
+                    and abs(int(q_a)) % 2 == 1
                 ):
-                    if u_a in flavor_map:
-                        f_nd = quiver.graph.nodes[u_a]["data"]
-                        f_alg = getattr(f_nd, "algebra", "U")
-                        f_n = getattr(f_nd, "N", 2 * f_nd.rank)
-                        if (
-                            f_alg in ("SO", "O")
-                            and f_n % 2 == 1
-                            and abs(int(q_a)) % 2 == 1
-                        ):
-                            odd_pinned_or_so_flav = True
-                        continue
-                    if u_a not in active:
-                        continue
-                    nd_a = quiver.graph.nodes[u_a]["data"]
-                    n_a = getattr(nd_a, "N", 2 * nd_a.rank)
-                    if rep_a in ("fundamental", "antifundamental"):
-                        p_a = abs(int(q_a)) % 2
-                    elif rep_a == "determinant":
-                        p_a = (abs(int(q_a)) * int(n_a)) % 2
-                    else:
-                        p_a = 0
-                    if p_a == 1:
-                        odd_active_legs.append(u_a)
-                active_g = [u_a for u_a in nodes_he if u_a in active]
-                odd_d4_he = False
-                if len(active_g) >= 2 and all(
-                    u_a in active or u_a in flavor_map for u_a in nodes_he
-                ):
-                    m_test = {
-                        u_a: (1,)
-                        * (
-                            getattr(
-                                quiver.graph.nodes[u_a]["data"],
-                                "N",
-                                quiver.graph.nodes[u_a]["data"].rank + 1,
-                            )
-                            if getattr(
-                                quiver.graph.nodes[u_a]["data"], "algebra", "U"
-                            )
-                            == "SU"
-                            else quiver.graph.nodes[u_a]["data"].rank
-                        )
-                        for u_a in set(active_g)
-                    }
-                    if (
-                        _hyperedge_d2_contribution_2x(
-                            he, m_test, quiver, flavor_map
-                        )
-                        % 2
-                        != 0
-                    ):
-                        odd_d4_he = True
-                pin_targets = (
-                    active_g
-                    if (odd_d4_he or odd_pinned_or_so_flav)
-                    else (
-                        odd_active_legs if len(odd_active_legs) % 2 == 1 else []
-                    )
-                )
-                for u_pin in pin_targets:
-                    if u_pin not in pinned_zero:
-                        pinned_zero.add(u_pin)
-                        q_pin = [u_pin]
-                        while q_pin:
-                            c_p = q_pin.pop()
-                            for nb in odd_odd_adj.get(c_p, ()):
-                                if nb not in pinned_zero:
-                                    pinned_zero.add(nb)
-                                    q_pin.append(nb)
-                        changed = True
+                    has_odd_so_flav = True
+                continue
+            if u_a not in gauge_set:
+                continue
+            nd_a = quiver.graph.nodes[u_a]["data"]
+            n_a = getattr(nd_a, "N", 2 * nd_a.rank)
+            r_clean = (
+                "fundamental"
+                if rep_a is None
+                else str(rep_a).strip().lower().replace("-", "_")
+            )
+            if r_clean in (
+                "fundamental",
+                "fund",
+                "f",
+                "vector",
+                "antifundamental",
+                "antifund",
+                "af",
+            ):
+                p_a = abs(int(q_a)) % 2
+            elif r_clean in ("determinant", "det"):
+                p_a = (abs(int(q_a)) * int(n_a)) % 2
+            else:
+                p_a = 0
+            if p_a == 1:
+                par_map[u_a] = par_map.get(u_a, 0) ^ 1
+        if has_odd_so_flav:
+            for u_a in nodes_he:
+                if u_a in gauge_set:
+                    pinned_zero.add(u_a)
+        else:
+            active_hes.append(he)
+            he_gauge_parities.append(par_map)
 
-    res_mask = gauge_set - pinned_zero
-    if explicit_mask and res_mask != candidates:
-        rejected = sorted(candidates - res_mask)
-        raise ValueError(
-            f"Half-integer magnetic flux coset is inadmissible on requested "
-            f"gauge node(s) {rejected}: violates Dirac quantization or "
-            f"produces quarter-integer conformal dimension (odd 4*Delta)."
+    flux_len_map = {
+        u: (
+            getattr(
+                quiver.graph.nodes[u]["data"],
+                "N",
+                quiver.graph.nodes[u]["data"].rank + 1,
+            )
+            if getattr(quiver.graph.nodes[u]["data"], "algebra", "U") == "SU"
+            else quiver.graph.nodes[u]["data"].rank
         )
-    if half_integer is True and not res_mask and not cc_set:
+        for u in gauge_nodes
+    }
+
+    def _hyperedges_even_d4(s_set: set[int]) -> bool:
+        """Check whether all active hyperedges satisfy even `4 * Delta`.
+
+        Args:
+            s_set (set[int]): Candidate half-integer shifted gauge node set.
+
+        Returns:
+            bool: `True` if every active hyperedge has even `4 * Delta`.
+        """
+        if not active_hes:
+            return True
+        m_test = {
+            u: (
+                (1,) * flux_len_map[u]
+                if u in s_set
+                else (0,) * flux_len_map[u]
+            )
+            for u in gauge_nodes
+        }
+        for he in active_hes:
+            if not any(u_a in s_set for u_a in he.get("nodes", ())):
+                continue
+            d2_he = _hyperedge_d2_contribution_2x(
+                he, m_test, quiver, flavor_map
+            )
+            if d2_he % 2 != 0:
+                return False
+        return True
+
+    if explicit_mask:
+        bad_nodes: set[int] = set(candidates & pinned_zero)
+        for u, v in odd_odd_pairs:
+            if (u in candidates) != (v in candidates):
+                bad_nodes.update({u, v} & candidates)
+        for he, par_map in zip(active_hes, he_gauge_parities, strict=False):
+            odd_cnt = sum(
+                1
+                for u_a, p_a in par_map.items()
+                if p_a == 1 and u_a in candidates
+            )
+            if odd_cnt % 2 == 1:
+                bad_nodes.update(set(he.get("nodes", ())) & candidates)
+        if not bad_nodes and not _hyperedges_even_d4(candidates):
+            bad_nodes.update(candidates)
+        if bad_nodes:
+            rejected = sorted(bad_nodes)
+            raise ValueError(
+                "Half-integer magnetic flux coset is inadmissible on "
+                f"requested gauge node(s) {rejected}: violates Dirac "
+                "quantization or produces quarter-integer conformal "
+                "dimension (odd 4*Delta)."
+            )
+        return [set(candidates)]
+
+    # Propagate pinned_zero across 2-node odd-odd edges first
+    odd_adj: dict[int, set[int]] = defaultdict(set)
+    for u, v in odd_odd_pairs:
+        odd_adj[u].add(v)
+        odd_adj[v].add(u)
+    q_pin = list(pinned_zero)
+    while q_pin:
+        cur_p = q_pin.pop()
+        for nb_p in odd_adj.get(cur_p, ()):
+            if nb_p not in pinned_zero:
+                pinned_zero.add(nb_p)
+                q_pin.append(nb_p)
+
+    dec_pref_set = set(_select_decoupling_nodes_per_component(quiver))
+    free_vars = [
+        u for u in gauge_nodes if u not in pinned_zero and u not in dec_pref_set
+    ] + [u for u in gauge_nodes if u not in pinned_zero and u in dec_pref_set]
+    if not free_vars:
+        if half_integer is True and not cc_set:
+            raise ValueError(
+                "Half-integer magnetic flux coset (half_integer=True) is "
+                "inadmissible on this quiver: all gauge nodes are pinned to "
+                "integer fluxes by Dirac quantization or odd 4*Delta."
+            )
+        return []
+
+    var_to_bit = {u: idx for idx, u in enumerate(free_vars)}
+    m_bits = len(free_vars)
+    f2_basis: dict[int, int] = {}
+
+    def _add_f2_row(mask: int) -> None:
+        """Insert a bitmask parity equation into the `F_2` RREF basis.
+
+        Args:
+            mask (int): Bitmask encoding an `F_2` linear parity row.
+        """
+        cur = mask
+        for piv_b in sorted(f2_basis.keys(), reverse=True):
+            if (cur >> piv_b) & 1:
+                cur ^= f2_basis[piv_b]
+        if cur != 0:
+            top_b = cur.bit_length() - 1
+            for piv_b in list(f2_basis.keys()):
+                if (f2_basis[piv_b] >> top_b) & 1:
+                    f2_basis[piv_b] ^= cur
+            f2_basis[top_b] = cur
+
+    for u, v in odd_odd_pairs:
+        if u in var_to_bit and v in var_to_bit and u != v:
+            _add_f2_row((1 << var_to_bit[u]) | (1 << var_to_bit[v]))
+
+    for par_map in he_gauge_parities:
+        row_m = 0
+        for u_a, p_a in par_map.items():
+            if p_a == 1 and u_a in var_to_bit:
+                row_m |= 1 << var_to_bit[u_a]
+        if row_m != 0:
+            _add_f2_row(row_m)
+
+    # Quotient out mod-2 images of the continuous U(1)^k matter kernel K_0 so
+    # half-integer shifts gauge-equivalent to K_0 are not emitted as discrete
+    # pi_0(K) = K / K_0 cosets.
+    basis_k0, _ = _get_abelian_matter_kernel(quiver)
+    if basis_k0:
+        k0_rref: dict[int, int] = {}
+        for vec_k0 in basis_k0:
+            cur_k0 = 0
+            for u_k, val_k in vec_k0.items():
+                if (int(val_k) & 1) and u_k in var_to_bit:
+                    cur_k0 |= 1 << var_to_bit[u_k]
+            for piv_k in sorted(k0_rref.keys(), reverse=True):
+                if (cur_k0 >> piv_k) & 1:
+                    cur_k0 ^= k0_rref[piv_k]
+            if cur_k0 != 0:
+                top_k = cur_k0.bit_length() - 1
+                k0_rref[top_k] = cur_k0
+        for piv_k in k0_rref:
+            _add_f2_row(1 << piv_k)
+
+    piv_bit_set = set(f2_basis.keys())
+    free_bits = [b for b in range(m_bits) if b not in piv_bit_set]
+    null_vecs: list[int] = []
+    for fb in free_bits:
+        v_mask = 1 << fb
+        for piv_b, row_m in f2_basis.items():
+            if (row_m >> fb) & 1:
+                v_mask |= 1 << piv_b
+        null_vecs.append(v_mask)
+
+    cosets: list[set[int]] = []
+    k_null = len(null_vecs)
+    for combo in range(1, 1 << k_null):
+        s_mask = 0
+        for j_b in range(k_null):
+            if (combo >> j_b) & 1:
+                s_mask ^= null_vecs[j_b]
+        if s_mask == 0:
+            continue
+        s_set = {free_vars[b] for b in range(m_bits) if (s_mask >> b) & 1}
+        if _hyperedges_even_d4(s_set):
+            cosets.append(s_set)
+
+    cosets.sort(key=lambda s: (-len(s), tuple(sorted(s))))
+    if not cosets and half_integer is True and not cc_set:
         raise ValueError(
             "Half-integer magnetic flux coset (half_integer=True) is "
             "inadmissible on this quiver: all gauge nodes are pinned to "
             "integer fluxes by Dirac quantization or odd 4*Delta."
         )
-    return res_mask
+    return cosets
+
+
+def _resolve_half_integer_coset(
+    quiver,
+    half_integer: (
+        bool
+        | Sequence[int]
+        | set[int]
+        | frozenset[int]
+        | dict[int, int | bool]
+        | None
+    ),
+    cc_nodes: set[int] | frozenset[int] | None = None,
+) -> set[int]:
+    """Resolve the primary Dirac-admissible Z_2 half-integer flux coset.
+
+    Thin single-coset wrapper around `_resolve_half_integer_cosets` returning
+    the first non-empty admissible shift mask or `set()` when none exists.
+
+    Args:
+        quiver (Quiver): The quiver graph representation.
+        half_integer (bool | Sequence[int] | set[int] | dict | None):
+            Half-integer sector specification.
+        cc_nodes (set[int] | frozenset[int] | None, optional): Gauge nodes
+            twisted by `Z_2` charge conjugation. Defaults to `None`.
+
+    Returns:
+        set[int]: First non-empty Dirac-admissible shift mask, or `set()`.
+    """
+    cosets = _resolve_half_integer_cosets(
+        quiver, half_integer, cc_nodes=cc_nodes
+    )
+    return cosets[0] if cosets else set()
+
+
+def _compute_twisted_abelian_kernel_action(
+    quiver,
+    basis_vecs: Sequence[dict[int, int]],
+    perm_map: dict[int, int],
+    cc_nodes: set[int] | frozenset[int],
+    cycles: Sequence[Sequence[int]],
+    prefer_cycle_idx: int = -1,
+    forbid_cc_cycles: bool = True,
+) -> tuple[list[int], list[int]]:
+    """Compute twisted `gamma`-action and unimodular invariant cycle pivots.
+
+    Evaluates the rational linear operator `P_gamma` induced by `perm_map` (and
+    unitary charge-conjugation signs on `cc_nodes`) on the continuous abelian
+    matter kernel `k_0 = span(basis_vecs)`, returning the exact integer
+    characteristic polynomial `det(I - z * P_gamma)` together with unimodular
+    cycle indices spanning the `gamma`-invariant kernel `k_0^gamma`.
+
+    Args:
+        quiver (Quiver): The quiver graph representation.
+        basis_vecs (Sequence[dict[int, int]]): Basis vectors of `K_0`.
+        perm_map (dict[int, int]): Automorphism vertex map `u -> gamma(u)`.
+        cc_nodes (set[int] | frozenset[int]): Nodes carrying charge conjugation.
+        cycles (Sequence[Sequence[int]]): Disjoint gauge cycles of `gamma`.
+        prefer_cycle_idx (int, optional): Preferred cut-vertex cycle index.
+            Defaults to `-1`.
+        forbid_cc_cycles (bool, optional): Exclude cycles intersecting
+            `cc_nodes` from pivot selection. Defaults to `True`.
+
+    Returns:
+        tuple[list[int], list[int]]: Pair `(inv_pivot_cycles, det_coeffs)` where
+        `inv_pivot_cycles` lists `dim(k_0^gamma)` pivot cycle indices and
+        `det_coeffs` gives `[q_0, ..., q_k]` of `det(I - z * P_gamma)`.
+    """
+    k_dim = len(basis_vecs)
+    if k_dim == 0:
+        return [], [1]
+
+    u_support = sorted(
+        {u for vec in basis_vecs for u, val in vec.items() if val != 0}
+    )
+    if not u_support:
+        return [], [1]
+
+    b_mat = sp.Matrix(
+        [[int(vec.get(u, 0)) for u in u_support] for vec in basis_vecs]
+    )
+    perm_inv = {v: k_u for k_u, v in perm_map.items()}
+    img_mat = sp.Matrix(
+        [
+            [
+                (-1 if perm_inv.get(u, u) in cc_nodes else 1)
+                * int(vec.get(perm_inv.get(u, u), 0))
+                for u in u_support
+            ]
+            for vec in basis_vecs
+        ]
+    )
+    bt_b = b_mat * b_mat.T
+    p_mat = img_mat * b_mat.T * bt_b.inv()
+    z_sym = sp.Symbol("_z_k0")
+    det_poly = sp.expand((sp.eye(k_dim) - z_sym * p_mat).det())
+    det_coeffs = [
+        int(
+            sp.nsimplify(
+                det_poly.subs(z_sym, 0)
+                if d_i == 0
+                else det_poly.coeff(z_sym, d_i),
+                rational=True,
+            )
+        )
+        for d_i in range(k_dim + 1)
+    ]
+
+    left_null = (sp.eye(k_dim) - p_mat).T.nullspace()
+    if not left_null:
+        return [], det_coeffs
+
+    elig_cycles: list[int] = []
+    for idx, cyc in enumerate(cycles):
+        if not cyc:
+            continue
+        nd0 = quiver.graph.nodes[cyc[0]]["data"]
+        if getattr(nd0, "algebra", "U") != "U":
+            continue
+        if forbid_cc_cycles and any(u_c in cc_nodes for u_c in cyc):
+            continue
+        e_diag = 0
+        p_par = 0
+        for u_c in cyc:
+            e_diag += -1 if p_par else 1
+            if u_c in cc_nodes:
+                p_par ^= 1
+        if e_diag == 0:
+            continue
+        elig_cycles.append(idx)
+
+    if not elig_cycles:
+        return [], det_coeffs
+
+    elig_cycles.sort(
+        key=lambda c_i: (
+            0 if c_i == prefer_cycle_idx else 1,
+            len(cycles[c_i]),
+            quiver.graph.nodes[cycles[c_i][0]]["data"].rank,
+            min(cycles[c_i]),
+        )
+    )
+    u_pos = {u: pos for pos, u in enumerate(u_support)}
+    proj_rows: list[list[sp.Rational]] = []
+    for c_vec in left_null:
+        v_row = c_vec.T * b_mat
+        p_row = [
+            sp.nsimplify(v_row[0, u_pos[cycles[c_i][0]]], rational=True)
+            if cycles[c_i][0] in u_pos
+            else sp.Integer(0)
+            for c_i in elig_cycles
+        ]
+        if any(val != 0 for val in p_row):
+            proj_rows.append(p_row)
+
+    if not proj_rows:
+        return [], det_coeffs
+
+    rref_m, piv_cols = sp.Matrix(proj_rows).rref()
+    r_inv = len(piv_cols)
+    if r_inv == 0:
+        return [], det_coeffs
+    r_basis = rref_m[:r_inv, :]
+    n_elig = len(elig_cycles)
+
+    chosen_cols: tuple[int, ...] | None = None
+    best_fallback: tuple[int, tuple[int, ...]] | None = None
+    for comb in itertools.combinations(range(n_elig), r_inv):
+        sub_m = r_basis[:, list(comb)]
+        det_s = sub_m.det()
+        if det_s == 0:
+            continue
+        norm_m = sub_m.inv() * r_basis
+        if all(bool(val.is_integer) for val in norm_m):
+            chosen_cols = comb
+            break
+        denom_prod = 1
+        for val in norm_m:
+            denom_prod = math.lcm(denom_prod, int(sp.fraction(val)[1]))
+        if best_fallback is None or denom_prod < best_fallback[0]:
+            best_fallback = (denom_prod, comb)
+
+    if chosen_cols is None:
+        chosen_cols = (
+            best_fallback[1]
+            if best_fallback is not None
+            else tuple(int(c) for c in piv_cols)
+        )
+    return [elig_cycles[c] for c in chosen_cols], det_coeffs

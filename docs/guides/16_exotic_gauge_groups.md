@@ -280,7 +280,7 @@ Matches SO(2)-SO(2) : True
 
 ### 4.2 Multi-Node Hyperedges (`add_hyperedge` & `hyperedges`)
 
-We attach $p$-uniform hypermultiplets (`matter="full"`) or half-hypermultiplets (`matter="half"`) coupling $p \ge 3$ nodes with `Quiver.add_hyperedge` or `hyperedges`, both of which participate in excess checks and wreathed [`SeriesResult`](../reference/series_result.md#mqtools.SeriesResult) computations.
+We attach $p$-uniform hypermultiplets (`matter="full"`) or half-hypermultiplets (`matter="half"`) coupling $p \ge 3$ nodes with `Quiver.add_hyperedge` or `hyperedges`. Both enter node-excess and collective monopole checks (flagging the $\Delta = 0$ diagonal monopole on $\mathrm{SU}(2)^2 \times [\mathrm{USp}(4)]$ below despite positive local excesses) as well as wreathed [`SeriesResult`](../reference/series_result.md#mqtools.SeriesResult) computations.
 
 ```python
 import mqtools as mq
@@ -298,7 +298,7 @@ print("Wreathed trifund HB:", q_tri.wreathed_hs("Z2", branch="higgs", order=3))
 ```
 
 ```text
-Half-trifund excess: {0: 1, 1: 1} | status: Good
+Half-trifund excess: {0: 1, 1: 1} | status: Bad
 Wreathed trifund CB: 1 + t + 5*t**2 + 8*t**3
 Wreathed trifund HB: 1 + 7*t + 12*t**(3/2) + 32*t**2 + 68*t**(5/2) + 145*t**3
 ```
@@ -330,4 +330,73 @@ print("Discrete gauging [0, 2] CB :", cb_dg)
 Fixed-charge U(2)===U(2) CB: 1 + 3*t + 17*t**2 + 43*t**3
 Constrained m_0 - m_1 = 0  : 1 + t + 6*t**2 + 12*t**3
 Discrete gauging [0, 2] CB : 1 + 7*t + 44*t**2 + 148*t**3
+```
+
+### 4.4 Trifundamental Quivers With Trivial Higgs Branches and Beyond
+
+Hyperedge quivers often carry a nontrivial central matter kernel $K = \ker\rho \cong \mathrm{U}(1)^k \times \mathbb{Z}_2^m$ (`arXiv:2612.00127`, Sections 4.2 and 5.1). Here, $K$ acts trivially on every hypermultiplet. On unitary trifundamentals such as framed $\mathrm{Tri}_{233}$ ($\mathrm{U}(2) \times (\mathrm{U}(3)-[1]) \times \mathrm{U}(3)$ with $K \cong \mathrm{U}(1)$), `mqtools` solves the rational neutrality system and decouples $k$ unimodular pivot vertices automatically, giving $(\dim_{\mathbb{H}}\mathcal{M}_C, \dim_{\mathbb{H}}\mathcal{M}_H) = (7, 0)$ and $\mathrm{HS}_{\mathcal{H}}(t) = 1$. Refining topological fugacities with `identify_algebra` reveals $\mathfrak{g}_{\text{IR}} = B_2 \oplus \mathfrak{usp}(2)_{\text{free}}$ on the previously unidentified six-dimensional interacting cone of $\mathrm{Tri}_{233}$, whose free-hypermultiplet-stripped series reads
+
+$$
+\mathrm{HS}_{\mathcal{C}}^{\text{int}}(t, \mathbf{z}) = \mathrm{PE}\!\bigl[-t\,\chi_{\text{free}}(\mathbf{z})\bigr] \, \mathrm{HS}_{\mathcal{C}}(t, \mathbf{z}) \, , \tag{5}
+$$
+
+where `double_charge=True` grades monopoles by $t^{2\Delta}$.
+
+```python
+import mqtools as mq
+
+t = mq.symbols("t", positive=True)
+q_233 = mq.Quiver([2, 3, 3, "[1]"], [(1, 3, 1)]).add_hyperedge(
+    [0, 1, 2], charges=[1, 1, 1], matter="full"
+)
+hs_233 = q_233.coulomb_hs(order=3, double_charge=True, refined=True)
+m_233 = hs_233.identify_algebra()
+hs_int = hs_233 * mq.pe(-t * m_233["free_hyper_character"], order=6).expr
+print(
+    "Tri233 dims & HB :",
+    (int(q_233.dim_cb), int(q_233.dim_hb)),
+    "| HB =",
+    q_233.higgs_hs(order=2),
+)
+print("Interacting CB   :", hs_int.unrefine())
+print("Symmetry & B2 HWG:", m_233["algebra"], "|", hs_int.to_hwg("B2"))
+```
+
+```text
+Tri233 dims & HB : (7, 0) | HB = 1
+Interacting CB   : 1 + 10*t**2 + 20*t**3 + 85*t**4 + 180*t**5 + 569*t**6
+Symmetry & B2 HWG: B2 | 1 + m1_2**2*t**2 + m1_2**3*t**3 + (m1_1**3 + m1_1**2 + m1_1 + m1_2**4 + 1)*t**4 + (m1_1**2*m1_2 + m1_1*m1_2**3 + m1_2**5 + m1_2**3)*t**5 + (m1_1**3*m1_2**2 + m1_1**3 + 2*m1_1**2*m1_2**2 + m1_1*m1_2**2 + 2*m1_2**6 + 2*m1_2**2)*t**6
+```
+
+Let us compare orthosymplectic half-hyperedges next. On $\mathrm{OOC}_{134}$ ($\mathrm{USp}(2) \times \mathrm{SO}(3) \times \mathrm{SO}(4)$, $K \cong \mathbb{Z}_2$) and its four-leg presentation $\mathrm{USp}(2)^3 \times \mathrm{SO}(3)$ ($K \cong \mathbb{Z}_2^2$), `coulomb_hs` sums all $2^m$ cosets of $\ker_{\mathbb{F}_2}(\rho)$ by default, while `.resum()` recovers the degree-$24$ palindromic rational function of (`arXiv:2612.00127`, (5.2)) and `"Spin(4)"` or `"O+(4)"` probe global forms.
+
+```python
+import mqtools as mq
+
+q_ooc = mq.Quiver(["USp(2)", "SO(3)", "SO(4)"], []).add_hyperedge(
+    [0, 1, 2], matter="half"
+)
+q_quad = mq.Quiver(["USp(2)", "USp(2)", "USp(2)", "SO(3)"], []).add_hyperedge(
+    [0, 1, 2, 3], matter="half"
+)
+hs_ooc = q_ooc.coulomb_hs(order=3, double_charge=True)
+print(
+    "OOC134 == Quad CB:",
+    hs_ooc == q_quad.coulomb_hs(order=3, double_charge=True),
+    "|",
+    hs_ooc,
+)
+print("OOC134 resummed  :", q_ooc.coulomb_hs(order=14, double_charge=True).resum())
+for gf in ["Spin(4)", "O+(4)"]:
+    q_gf = mq.Quiver(["USp(2)", "SO(3)", gf], []).add_hyperedge(
+        [0, 1, 2], matter="half"
+    )
+    print(f"OOC134 {gf:<7} CB:", q_gf.coulomb_hs(order=3, double_charge=True))
+```
+
+```text
+OOC134 == Quad CB: True | 1 + 3*t**2 + 23*t**4 + 81*t**6
+OOC134 resummed  : (1 + t**2 + 14*t**4 + 32*t**6 + 68*t**8 + 96*t**10 + 125*t**12 + 96*t**14 + 68*t**16 + 32*t**18 + 14*t**20 + t**22 + t**24)/((1 - t**2)**2*(1 - t**4)**4*(1 - t**6)**2)
+OOC134 Spin(4) CB: 1 + 8*t**4 + 18*t**6
+OOC134 O+(4)   CB: 1 + t**2 + 7*t**4 + 19*t**6
 ```

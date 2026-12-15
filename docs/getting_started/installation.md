@@ -112,13 +112,13 @@ The table below lists all core dependencies and extra groups declared in `pyproj
 
 ## 5. Running the Test Suite & Building the Documentation
 
-Let us first run the unit test suite from an editable repository clone. The test tree stays in Git outside the PyPI wheel. Once the development group is installed, `pytest` runs 594 tests (with headless Matplotlib cleanup in `conftest.py`), whereas `-m "not slow"` skips nine multi-worker or large-lattice checks during rapid source edits. At the top level, `test_public_api.py` parses every test syntax tree to confirm that all 240 exported root symbols appear in live checks, while companion modules cover core quivers or balance rules together with Matplotlib or TikZ plots and `.mqdb` archives. Coverage flags report both statement and branch execution.
+Let us first run the unit test suite from an editable repository clone. The test tree stays in Git outside the PyPI wheel. Once the development group is installed, `pytest` runs 600 tests (with headless Matplotlib cleanup in `conftest.py`), whereas `-m "not slow"` skips nine multi-worker or large-lattice checks during rapid source edits. At the top level, `test_public_api.py` parses every test syntax tree to confirm that all 240 exported root symbols appear in live checks, while companion modules cover core quivers or balance rules together with Matplotlib or TikZ plots and `.mqdb` archives. Coverage flags report both statement and branch execution.
 
 ```bash
-# Full suite (594 tests; or plain `pytest` inside an activated .venv):
+# Full suite (600 tests; or plain `pytest` inside an activated .venv):
 uv run pytest
 
-# Fast 585-test subset skipping @pytest.mark.slow checks, or a single domain folder:
+# Fast 591-test subset skipping @pytest.mark.slow checks, or a single domain folder:
 uv run pytest -m "not slow"
 uv run pytest tests/liealgebras/
 
