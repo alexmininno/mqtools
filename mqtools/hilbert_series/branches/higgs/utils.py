@@ -9,6 +9,7 @@ from __future__ import annotations
 import contextlib
 import re
 from collections.abc import Mapping, Sequence
+from fractions import Fraction
 from typing import Any
 
 import numpy as np
@@ -156,6 +157,61 @@ def _is_d1_ortho_spec(alg_clean: str) -> bool:
     )
 
 
+def _validate_cartan_family_and_rank(fam: str, rk: int, algebra: str) -> None:
+    """Validate that `(fam, rk)` lies in the Cartan classification domain.
+
+    Args:
+        fam (str): Normalized family code (`"A"`..`"G"` or abelian `"U"`).
+        rk (int): Integer Cartan rank (`0` for abelian `"U"` or trivial `"A"`).
+        algebra (str): Original algebra specification for error diagnostics.
+
+    Raises:
+        ValueError: If `(fam, rk)` is outside the valid Cartan rank domain.
+    """
+    if fam == "U":
+        if rk != 0:
+            raise ValueError(
+                f"Invalid rank {rk} for abelian algebra {algebra!r}."
+            )
+        return
+    if fam == "A":
+        if rk < 0:
+            raise ValueError(
+                f"Cartan family 'A' requires rank >= 0, got {rk} "
+                f"(from {algebra!r})."
+            )
+        return
+    if fam in ("B", "C", "D"):
+        if rk < 1:
+            raise ValueError(
+                f"Cartan family {fam!r} requires rank >= 1, got {rk} "
+                f"(from {algebra!r})."
+            )
+        return
+    if fam == "E":
+        if rk not in (6, 7, 8):
+            raise ValueError(
+                f"Exceptional Cartan family 'E' requires rank in {{6, 7, 8}}, "
+                f"got {rk} (from {algebra!r})."
+            )
+        return
+    if fam == "F":
+        if rk != 4:
+            raise ValueError(
+                f"Exceptional Cartan family 'F' requires rank == 4, got {rk} "
+                f"(from {algebra!r})."
+            )
+        return
+    if fam == "G":
+        if rk != 2:
+            raise ValueError(
+                f"Exceptional Cartan family 'G' requires rank == 2, got {rk} "
+                f"(from {algebra!r})."
+            )
+        return
+    raise ValueError(f"Unrecognized algebra specification {algebra!r}.")
+
+
 def _resolve_algebra_family_and_rank(
     algebra: str,
     rank: int | str | None,
@@ -181,7 +237,8 @@ def _resolve_algebra_family_and_rank(
         tuple[str, int, str]: Normalized `(family, rank_int, irrep_str)`.
 
     Raises:
-        ValueError: If `algebra` is unrecognized or is a multi-factor composite
+        ValueError: If `algebra` is unrecognized, has an invalid Cartan rank,
+            conflicts with an explicit `rank`, or is a multi-factor composite
             direct sum without a single simple Dynkin highest weight.
     """
     if not isinstance(algebra, str) or not algebra.strip():
@@ -194,6 +251,14 @@ def _resolve_algebra_family_and_rank(
 
     alg_clean = algebra.strip()
     norm_alg = _normalize_ortho_group_spec(alg_clean)
+    m_cartan_raw = re.fullmatch(r"([A-Za-z])_?(\d+)", alg_clean)
+    if m_cartan_raw and m_cartan_raw.group(1).upper() in "ABCDEFG":
+        _validate_cartan_family_and_rank(
+            m_cartan_raw.group(1).upper(),
+            int(m_cartan_raw.group(2)),
+            algebra,
+        )
+
     if eff_rank is None:
         if _is_b1_ortho_spec(alg_clean):
             return "B", 1, eff_irrep
@@ -206,17 +271,19 @@ def _resolve_algebra_family_and_rank(
             return "U", 0, eff_irrep
         if " + " in can:
             parts = [p.strip() for p in can.split(" + ") if p.strip()]
-            non_u1 = [p for p in parts if p != "U1"]
-            if len(non_u1) > 1 or (
-                len(non_u1) == 1 and parts != [non_u1[0], "U1"]
+            if all(p in ("U1", "A0") for p in parts):
+                fam_ab = "U" if "U1" in parts else "A"
+                return fam_ab, 0, eff_irrep
+            if (
+                len(parts) != 2
+                or parts[1] != "U1"
+                or not re.fullmatch(r"A[1-9]\d*", parts[0])
             ):
                 raise ValueError(
                     f"Composite direct-sum algebra {algebra!r} ({can!r}) does "
                     "not have a single simple Dynkin highest weight."
                 )
-            if not non_u1:
-                return "U", 0, eff_irrep
-            can = non_u1[0]
+            can = parts[0]
         if len(can) < 2 or can[0] not in "ABCDEFG":
             raise ValueError(f"Unrecognized algebra specification {algebra!r}.")
         try:
@@ -225,6 +292,7 @@ def _resolve_algebra_family_and_rank(
             raise ValueError(
                 f"Unrecognized algebra specification {algebra!r}."
             ) from exc
+        _validate_cartan_family_and_rank(can[0], parsed_rk, algebra)
         return can[0], parsed_rk, eff_irrep
 
     if isinstance(eff_rank, bool) or not isinstance(
@@ -247,12 +315,21 @@ def _resolve_algebra_family_and_rank(
         return (
             ("A", 0, eff_irrep) if rk_int == 1 else ("A", rk_int - 1, eff_irrep)
         )
-    if len(alg_clean) == 1 and alg_clean in "ABCDEFG":
-        if rk_int < 0:
-            raise ValueError(f"Rank must be non-negative, got {rk_int}.")
-        return alg_clean, rk_int, eff_irrep
-    if rk_int == 1 and _is_b1_ortho_spec(alg_clean):
+    if len(alg_clean) == 1 and alg_up in "ABCDEFG":
+        _validate_cartan_family_and_rank(alg_up, rk_int, algebra)
+        return alg_up, rk_int, eff_irrep
+    if _is_b1_ortho_spec(alg_clean):
+        if rk_int != 1:
+            raise ValueError(
+                f"Conflicting rank={rk_int} for rank-1 algebra {algebra!r}."
+            )
         return "B", 1, eff_irrep
+    if _is_d1_ortho_spec(alg_clean):
+        if rk_int != 1:
+            raise ValueError(
+                f"Conflicting rank={rk_int} for rank-1 algebra {algebra!r}."
+            )
+        return "D", 1, eff_irrep
     if alg_up in ("USP", "SP"):
         if rk_int < 0:
             raise ValueError(f"USp requires rank >= 0, got {rk_int}.")
@@ -265,27 +342,40 @@ def _resolve_algebra_family_and_rank(
     can = canonicalize_algebra(norm_alg)
     if " + " in can:
         parts = [p.strip() for p in can.split(" + ") if p.strip()]
-        non_u1 = [p for p in parts if p != "U1"]
-        if len(non_u1) > 1 or (len(non_u1) == 1 and parts != [non_u1[0], "U1"]):
+        if all(p in ("U1", "A0") for p in parts):
+            can = "U1" if "U1" in parts else "A0"
+        elif (
+            len(parts) != 2
+            or parts[1] != "U1"
+            or not re.fullmatch(r"A[1-9]\d*", parts[0])
+        ):
             raise ValueError(
                 f"Composite direct-sum algebra {algebra!r} ({can!r}) does not "
                 "have a single simple Dynkin highest weight."
             )
-        can = non_u1[0] if non_u1 else "U1"
-        if can != "U1":
-            try:
-                rk_int = int(can[1:])
-            except ValueError as exc:
-                raise ValueError(
-                    f"Unrecognized algebra specification {algebra!r}."
-                ) from exc
+        else:
+            can = parts[0]
     if can == "A0":
-        return "A", 0, eff_irrep
-    if can == "U1":
-        return "U", 0, eff_irrep
-    if len(can) < 2 or can[0] not in "ABCDEFG":
-        raise ValueError(f"Unrecognized algebra specification {algebra!r}.")
-    return can[0], rk_int, eff_irrep
+        expected_fam, expected_rk = "A", 0
+    elif can == "U1":
+        expected_fam, expected_rk = "U", 0
+    else:
+        if len(can) < 2 or can[0] not in "ABCDEFG":
+            raise ValueError(f"Unrecognized algebra specification {algebra!r}.")
+        try:
+            expected_rk = int(can[1:])
+        except ValueError as exc:
+            raise ValueError(
+                f"Unrecognized algebra specification {algebra!r}."
+            ) from exc
+        expected_fam = can[0]
+    if rk_int != expected_rk:
+        raise ValueError(
+            f"Conflicting rank={rk_int} for algebra {algebra!r} "
+            f"(expected {expected_rk})."
+        )
+    _validate_cartan_family_and_rank(expected_fam, expected_rk, algebra)
+    return expected_fam, expected_rk, eff_irrep
 
 
 def get_dynkin(
@@ -371,9 +461,22 @@ def get_dynkin(
             dynkin[6] = 1
         elif rk == 8:
             dynkin[7] = 1
+        else:
+            raise ValueError(
+                f"Exceptional Cartan family 'E' requires rank in {{6, 7, 8}}, "
+                f"got {rk}."
+            )
     elif fam == "F":
+        if rk != 4:
+            raise ValueError(
+                f"Exceptional Cartan family 'F' requires rank == 4, got {rk}."
+            )
         dynkin[3] = 1
     elif fam == "G":
+        if rk != 2:
+            raise ValueError(
+                f"Exceptional Cartan family 'G' requires rank == 2, got {rk}."
+            )
         dynkin[0] = 1
 
     # Dynamically conjugate if antifundamental is requested
@@ -389,6 +492,128 @@ def get_dynkin(
     return dynkin
 
 
+def _snap_50digit_rational(val_50: sp.Expr) -> sp.Rational | None:
+    """Snap a 50-digit real evaluation to an exact small-denominator rational.
+
+    Uses a `1e-40` tolerance and `q <= 10**15` denominator cap so exact
+    cyclotomic root-of-unity cancellations snap cleanly without collapsing
+    genuine irrational algebraic constants.
+
+    Args:
+        val_50 (sp.Expr): Real SymPy value evaluated at 50 decimal digits.
+
+    Returns:
+        sp.Rational | None: Exact `sp.Rational` when within `1e-40` of a
+            rational with denominator at most `10**15`, otherwise `None`.
+    """
+    tol_50 = sp.Float("1e-40")
+    if abs(val_50) < tol_50:
+        return sp.Integer(0)
+    cand = sp.nsimplify(val_50, rational=True, tolerance=tol_50)
+    if (
+        cand.is_Rational
+        and int(cand.q) <= 10**15
+        and abs(val_50 - cand.evalf(50)) < tol_50
+    ):
+        return cand
+    return None
+
+
+def _finalize_laurent_coeff(
+    rat_acc: int | sp.Rational,
+    extra_terms: list[Any] | None,
+) -> Any:
+    """Combine exact rational and symbolic/cyclotomic monomial contributions.
+
+    Args:
+        rat_acc (int | sp.Rational): Exact accumulated integer or rational part.
+        extra_terms (list[Any] | None): Additional symbolic, cyclotomic,
+            complex, or floating-point terms for the same exponent key.
+
+    Returns:
+        Any: Simplified exact `int`, `sp.Rational`, round-trip-exact `complex`,
+            cleaned `float`, or exact `sp.Expr`.
+    """
+    if not extra_terms:
+        if isinstance(rat_acc, int):
+            return rat_acc
+        return int(rat_acc) if rat_acc.is_Integer else rat_acc
+
+    extra = sp.Add(*extra_terms) if len(extra_terms) > 1 else extra_terms[0]
+    if extra == 0:
+        if isinstance(rat_acc, int):
+            return rat_acc
+        return int(rat_acc) if rat_acc.is_Integer else rat_acc
+
+    if not extra.free_symbols and not extra.has(sp.Float):
+        re_e, im_e = extra.as_real_imag()
+        if im_e == 0 and re_e.is_Rational:
+            tot_q = (
+                sp.Integer(rat_acc) + re_e
+                if isinstance(rat_acc, int)
+                else rat_acc + re_e
+            )
+            return int(tot_q) if tot_q.is_Integer else tot_q
+        if not (re_e.is_Rational and im_e.is_Rational):
+            with contextlib.suppress(TypeError, ValueError, AttributeError):
+                re_50, im_50 = extra.evalf(50).as_real_imag()
+                r_re = _snap_50digit_rational(re_50)
+                r_im = _snap_50digit_rational(im_50)
+                if r_re is not None and r_im is not None:
+                    if r_im == 0:
+                        tot_q = (
+                            sp.Integer(rat_acc) + r_re
+                            if isinstance(rat_acc, int)
+                            else rat_acc + r_re
+                        )
+                        return int(tot_q) if tot_q.is_Integer else tot_q
+                    extra = r_re + r_im * sp.I
+
+    total = (
+        extra
+        if rat_acc == 0
+        else (
+            sp.Integer(rat_acc) + extra
+            if isinstance(rat_acc, int)
+            else rat_acc + extra
+        )
+    )
+    if total == 0:
+        return 0
+    if isinstance(total, sp.Integer) or getattr(total, "is_Integer", False):
+        return int(total)
+    if isinstance(total, sp.Rational) or getattr(total, "is_Rational", False):
+        return total
+    if total.free_symbols:
+        return total
+
+    if total.has(sp.Float):
+        with contextlib.suppress(TypeError, ValueError, OverflowError):
+            return _clean_scalar_coeff(complex(total))
+        return total
+
+    re_q, im_q = total.as_real_imag()
+    if im_q == 0:
+        if re_q.is_Integer:
+            return int(re_q)
+        if re_q.is_Rational:
+            return re_q
+    elif re_q.is_Rational and im_q.is_Rational:
+        with contextlib.suppress(OverflowError):
+            rf = float(re_q)
+            imf = float(im_q)
+            if (
+                abs(imf) >= _INT_ROUND_TOL
+                and (re_q == 0 or abs(rf) >= _INT_ROUND_TOL)
+                and sp.Rational(rf) == re_q
+                and sp.Rational(imf) == im_q
+            ):
+                return complex(rf, imf)
+        return re_q + im_q * sp.I
+
+    return total
+
+
 def _laurent_expr_to_dict(
     expr: Any, fugacities: list[Any]
 ) -> dict[tuple[int, ...], Any]:
@@ -402,11 +627,12 @@ def _laurent_expr_to_dict(
 
     Returns:
         dict[tuple[int, ...], Any]: Mapping from exponent tuples to cleaned
-            numerical or symbolic coefficients.
+            numerical or exact symbolic coefficients.
 
     Raises:
-        ValueError: If `expr` contains a non-finite scalar coefficient such as
-            `oo`, `-oo`, `zoo`, or `nan`.
+        ValueError: If `expr` is not a Laurent polynomial with integer
+            exponents in `fugacities`, or contains a non-finite scalar
+            coefficient such as `oo`, `-oo`, `zoo`, or `nan`.
     """
     raw = expr.expr if hasattr(expr, "expr") else sp.sympify(expr)
     expanded = sp.expand(raw)
@@ -418,7 +644,15 @@ def _laurent_expr_to_dict(
         (v.name if isinstance(v, sp.Symbol) else str(v)): i
         for i, v in enumerate(fugacities)
     }
-    data_dict: dict[tuple[int, ...], Any] = {}
+    non_num_fugs = [
+        v for v in fugacities if isinstance(v, sp.Basic) and not v.is_Number
+    ]
+    fug_free_syms = {s for v in non_num_fugs for s in v.free_symbols}
+    fug_sym_names = {s.name for s in fug_free_syms}
+
+    rat_map: dict[tuple[int, ...], int | sp.Rational] = {}
+    extra_map: dict[tuple[int, ...], list[Any]] = {}
+
     for term in sp.Add.make_args(expanded):
         coeff, mono = term.as_coeff_Mul()
         exps = [0] * n_vars
@@ -426,38 +660,72 @@ def _laurent_expr_to_dict(
         for factor in sp.Mul.make_args(mono):
             if isinstance(factor, sp.Pow):
                 base, exp = factor.as_base_exp()
+                v_idx: int | None = None
                 if base in var_to_idx:
-                    exps[var_to_idx[base]] = int(exp)
+                    v_idx = var_to_idx[base]
                 elif isinstance(base, sp.Symbol) and base.name in name_to_idx:
-                    exps[name_to_idx[base.name]] = int(exp)
+                    v_idx = name_to_idx[base.name]
+                if v_idx is not None:
+                    if not exp.is_Integer:
+                        raise ValueError(
+                            f"Fugacity {base!r} has non-integer exponent "
+                            f"{exp!r}; Laurent exponents must be integers."
+                        )
+                    exps[v_idx] += int(exp)
                 else:
                     rem_factors.append(factor)
             elif factor in var_to_idx:
-                exps[var_to_idx[factor]] = 1
+                exps[var_to_idx[factor]] += 1
             elif isinstance(factor, sp.Symbol) and factor.name in name_to_idx:
-                exps[name_to_idx[factor.name]] = 1
+                exps[name_to_idx[factor.name]] += 1
             elif factor != 1:
                 rem_factors.append(factor)
-        eff_coeff = coeff * sp.Mul(*rem_factors) if rem_factors else coeff
-        if not eff_coeff.free_symbols:
-            if getattr(eff_coeff, "is_finite", True) is False or eff_coeff.has(
-                sp.oo, -sp.oo, sp.zoo, sp.nan
+
+        for rem_f in rem_factors:
+            if isinstance(rem_f, sp.Basic) and (
+                any(
+                    (s in var_to_idx or s.name in fug_sym_names)
+                    for s in rem_f.free_symbols
+                )
+                or any(rem_f.has(v) for v in non_num_fugs)
             ):
                 raise ValueError(
-                    f"Non-finite scalar coefficient {eff_coeff!r} is not "
-                    "valid in a Laurent polynomial."
+                    f"Expression {raw!r} is not a Laurent polynomial in "
+                    f"fugacities {fugacities!r} (found non-monomial factor "
+                    f"{rem_f!r})."
                 )
-            # Exact symbolic expressions that cannot be evaluated as complex
-            # floats raise TypeError and remain exact SymPy expressions.
-            with contextlib.suppress(TypeError):
-                eff_coeff = _clean_scalar_coeff(complex(eff_coeff))
+
         key = tuple(exps)
-        prev = data_dict.get(key, 0)
-        new_val = _clean_scalar_coeff(prev + eff_coeff)
-        if new_val == 0:
-            data_dict.pop(key, None)
+        if not rem_factors and coeff.is_Integer:
+            rat_map[key] = rat_map.get(key, 0) + int(coeff)
+            continue
+
+        eff_coeff = coeff * sp.Mul(*rem_factors) if rem_factors else coeff
+        if getattr(eff_coeff, "is_finite", True) is False or eff_coeff.has(
+            sp.oo, -sp.oo, sp.zoo, sp.nan
+        ):
+            raise ValueError(
+                f"Non-finite scalar coefficient {eff_coeff!r} is not "
+                "valid in a Laurent polynomial."
+            )
+        if eff_coeff.is_Integer:
+            rat_map[key] = rat_map.get(key, 0) + int(eff_coeff)
+        elif eff_coeff.is_Rational:
+            prev_q = rat_map.get(key, 0)
+            rat_map[key] = (
+                sp.Integer(prev_q) + eff_coeff
+                if isinstance(prev_q, int)
+                else prev_q + eff_coeff
+            )
         else:
-            data_dict[key] = new_val
+            extra_map.setdefault(key, []).append(eff_coeff)
+
+    all_keys = list(dict.fromkeys([*rat_map.keys(), *extra_map.keys()]))
+    data_dict: dict[tuple[int, ...], Any] = {}
+    for key in all_keys:
+        val = _finalize_laurent_coeff(rat_map.get(key, 0), extra_map.get(key))
+        if val != 0:
+            data_dict[key] = val
     return data_dict
 
 
@@ -593,21 +861,35 @@ class ResPoly:
     def to_sympy(self) -> Any:
         """Converts the dictionary-based polynomial into a `sympy` expression.
 
-        Applies exact integer casting for numerical coefficients evaluated
-        within machine precision bounds.
+        Applies exact integer and rational snapping for real and complex
+        numerical coefficients evaluated within machine precision bounds.
 
         Returns:
             Any: Converted SymPy polynomial expression or scalar constant.
         """
-        from fractions import Fraction
-
-        import sympy as sp
-
         expr = 0
         for k, v in self.data_dict.items():
             term: Any = v
-            if isinstance(term, complex) and abs(term.imag) < _IMAG_TOL:
-                term = term.real
+            if isinstance(term, complex):
+                if abs(term.imag) < _IMAG_TOL:
+                    term = term.real
+                else:
+                    re_v, im_v = term.real, term.imag
+                    if abs(re_v) < _ZERO_PRUNE_TOL:
+                        re_s: sp.Expr = sp.Integer(0)
+                    elif abs(re_v - round(re_v)) < _INT_ROUND_TOL:
+                        re_s = sp.Integer(int(round(re_v)))
+                    else:
+                        re_s = sp.nsimplify(
+                            re_v, rational=True, tolerance=_INT_ROUND_TOL
+                        )
+                    if abs(im_v - round(im_v)) < _INT_ROUND_TOL:
+                        im_s: sp.Expr = sp.Integer(int(round(im_v)))
+                    else:
+                        im_s = sp.nsimplify(
+                            im_v, rational=True, tolerance=_INT_ROUND_TOL
+                        )
+                    term = re_s + im_s * sp.I
             if isinstance(term, int):
                 term = sp.Integer(term)
             elif isinstance(term, Fraction):
@@ -707,8 +989,9 @@ def _eval_bifund_leg(
         tuple[Any, Any, list[sp.Symbol]]: `(char, char_bar, sym_list)`.
 
     Raises:
-        ValueError: If `highest_weight` has invalid length, omits the `U(1)`
-            charge on `U(N)`, or violates `Z_N` `N`-ality congruence.
+        ValueError: If `algebra` is unrecognized or an unsupported composite
+            direct sum, if `highest_weight` has invalid length or omits the
+            `U(1)` charge on `U(N)`, or if `Z_N` `N`-ality congruence fails.
     """
     if not isinstance(algebra, str) or not algebra.strip():
         raise ValueError(f"Unrecognized algebra specification {algebra!r}.")
@@ -734,13 +1017,49 @@ def _eval_bifund_leg(
             rk = 1
         else:
             rk = len(highest_weight)
+        try:
+            _validate_cartan_family_and_rank(alg_clean, rk, algebra)
+        except ValueError as exc:
+            raise ValueError(
+                f"Unrecognized algebra specification {algebra!r}: {exc}"
+            ) from exc
         if alg_clean == "B" and rk == 1:
             is_b1 = True
         if alg_clean == "D" and rk == 1:
             is_d1 = True
         alg_str = "A0" if rk == 0 else canonicalize_algebra(f"{alg_clean}{rk}")
     else:
-        alg_str = canonicalize_algebra(norm_alg)
+        m_cartan_raw = re.fullmatch(r"([A-Za-z])_?(\d+)", alg_clean)
+        if m_cartan_raw and m_cartan_raw.group(1).upper() in "ABCDEFG":
+            try:
+                _validate_cartan_family_and_rank(
+                    m_cartan_raw.group(1).upper(),
+                    int(m_cartan_raw.group(2)),
+                    algebra,
+                )
+            except ValueError as exc:
+                raise ValueError(
+                    f"Unrecognized algebra specification {algebra!r}: {exc}"
+                ) from exc
+        try:
+            alg_str = canonicalize_algebra(norm_alg)
+        except ValueError as exc:
+            raise ValueError(
+                f"Unrecognized algebra specification {algebra!r}: {exc}"
+            ) from exc
+        if " + " in alg_str:
+            parts = [p.strip() for p in alg_str.split(" + ") if p.strip()]
+            if (
+                len(parts) != 2
+                or parts[1] != "U1"
+                or not re.fullmatch(r"A[1-9]\d*", parts[0])
+            ):
+                raise ValueError(
+                    f"Unrecognized algebra specification {algebra!r}: "
+                    f"composite direct-sum algebra {alg_str!r} is not "
+                    "supported on a single bifundamental endpoint (expected "
+                    "a simple Lie algebra, U(1), SO(2), or U(N))."
+                )
 
     # Trivial A0 endpoint (SU(1), SO(1))
     if alg_str == "A0":

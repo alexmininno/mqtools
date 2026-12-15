@@ -8,8 +8,6 @@ from __future__ import annotations
 
 from typing import Any
 
-import networkx as nx
-
 from ..deformation.deformer import QuiverDeformer
 from ..physics import dim_hb as _dim_hb
 from .base import BaseDiagram
@@ -123,10 +121,8 @@ class DeformerDiagram(BaseDiagram):
                 fi_only=fi_only,
                 unit_ranks=unit_ranks,
             ):
-                # 1. Non-empty and connected
-                if result_quiver.n == 0 or not nx.is_connected(
-                    result_quiver.graph
-                ):
+                # 1. Non-empty and connected (including hyperedges via ncc)
+                if result_quiver.n == 0 or result_quiver.ncc > 1:
                     continue
 
                 # 2. Good

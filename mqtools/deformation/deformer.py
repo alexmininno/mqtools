@@ -419,15 +419,6 @@ class QuiverDeformer(BaseDeformer):
                             sub_with_mapping = copy.copy(sub)
                             sub_with_mapping.mapping = mapping
 
-                            if keep_connected:
-                                parent_g = self.quiver.graph.copy()
-                                parent_g.remove_nodes_from(sub.node_indices)
-                                if (
-                                    parent_g.number_of_nodes() > 0
-                                    and not nx.is_connected(parent_g)
-                                ):
-                                    continue
-
                             result = self.apply_subtraction(
                                 sub_with_mapping,
                                 template,
@@ -439,10 +430,7 @@ class QuiverDeformer(BaseDeformer):
                                 allow_bad_leaves=allow_bad_leaves,
                             )
                             if result is not None:
-                                if keep_connected and (
-                                    result.n > 0
-                                    and not nx.is_connected(result.graph)
-                                ):
+                                if keep_connected and result.ncc > 1:
                                     continue
                                 if (
                                     check_hb

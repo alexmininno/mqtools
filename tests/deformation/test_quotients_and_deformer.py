@@ -32,6 +32,7 @@ from mqtools import (
 )
 from mqtools.deformation.base import BaseDeformer, pack_disjoint_quivers
 from mqtools.deformation.quotient import BaseQuotientSubtraction
+from mqtools.physics import _find_parity_anomalous_nodes
 
 
 class TestQuotientErgonomicsAndValidation:
@@ -269,7 +270,36 @@ class TestUnitaryAndClassicalQuotients:
         assert e8.quotient("SU(4)").ncc == 2
 
         conn_only = e8.available_quotients(rank_limit=5, keep_connected=True)
-        assert all(m.apply().ncc == 1 for m in conn_only)
+        assert conn_only.transitions == ["SU(2)", "SU(3)"]
+        assert "SU(4)" not in conn_only.transitions
+        assert all(
+            len(m.branches()) == 1 and m.apply().ncc == 1 for m in conn_only
+        )
+        assert (
+            BaseQuotientSubtraction(e8).find_subtractions(
+                templates="SU(4)", keep_connected=True
+            )
+            == []
+        )
+
+        e6 = mq.affine_dynkin_quiver("E6")
+        e6_conn = e6.available_quotients(keep_connected=True)
+        assert e6_conn.transitions == ["SU(2)", "SU(2)", "SU(2)"]
+        for m_e6 in e6_conn:
+            res_e6 = m_e6.apply()
+            assert res_e6.status == "Good"
+            assert res_e6.ncc == 1
+            assert int(res_e6.dim_cb) == 8
+            assert int(e6.dim_cb - res_e6.dim_cb) == 3
+            assert str(res_e6.coulomb_hs(order=1)) == "1 + 35*t"
+        assert (
+            len(
+                BaseQuotientSubtraction(e6).find_subtractions(
+                    templates="SU(2)", keep_connected=True
+                )
+            )
+            == 3
+        )
 
         su2_chain = Quiver("(1)-(2)-(1)")
         full_q = su2_chain.quotient("SU(2)")
@@ -451,6 +481,599 @@ class TestOrthosymplecticQuotients:
             1 + 52 * t + 1403 * t**2,
             1 + 52 * t + 1377 * t**2,
         }
+
+    def test_quotient_framed_unitary_and_implicit_os_detection(self) -> None:
+        """Verify direct framed unframing and implicit OS family detection."""
+        q_d5_fr = Quiver(
+            ["U(1)", "U(2)", "U(2)", "U(1)", "[U(1)]", "[U(1)]"],
+            [(0, 1, 1), (1, 2, 1), (2, 3, 1), (1, 4, 1), (2, 5, 1)],
+        )
+        u_fr = UnitaryQuotientSubtraction(q_d5_fr)
+        matches_fr = u_fr.find_subtractions(templates="SU(2)")
+        assert len(matches_fr) == 2
+        res_fr = u_fr.apply_subtraction("SU(2)")
+        assert isinstance(res_fr, Quiver)
+        assert res_fr.status == "Good"
+        assert not any(n.is_flavor for n in res_fr.nodes)
+        assert int(res_fr.dim_cb) == 3
+
+        os_e6_impl = mq.star_quiver([[1] * 5, [1] * 5, [3, 1, 1]], "USp")
+        os_e6_impl.graph_type = "A"
+        tmpls_auto = UnitaryQuotientSubtraction(
+            os_e6_impl
+        )._resolve_quotient_templates(rank_limit=2)
+        assert len(tmpls_auto) > 0
+        assert all(tq.graph_type == "OS" for _, tq in tmpls_auto)
+        assert OrthosymplecticQuotientSubtraction(
+            os_e6_impl
+        ).find_subtractions(rank_limit=2).transitions == ["SU(2)", "SU(2)"]
+
+        q_os_u_fl = Quiver(
+            [
+                "SO(2)",
+                "USp(2)",
+                "SO(4)",
+                "USp(4)",
+                "SO(6)",
+                "USp(6)",
+                "[U(4)]",
+            ],
+            [
+                (0, 1, 1),
+                (1, 2, 1),
+                (2, 3, 1),
+                (3, 4, 1),
+                (4, 5, 1),
+                (5, 6, 1),
+            ],
+            graph_type="A",
+        )
+        os_u_eng = OrthosymplecticQuotientSubtraction(q_os_u_fl)
+        assert os_u_eng.find_subtractions(rank_limit=3).transitions == [
+            "SU(2)"
+        ]
+        res_os_u = os_u_eng.apply_subtraction("SU(2)", rank_limit=3)
+        assert isinstance(res_os_u, Quiver)
+        assert res_os_u.graph_type == "OS"
+        assert any(n.is_flavor and n.algebra == "U" for n in res_os_u.nodes)
+
+        tmpl_os_a = Quiver(["SO(2)"], [], graph_type="A")
+        assert (
+            BaseQuotientSubtraction(Quiver("(1)-(2)-(1)")).find_subtractions(
+                templates=tmpl_os_a
+            )
+            == []
+        )
+
+    def test_quotient_staircase_cb_remnant_peak_and_os_ascending_guards(
+        self,
+    ) -> None:
+        """Verify staircase, CB-remnant, peak-rank, and OS ascending guards."""
+        d4 = mq.affine_dynkin_quiver("D4")
+        assert (
+            UnitaryQuotientSubtraction(d4).find_subtractions(
+                templates=Quiver("(1)-(2)")
+            )
+            == []
+        )
+
+        q_os_over = Quiver(
+            [
+                "SO(2)",
+                "USp(2)",
+                "SO(4)",
+                "USp(6)",
+                "SO(2)",
+                "SO(10)",
+                "[USp(18)]",
+            ],
+            [
+                (0, 1, 1),
+                (1, 2, 1),
+                (2, 3, 1),
+                (3, 4, 1),
+                (3, 5, 1),
+                (5, 6, 1),
+            ],
+            graph_type="OS",
+        )
+        assert q_os_over.status == "Good"
+        t_os3 = Quiver(
+            ["SO(2)", "USp(2)", "SO(4)"],
+            [(0, 1, 1), (1, 2, 1)],
+            graph_type="OS",
+        )
+        assert (
+            OrthosymplecticQuotientSubtraction(q_os_over).find_subtractions(
+                templates=t_os3, allow_bad_quivers=True
+            )
+            == []
+        )
+
+        q_2fl = Quiver(
+            ["U(1)", "U(2)", "U(3)", "[U(2)]", "[U(2)]"],
+            [(0, 1, 1), (1, 2, 1), (2, 3, 1), (2, 4, 1)],
+        )
+        assert (
+            len(
+                ClassicalQuotientSubtraction(
+                    q_2fl, subtraction_type="SO"
+                ).find_subtractions(templates="SO(4)")
+            )
+            == 1
+        )
+
+        q_fl_w2 = Quiver(
+            ["U(1)", "U(2)", "[U(2)]"],
+            [(0, 1, 1), (1, 2, 2)],
+        )
+        assert (
+            len(
+                ClassicalQuotientSubtraction(
+                    q_fl_w2, subtraction_type="SO"
+                ).find_subtractions(templates="SO(3)")
+            )
+            == 1
+        )
+
+        q_int_fl = Quiver(
+            ["[U(1)]", "U(1)", "U(1)", "[U(1)]"],
+            [(0, 1, 1), (1, 2, 1), (2, 3, 1)],
+        )
+        assert (
+            ClassicalQuotientSubtraction(
+                q_int_fl, subtraction_type="SO"
+            ).find_subtractions(templates=Quiver("(1)-(1)"))
+            == []
+        )
+
+        q_non_cb = Quiver("(1)-(2)=2=(2)=2=(1)")
+        assert q_non_cb.status == "Good"
+        assert (
+            q_non_cb.available_quotients(templates="SO(3)").transitions == []
+        )
+
+        q_over_peak = Quiver(
+            ["U(1)", "U(3)", "U(3)", "U(3)"],
+            [(0, 1, 1), (1, 2, 1), (1, 3, 1), (2, 3, 2)],
+        )
+        assert q_over_peak.status == "Good"
+        assert (
+            q_over_peak.available_quotients(templates="SU(2)").transitions
+            == []
+        )
+
+    def test_quotient_abstract_base_bad_filter_and_keep_connected(
+        self,
+    ) -> None:
+        """Verify base matching, negative-excess filter, and connectivity."""
+        e8 = mq.affine_dynkin_quiver("E8")
+        base_eng = BaseQuotientSubtraction(e8)
+        base_matches = base_eng.find_subtractions(
+            templates="SU(2)", allow_bad_quivers=False
+        )
+        assert len(base_matches) == 1
+        with pytest.raises(NotImplementedError):
+            base_eng.apply_subtraction("SU(2)")
+
+        uq_ugly = UnitaryQuotientSubtraction(Quiver("(1)-(1)"))
+        assert (
+            uq_ugly.find_subtractions(
+                templates=Quiver("(1)"), allow_bad_quivers=False
+            )
+            == []
+        )
+        assert (
+            len(
+                uq_ugly.find_subtractions(
+                    templates=Quiver("(1)"), allow_bad_quivers=True
+                )
+            )
+            == 2
+        )
+
+        conn_e8 = e8.available_quotients(rank_limit=5, keep_connected=True)
+        assert "SU(2)" in conn_e8.transitions
+        assert all(m.apply().ncc == 1 for m in conn_e8)
+
+        full_su2 = Quiver("(1)-(2)-(1)").available_quotients(
+            templates="SU(2)", keep_connected=True
+        )
+        assert len(full_su2) == 2
+
+        u_e8 = UnitaryQuotientSubtraction(e8)
+        res_idx0 = u_e8.apply_subtraction(0, rank_limit=2)
+        assert isinstance(res_idx0, Quiver)
+        assert res_idx0.is_isomorphic(e8.quotient("SU(2)"))
+        with pytest.raises(ValueError, match="Template quiver"):
+            u_e8.apply_subtraction(True)  # type: ignore[arg-type]
+
+    def test_quotient_rebalance_nsl_multichannel_and_os_global_forms(
+        self,
+    ) -> None:
+        """Verify quotient rebalancing edge cases and input validations."""
+        q_tot = pack_disjoint_quivers(
+            [Quiver("(2)=3=(2)"), Quiver("(2)=2=(2)")]
+        )
+        res_tot = UnitaryQuotientSubtraction(q_tot).apply_subtraction(
+            {0: 0, 1: 1}, template=Quiver("(2)-(2)")
+        )
+        assert isinstance(res_tot, Quiver)
+        assert res_tot.n == 2 and res_tot.is_isomorphic(Quiver("(2)=2=(2)"))
+
+        q_inc = Quiver(
+            [1, 2, 2],
+            [(0, 1, (1, 2, 1)), (1, 2, 1), (0, 2, 1)],
+        )
+        res_inc = UnitaryQuotientSubtraction(q_inc).apply_subtraction(
+            {0: 0}, template=Quiver("(1)")
+        )
+        assert isinstance(res_inc, Quiver) and res_inc.n == 3
+
+        q_frac = Quiver([1, 2, 2], [(0, 1, 1), (1, 2, (1, 5, 2))])
+        res_frac = UnitaryQuotientSubtraction(q_frac).apply_subtraction(
+            {1: 0}, template=Quiver("(1)")
+        )
+        assert isinstance(res_frac, Quiver)
+        assert res_frac.graph[2][3]["weight"] == 2
+
+        for bad_type in ("", "   ", 123):
+            with pytest.raises(ValueError, match="subtraction_type"):
+                ClassicalQuotientSubtraction(
+                    q_frac, subtraction_type=bad_type  # type: ignore[arg-type]
+                )
+
+        q_spec0 = Quiver(["U(1)", "U(2)", "U(1)"], [(0, 1, 2), (1, 2, 1)])
+        res_usp_s0 = ClassicalQuotientSubtraction(
+            q_spec0, subtraction_type="USp"
+        ).apply_subtraction({2: 0}, template=Quiver("(1)"))
+        assert isinstance(res_usp_s0, Quiver)
+        assert [nd.rank for nd in res_usp_s0.nodes] == [1, 1, 1]
+        assert res_usp_s0.edges == [(0, 1, 2), (0, 2, 2)]
+
+        res_so_s0 = ClassicalQuotientSubtraction(
+            q_spec0, subtraction_type="SO", target_graph_type="B"
+        ).apply_subtraction({2: 0}, template=Quiver("(1)"))
+        assert isinstance(res_so_s0, Quiver)
+        assert res_so_s0.graph_type == "B"
+        assert res_so_s0.edges == [(0, 1, (2, 1, 2))]
+
+        q_dead0 = Quiver(
+            ["U(2)", "U(2)", "U(2)", "U(1)"],
+            [(0, 1, 3), (1, 2, 1), (2, 3, 1)],
+        )
+        res_dead0 = ClassicalQuotientSubtraction(
+            q_dead0, subtraction_type="USp"
+        ).apply_subtraction({0: 0, 1: 1}, template=Quiver("(2)-(2)"))
+        assert isinstance(res_dead0, Quiver)
+        assert [nd.rank for nd in res_dead0.nodes] == [1, 1, 1]
+
+        q_rk1 = Quiver([0, 1, 1], [(0, 1, 1), (1, 2, 1)])
+        q_rk1.compute_excess()
+        ClassicalQuotientSubtraction(q_rk1, subtraction_type="USp")._rebalance(
+            q_rk1, [0, 1, 2], {0: 0, 1: 0, 2: 0}
+        )
+        assert q_rk1.n == 3
+
+        q_rk2_u = Quiver([0, 2, 1], [(0, 1, 1), (1, 2, 1)])
+        q_rk2_u.compute_excess()
+        ClassicalQuotientSubtraction(
+            q_rk2_u, subtraction_type="USp"
+        )._rebalance(q_rk2_u, [0, 1, 2], {0: 0, 1: 0, 2: 0})
+        assert not q_rk2_u.graph.has_edge(3, 0)
+
+        q_rk2_s = Quiver([0, 2, 1], [(0, 1, 1), (1, 2, 1)])
+        q_rk2_s.compute_excess()
+        ClassicalQuotientSubtraction(
+            q_rk2_s, subtraction_type="SO"
+        )._rebalance(q_rk2_s, [0, 1, 2], {0: 0, 1: 0, 2: 0})
+        assert q_rk2_s.graph[0][1]["weight"] == 1
+
+        q_nsl_usp = Quiver([1, 2, 2], [(0, 1, 1), (1, 2, (1, 1, 2))])
+        res_nsl_usp = ClassicalQuotientSubtraction(
+            q_nsl_usp, subtraction_type="USp"
+        ).apply_subtraction({0: 0}, template=Quiver("(1)"))
+        assert isinstance(res_nsl_usp, Quiver)
+        assert res_nsl_usp.edges == [(0, 1, (1, 1, 2)), (1, 2, (1, 2, 1))]
+
+        q_mc = Quiver(
+            [1, 2, 2],
+            [(0, 1, 1), (1, 2, ((1, 1, 1), (1, 1, 2)))],
+        )
+        res_mc_u = ClassicalQuotientSubtraction(
+            q_mc, subtraction_type="USp"
+        ).apply_subtraction({0: 0}, template=Quiver("(1)"))
+        res_mc_s = ClassicalQuotientSubtraction(
+            q_mc, subtraction_type="SO"
+        ).apply_subtraction({0: 0}, template=Quiver("(1)"))
+        assert isinstance(res_mc_u, Quiver) and isinstance(res_mc_s, Quiver)
+        assert isinstance(res_mc_u.graph[1][2]["weight"], tuple)
+        assert len(res_mc_u.graph[1][2]["weight"]) == 2
+        assert len(res_mc_s.graph[0][1]["weight"]) == 2
+
+        q_odd_os = Quiver(
+            ["SO(5)", "USp(6)", "[SO(10)]"],
+            [(0, 1, 1), (1, 2, 1)],
+            graph_type="OS",
+        )
+        res_odd_os = OrthosymplecticQuotientSubtraction(
+            q_odd_os
+        ).apply_subtraction({0: 0}, template=Quiver(["SO(3)"], []))
+        assert isinstance(res_odd_os, Quiver)
+        assert res_odd_os.nodes[0].label == "SO(2)"
+        assert res_odd_os.nodes[0].N == 2
+
+        q_gf_os = Quiver(
+            ["O-(6)", "Spin(2)", "USp(6)"],
+            [(0, 2, 1), (1, 2, 1)],
+            graph_type="OS",
+        )
+        res_gf_os = OrthosymplecticQuotientSubtraction(
+            q_gf_os
+        ).apply_subtraction(
+            {0: 0, 1: 1},
+            template=Quiver(["SO(2)", "SO(2)"], [], graph_type="OS"),
+        )
+        assert isinstance(res_gf_os, Quiver)
+        assert res_gf_os.nodes[0].global_form == "O-"
+        assert res_gf_os.nodes[0].discrete_theta == "-"
+        assert res_gf_os.nodes[0].N == 4
+
+        q_os_part = Quiver(
+            ["SO(4)", "USp(6)", "[SO(10)]"],
+            [(0, 1, 1), (1, 2, 1)],
+            graph_type="OS",
+        )
+        res_os_part = OrthosymplecticQuotientSubtraction(
+            q_os_part
+        ).apply_subtraction(
+            {0: 0, 1: 1},
+            template=Quiver(
+                ["SO(2)", "USp(6)"], [(0, 1, 1)], graph_type="OS"
+            ),
+        )
+        assert isinstance(res_os_part, Quiver)
+        assert [nd.label for nd in res_os_part.nodes] == ["SO(2)", "[SO(10)]"]
+
+        q_os_disc = pack_disjoint_quivers(
+            [
+                Quiver(["SO(2)"], [], graph_type="OS"),
+                Quiver(["SO(2)", "USp(2)"], [(0, 1, 1)], graph_type="OS"),
+            ]
+        )
+        res_os_disc = OrthosymplecticQuotientSubtraction(
+            q_os_disc
+        ).apply_subtraction({0: 0}, template=Quiver(["SO(2)"], []))
+        assert isinstance(res_os_disc, Quiver)
+        assert res_os_disc.n == 2
+        assert not any(nd.is_rebalancing for nd in res_os_disc.nodes)
+
+        q_os_warn = Quiver(
+            ["SO(6)", "USp(4)", "[SO(6)]"],
+            [(0, 1, 1), (1, 2, 1)],
+            graph_type="OS",
+        )
+        with pytest.warns(MqtoolsWarning, match="odd half-hypermultiplet"):
+            res_os_w = OrthosymplecticQuotientSubtraction(
+                q_os_warn
+            ).apply_subtraction({0: 0}, template=Quiver(["SO(6)"], []))
+        assert isinstance(res_os_w, Quiver)
+        assert res_os_w.graph[0][2]["weight"] == 4
+
+        eng_fl = UnitaryQuotientSubtraction(
+            Quiver(["[U(2)]", "U(2)"], [(0, 1, 1)])
+        )
+        with pytest.raises(ValueError, match="flavor node"):
+            eng_fl.apply_subtraction({0: 0}, template=Quiver("(1)"))
+        eng_u = UnitaryQuotientSubtraction(Quiver("(2)-(2)"))
+        with pytest.raises(ValueError, match="flavor node"):
+            eng_u.apply_subtraction({0: 0}, template=Quiver("[1]"))
+        with pytest.raises(ValueError, match="Template quiver"):
+            eng_u.apply_subtraction({0: 0})
+        with pytest.raises(ValueError, match="Template quiver"):
+            eng_u.apply_subtraction(mq.SubQuiver(Quiver("(2)"), [0]))
+        with pytest.raises(ValueError, match="must have mapping"):
+            eng_u.apply_subtraction(
+                mq.SubQuiver(Quiver("(2)"), [0]), template=Quiver("(1)")
+            )
+        with pytest.raises(ValueError, match="No valid quotient"):
+            eng_u.apply_subtraction(Quiver("(5)-(5)"))
+        with pytest.raises(TypeError, match="Expected template Quiver"):
+            eng_u.apply_subtraction({0: 0}, template="bad")  # type: ignore[arg-type]
+        with pytest.raises(ValueError, match="cannot be empty"):
+            eng_u.apply_subtraction({}, template=Quiver("(1)"))
+        with pytest.raises(ValueError, match="injective"):
+            eng_u.apply_subtraction({0: 0, 1: 0}, template=Quiver("(1)"))
+        with pytest.raises(ValueError, match="not present in parent"):
+            eng_u.apply_subtraction({9: 0}, template=Quiver("(1)"))
+        with pytest.raises(ValueError, match="not found in parent"):
+            eng_u.apply_subtraction(
+                mq.SubQuiver(Quiver("(2)"), [0], mapping={9: 0}),
+                template=Quiver("(1)"),
+            )
+        with pytest.raises(ValueError, match="Template node index"):
+            eng_u.apply_subtraction({0: 9}, template=Quiver("(1)"))
+        with pytest.raises(ValueError, match="self-loop"):
+            UnitaryQuotientSubtraction(
+                Quiver([2], [(0, 0, 1)])
+            ).apply_subtraction({0: 0}, template=Quiver("(1)"))
+        with pytest.raises(ValueError, match="Algebra mismatch"):
+            eng_u.apply_subtraction({0: 0}, template=Quiver(["SO(2)"], []))
+        with pytest.raises(ValueError, match="Insufficient defining"):
+            OrthosymplecticQuotientSubtraction(q_os_part).apply_subtraction(
+                {0: 0}, template=Quiver(["SO(6)"], [])
+            )
+        q_he = Quiver([2, 2, 2], hyperedges=[([0, 1, 2], 1)])
+        with pytest.raises(ValueError, match="hyperedge"):
+            UnitaryQuotientSubtraction(q_he).apply_subtraction(
+                {0: 0}, template=Quiver("(1)")
+            )
+
+    def test_os_quotient_o1_spectators_flavor_exclusion_and_downgrades(
+        self,
+    ) -> None:
+        """Verify `O(1)`/`SO(1)`/`O+(1)`/`O-(1)` OS quotients and downgrades."""
+        for spec_lbl in ("O(1)", "SO(1)", "O+(1)", "O-(1)"):
+            q_os = Quiver(
+                [
+                    "SO(2)",
+                    "USp(2)",
+                    "SO(4)",
+                    "USp(4)",
+                    spec_lbl,
+                    "SO(5)",
+                    "USp(4)",
+                    "[SO(5)]",
+                ],
+                [
+                    (0, 1, 1),
+                    (1, 2, 1),
+                    (2, 3, 1),
+                    (3, 4, 1),
+                    (3, 5, 1),
+                    (5, 6, 1),
+                    (6, 7, 1),
+                ],
+                graph_type="OS",
+            )
+            assert q_os.status == "Good"
+            assert q_os.ncc == 1
+            assert _find_parity_anomalous_nodes(q_os) == []
+
+            quots_conn = q_os.available_quotients(keep_connected=True)
+            assert quots_conn.transitions == ["SU(2)"]
+            res_q = q_os.quotient("SU(2)", keep_connected=True)
+            assert res_q.status == "Good"
+            assert res_q.ncc == 1
+            assert _find_parity_anomalous_nodes(res_q) == []
+            assert int(q_os.dim_cb - res_q.dim_cb) == 3
+
+            assert res_q.nodes[2].label == spec_lbl
+            assert (
+                res_q.nodes[2].excess_number == q_os.nodes[4].excess_number == 2
+            )
+            assert (
+                res_q.nodes[3].excess_number == q_os.nodes[5].excess_number == 0
+            )
+            assert (
+                res_q.nodes[4].excess_number == q_os.nodes[6].excess_number == 0
+            )
+            assert res_q.nodes[6].is_rebalancing
+            assert res_q.nodes[6].label == "USp(2)"
+            assert res_q.nodes[6].excess_number == 0
+            assert res_q.graph.has_edge(2, 6)
+            assert res_q.graph[2][6]["weight"] == 1
+
+        q_fl = Quiver(
+            ["SO(2)", "USp(4)", "O(1)", "[O(1)]", "[SO(6)]"],
+            [(0, 1, 1), (1, 2, 1), (1, 3, 1), (1, 4, 1)],
+            graph_type="OS",
+        )
+        t_fl = Quiver(["SO(2)", "USp(2)"], [(0, 1, 1)], graph_type="OS")
+        res_fl = OrthosymplecticQuotientSubtraction(q_fl).apply_subtraction(
+            {0: 0, 1: 1}, template=t_fl
+        )
+        assert isinstance(res_fl, Quiver)
+        reb_idx = res_fl.n - 1
+        assert res_fl.nodes[reb_idx].is_rebalancing
+        assert res_fl.nodes[1].label == "O(1)"
+        assert not res_fl.nodes[1].is_flavor
+        assert res_fl.graph.has_edge(1, reb_idx)
+        assert res_fl.nodes[2].label == "[O(1)]"
+        assert res_fl.nodes[2].is_flavor
+        assert not res_fl.graph.has_edge(2, reb_idx)
+        assert res_fl.graph.degree(2) == 1
+
+        t_so2 = Quiver(["SO(2)"], [], graph_type="OS")
+        for src_lbl, exp_lbl, exp_gf, exp_theta in (
+            ("Spin(3)", "SO(1)", None, None),
+            ("Pin+(3)", "O+(1)", "O+", "+"),
+            ("Pin-(3)", "O-(1)", "O-", "-"),
+        ):
+            q_src = Quiver(
+                [src_lbl, "USp(2)", "[SO(5)]"],
+                [(0, 1, 1), (1, 2, 1)],
+                graph_type="OS",
+            )
+            res_dw = OrthosymplecticQuotientSubtraction(
+                q_src
+            ).apply_subtraction({0: 0}, template=t_so2)
+            assert isinstance(res_dw, Quiver)
+            assert res_dw.nodes[0].N == 1
+            assert res_dw.nodes[0].rank == 0
+            assert res_dw.nodes[0].epsilon == 1
+            assert res_dw.nodes[0].label == exp_lbl
+            assert res_dw.nodes[0].global_form == exp_gf
+            assert res_dw.nodes[0].discrete_theta == exp_theta
+
+        q_spin_th = Quiver(
+            [QuiverNode("Spin(3)", discrete_theta="-"), QuiverNode("USp(2)")],
+            [(0, 1, 1)],
+            graph_type="OS",
+        )
+        res_spin_th = OrthosymplecticQuotientSubtraction(
+            q_spin_th
+        ).apply_subtraction({0: 0}, template=t_so2)
+        assert isinstance(res_spin_th, Quiver)
+        assert res_spin_th.nodes[0] == QuiverNode("SO(1)")
+        assert res_spin_th.nodes[0].discrete_theta is None
+
+        for hi_lbl, hi_gf in (("Spin(6)", "Spin"), ("Pin+(6)", "Pin+")):
+            q_hi = Quiver([hi_lbl, "USp(2)"], [(0, 1, 1)], graph_type="OS")
+            res_hi = OrthosymplecticQuotientSubtraction(
+                q_hi
+            ).apply_subtraction({0: 0}, template=t_so2)
+            assert isinstance(res_hi, Quiver)
+            assert res_hi.nodes[0].N == 4
+            assert res_hi.nodes[0].global_form == hi_gf
+
+        # Abstract BaseQuotientSubtraction full-depletion & hyperedge fallback
+        assert (
+            len(
+                BaseQuotientSubtraction(
+                    Quiver("(1)-(2)-(1)")
+                ).find_subtractions(templates="SU(2)", keep_connected=True)
+            )
+            == 2
+        )
+        q_he_bridge = Quiver(
+            [1, 2, 3, 2, 2, 2, "[U(1)]"],
+            [(0, 1, 1), (1, 2, 1), (2, 3, 2), (4, 5, 2)],
+            hyperedges=[([3, 4, 6], 1)],
+        )
+        assert (
+            len(
+                BaseQuotientSubtraction(q_he_bridge).find_subtractions(
+                    templates="SU(2)",
+                    keep_connected=True,
+                    allow_bad_quivers=True,
+                )
+            )
+            == 1
+        )
+
+        # DeformerDiagram retains hyperedge-connected Good deformations
+        q_he_diag = Quiver(
+            [1, 2, 3, 3, 3],
+            [(0, 1, 2), (1, 2, 2), (3, 4, 2)],
+            hyperedges=[([2, 3, 4], 1)],
+        )
+        dd_he = mq.deformation_diagram(q_he_diag, max_depth=1)
+        assert len(dd_he.graph.nodes) >= 2
+
+        q_cl_o1_u = Quiver(["O(1)", "U(2)", "U(1)"], [(0, 1, 1), (1, 2, 1)])
+        q_cl_o1_u.compute_excess()
+        ClassicalQuotientSubtraction(
+            q_cl_o1_u, subtraction_type="USp"
+        )._rebalance(q_cl_o1_u, [0, 1, 2], {0: 2, 1: 1, 2: 0})
+        assert q_cl_o1_u.graph.has_edge(3, 0)
+
+        q_cl_o1_s = Quiver(["O(1)", "U(2)", "U(1)"], [(0, 1, 1), (1, 2, 1)])
+        q_cl_o1_s.compute_excess()
+        ClassicalQuotientSubtraction(
+            q_cl_o1_s, subtraction_type="SO"
+        )._rebalance(q_cl_o1_s, [0, 1, 2], {0: 2, 1: 1, 2: 0})
+        assert q_cl_o1_s.graph[0][1]["weight"] == (1, 1, 2)
 
 
 class TestQuiverDeformerTemplatesAndGuards:
@@ -706,6 +1329,51 @@ class TestQuiverDeformerTemplatesAndGuards:
         )
         assert res_frozen_no_hb.edges == [(0, 1, 2), (0, 2, 2)]
         assert res_frozen_no_hb.free_hypers == 2
+
+    def test_deformer_keep_connected_partial_rank_and_hyperedges(self) -> None:
+        """Verify `keep_connected=True` retains partial-rank deformations."""
+        q_star = mq.star_quiver([[1, 1, 1, 1], [1, 1, 1, 1], [2, 2]])
+        defs_conn = mq.available_deformations(
+            q_star, fi_only=True, keep_connected=True
+        )
+        top4 = [
+            (m.name, m.multiplicity, int(m.quiver.dim_cb))
+            for m in defs_conn[:4]
+        ]
+        assert top4 == [
+            ("A1", 4, 17),
+            ("A1", 1, 17),
+            ("A1", 2, 17),
+            ("A1", 3, 17),
+        ]
+        assert any(
+            m.name == "A3" and m.multiplicity == 3 and 0 in m.nodes
+            for m in defs_conn
+        )
+        assert any(
+            m.name == "D4" and m.multiplicity == 2 and 0 in m.nodes
+            for m in defs_conn
+        )
+        assert all(
+            m.quiver.ncc <= 1 and int(m.quiver.dim_hb) == int(q_star.dim_hb)
+            for m in defs_conn
+        )
+
+        q_he_bridge = Quiver(
+            [2, 2, 2, 2],
+            [(0, 1, 2), (2, 3, 2)],
+            hyperedges=[([1, 2], 1, (1, 1), "full")],
+        )
+        defs_he = mq.available_deformations(
+            q_he_bridge,
+            algebra="A1",
+            check_hb=False,
+            allow_bad_quivers=True,
+            allow_bad_leaves=True,
+            keep_connected=True,
+        )
+        assert len(defs_he) > 0
+        assert all(m.quiver.ncc == 1 for m in defs_he)
 
 
 class TestFayetIliopoulosCascadesFreeHypersAndCutoffs:

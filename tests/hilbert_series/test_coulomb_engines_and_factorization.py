@@ -1253,3 +1253,151 @@ def test_dp_multilimb_bigint_promotion_beyond_int64() -> None:
     )
     assert res_br.dtype == object
     assert int(res_br[0, 0]) == (1 << 75)
+
+
+def test_factorization_type_guards_hyperedge_matching_and_flux_counts() -> None:
+    """Verify factorization type guards, hyperedge matching, and tie-breaks."""
+    q_chain = mq.Quiver("1 - 1 - 1 - 1")
+    # Lowest-index tie-breaking when multiple cut vertices yield 2 branches
+    assert mq.get_best_cut_vertex(q_chain) == 1
+
+    # Strict bool vs non-int type validation across decompose & group APIs
+    for bad_cv in (True, False, "1", 1.5):
+        with pytest.raises(TypeError, match="cut_vertex"):
+            mq.decompose_branches(q_chain, bad_cv)  # type: ignore[arg-type]
+        with pytest.raises(TypeError, match="cut_vertex"):
+            mq.group_isomorphic_branches(
+                q_chain, [{0, 1}], cut_vertex=bad_cv  # type: ignore[arg-type]
+            )
+
+    for bad_branches in ("01", b"01", 123):
+        with pytest.raises(TypeError, match="branches"):
+            mq.group_isomorphic_branches(
+                q_chain, bad_branches  # type: ignore[arg-type]
+            )
+
+    for bad_branch in ("01", b"01", 123):
+        with pytest.raises(TypeError, match="branch"):
+            mq.group_isomorphic_branches(
+                q_chain, [bad_branch]  # type: ignore[list-item]
+            )
+
+    for bad_node in (True, False, "0", 1.5):
+        with pytest.raises(TypeError, match="node index"):
+            mq.group_isomorphic_branches(
+                q_chain, [{bad_node, 1}]  # type: ignore[arg-type]
+            )
+
+    # _num_fluxes matching: equal -> 1 group, unequal -> 2 groups, partial -> 1
+    q_nf_eq = mq.Quiver("1 - 2 - 1")
+    q_nf_eq.graph.nodes[0]["_num_fluxes"] = 5
+    q_nf_eq.graph.nodes[2]["_num_fluxes"] = 5
+    assert (
+        len(
+            mq.group_isomorphic_branches(
+                q_nf_eq, mq.decompose_branches(q_nf_eq, 1), cut_vertex=1
+            )
+        )
+        == 1
+    )
+
+    q_nf_neq = mq.Quiver("1 - 2 - 1")
+    q_nf_neq.graph.nodes[0]["_num_fluxes"] = 5
+    q_nf_neq.graph.nodes[2]["_num_fluxes"] = 7
+    assert (
+        len(
+            mq.group_isomorphic_branches(
+                q_nf_neq, mq.decompose_branches(q_nf_neq, 1), cut_vertex=1
+            )
+        )
+        == 2
+    )
+
+    q_nf_one = mq.Quiver("1 - 2 - 1")
+    q_nf_one.graph.nodes[0]["_num_fluxes"] = 5
+    assert (
+        len(
+            mq.group_isomorphic_branches(
+                q_nf_one, mq.decompose_branches(q_nf_one, 1), cut_vertex=1
+            )
+        )
+        == 1
+    )
+    q_nf_two = mq.Quiver("1 - 2 - 1")
+    q_nf_two.graph.nodes[2]["_num_fluxes"] = 5
+    assert (
+        len(
+            mq.group_isomorphic_branches(
+                q_nf_two, mq.decompose_branches(q_nf_two, 1), cut_vertex=1
+            )
+        )
+        == 1
+    )
+
+    # Isomorphic hyperedge branches exclude synthetic tuple keys from mappings
+    q_he_iso = mq.Quiver(
+        ["U(1)", "U(1)", "U(1)", "U(1)", "U(1)"],
+        [],
+        hyperedges=[
+            {"nodes": [0, 1, 2], "multiplicity": 1},
+            {"nodes": [0, 3, 4], "multiplicity": 1},
+        ],
+    )
+    br_iso = mq.decompose_branches(q_he_iso, 0)
+    grp_iso = mq.group_isomorphic_branches(q_he_iso, br_iso, cut_vertex=0)
+    assert len(grp_iso) == 1
+    _, maps_iso = grp_iso[0]
+    assert len(maps_iso) == 2
+    assert all(isinstance(k, int) for mp in maps_iso for k in mp)
+    assert {frozenset(mp.keys()) for mp in maps_iso} == {
+        frozenset({0, 1, 2}),
+        frozenset({0, 3, 4}),
+    }
+
+    # Hyperedge K_{1,3} hub (data=None) vs ordinary K_{1,3} star center node
+    q_he_vs_star = mq.Quiver(
+        ["U(1)", "U(1)", "U(1)", "U(1)", "U(1)", "U(1)"],
+        [(0, 3, 1), (3, 4, 1), (3, 5, 1)],
+        hyperedges=[{"nodes": [0, 1, 2], "multiplicity": 1}],
+    )
+    br_mix = mq.decompose_branches(q_he_vs_star, 0)
+    grp_mix = mq.group_isomorphic_branches(q_he_vs_star, br_mix, cut_vertex=0)
+    assert len(grp_mix) == 2
+
+    # Non-isomorphic hyperedge multiplicities (hyperedge_spec mismatch)
+    q_he_mult = mq.Quiver(
+        ["U(1)", "U(1)", "U(1)", "U(1)", "U(1)"],
+        [],
+        hyperedges=[
+            {"nodes": [0, 1, 2], "multiplicity": 1},
+            {"nodes": [0, 3, 4], "multiplicity": 2},
+        ],
+    )
+    br_mult = mq.decompose_branches(q_he_mult, 0)
+    assert (
+        len(mq.group_isomorphic_branches(q_he_mult, br_mult, cut_vertex=0))
+        == 2
+    )
+
+    # Hyperedges with flavor legs: branch-internal vs cut-localized exclusion
+    q_he_flav = mq.Quiver(
+        ["U(1)", "U(1)", "U(1)", "[U(1)]", "[U(1)]", "[U(1)]"],
+        [(0, 1, 1), (0, 2, 1)],
+        hyperedges=[
+            {"nodes": [0, 1, 3], "multiplicity": 1},
+            {"nodes": [0, 4], "multiplicity": 1},
+            {"nodes": [0, 2, 5], "multiplicity": 1},
+            {"nodes": [3, 4], "multiplicity": 1},
+        ],
+    )
+    br_flav = mq.decompose_branches(q_he_flav, 0)
+    assert sorted(sorted(b) for b in br_flav) == [[0, 1, 3], [0, 2, 5]]
+
+    sg_cut = fact._make_branch_subgraph(
+        q_he_flav, {0, 1, 3, 4}, cut_nodes={0}
+    )
+    assert [he["nodes"] for he in sg_cut.graph["hyperedges"]] == [(0, 1, 3)]
+    sg_nocut = fact._make_branch_subgraph(
+        q_he_flav, {0, 1, 3, 4}, cut_nodes=set()
+    )
+    assert len(sg_nocut.graph["hyperedges"]) == 3

@@ -12,6 +12,7 @@ from __future__ import annotations
 import functools
 import itertools
 import math
+import re
 from collections import Counter, defaultdict
 from collections.abc import Iterator, Sequence
 from fractions import Fraction
@@ -23,6 +24,23 @@ import sympy as sp
 
 
 _EXCEPTIONAL_ALGEBRAS = ("G2", "F4", "E6", "E7", "E8")
+_EXCEPTIONAL_RANK_N: dict[str, tuple[int, int]] = {
+    "G2": (2, 7),
+    "F4": (4, 26),
+    "E6": (6, 27),
+    "E7": (7, 56),
+    "E8": (8, 248),
+}
+_PARENTHESIZED_CLASSICAL_PREFIX: dict[str, str] = {
+    "u": "U",
+    "su": "SU",
+    "so": "SO",
+    "usp": "USp",
+}
+_CARTAN_SPEC_RE = re.compile(r"^(?P<series>[A-Ga-gUu])_?(?P<rk>\d+)$")
+_AD_EXCEPTIONAL_SPEC_RE = re.compile(
+    r"^(?P<series>[A-Za-z])_?(?P<rk>\d+)_[Aa][Dd]$"
+)
 _DISCONNECTED_ORTHO_FORMS = ("O", "O+", "O-", "Pin+", "Pin-")
 _FULL_EXCEPTIONAL_CASIMIR_DEGREES: dict[str, tuple[int, ...]] = {
     "G2": (2, 6),
@@ -31,6 +49,37 @@ _FULL_EXCEPTIONAL_CASIMIR_DEGREES: dict[str, tuple[int, ...]] = {
     "E7": (2, 6, 8, 10, 12, 14, 18),
     "E8": (2, 8, 12, 14, 18, 20, 24, 30),
 }
+
+
+def _expected_flux_len(
+    alg_s: str, n_s: int | None, rk_s: int | None
+) -> int | None:
+    """Infer expected flux tuple length when Cartan rank or `N` is known.
+
+    Args:
+        alg_s (str): Canonical algebra family.
+        n_s (int | None): Defining dimension `N`, if specified.
+        rk_s (int | None): Cartan rank, if specified.
+
+    Returns:
+        int | None: Expected flux vector length, or `None` if unconstrained.
+    """
+    if alg_s in _EXCEPTIONAL_RANK_N:
+        return _EXCEPTIONAL_RANK_N[alg_s][0]
+    if alg_s == "SU":
+        if n_s is not None:
+            return n_s
+        if rk_s is not None:
+            return rk_s + 1 if rk_s > 0 else 0
+        return None
+    if rk_s is not None:
+        return rk_s
+    if n_s is not None:
+        if alg_s == "U":
+            return n_s
+        if alg_s in ("SO", "USp"):
+            return n_s // 2
+    return None
 
 
 @functools.cache
@@ -839,9 +888,12 @@ def prefactor(
         m_vec (Sequence[int] | int): Flux vector or scalar flux.
         grading_var (str | sp.Symbol | None, optional): Grading variable.
             Defaults to `t`.
-        algebra (str, optional): Gauge algebra label (`"U"`, `"SU"`,
-            `"USp"`, `"SO"`, `"O"`, `"G2"`, `"F4"`, `"E6"`, `"E7"`, or
-            `"E8"`). Defaults to `"U"`.
+        algebra (str, optional): Gauge algebra, Cartan label, or node string
+            (`"U"`, `"SU"`, `"USp"`, `"SO"`, `"Spin"`, `"O"`, `"O+"`, `"O-"`,
+            `"Pin+"`, `"Pin-"`, `"G2"`, `"F4"`, `"E6"`, `"E7"`, `"E8"`,
+            Cartan tokens such as `"A2"`, `"B2"`, `"C2"`, `"D2"`, `"U1"`, or
+            node specifications such as `"SO(5)"` or `"O+(4)"`). Defaults to
+            `"U"`.
         N (int | None, optional): Fundamental dimension `N` for `"SO"` / `"O"`
             algebras (distinguishing `SO(2r)` from `SO(2r+1)`). Defaults
             to `None`.
@@ -853,8 +905,23 @@ def prefactor(
 
     Returns:
         SeriesResult: Casimir prefactor wrapped in `SeriesResult`.
+
+    Raises:
+        TypeError: If `m_vec`, `N`, `algebra`, `global_form`, or `parity_eta`
+            has an invalid type (including `bool` for integer arguments).
+        ValueError: If `algebra`, `N`, or `global_form` is invalid, a flavor
+            specification, or mutually inconsistent.
     """
     from mqtools.hilbert_series.result import SeriesResult
+
+    if isinstance(m_vec, (bool, str, bytes)):
+        raise TypeError(f"m_vec must not be a {type(m_vec).__name__}.")
+    if isinstance(parity_eta, bool) or not isinstance(
+        parity_eta, (int, np.integer)
+    ):
+        raise TypeError(
+            f"parity_eta must be an integer, got {type(parity_eta).__name__}."
+        )
 
     if grading_var is None:
         g_var = sp.Symbol("t")
@@ -863,15 +930,29 @@ def prefactor(
     else:
         g_var = grading_var
 
-    m_tuple = (
-        (int(m_vec),)
-        if isinstance(m_vec, (int, np.integer))
-        else tuple(int(x) for x in m_vec)
+    alg_norm, n_val, eff_gf, exp_rk = _normalize_flux_primitive_algebra(
+        algebra, N=N, global_form=global_form
     )
-    n_val = int(N) if N is not None else None
+    if isinstance(m_vec, (int, np.integer)):
+        v_i = int(m_vec)
+        exp_len = _expected_flux_len(alg_norm, n_val, exp_rk)
+        m_tuple: tuple[int, ...] = (
+            (0,) * exp_len if v_i == 0 and exp_len is not None else (v_i,)
+        )
+    else:
+        m_list: list[int] = []
+        for x in m_vec:
+            if isinstance(x, bool) or not isinstance(x, (int, np.integer)):
+                raise TypeError(
+                    "Flux sequence entries must be integers, "
+                    f"got {type(x).__name__}: {x!r}."
+                )
+            m_list.append(int(x))
+        m_tuple = tuple(m_list)
+
     return SeriesResult(
         _prefactor_cached(
-            m_tuple, g_var, algebra, n_val, global_form, int(parity_eta)
+            m_tuple, g_var, alg_norm, n_val, eff_gf, int(parity_eta)
         ),
         grading_var=g_var,
     )
@@ -1462,10 +1543,11 @@ def _normalize_flux_primitive_algebra(
     """Normalize `(algebra, N, global_form, rank)` for monopole primitives.
 
     Args:
-        algebra (str): Gauge algebra or group token (`"U"`, `"SU"`, `"SO"`,
-            `"USp"`, `"Spin"`, `"O+"`, `"O-"`, `"Pin+"`, `"Pin-"`, `"G2"`,
-            `"F4"`, `"E6"`, `"E6_Ad"`, `"E7"`, `"E7_Ad"`, `"E8"`, or a node
-            string such as `"SO(5)"`).
+        algebra (str): Gauge algebra, Cartan label, or group token (`"U"`,
+            `"SU"`, `"SO"`, `"USp"`, `"Spin"`, `"O+"`, `"O-"`, `"Pin+"`,
+            `"Pin-"`, `"G2"`, `"F4"`, `"E6"`, `"E6_Ad"`, `"E7"`, `"E7_Ad"`,
+            `"E8"`, Cartan labels such as `"A2"`, `"B2"`, `"C2"`, `"D2"`,
+            `"U1"`, or node strings such as `"SO(5)"`).
         N (int | None, optional): Defining dimension `N`. Defaults to `None`.
         global_form (str | None, optional): Global form override. Defaults to
             `None`.
@@ -1474,48 +1556,321 @@ def _normalize_flux_primitive_algebra(
     Returns:
         tuple[str, int | None, str | None, int | None]: Canonical
         `(alg, eff_N, eff_gf, eff_rank)`.
+
+    Raises:
+        TypeError: If `algebra` or `global_form` is not a string, or if `N` or
+            `rank` is a `bool` or non-integer.
+        ValueError: If `algebra` is empty, a bracketed flavor string, or an
+            unsupported node/Cartan specification, if `N` or `rank` is
+            negative, or if explicit parameters conflict with `algebra`.
     """
-    raw = str(algebra).strip()
-    eff_n = int(N) if N is not None else None
-    eff_gf = global_form
-    eff_rk = int(rank) if rank is not None else None
+    if not isinstance(algebra, str):
+        raise TypeError(
+            f"algebra must be a string, got {type(algebra).__name__}."
+        )
+    if global_form is not None and not isinstance(global_form, str):
+        raise TypeError(
+            "global_form must be a string or None, "
+            f"got {type(global_form).__name__}."
+        )
+    if N is not None:
+        if isinstance(N, bool) or not isinstance(N, (int, np.integer)):
+            raise TypeError(
+                f"N must be an integer, got {type(N).__name__}: {N!r}."
+            )
+        eff_n: int | None = int(N)
+        if eff_n < 0:
+            raise ValueError(f"N must be non-negative, got {eff_n}.")
+    else:
+        eff_n = None
 
-    if "(" in raw:
-        from mqtools.utils import parse_node_str
+    if rank is not None:
+        if isinstance(rank, bool) or not isinstance(rank, (int, np.integer)):
+            raise TypeError(
+                f"rank must be an integer, got {type(rank).__name__}: {rank!r}."
+            )
+        eff_rk: int | None = int(rank)
+        if eff_rk < 0:
+            raise ValueError(f"rank must be non-negative, got {eff_rk}.")
+    else:
+        eff_rk = None
 
-        parsed = parse_node_str(raw)
+    raw = algebra.strip()
+    if not raw:
+        raise ValueError("algebra specification must not be empty.")
+    if raw.startswith("[") or raw.endswith("]"):
+        raise ValueError(
+            f"Flavor node specification {algebra!r} is not a gauge algebra."
+        )
+
+    parsed_n: int | None = None
+    parsed_rk: int | None = None
+    parsed_gf: str | None = None
+    parsed_gf_ambig: str | None = None
+
+    if "(" in raw or ")" in raw:
+        from mqtools.core import QuiverNode
+
+        idx_l = raw.find("(")
+        spec_str = raw
+        if idx_l > 0:
+            prefix = raw[:idx_l].strip()
+            canon_prefix = _PARENTHESIZED_CLASSICAL_PREFIX.get(prefix.lower())
+            if canon_prefix is not None:
+                spec_str = f"{canon_prefix}{raw[idx_l:]}"
+        parsed = QuiverNode.from_str(spec_str)
+        if parsed.is_flavor:
+            raise ValueError(
+                f"Flavor node specification {algebra!r} is not a gauge algebra."
+            )
         alg_norm = parsed.algebra
-        if eff_n is None:
-            eff_n = parsed.N
-        if eff_gf is None:
-            eff_gf = parsed.global_form
-        if eff_rk is None:
-            eff_rk = parsed.rank
-    elif raw in ("E6_Ad", "E7_Ad"):
-        alg_norm = raw[:2]
-        if eff_gf is None:
-            eff_gf = "Ad"
-    elif raw == "Spin":
-        alg_norm = "SO"
-        if eff_gf is None:
-            eff_gf = "Spin"
-    elif raw in ("O", "O+", "O-", "Pin", "Pin+", "Pin-"):
-        alg_norm = "SO"
-        if eff_gf is None:
-            eff_gf = "O+" if raw == "O" else ("Pin+" if raw == "Pin" else raw)
+        parsed_n = parsed.N
+        parsed_rk = parsed.rank
+        parsed_gf = parsed.global_form
+        if parsed_gf == "O":
+            parsed_gf_ambig = "O"
+            parsed_gf = "O+"
+        elif parsed_gf == "Pin+" and "+" not in raw[: max(0, idx_l)]:
+            parsed_gf_ambig = "Pin"
+    elif (m_ad := _AD_EXCEPTIONAL_SPEC_RE.match(raw)) is not None:
+        cand_ad = f"{m_ad.group('series').upper()}{int(m_ad.group('rk'))}"
+        if cand_ad not in ("E6", "E7"):
+            raise ValueError(
+                f"Unsupported adjoint exceptional specification {algebra!r}."
+            )
+        alg_norm = cand_ad
+        parsed_gf = "Ad"
+    elif (m_cartan := _CARTAN_SPEC_RE.match(raw)) is not None:
+        series = m_cartan.group("series").upper()
+        r_val = int(m_cartan.group("rk"))
+        if series == "A":
+            alg_norm = "SU"
+            parsed_n = 0 if r_val == 0 else r_val + 1
+            parsed_rk = r_val
+        elif series == "B":
+            alg_norm = "SO"
+            parsed_n = 2 * r_val + 1
+            parsed_rk = r_val
+        elif series == "C":
+            alg_norm = "USp"
+            parsed_n = 2 * r_val
+            parsed_rk = r_val
+        elif series == "D":
+            alg_norm = "SO"
+            parsed_n = 2 * r_val
+            parsed_rk = r_val
+        elif series == "U":
+            if r_val != 1:
+                raise ValueError(
+                    f"Unsupported Cartan label {algebra!r}; "
+                    f"use 'U({r_val})' instead."
+                )
+            alg_norm = "U"
+            parsed_n = 1
+            parsed_rk = 1
+        else:
+            cand_exc = f"{series}{r_val}"
+            if cand_exc not in _EXCEPTIONAL_RANK_N:
+                raise ValueError(
+                    f"Unsupported exceptional Cartan label {algebra!r}."
+                )
+            alg_norm = cand_exc
+            parsed_rk, parsed_n = _EXCEPTIONAL_RANK_N[cand_exc]
     else:
         up = raw.upper()
-        if up in ("U", "SU", "SO", "G2", "F4", "E6", "E7", "E8"):
+        if up == "SPIN":
+            alg_norm = "SO"
+            parsed_gf = "Spin"
+        elif up in ("O", "O+", "O-"):
+            alg_norm = "SO"
+            if up == "O":
+                parsed_gf = "O+"
+                parsed_gf_ambig = "O"
+            else:
+                parsed_gf = up
+        elif up in ("PIN", "PIN+", "PIN-"):
+            alg_norm = "SO"
+            if up == "PIN":
+                parsed_gf = "Pin+"
+                parsed_gf_ambig = "Pin"
+            else:
+                parsed_gf = "Pin" + up[3:]
+        elif up in ("U", "SU", "SO"):
             alg_norm = up
-        elif up in ("USP", "SP"):
+        elif up == "USP":
             alg_norm = "USp"
+        elif up == "SP":
+            raise ValueError(
+                f"Unsupported algebra {algebra!r}; "
+                "use 'USp' (with USp(2) = SU(2)) instead."
+            )
         else:
             alg_norm = raw
 
-    if eff_gf == "O":
-        eff_gf = "O+"
-    elif eff_gf == "Pin":
-        eff_gf = "Pin+"
+    if global_form is not None:
+        gf_clean = global_form.strip()
+        gf_up = gf_clean.upper()
+        if gf_up == "O":
+            cand_gf = "O+"
+            cand_ambig: str | None = "O"
+        elif gf_up in ("O+", "O-", "SO"):
+            cand_gf = gf_up
+            cand_ambig = None
+        elif gf_up == "PIN":
+            cand_gf = "Pin+"
+            cand_ambig = "Pin"
+        elif gf_up in ("PIN+", "PIN-"):
+            cand_gf = "Pin" + gf_up[3:]
+            cand_ambig = None
+        elif gf_up == "SPIN":
+            cand_gf = "Spin"
+            cand_ambig = None
+        elif gf_up in ("AD", "ADJOINT"):
+            cand_gf = "Ad"
+            cand_ambig = None
+        elif gf_up in ("SC", "SIMPLYCONNECTED", "SIMPLY_CONNECTED"):
+            cand_gf = "SC"
+            cand_ambig = None
+        else:
+            raise ValueError(
+                f"Unsupported global_form {global_form!r} for {alg_norm!r}."
+            )
+
+        if alg_norm == "SO":
+            if cand_gf not in ("SO", "Spin", "O+", "O-", "Pin+", "Pin-"):
+                raise ValueError(
+                    f"Unsupported global_form {global_form!r} for 'SO'."
+                )
+            if parsed_gf is not None:
+                if parsed_gf_ambig == "O":
+                    if cand_gf not in ("O+", "O-"):
+                        raise ValueError(
+                            f"Conflicting global_form={global_form!r} "
+                            f"for {algebra!r}."
+                        )
+                    eff_gf: str | None = (
+                        parsed_gf if cand_ambig == "O" else cand_gf
+                    )
+                elif parsed_gf_ambig == "Pin":
+                    if cand_gf not in ("Pin+", "Pin-"):
+                        raise ValueError(
+                            f"Conflicting global_form={global_form!r} "
+                            f"for {algebra!r}."
+                        )
+                    eff_gf = parsed_gf if cand_ambig == "Pin" else cand_gf
+                else:
+                    ok_ambig = (
+                        cand_ambig == "O" and parsed_gf in ("O+", "O-")
+                    ) or (
+                        cand_ambig == "Pin" and parsed_gf in ("Pin+", "Pin-")
+                    )
+                    if cand_gf != parsed_gf and not ok_ambig:
+                        raise ValueError(
+                            f"Conflicting global_form={global_form!r} "
+                            f"for {algebra!r}."
+                        )
+                    eff_gf = parsed_gf
+            else:
+                eff_gf = None if cand_gf == "SO" else cand_gf
+        elif alg_norm in ("E6", "E7"):
+            if cand_gf not in ("Ad", "SC"):
+                raise ValueError(
+                    f"Unsupported global_form {global_form!r} "
+                    f"for {alg_norm!r}."
+                )
+            if parsed_gf == "Ad" and cand_gf == "SC":
+                raise ValueError(
+                    f"Conflicting global_form={global_form!r} "
+                    f"for {algebra!r}."
+                )
+            eff_gf = "Ad" if cand_gf == "Ad" else None
+        elif alg_norm in ("U", "SU", "USp", "G2", "F4", "E8"):
+            if cand_gf == "SC" and alg_norm != "U":
+                eff_gf = None
+            else:
+                raise ValueError(
+                    f"global_form={global_form!r} is not supported "
+                    f"for algebra={alg_norm!r}."
+                )
+        else:
+            eff_gf = None if cand_gf in ("SO", "SC") else cand_gf
+    else:
+        eff_gf = parsed_gf
+
+    if parsed_n is not None:
+        if eff_n is not None and eff_n != parsed_n:
+            raise ValueError(
+                f"Explicit N={eff_n} conflicts with algebra {algebra!r} "
+                f"(expected N={parsed_n})."
+            )
+        eff_n = parsed_n
+    if parsed_rk is not None:
+        if eff_rk is not None and eff_rk != parsed_rk:
+            raise ValueError(
+                f"Explicit rank={eff_rk} conflicts with algebra {algebra!r} "
+                f"(expected rank={parsed_rk})."
+            )
+        eff_rk = parsed_rk
+
+    if alg_norm in _EXCEPTIONAL_RANK_N:
+        exp_rk, exp_n = _EXCEPTIONAL_RANK_N[alg_norm]
+        if eff_rk is not None and eff_rk != exp_rk:
+            raise ValueError(
+                f"Inconsistent rank={eff_rk} for {alg_norm} "
+                f"(expected rank={exp_rk})."
+            )
+        if eff_n is not None and eff_n != exp_n:
+            raise ValueError(
+                f"Inconsistent N={eff_n} for {alg_norm} (expected N={exp_n})."
+            )
+    elif alg_norm == "U":
+        if eff_n is not None and eff_rk is not None and eff_n != eff_rk:
+            raise ValueError(
+                f"Inconsistent rank={eff_rk} and N={eff_n} for 'U' "
+                "(expected N == rank)."
+            )
+    elif alg_norm == "SU":
+        if eff_n == 1:
+            raise ValueError("SU(N) requires N >= 2 (or N = 0), got N=1.")
+        if eff_n is not None and eff_rk is not None:
+            exp_n_su = eff_rk + 1 if eff_rk > 0 else 0
+            if eff_n != exp_n_su:
+                raise ValueError(
+                    f"Inconsistent rank={eff_rk} and N={eff_n} for 'SU' "
+                    f"(expected N={exp_n_su})."
+                )
+    elif alg_norm == "USp":
+        if eff_n is not None and eff_n % 2 != 0:
+            raise ValueError(
+                "USp(N) requires an even dimension N = 2*rank, "
+                f"got N={eff_n}."
+            )
+        if eff_n is not None and eff_rk is not None and eff_n != 2 * eff_rk:
+            raise ValueError(
+                f"Inconsistent rank={eff_rk} and N={eff_n} for 'USp' "
+                f"(expected N={2 * eff_rk})."
+            )
+    elif alg_norm == "SO":
+        if (
+            eff_n is not None
+            and eff_rk is not None
+            and (eff_n // 2) != eff_rk
+        ):
+            raise ValueError(
+                f"Inconsistent rank={eff_rk} and N={eff_n} for 'SO' "
+                f"(expected rank={eff_n // 2})."
+            )
+        if eff_gf in ("Spin", "Pin+", "Pin-"):
+            if eff_n is not None and eff_n < 2:
+                raise ValueError(
+                    f"global_form={eff_gf!r} requires N >= 2, got N={eff_n}."
+                )
+            if eff_n is None and eff_rk == 0:
+                raise ValueError(
+                    f"global_form={eff_gf!r} requires rank >= 1 (N >= 2), "
+                    "got rank=0."
+                )
+
     return alg_norm, eff_n, eff_gf, eff_rk
 
 
@@ -1542,10 +1897,11 @@ def generate_fluxes(
         rank (int): Cartan rank `r` (number of flux components, or `N - 1` for
             `SU(N)` when `N` is omitted).
         max_flux (int): Maximum absolute flux value `max_flux`.
-        algebra (str, optional): Gauge algebra or group identifier (`"U"`,
-            `"SU"`, `"SO"`, `"USp"`, `"Spin"`, `"O+"`, `"O-"`, `"Pin+"`,
-            `"Pin-"`, `"G2"`, `"F4"`, `"E6"`, `"E7"`, `"E8"`). Defaults to
-            `"U"`.
+        algebra (str, optional): Gauge algebra, Cartan label, or node string
+            (`"U"`, `"SU"`, `"SO"`, `"USp"`, `"Spin"`, `"O+"`, `"O-"`,
+            `"Pin+"`, `"Pin-"`, `"G2"`, `"F4"`, `"E6"`, `"E7"`, `"E8"`, Cartan
+            labels such as `"A2"`, `"B2"`, `"C2"`, `"D2"`, `"U1"`, or node
+            strings such as `"SO(5)"`). Defaults to `"U"`.
         N (int | None, optional): Defining dimension `N` (disambiguating
             `SO(2r)` vs `SO(2r+1)` and setting `SU(N)` tuple length). Defaults
             to `None`.
@@ -1559,20 +1915,47 @@ def generate_fluxes(
     Returns:
         Iterator[tuple[int | sp.Rational, ...]]: Iterator of dominant
         Weyl-chamber magnetic flux tuples.
+
+    Raises:
+        TypeError: If `rank`, `max_flux`, or `N` is a `bool` or non-integer,
+            if `half_integer` is not a `bool`, or if `algebra` or
+            `global_form` has an invalid type.
+        ValueError: If `rank` or `N` is negative, or if `algebra`, `N`,
+            `rank`, and `global_form` are invalid or mutually inconsistent.
     """
+    if isinstance(rank, bool) or not isinstance(rank, (int, np.integer)):
+        raise TypeError(
+            f"rank must be an integer, got {type(rank).__name__}: {rank!r}."
+        )
+    if isinstance(max_flux, bool) or not isinstance(
+        max_flux, (int, np.integer)
+    ):
+        raise TypeError(
+            "max_flux must be an integer, "
+            f"got {type(max_flux).__name__}: {max_flux!r}."
+        )
+    if not isinstance(half_integer, bool):
+        raise TypeError(
+            f"half_integer must be a bool, got {type(half_integer).__name__}."
+        )
+    rk_in = int(rank)
+    mf_in = int(max_flux)
+    if rk_in < 0:
+        raise ValueError(f"rank must be non-negative, got {rk_in}.")
+
     if (
         algebra == "U"
         and N is None
         and global_form is None
         and not half_integer
     ):
-        rev_range = range(max_flux, -max_flux - 1, -1)
-        return itertools.combinations_with_replacement(rev_range, rank)
+        rev_range = range(mf_in, -mf_in - 1, -1)
+        return itertools.combinations_with_replacement(rev_range, rk_in)
 
     alg_norm, eff_n, eff_gf, eff_rk = _normalize_flux_primitive_algebra(
-        algebra, N=N, global_form=global_form, rank=rank
+        algebra, N=N, global_form=global_form, rank=rk_in
     )
-    rk_val = eff_rk if eff_rk is not None else int(rank)
+    rk_val = eff_rk if eff_rk is not None else rk_in
     if alg_norm == "SU":
         flux_len = (
             eff_n if eff_n is not None else (rk_val + 1 if rk_val >= 1 else 0)
@@ -1587,7 +1970,7 @@ def generate_fluxes(
     raw_tuples = _generate_weyl_chamber_fluxes(
         algebra=alg_norm,
         flux_len=flux_len,
-        mf_u=max_flux,
+        mf_u=mf_in,
         half_integer=half_integer,
         n_val=n_val,
         global_form=eff_gf,
@@ -1647,7 +2030,10 @@ def mixing_dim_2x(
 
     Raises:
         TypeError: If unexpected positional or keyword arguments are passed, or
-            if boolean values are supplied in place of magnetic fluxes.
+            if boolean or invalid-type values are supplied for fluxes,
+            endpoint algebras, or defining dimensions.
+        ValueError: If standalone endpoint algebra/dimension specifications are
+            invalid, flavor-bracketed, or inconsistent with flux tuple lengths.
     """
     from mqtools.core import CoreQuiver
     from mqtools.physics import _unpack_edge_channels
@@ -1675,8 +2061,10 @@ def mixing_dim_2x(
         Raises:
             TypeError: If `raw_f` or any sequence entry is a `bool`.
         """
-        if isinstance(raw_f, bool):
-            raise TypeError("Flux value must not be a bool.")
+        if isinstance(raw_f, (bool, str, bytes)):
+            raise TypeError(
+                f"Flux value must not be a {type(raw_f).__name__}."
+            )
         if isinstance(raw_f, (int, np.integer)):
             v_i = int(raw_f)
             if v_i == 0 and exp_len is not None:
@@ -1739,24 +2127,43 @@ def mixing_dim_2x(
         u_idx, v_idx = 0, 1
         eff_weight = edge_weight
         is_flav_u, is_flav_v = False, False
-        alg_u, eff_un, _, _ = _normalize_flux_primitive_algebra(
+        alg_u, eff_un, _, rk_u = _normalize_flux_primitive_algebra(
             u_algebra, N=eff_u_n
         )
-        alg_v, eff_vn, _, _ = _normalize_flux_primitive_algebra(
+        alg_v, eff_vn, _, rk_v = _normalize_flux_primitive_algebra(
             v_algebra, N=eff_v_n
         )
         eps_u = (
             1
-            if (alg_u == "SO" and eff_un is not None and eff_un % 2 == 1)
+            if (
+                alg_u == "G2"
+                or (alg_u == "SO" and eff_un is not None and eff_un % 2 == 1)
+            )
             else 0
         )
         eps_v = (
             1
-            if (alg_v == "SO" and eff_vn is not None and eff_vn % 2 == 1)
+            if (
+                alg_v == "G2"
+                or (alg_v == "SO" and eff_vn is not None and eff_vn % 2 == 1)
+            )
             else 0
         )
-        m_u_tup = _coerce_mix_flux(m_u)
-        m_v_tup = _coerce_mix_flux(m_v)
+
+        len_u = _expected_flux_len(alg_u, eff_un, rk_u)
+        len_v = _expected_flux_len(alg_v, eff_vn, rk_v)
+        m_u_tup = _coerce_mix_flux(m_u, exp_len=len_u)
+        m_v_tup = _coerce_mix_flux(m_v, exp_len=len_v)
+        if len_u is not None and len(m_u_tup) != len_u:
+            raise ValueError(
+                f"Endpoint u ({u_algebra!r}) expects a flux vector of length "
+                f"{len_u}, got length {len(m_u_tup)}."
+            )
+        if len_v is not None and len(m_v_tup) != len_v:
+            raise ValueError(
+                f"Endpoint v ({v_algebra!r}) expects a flux vector of length "
+                f"{len_v}, got length {len(m_v_tup)}."
+            )
 
     w_u = (
         _exceptional_flux_row_exact(alg_u, m_u_tup)
@@ -1850,25 +2257,110 @@ def prefactor_series_2x(
     symmetry dictated by the magnetic flux vector `m_vec`.
 
     Args:
-        m_vec: Tuple of integers defining the magnetic fluxes.
-        order_2x: Integer setting the maximum exponent in the `t^2` series
-            expansion.
-        algebra: String denoting the gauge algebra (`"U"`, `"SU"`, `"USp"`,
-            `"SO"`, `"O"`, `"G2"`, `"F4"`, `"E6"`, `"E7"`, or `"E8"`).
-            Defaults to `"U"`.
-        N: Integer specifying the fundamental rank/dimension for `SO` / `O`
-            algebras. Defaults to `None`.
-        global_form: Optional global group form (`"Spin"`, `"O"`, `"O+"`,
-            `"O-"`, `"Pin+"`, `"Pin-"`, or `None`). Defaults to `None`.
-        parity_eta: Bare monopole charge-conjugation parity `eta in {0, 1}`
-            for disconnected orthogonal/Pin groups. Defaults to `0`.
+        m_vec (Sequence[int] | int): Tuple or scalar of integers defining the
+            magnetic fluxes.
+        order_2x (int): Integer setting the maximum exponent in the `t^2`
+            series expansion.
+        algebra (str, optional): String denoting the gauge algebra, Cartan
+            label, or node specification (`"U"`, `"SU"`, `"USp"`, `"SO"`,
+            `"Spin"`, `"O"`, `"O+"`, `"O-"`, `"Pin+"`, `"Pin-"`, `"G2"`,
+            `"F4"`, `"E6"`, `"E7"`, `"E8"`, Cartan tokens such as `"B2"`, or
+            node strings such as `"SO(5)"` or `"O+(4)"`). Defaults to `"U"`.
+        N (int | None, optional): Integer specifying the fundamental dimension
+            for `SO` / `O` algebras. Defaults to `None`.
+        global_form (str | None, optional): Optional global group form
+            (`"Spin"`, `"O"`, `"O+"`, `"O-"`, `"Pin+"`, `"Pin-"`, or `None`).
+            Defaults to `None`.
+        parity_eta (int, optional): Bare monopole charge-conjugation parity
+            `eta in {0, 1}` for disconnected orthogonal/Pin groups. Defaults
+            to `0`.
 
     Returns:
-        Dictionary mapping the integer exponents of `t^2` to their
-        corresponding integer coefficients.
+        dict[int, int]: Dictionary mapping the integer exponents of `t^2` to
+        their corresponding integer coefficients.
+
+    Raises:
+        TypeError: If `m_vec`, `order_2x`, `N`, `algebra`, `global_form`, or
+            `parity_eta` has an invalid type (including `bool` for integer
+            arguments).
+        ValueError: If `algebra`, `N`, or `global_form` is invalid, a flavor
+            specification, or mutually inconsistent.
     """
+    if isinstance(m_vec, (bool, str, bytes)):
+        raise TypeError(f"m_vec must not be a {type(m_vec).__name__}.")
+    if isinstance(order_2x, bool) or not isinstance(
+        order_2x, (int, np.integer)
+    ):
+        raise TypeError(
+            f"order_2x must be an integer, got {type(order_2x).__name__}."
+        )
+    if isinstance(parity_eta, bool) or not isinstance(
+        parity_eta, (int, np.integer)
+    ):
+        raise TypeError(
+            f"parity_eta must be an integer, got {type(parity_eta).__name__}."
+        )
+
+    exp_rk: int | None = None
+    if (
+        algebra not in ("U", "SU", "SO", "USp", "G2", "F4", "E6", "E7", "E8")
+        or isinstance(N, bool)
+        or (
+            N is not None
+            and (
+                not isinstance(N, (int, np.integer))
+                or N < 0
+                or (algebra == "USp" and N % 2 != 0)
+                or (algebra == "SU" and N == 1)
+                or (
+                    algebra in _EXCEPTIONAL_RANK_N
+                    and _EXCEPTIONAL_RANK_N[algebra][1] != N
+                )
+            )
+        )
+        or (
+            global_form is not None
+            and (
+                not isinstance(global_form, str)
+                or global_form
+                not in (
+                    "Spin",
+                    "O+",
+                    "O-",
+                    "Pin+",
+                    "Pin-",
+                    "Ad",
+                )
+                or (algebra == "SO" and global_form == "Ad")
+                or (algebra in ("E6", "E7") and global_form != "Ad")
+                or algebra not in ("SO", "E6", "E7")
+                or (
+                    algebra == "SO"
+                    and N is not None
+                    and N < 2
+                    and global_form in ("Spin", "Pin+", "Pin-")
+                )
+            )
+        )
+    ):
+        algebra, N, global_form, exp_rk = _normalize_flux_primitive_algebra(
+            algebra, N=N, global_form=global_form
+        )
+
     if isinstance(m_vec, (int, np.integer)):
-        m_vec = (int(m_vec),)
+        v_i = int(m_vec)
+        exp_len = _expected_flux_len(algebra, N, exp_rk)
+        m_vec = (0,) * exp_len if v_i == 0 and exp_len is not None else (v_i,)
+    elif type(m_vec) is not tuple or not all(type(x) is int for x in m_vec):
+        m_list: list[int] = []
+        for x in m_vec:
+            if isinstance(x, bool) or not isinstance(x, (int, np.integer)):
+                raise TypeError(
+                    "Flux sequence entries must be integers, "
+                    f"got {type(x).__name__}: {x!r}."
+                )
+            m_list.append(int(x))
+        m_vec = tuple(m_list)
 
     is_disc_ortho = algebra in _DISCONNECTED_ORTHO_FORMS or (
         algebra == "SO" and global_form in _DISCONNECTED_ORTHO_FORMS

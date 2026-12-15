@@ -440,7 +440,8 @@ def _(
     N = len(hs_list) - 1
     if N < 0:
         return []
-    if sp.simplify(sp.sympify(hs_list[0])) != 0:
+    c0_pe = sp.simplify(sp.sympify(hs_list[0]))
+    if c0_pe != 0 and not (c0_pe.is_Number and complex(c0_pe) == 0):
         raise ValueError(
             "Plethystic exponential requires zero constant term f(0; z) = 0."
         )
@@ -935,6 +936,11 @@ def _(
         c0 = sp.cancel(c0)
     if c0 != 1 and c0 != 0:
         c0 = sp.simplify(c0)
+    c0_sym = sp.sympify(c0)
+    if c0_sym.is_Number and complex(c0_sym) == 0:
+        c0 = 0
+    elif c0_sym.is_Number and complex(c0_sym) == 1:
+        c0 = 1
 
     if c0 == 0:
         raise ValueError(
@@ -1177,7 +1183,8 @@ def _(
     N = len(hs_list) - 1
     if N < 0:
         return []
-    if sp.simplify(sp.sympify(hs_list[0])) != 0:
+    c0_pe = sp.simplify(sp.sympify(hs_list[0]))
+    if c0_pe != 0 and not (c0_pe.is_Number and complex(c0_pe) == 0):
         raise ValueError(
             "Plethystic exponential requires zero constant term f(0; z) = 0."
         )
@@ -1433,6 +1440,11 @@ def _(
         c0 = sp.cancel(c0)
     if c0 != 1 and c0 != 0:
         c0 = sp.simplify(c0)
+    c0_sym = sp.sympify(c0)
+    if c0_sym.is_Number and complex(c0_sym) == 0:
+        c0 = 0
+    elif c0_sym.is_Number and complex(c0_sym) == 1:
+        c0 = 1
 
     if c0 == 0:
         raise ValueError(
@@ -3335,6 +3347,192 @@ def _(
     """
     return plf(
         _parse_str_series(expr),
+        variables=variables,
+        order=order,
+        as_list=as_list,
+        fugacities=fugacities,
+        warn=warn,
+    )
+
+
+@pe.register(int)
+@pe.register(float)
+def _(
+    expr: int | float,
+    variables: Any = None,
+    order: int | float | None = None,
+    as_list: bool = False,
+    fugacities: Any = None,
+    degree: int | float | None = None,
+) -> list | SeriesResult:
+    """Evaluate the bosonic Plethystic Exponential of a numeric scalar.
+
+    Args:
+        expr (int | float): Numeric scalar expression (rejecting `bool`).
+        variables (Any, optional): Grading variable `t`. Defaults to `None`.
+        order (int | float | None, optional): Truncation degree in `t`.
+            Defaults to `None`.
+        as_list (bool, optional): If `True`, returns the coefficient list.
+            Defaults to `False`.
+        fugacities (Any, optional): Fugacity symbols `z`. Defaults to
+            `None`.
+        degree (int | float | None, optional): Optional power of `t` to
+            multiply `expr` by prior to evaluating `PE`. Defaults to `None`.
+
+    Returns:
+        list | SeriesResult: Coefficient list if `as_list=True`, otherwise a
+            `SeriesResult`.
+
+    Raises:
+        TypeError: If `expr` is a `bool`.
+        ValueError: If `expr` is a non-finite `float` (`nan` or `inf`).
+    """
+    if isinstance(expr, bool):
+        raise TypeError(f"pe not supported for type {type(expr)}")
+    if isinstance(expr, float) and not math.isfinite(expr):
+        raise ValueError("Plethystic operators require a finite scalar.")
+    return pe(
+        sp.sympify(expr),
+        variables=variables,
+        order=order,
+        as_list=as_list,
+        fugacities=fugacities,
+        degree=degree,
+    )
+
+
+@pl.register(int)
+@pl.register(float)
+def _(
+    expr: int | float,
+    variables: Any = None,
+    order: int | float | None = None,
+    as_list: bool = False,
+    fugacities: Any = None,
+    *,
+    warn: bool = True,
+) -> list | SeriesResult:
+    """Evaluate the bosonic Plethystic Logarithm of a numeric scalar.
+
+    Args:
+        expr (int | float): Numeric scalar expression (rejecting `bool`).
+        variables (Any, optional): Grading variable `t`. Defaults to `None`.
+        order (int | float | None, optional): Truncation degree in `t`.
+            Defaults to `None`.
+        as_list (bool, optional): If `True`, returns the coefficient list.
+            Defaults to `False`.
+        fugacities (Any, optional): Fugacity symbols `z`. Defaults to
+            `None`.
+        warn (bool, optional): If `True`, emit a diagnostic `MqtoolsWarning`
+            (`UserWarning`) when `c_0 != 1`. Defaults to `True`.
+
+    Returns:
+        list | SeriesResult: Coefficient list if `as_list=True`, otherwise a
+            `SeriesResult`.
+
+    Raises:
+        TypeError: If `expr` is a `bool`.
+        ValueError: If `expr` is a non-finite `float` (`nan` or `inf`).
+    """
+    if isinstance(expr, bool):
+        raise TypeError(f"pl not supported for type {type(expr)}")
+    if isinstance(expr, float) and not math.isfinite(expr):
+        raise ValueError("Plethystic operators require a finite scalar.")
+    return pl(
+        sp.sympify(expr),
+        variables=variables,
+        order=order,
+        as_list=as_list,
+        fugacities=fugacities,
+        warn=warn,
+    )
+
+
+@pef.register(int)
+@pef.register(float)
+def _(
+    expr: int | float,
+    variables: Any = None,
+    order: int | float | None = None,
+    as_list: bool = False,
+    fugacities: Any = None,
+    degree: int | float | None = None,
+) -> list | SeriesResult:
+    """Evaluate the fermionic Plethystic Exponential of a numeric scalar.
+
+    Args:
+        expr (int | float): Numeric scalar expression (rejecting `bool`).
+        variables (Any, optional): Grading variable `t`. Defaults to `None`.
+        order (int | float | None, optional): Truncation degree in `t`.
+            Defaults to `None`.
+        as_list (bool, optional): If `True`, returns the coefficient list.
+            Defaults to `False`.
+        fugacities (Any, optional): Fugacity symbols `z`. Defaults to
+            `None`.
+        degree (int | float | None, optional): Optional power of `t` to
+            multiply `expr` by prior to evaluating `PEF`. Defaults to `None`.
+
+    Returns:
+        list | SeriesResult: Coefficient list if `as_list=True`, otherwise a
+            `SeriesResult`.
+
+    Raises:
+        TypeError: If `expr` is a `bool`.
+        ValueError: If `expr` is a non-finite `float` (`nan` or `inf`).
+    """
+    if isinstance(expr, bool):
+        raise TypeError(f"pef not supported for type {type(expr)}")
+    if isinstance(expr, float) and not math.isfinite(expr):
+        raise ValueError("Plethystic operators require a finite scalar.")
+    return pef(
+        sp.sympify(expr),
+        variables=variables,
+        order=order,
+        as_list=as_list,
+        fugacities=fugacities,
+        degree=degree,
+    )
+
+
+@plf.register(int)
+@plf.register(float)
+def _(
+    expr: int | float,
+    variables: Any = None,
+    order: int | float | None = None,
+    as_list: bool = False,
+    fugacities: Any = None,
+    *,
+    warn: bool = True,
+) -> list | SeriesResult:
+    """Evaluate the fermionic Plethystic Logarithm of a numeric scalar.
+
+    Args:
+        expr (int | float): Numeric scalar expression (rejecting `bool`).
+        variables (Any, optional): Grading variable `t`. Defaults to `None`.
+        order (int | float | None, optional): Truncation degree in `t`.
+            Defaults to `None`.
+        as_list (bool, optional): If `True`, returns the coefficient list.
+            Defaults to `False`.
+        fugacities (Any, optional): Fugacity symbols `z`. Defaults to
+            `None`.
+        warn (bool, optional): If `True`, emit a diagnostic `MqtoolsWarning`
+            (`UserWarning`) when `c_0 != 1`. Defaults to `True`.
+
+    Returns:
+        list | SeriesResult: Coefficient list if `as_list=True`, otherwise a
+            `SeriesResult`.
+
+    Raises:
+        TypeError: If `expr` is a `bool`.
+        ValueError: If `expr` is a non-finite `float` (`nan` or `inf`).
+    """
+    if isinstance(expr, bool):
+        raise TypeError(f"plf not supported for type {type(expr)}")
+    if isinstance(expr, float) and not math.isfinite(expr):
+        raise ValueError("Plethystic operators require a finite scalar.")
+    return plf(
+        sp.sympify(expr),
         variables=variables,
         order=order,
         as_list=as_list,

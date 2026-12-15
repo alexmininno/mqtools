@@ -1031,3 +1031,368 @@ def test_nilpotent_orbits_and_classical_shorthand_smoke() -> None:
     id_su = mq.identify_classical("SU", 3, 4)
     assert isinstance(id_su, mq.NilpotentOrbitList)
     assert id_su[0].label == "[2, 1]"
+
+
+def test_canonicalize_algebra_edge_cases_and_invalid_ranks() -> None:
+    """Verify composite sequence flattening, degenerate ranks, and errors."""
+    assert mq.canonicalize_algebra(["U(3)", "SU(2)"]) == "A2 + U1 + A1"
+    assert mq.canonicalize_algebra(["SU(1)", "SO(1)"]) == "A0"
+    assert mq.canonicalize_algebra("SU(1) + SO(1)") == "A0"
+    assert mq.canonicalize_algebra("B0") == "A0"
+    assert mq.canonicalize_algebra("C0") == "A0"
+    assert mq.canonicalize_algebra("D0") == "A0"
+    assert mq.canonicalize_algebra("B1") == "A1"
+    assert mq.canonicalize_algebra("C1") == "A1"
+    assert mq.canonicalize_algebra("D1") == "U1"
+    assert mq.canonicalize_algebra("U_1") == "U1"
+    assert mq.canonicalize_algebra("Spin(5)") == "B2"
+    assert mq.canonicalize_algebra("O(6)") == "D3"
+
+    expected_dims_ranks = {
+        "A0": (0, 0),
+        "U1": (1, 1),
+        "A1": (3, 1),
+        "B3": (21, 3),
+        "C3": (21, 3),
+        "D4": (28, 4),
+        "G2": (14, 2),
+        "F4": (52, 4),
+        "E6": (78, 6),
+        "E7": (133, 7),
+        "E8": (248, 8),
+    }
+    for alg, (exp_dim, exp_rk) in expected_dims_ranks.items():
+        assert mq.dim_of(alg) == exp_dim
+        assert mq.dimension_of(alg) == exp_dim
+        assert mq.rank_of(alg) == exp_rk
+
+    for bad_spec in (
+        123,
+        "",
+        "   ",
+        "A2 + ",
+        " + A2",
+        "SU(0)",
+        "SL(0)",
+        "U(0)",
+        "SO(0)",
+        "Spin(0)",
+        "USp(0)",
+        "Sp(0)",
+        "USp(1)",
+        "USp(3)",
+        "Sp(5)",
+        "U2",
+        "E0",
+        "F0",
+        "G0",
+    ):
+        with pytest.raises(ValueError):
+            mq.canonicalize_algebra(bad_spec)
+
+
+def test_dynkin_bourbaki_slansky_list_inputs_and_composite_ranks() -> None:
+    """Verify list inputs, rank-1 flat composites, and length validation."""
+    roundtrip_cases = [
+        ("E6", [1, 2, 3, 4, 5, 6], (1, 3, 4, 5, 6, 2)),
+        ("E7", [1, 2, 3, 4, 5, 6, 7], (1, 3, 4, 5, 6, 7, 2)),
+        ("E8", [1, 2, 3, 4, 5, 6, 7, 8], (1, 3, 4, 5, 6, 7, 8, 2)),
+        ("G2", [1, 2], (2, 1)),
+        ("F4", [1, 2, 3, 4], (1, 2, 3, 4)),
+        ("B3", [1, 2, 3], (1, 2, 3)),
+    ]
+    for alg, w_b_list, exp_s in roundtrip_cases:
+        assert mq.dynkin_bourbaki_to_slansky(alg, w_b_list) == exp_s
+        assert mq.dynkin_slansky_to_bourbaki(alg, list(exp_s)) == tuple(
+            w_b_list
+        )
+
+    # Flat tuple whose length equals len(comps) because each factor has rank 1
+    assert mq.dynkin_bourbaki_to_slansky("A1 + U1", (2, -3)) == (2, -3)
+    assert mq.dynkin_slansky_to_bourbaki("A1 + U1", (2, -3)) == (2, -3)
+    assert mq.dynkin_bourbaki_to_slansky("A1 + U1", [2, -3]) == (2, -3)
+    assert mq.dynkin_slansky_to_bourbaki("A1 + U1", [2, -3]) == (2, -3)
+
+    nested_b = [[1, 2], [1, 2, 3, 4, 5, 6]]
+    nested_s = ((2, 1), (1, 3, 4, 5, 6, 2))
+    assert mq.dynkin_bourbaki_to_slansky("G2 + E6", nested_b) == nested_s
+    assert mq.dynkin_slansky_to_bourbaki("G2 + E6", list(nested_s)) == (
+        (1, 2),
+        (1, 2, 3, 4, 5, 6),
+    )
+
+    assert mq.get_slansky_permutation(["E6 + G2", "U(2)"]) == [
+        0,
+        2,
+        3,
+        4,
+        5,
+        1,
+        7,
+        6,
+        8,
+        9,
+    ]
+
+    for bad_w in ((1, 0), ((1, 0),)):
+        with pytest.raises(ValueError):
+            mq.dynkin_bourbaki_to_slansky("A2 + A1", bad_w)
+        with pytest.raises(ValueError):
+            mq.dynkin_slansky_to_bourbaki("A2 + A1", bad_w)
+
+
+def test_find_lie_algebras_by_dimension_bounds_parities_and_types() -> None:
+    """Verify dimension search bounds, root parity, U(1) caps, and types."""
+    for bad_val in (True, False, 3.5, "8"):
+        with pytest.raises(TypeError):
+            mq.find_lie_algebras_by_dimension(bad_val)  # type: ignore[arg-type]
+
+    for kw in ("target_rank", "max_rank", "max_u1", "max_factors"):
+        for bad_opt in (True, 1.5):
+            with pytest.raises(TypeError):
+                mq.find_lie_algebras_by_dimension(
+                    8, **{kw: bad_opt}  # type: ignore[arg-type]
+                )
+
+    assert mq.find_lie_algebras_by_dimension(0) == []
+    assert mq.find_lie_algebras_by_dimension(0, include_u1=True) == []
+    assert mq.find_lie_algebras_by_dimension(-3, include_u1=True) == []
+    assert mq.find_lie_algebras_by_dimension(8, target_rank=0) == []
+    assert mq.find_lie_algebras_by_dimension(8, max_rank=0) == []
+    assert (
+        mq.find_lie_algebras_by_dimension(3, target_rank=4, include_u1=True)
+        == []
+    )
+    assert mq.find_lie_algebras_by_dimension(
+        1, target_rank=1, include_u1=True
+    ) == ["U1"]
+    assert mq.find_lie_algebras_by_dimension(
+        2, target_rank=2, include_u1=True
+    ) == ["U1 + U1"]
+
+    # Root count dim - rank must be even (mod 2), including when dim - rank == 2
+    assert mq.find_lie_algebras_by_dimension(4, include_u1=True) == [
+        "A1 + U1",
+        "U1 + U1 + U1 + U1",
+    ]
+    assert mq.find_lie_algebras_by_dimension(
+        4, target_rank=2, include_u1=True
+    ) == ["A1 + U1"]
+    assert (
+        mq.find_lie_algebras_by_dimension(4, target_rank=3, include_u1=True)
+        == []
+    )
+
+    # Exact upper-bound filters on max_rank, max_u1, and max_factors
+    assert mq.find_lie_algebras_by_dimension(8, max_rank=2) == ["A2"]
+    assert mq.find_lie_algebras_by_dimension(8, max_rank=1) == []
+    assert mq.find_lie_algebras_by_dimension(
+        4, include_u1=True, max_factors=2
+    ) == ["A1 + U1"]
+    assert mq.find_lie_algebras_by_dimension(4, include_u1=True, max_u1=1) == [
+        "A1 + U1"
+    ]
+    assert mq.find_lie_algebras_by_dimension(4, include_u1=True, max_u1=0) == []
+    assert (
+        mq.find_lie_algebras_by_dimension(4, include_u1=True, max_u1=-1) == []
+    )
+
+    # Single-algebra (allow_combinations=False) constraints and boundaries
+    assert mq.find_lie_algebras_by_dimension(
+        1, include_u1=True, allow_combinations=False
+    ) == ["U1"]
+    assert (
+        mq.find_lie_algebras_by_dimension(
+            1, include_u1=False, allow_combinations=False
+        )
+        == []
+    )
+    assert mq.find_lie_algebras_by_dimension(
+        1, include_u1=True, allow_combinations=False, max_u1=1
+    ) == ["U1"]
+    assert (
+        mq.find_lie_algebras_by_dimension(
+            1, include_u1=True, allow_combinations=False, max_u1=0
+        )
+        == []
+    )
+    assert mq.find_lie_algebras_by_dimension(
+        8, allow_combinations=False, target_rank=2, max_rank=2, max_factors=1
+    ) == ["A2"]
+    assert (
+        mq.find_lie_algebras_by_dimension(
+            8, allow_combinations=False, target_rank=3
+        )
+        == []
+    )
+    assert (
+        mq.find_lie_algebras_by_dimension(
+            8, allow_combinations=False, max_rank=1
+        )
+        == []
+    )
+    assert (
+        mq.find_lie_algebras_by_dimension(
+            8, allow_combinations=False, max_factors=0
+        )
+        == []
+    )
+    # Isomorphic C2 == B2 is deduplicated to B2; non-isomorphic B3/C3 both kept
+    assert mq.find_lie_algebras_by_dimension(10, allow_combinations=False) == [
+        "B2"
+    ]
+    assert mq.find_lie_algebras_by_dimension(21, allow_combinations=False) == [
+        "B3",
+        "C3",
+    ]
+    assert mq.find_lie_algebras_by_dimension(14, allow_combinations=False) == [
+        "G2"
+    ]
+    assert mq.find_lie_algebras_by_dimension(28, allow_combinations=False) == [
+        "D4"
+    ]
+    assert mq.find_lie_algebras_by_dimension(52, allow_combinations=False) == [
+        "F4"
+    ]
+    assert mq.find_lie_algebras_by_dimension(78, allow_combinations=False) == [
+        "B6",
+        "C6",
+        "E6",
+    ]
+    assert mq.find_lie_algebras_by_dimension(
+        133, allow_combinations=False
+    ) == ["E7"]
+    assert mq.find_lie_algebras_by_dimension(
+        248, allow_combinations=False
+    ) == ["E8"]
+    cands_28 = mq.find_lie_algebras_by_dimension(28)
+    assert "D4" in cands_28 and "G2 + G2" in cands_28
+    assert mq.find_lie_algebras_by_dimension(248, max_factors=1) == ["E8"]
+    assert mq.find_lie_algebras_by_dimension(248, max_rank=2) == []
+    assert mq.find_lie_algebras_by_dimension(133, max_rank=4) == []
+    assert mq.find_lie_algebras_by_dimension(52, max_factors=2) == [
+        "F4",
+        "A4 + D4",
+    ]
+    assert mq.find_lie_algebras_by_dimension(
+        53, target_rank=5, include_u1=True
+    ) == ["F4 + U1"]
+
+
+def test_valid_affine_twists_kac_marks_and_coxeter_numbers() -> None:
+    """Verify untwisted/twisted Kac marks, twists, and Coxeter numbers."""
+    expected_twists = {
+        "A1": (1,),
+        "A2": (1, 2),
+        "A4": (1, 2),
+        "B2": (1,),
+        "B3": (1,),
+        "C2": (1,),
+        "C3": (1,),
+        "D3": (1, 2),
+        "D4": (1, 2, 3),
+        "D5": (1, 2),
+        "D4^(3)": (1, 2, 3),
+        "E6": (1, 2),
+        "E7": (1,),
+        "E8": (1,),
+        "F4": (1,),
+        "G2": (1,),
+    }
+    for alg, exp_tw in expected_twists.items():
+        assert mq.valid_affine_twists(alg) == exp_tw
+    assert mq.valid_affine_twists(mq.RootSpace("SO(8)")) == (1, 2, 3)
+
+    for non_simple in ("A0", "U1", "D2", "SO(4)", "A2 + A1", "A2 + U1"):
+        with pytest.raises(ValueError):
+            mq.valid_affine_twists(non_simple)
+        with pytest.raises(ValueError):
+            mq.kac_marks(non_simple)
+        with pytest.raises(ValueError):
+            mq.coxeter_number(non_simple)
+        with pytest.raises(ValueError):
+            mq.dual_coxeter_number(non_simple)
+
+    # Untwisted (ell = 1) Kac marks, dual comarks, and (dual) Coxeter numbers
+    untwisted_cases = [
+        ("A1", (1, 1), (1, 1), 2, 2),
+        ("A3", (1, 1, 1, 1), (1, 1, 1, 1), 4, 4),
+        ("B2", (1, 1, 2), (1, 1, 1), 4, 3),
+        ("B4", (1, 1, 2, 2, 2), (1, 1, 2, 2, 1), 8, 7),
+        ("C2", (1, 2, 1), (1, 1, 1), 4, 3),
+        ("C4", (1, 2, 2, 2, 1), (1, 1, 1, 1, 1), 8, 5),
+        ("D3", (1, 1, 1, 1), (1, 1, 1, 1), 4, 4),
+        ("D5", (1, 1, 2, 2, 1, 1), (1, 1, 2, 2, 1, 1), 8, 8),
+        ("E6", (1, 1, 2, 2, 3, 2, 1), (1, 1, 2, 2, 3, 2, 1), 12, 12),
+        ("E7", (1, 2, 2, 3, 4, 3, 2, 1), (1, 2, 2, 3, 4, 3, 2, 1), 18, 18),
+        (
+            "E8",
+            (1, 2, 3, 4, 6, 5, 4, 3, 2),
+            (1, 2, 3, 4, 6, 5, 4, 3, 2),
+            30,
+            30,
+        ),
+        ("F4", (1, 2, 3, 4, 2), (1, 2, 3, 2, 1), 12, 9),
+        ("G2", (1, 3, 2), (1, 1, 2), 6, 4),
+    ]
+    for alg, exp_m, exp_dm, exp_h, exp_hv in untwisted_cases:
+        assert mq.kac_marks(alg) == exp_m
+        assert mq.kac_marks(alg, dual=True) == exp_dm
+        assert mq.kac_marks(alg, include_affine=False) == exp_m[1:]
+        assert mq.kac_marks(alg, dual=True, include_affine=False) == exp_dm[1:]
+        assert mq.affine_marks(alg) == exp_m
+        assert mq.affine_marks(alg, dual=True) == exp_dm
+        assert mq.coxeter_number(alg) == exp_h
+        assert mq.dual_coxeter_number(alg) == exp_hv
+
+    # Slansky convention inheritance and explicit override on RootSpace
+    rs_e6_s = mq.RootSpace("E6", slansky=True)
+    assert mq.kac_marks(rs_e6_s, include_affine=False) == (1, 2, 3, 2, 1, 2)
+    assert mq.kac_marks(rs_e6_s, slansky=False, include_affine=False) == (
+        1,
+        2,
+        2,
+        3,
+        2,
+        1,
+    )
+    assert mq.affine_marks(
+        "G2", dual=True, include_affine=False, slansky=True
+    ) == (2, 1)
+
+    # Twisted (ell = 2, 3) Kac marks and dual comarks
+    twisted_cases = [
+        ("A2", 2, (1, 2), (2, 1)),
+        ("A4", 2, (1, 2, 2), (2, 2, 1)),
+        ("A3", 2, (1, 1, 1), (1, 1, 2)),
+        ("A5", 2, (1, 1, 2, 1), (1, 1, 2, 2)),
+        ("D3", 2, (1, 1, 1), (1, 2, 1)),
+        ("D5", 2, (1, 1, 1, 1, 1), (1, 2, 2, 2, 1)),
+        ("E6", 2, (1, 2, 3, 2, 1), (1, 2, 3, 4, 2)),
+        ("D4", 3, (1, 2, 1), (1, 2, 3)),
+    ]
+    for alg, ell, exp_m, exp_dm in twisted_cases:
+        aff_str = f"{alg}^({ell})"
+        assert mq.kac_marks(aff_str) == exp_m
+        assert mq.kac_marks(alg, twist=ell) == exp_m
+        assert mq.kac_marks(aff_str, twist=ell) == exp_m
+        assert mq.kac_marks(aff_str, dual=True) == exp_dm
+        assert mq.kac_marks(alg, twist=ell, include_affine=False) == exp_m[1:]
+        assert (
+            mq.affine_marks(alg, twist=ell, dual=True, include_affine=False)
+            == exp_dm[1:]
+        )
+
+    with pytest.raises(ValueError, match="Conflicting twist"):
+        mq.kac_marks("E6^(2)", twist=1)
+    for bad_alg, bad_tw in (
+        ("A1", 2),
+        ("B3", 2),
+        ("E6", 3),
+        ("D4", 4),
+    ):
+        with pytest.raises(ValueError):
+            mq.kac_marks(bad_alg, twist=bad_tw)
+    for bad_type in (True, 2.0):
+        with pytest.raises(TypeError):
+            mq.kac_marks("E6", twist=bad_type)  # type: ignore[arg-type]

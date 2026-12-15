@@ -2366,7 +2366,7 @@ which averages the lifted matrices over all elements of $H$. This projection han
 | `conjugacy_classes_of_subgroups()` | `() -> list[SymmetryGroup]` | Representatives of all $\mathrm{Aut}(\widetilde{D}(\mathfrak{g}))$-conjugacy classes of subgroups |
 | `subgroups_summary(*, up_to_conjugacy=True)` | `subgroups_summary(...) -> list[dict[str, Any]]` | Tabulate fixed-point subalgebras over subgroup conjugacy classes (or all subgroups) |
 | `to_kac_automorphism(elem, *, conjugacy="aut", quiver=None)` | `to_kac_automorphism(...) -> KacAutomorphism` | Convert a simple diagram element into [`KacAutomorphism`](#mqtools.KacAutomorphism) coordinates |
-| `lifting_obstruction(subgroup, global_group=None, *, quiver=None, warn=True)` | `lifting_obstruction(...) -> LiftingObstruction` | Compute the Stiefel--Whitney [`LiftingObstruction`](#mqtools.LiftingObstruction) of `subgroup` |
+| `lifting_obstruction(subgroup, global_group=None, *, order=None, quiver=None, warn=True)` | `lifting_obstruction(...) -> LiftingObstruction` | Compute the Stiefel--Whitney [`LiftingObstruction`](#mqtools.LiftingObstruction) of `subgroup` |
 | `summary()` / `save(path, format=None, **kwargs)` | `str` / `Path` | Multi-line text summary and `.mqdb` / `.json` / `.pkl` file storage |
 
 ```python

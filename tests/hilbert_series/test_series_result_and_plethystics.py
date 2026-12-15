@@ -11,13 +11,16 @@ from __future__ import annotations
 import inspect
 import math
 import time
+from pathlib import Path
 
 import pytest
 import sympy as sp
 
 import mqtools as mq
 from mqtools.hilbert_series import result as res_mod
+from mqtools.hilbert_series.utils import hwg as hwg_mod
 from mqtools.hilbert_series.utils import plethystics as pl_mod
+from mqtools.hilbert_series.utils import utils as hs_utils
 from mqtools.hilbert_series.utils.plethystics import PolySeries
 
 
@@ -923,3 +926,1138 @@ def test_decompose_series_characters_half_integer_dense_grid() -> None:
     assert dict(dec_list[1]) == {(1,): 1}
     assert dict(dec_list[2]) == {(2,): 1}
     assert dec_list[3] == 0
+
+
+def test_hwg_direct_sum_ranks_nested_weights_and_truncation() -> None:
+    """Verify HWG construction across direct sums, RootSpace, and limits."""
+    t = sp.Symbol("t", positive=True)
+
+    # Nested and scalar weight tuples + algebra=None rank inference
+    assert hwg_mod._flatten_tuple(3) == (3,)
+    assert hwg_mod._flatten_tuple(((1, 0), [2, (3,)])) == (1, 0, 2, 3)
+
+    hwg_infer = mq.highest_weight_generating_function(
+        [1, 2, {((2, 1),): 1}], algebra=None
+    )
+    assert hwg_infer.order == 2
+    assert [s.name for s in hwg_infer.fugacities] == ["m1_1", "m1_2"]
+    assert hwg_infer[0] == 1
+    assert hwg_infer[1] == 2
+    m1_1, m1_2 = hwg_infer.fugacities
+    assert sp.expand(hwg_infer[2] - m1_1**2 * m1_2) == 0
+
+    # Scalar weight key, zero entries, list order cap, float & Rational order
+    hwg_list_cap = mq.highest_weight_generating_function(
+        [1, 0, {2: 1, 4: 0}, {6: 1}],
+        hw_fugacities="mu",
+        algebra="A1",
+        order=2.0,
+    )
+    assert hwg_list_cap.order == 2
+    assert isinstance(hwg_list_cap.order, int)
+    assert [s.name for s in hwg_list_cap.fugacities] == ["mu1"]
+    mu1 = hwg_list_cap.fugacities[0]
+    assert hwg_list_cap[1] == 0
+    assert sp.expand(hwg_list_cap[2] - mu1**2) == 0
+    assert hwg_list_cap[3] == 0
+
+    hwg_rat_ord = mq.highest_weight_generating_function(
+        {0: 1, sp.Rational(1, 2): {(1,): 1}, sp.Rational(3, 2): {(3,): 1}},
+        algebra="A1",
+        order=sp.Rational(3, 2),
+    )
+    assert hwg_rat_ord.order == sp.Rational(3, 2)
+    assert hwg_rat_ord[sp.Rational(3, 2)] != 0
+
+    # Boundary inclusive truncation (k <= lim_sym) on SeriesResult and dict
+    hs_su3_dec = mq.t_su(3).coulomb_hs(order=2, refined=True).decompose("A2")
+    hwg_sr_lim = mq.highest_weight_generating_function(hs_su3_dec, max_t=1)
+    assert hwg_sr_lim.order == 1
+    assert hwg_sr_lim[1] != 0
+    assert hwg_sr_lim[2] == 0
+
+    hwg_dict_lim = mq.highest_weight_generating_function(
+        {0: 1, 1: {(2,): 1}, 2: {(4,): 1}},
+        hw_fugacities=["m_1"],
+        algebra="A1",
+        max_order=1,
+    )
+    assert hwg_dict_lim.order == 1
+    assert hwg_dict_lim[1] == sp.Symbol("m_1", positive=True) ** 2
+    assert hwg_dict_lim[2] == 0
+
+    # Multi-factor direct sums: A2 + U1 + U1 and A2 + A1 + A0
+    assert (
+        hwg_mod._algebra_total_rank(["A2", "U1", "A0", mq.RootSpace("A2")])
+        == 5
+    )
+    hwg_u1_pref = mq.highest_weight_generating_function(
+        {0: 1, 1: {(1, 0, 2): 1}}, hw_fugacities="mu", algebra="A2 + U1"
+    )
+    assert [s.name for s in hwg_u1_pref.fugacities] == ["mu1", "mu2", "mu3"]
+    hwg_a0_pref = mq.highest_weight_generating_function(
+        [1, 2], hw_fugacities="mu", algebra="A0"
+    )
+    assert [s.name for s in hwg_a0_pref.fugacities] == ["mu"]
+
+    hwg_u1s = mq.highest_weight_generating_function(
+        {0: 1, 1: {(1, 0, 2, -1): 1}}, algebra="A2 + U1 + U1"
+    )
+    assert [s.name for s in hwg_u1s.fugacities] == ["m1_1", "m1_2", "q1", "q2"]
+
+    hwg_semi = mq.highest_weight_generating_function(
+        {0: 1, 1: {(1, 0, 2): 1}}, algebra="A2 + A1 + A0"
+    )
+    assert [s.name for s in hwg_semi.fugacities] == ["m1_1", "m1_2", "m2_1"]
+    rec_semi = mq.hwg_to_hs(hwg_semi)
+    assert rec_semi.unrefine() == 1 + 9 * t
+
+    # Sequence of algebra specs and RootSpace objects + AlgebraMatch dict
+    rs_a2 = mq.RootSpace("A2")
+    rs_a1 = mq.RootSpace("A1")
+    hwg_seq = mq.highest_weight_generating_function(
+        {0: 1, 1: {(1, 2): 1}}, algebra=["A1", "U1"]
+    )
+    assert [s.name for s in hwg_seq.fugacities] == ["m1_1", "q1"]
+
+    hwg_rs = mq.highest_weight_generating_function(
+        {0: 1, 1: {(1, 1): 1}}, algebra=rs_a2
+    )
+    assert [s.name for s in hwg_rs.fugacities] == ["m1_1", "m1_2"]
+    assert mq.hwg_to_hs(hwg_rs, algebra=rs_a2).unrefine() == 1 + 8 * t
+
+    hwg_rs_list = mq.highest_weight_generating_function(
+        {0: 1, 1: {(1, 1, 0): 1}}, algebra=[rs_a1, rs_a2, "A0"]
+    )
+    assert [s.name for s in hwg_rs_list.fugacities] == [
+        "m1_1",
+        "m2_1",
+        "m2_2",
+    ]
+    assert (
+        mq.hwg_to_hs(hwg_rs_list, algebra=[rs_a1, rs_a2, "A0"]).unrefine()
+        == 1 + 6 * t
+    )
+
+    hs_a2 = mq.t_su(3).coulomb_hs(order=1, refined=True)
+    id_a2 = hs_a2.identify_algebra()
+    hwg_id = mq.highest_weight_generating_function(hs_a2, algebra=id_a2)
+    assert hwg_id.algebra == "A2"
+    assert mq.hwg_to_hs(hwg_id, algebra=id_a2).unrefine() == 1 + 8 * t
+
+    hs_a1 = mq.t_su(2).coulomb_hs(order=1, refined=True)
+    man_only = {"manifest_algebra": "A1"}
+    hwg_man_only = mq.highest_weight_generating_function(
+        hs_a1, algebra=man_only
+    )
+    assert hwg_man_only.algebra == "A1"
+    assert mq.hwg_to_hs("1 + m1_1**2 * t", algebra=man_only).unrefine() == (
+        1 + 3 * t
+    )
+
+
+def test_hwg_to_hs_rational_strings_lists_and_fugacity_overrides() -> None:
+    """Verify hwg_to_hs across rational, string, list, and symbol modes."""
+    t = sp.Symbol("t", positive=True)
+    m1_pos = sp.Symbol("m1_1", positive=True)
+
+    # Error guard when algebra is missing on string or SeriesResult
+    with pytest.raises(ValueError, match="algebra"):
+        mq.hwg_to_hs("1 + m1_1**2 * t")
+    with pytest.raises(ValueError, match="algebra"):
+        mq.hwg_to_hs(mq.SeriesResult(1 + t))
+
+    # Scalar input without free_symbols in _default_hw_symbols + static HWG
+    assert [
+        s.name for s in hwg_mod._default_hw_symbols("A1", 1, expr=1)
+    ] == ["m1_1"]
+    hs_scalar = mq.hwg_to_hs(sp.Integer(1), algebra="A1")
+    assert hs_scalar.expr == 1
+    assert [s.name for s in hs_scalar.fugacities] == ["z1"]
+
+    hs_static = mq.hwg_to_hs(m1_pos**2, algebra="A1")
+    assert hs_static.unrefine().expr == 3
+
+    # Raw SymPy expression with positive Symbol matched by name
+    hs_from_sym = mq.hwg_to_hs(1 + m1_pos**2 * t, algebra="A1")
+    assert [s.name for s in hs_from_sym.fugacities] == ["z1"]
+    assert hs_from_sym.unrefine() == 1 + 3 * t
+
+    hs_custom_z = mq.hwg_to_hs(
+        1 + m1_pos**2 * t, algebra="A1", fugacities=["x_1"]
+    )
+    assert [s.name for s in hs_custom_z.fugacities] == ["x_1"]
+    assert hs_custom_z.unrefine() == 1 + 3 * t
+
+    # String inputs: default m1_1, legacy m_1, explicit hw_fugacities, rational
+    hs_str_def = mq.hwg_to_hs("1 + m1_1**2 * t", algebra="A1")
+    assert hs_str_def.unrefine() == 1 + 3 * t
+
+    hs_str_leg = mq.hwg_to_hs("1 + m_1**2 * t", algebra="A1")
+    assert hs_str_leg.unrefine() == 1 + 3 * t
+    assert mq.hwg_to_hs("1 + m1**2 * t", algebra="A1").unrefine() == 1 + 3 * t
+    hs_both_m = mq.hwg_to_hs("1 + m1_1**2 * m1 * t", algebra="A1")
+    assert hs_both_m.subs(z1=1)[1] == 3 * sp.Symbol("m1")
+
+    hs_str_mu = mq.hwg_to_hs(
+        "1 + mu_1**2 * t", algebra="A1", hw_fugacities=["mu_1"]
+    )
+    assert hs_str_mu.unrefine() == 1 + 3 * t
+
+    hs_rat_str = mq.hwg_to_hs("1 / (1 - m1_1**2 * t)", algebra="A1")
+    assert hs_rat_str.order == 10
+    assert hs_rat_str.unrefine()[2] == 5
+
+    hs_rat_sr = mq.hwg_to_hs(
+        mq.SeriesResult(1 / (1 - m1_pos**2 * t), order=2, algebra="A1")
+    )
+    assert hs_rat_sr.order == 2
+    assert hs_rat_sr.unrefine().to_list() == [1, 3, 5]
+
+    # SeriesResult fugacity matching vs extra parameter symbol vs override
+    mu, nu, c_param = sp.symbols("mu nu c_param", positive=True)
+    sr_custom_fug = mq.SeriesResult(
+        1 + mu**2 * t, fugacities=[mu], order=1, algebra="A1"
+    )
+    assert mq.hwg_to_hs(sr_custom_fug).unrefine() == 1 + 3 * t
+
+    sr_extra_param = mq.SeriesResult(
+        1 + c_param * m1_pos**2 * t,
+        fugacities=[c_param, m1_pos],
+        order=1,
+        algebra="A1",
+    )
+    hs_extra = mq.hwg_to_hs(sr_extra_param)
+    assert sp.expand(hs_extra.subs(z1=1).expr - (1 + 3 * c_param * t)) == 0
+
+    sr_two_fugs = mq.SeriesResult(
+        1 + mu**2 * nu * t, fugacities=[mu, nu], order=1, algebra="A1 + U1"
+    )
+    hs_swapped = mq.hwg_to_hs(sr_two_fugs, hw_fugacities=[nu, mu])
+    assert hs_swapped.unrefine() == 1 + 2 * t
+
+    # List inputs (with zero entry, slicing, as_list=True and False)
+    hs_from_list_true = mq.hwg_to_hs(
+        [1, sp.Integer(0), m1_pos**2, m1_pos**4],
+        algebra="A1",
+        max_order=2,
+        as_list=True,
+    )
+    assert len(hs_from_list_true) == 3
+    assert hs_from_list_true[1] == 0
+    assert hs_from_list_true[2].subs(sp.Symbol("z1", positive=True), 1) == 3
+    assert (
+        len(
+            mq.hwg_to_hs(
+                [1, m1_pos**2, m1_pos**4], algebra="A1", order=1, as_list=True
+            )
+        )
+        == 2
+    )
+    assert (
+        len(
+            mq.hwg_to_hs(
+                [1, m1_pos**2, m1_pos**4], algebra="A1", max_t=1, as_list=True
+            )
+        )
+        == 2
+    )
+
+    hs_from_list_sr = mq.hwg_to_hs(
+        [1, sp.Integer(0), m1_pos**2], algebra="A1", as_list=False
+    )
+    assert isinstance(hs_from_list_sr, mq.SeriesResult)
+    assert hs_from_list_sr.order == 2
+    assert hs_from_list_sr.unrefine().to_list() == [1, 0, 3]
+
+    # Integer and half-integer as_list padding with explicit order / max_t
+    int_as_list = mq.hwg_to_hs(
+        mq.SeriesResult(1 + m1_pos**2 * t**2, order=2, algebra="A1"),
+        as_list=True,
+    )
+    assert len(int_as_list) == 3
+    assert int_as_list[1] == 0
+
+    half_hwg = mq.SeriesResult(
+        1 + m1_pos * t ** sp.Rational(1, 2), order=0.5, algebra="A1"
+    )
+    assert len(mq.hwg_to_hs(half_hwg, as_list=True, order=1.5)) == 4
+    assert len(mq.hwg_to_hs(half_hwg, as_list=True, max_t=1.5)) == 4
+
+    # Trivial A0 algebra with string hw_fugacities + fractional-power fallback
+    hs_a0 = mq.hwg_to_hs(1 + t, algebra="A0", hw_fugacities="mu")
+    assert [s.name for s in hs_a0.fugacities] == ["z1"]
+    assert hs_a0.unrefine() == 1 + t
+
+    third_hwg = 1 + m1_pos**2 * t + (t ** sp.Rational(1, 3))
+    hs_third = mq.hwg_to_hs(third_hwg, algebra="A1", order=1)
+    assert hs_third.unrefine() == 1 + 3 * t
+    assert len(
+        mq.hwg_to_hs(third_hwg, algebra="A1", order=1, as_list=True)
+    ) == 2
+
+
+def test_validate_hs_order_and_quiver_hs_kwargs_decorator() -> None:
+    """Verify _validate_hs_order, _algebra_total_rank, and hs_kwargs binding."""
+    assert hs_utils._validate_hs_order(None) == 10
+    assert hs_utils._validate_hs_order(0) == 0
+    assert hs_utils._validate_hs_order(4) == 4
+    r_int = hs_utils._validate_hs_order(3.0)
+    assert r_int == 3 and isinstance(r_int, int)
+    assert hs_utils._validate_hs_order(2.5) == 2.5
+    assert hs_utils._validate_hs_order(sp.Integer(5)) == 5
+    assert hs_utils._validate_hs_order(sp.Rational(5, 2)) == 2.5
+
+    class _BadFloat:
+        def __float__(self) -> float:
+            raise ValueError("cannot convert")
+
+    for bad_type in (True, False, "3", 1 + 2j, sp.I, sp.oo, _BadFloat()):
+        with pytest.raises(TypeError, match="order"):
+            hs_utils._validate_hs_order(bad_type)  # type: ignore[arg-type]
+
+    for bad_val in (-1, -0.5, float("nan"), float("inf"), -float("inf")):
+        with pytest.raises(ValueError, match="order"):
+            hs_utils._validate_hs_order(bad_val)
+
+    assert hs_utils._algebra_total_rank(None) is None
+    assert hs_utils._algebra_total_rank(mq.RootSpace("A2")) == 2
+    assert hs_utils._algebra_total_rank("U(1) + A0 + SO(2) + A2") == 4
+    assert hs_utils._algebra_total_rank(123) is None
+
+    @hs_utils._with_quiver_hs_kwargs(
+        excluded_keys=frozenset({"skip_me"}), coerce_int_order=True
+    )
+    def _sample_hs(
+        quiver: object,
+        order: int | float = 4,
+        wreathed: bool | None = None,
+        **extra: object,
+    ) -> tuple[int | float, bool | None, dict[str, object]]:
+        assert quiver is not None
+        return order, wreathed, extra
+
+    q = mq.Quiver("1-[2]")
+    q.graph.graph["hs_kwargs"] = {
+        "order": 3.0,
+        "skip_me": 99,
+        "wreathing": "Z2",
+        "custom_flag": "ok",
+    }
+    ord_out, wr_out, ext_out = _sample_hs(q)
+    assert ord_out == 3 and isinstance(ord_out, int)
+    assert wr_out is None
+    assert ext_out == {"custom_flag": "ok", "wreathing": "Z2"}
+
+    ord_dis, wr_dis, ext_dis = _sample_hs(q, order=5, wreathed=False)
+    assert ord_dis == 5
+    assert wr_dis is False
+    assert ext_dis == {"custom_flag": "ok"}
+
+
+def test_free_hyper_stripping_restoration_and_rewrite_in_fugacities() -> None:
+    """Verify free-hyper stripping/restoration and rewrite_in_fugacities."""
+    t, z0, x, u0, w = sp.symbols("t z_0 x u_0 w", positive=True)
+
+    assert hs_utils._is_valid_free_hyper_char(0, t) is False
+    assert hs_utils._is_valid_free_hyper_char(z0, t) is False
+    assert hs_utils._is_valid_free_hyper_char(z0 - 1 / z0, t) is False
+    assert hs_utils._is_valid_free_hyper_char((z0 + 1 / z0) * t, t) is False
+    assert hs_utils._is_valid_free_hyper_char(1 + w**3, t) is True
+    assert (
+        hs_utils._is_valid_free_hyper_char(mq.SeriesResult(x + 1 / x), t)
+        is True
+    )
+
+    # Static and no-free-hyper series pass through unchanged
+    sr_const = mq.SeriesResult(sp.Integer(1))
+    assert hs_utils._strip_and_count_free_hypers(sr_const)[1] == 0
+    sr_no_free = mq.SeriesResult(1 + 3 * t, order=1)
+    assert hs_utils._strip_and_count_free_hypers(sr_no_free)[1] == 0
+    assert (
+        hs_utils._restore_unrefined_free_hypers(sr_no_free, 0, None)
+        == sr_no_free
+    )
+
+    # Pure free hyper series -> interacting part reduces to 1
+    pure_free = mq.pe((x + 1 / x) * t ** sp.Rational(1, 2), order=1)
+    sr_int_pure, n_pure, h_deg_pure, _, is_pl_pure = (
+        hs_utils._strip_and_count_free_hypers(pure_free)
+    )
+    assert sr_int_pure.expr == 1
+    assert n_pure == 2
+    assert is_pl_pure is False
+    restored_pure = hs_utils._restore_unrefined_free_hypers(
+        sr_int_pure, n_pure, h_deg_pure, is_pl=False
+    )
+    assert restored_pure == pure_free.unrefine()
+
+    # Z2-graded free hyper series and PL stripping/restoration
+    z2_free = (
+        mq.pe((1 + w) * t ** sp.Rational(1, 2), order=1)
+        * mq.SeriesResult(1 + (1 + 2 * w) * t, order=1)
+    ).truncate(1)
+    sr_int_z2, n_z2, h_z2, _, _ = hs_utils._strip_and_count_free_hypers(z2_free)
+    assert n_z2 == 2
+    assert h_z2 == sp.Rational(1, 2)
+    assert sr_int_z2[sp.Rational(1, 2)] == 0
+
+    pl_with_free = mq.SeriesResult(
+        (1 + w**3) * t ** sp.Rational(1, 2) + (z0 + 1 + 1 / z0) * t, order=1
+    )
+    pl_int, n_pl, h_pl, _, is_pl_flag = hs_utils._strip_and_count_free_hypers(
+        pl_with_free
+    )
+    assert is_pl_flag is True
+    assert n_pl == 2
+    assert pl_int[sp.Rational(1, 2)] == 0
+    pl_rest = hs_utils._restore_unrefined_free_hypers(
+        pl_int, n_pl, h_pl, is_pl=True
+    )
+    assert pl_rest[sp.Rational(1, 2)] == 2
+
+    # Interacting + free hyper HS with identify_algebra & rewrite_in_fugacities
+    hs_su2 = mq.Quiver("1-[2]").coulomb_hs(order=1, refined=True)
+    hs_mixed = (pure_free * hs_su2).truncate(1)
+    id_mixed = hs_mixed.identify_algebra()
+    assert id_mixed["has_free_hypers"] is True
+    assert id_mixed["free_hyper_count"] == 2
+    rew_same = hs_mixed.rewrite_in_fugacities(id_mixed)
+    rew_clone = hs_mixed._clone(hs_mixed.expr).rewrite_in_fugacities(id_mixed)
+    rew_str = hs_mixed.rewrite_in_fugacities("A1")
+    assert rew_same.unrefine() == hs_mixed.unrefine()
+    assert rew_clone.unrefine() == hs_mixed.unrefine()
+    assert rew_str.unrefine() == hs_mixed.unrefine()
+
+    # Dict maps, non-monomial expressions, list inputs, and algebra errors
+    sr_simple = mq.SeriesResult(1 + (z0 + 1 + 1 / z0) * t, order=1)
+    assert sr_simple.rewrite_in_fugacities({"z_0": "u_0"})[1] == (
+        u0 + 1 + 1 / u0
+    )
+    assert sr_simple.rewrite_in_fugacities(
+        {z0: mq.SeriesResult(u0 + 1)}
+    ).subs(u_0=0)[1] == 3
+
+    sr_trig = mq.SeriesResult(1 + sp.sin(z0) * t, order=1)
+    assert sr_trig.rewrite_in_fugacities({z0: u0})[1] == sp.sin(u0)
+
+    coeff_list = [1, z0 + 1 + 1 / z0]
+    rew_list_alg = mq.rewrite_in_fugacities(
+        coeff_list, "A1", fugacities=[z0], target_fugacities=["y_1"]
+    )
+    assert isinstance(rew_list_alg, list)
+    assert len(rew_list_alg) == 2
+
+    raw_dc_expr = 1 + (z0 + 1 + 1 / z0) * t**2
+    rew_raw = mq.rewrite_in_fugacities(raw_dc_expr, "A1")
+    assert isinstance(rew_raw, mq.SeriesResult)
+    assert rew_raw.unrefine() == 1 + 3 * t**2
+
+    raw_u1 = 1 + (z0 + 2 + 1 / z0) * t + (x + 1 / x) * t**2
+    rew_a1_u1 = mq.rewrite_in_fugacities(raw_u1, "A1 + U1")
+    assert rew_a1_u1.algebra == "A1 + U1"
+
+    with pytest.raises(ValueError, match="fugacity mapping"):
+        mq.rewrite_in_fugacities(1 + (z0 + 1 / z0) * t, "A2", fugacities=[z0])
+    with pytest.raises(TypeError, match="fugacity_map"):
+        mq.rewrite_in_fugacities(sr_simple, 123)  # type: ignore[arg-type]
+
+
+def test_decompose_collect_omega_exports_and_resum_edge_cases() -> None:
+    """Verify character decomposition, exports, and resummation edge cases."""
+    t, y1, z0 = sp.symbols("t y1 z0", positive=True)
+
+    # decompose_series_characters modes: 2-arg, AlgebraMatch, list, rational
+    sr_a1 = mq.SeriesResult(
+        1 + (y1**2 + 1 + 1 / y1**2) * t, order=1, algebra="A1"
+    )
+    assert mq.decompose_series_characters(sr_a1)[1] == mq.RepSum(
+        "A1", {(2,): 1}
+    )
+    assert mq.decompose_series_characters(sr_a1.expr, "A1")[1] == mq.RepSum(
+        "A1", {(2,): 1}
+    )
+    id_a1 = (
+        mq.Quiver("1-[2]").coulomb_hs(order=1, refined=True).identify_algebra()
+    )
+    assert len(mq.decompose_series_characters(sr_a1.expr, id_a1)) == 2
+
+    with pytest.raises(ValueError, match="algebra"):
+        mq.decompose_series_characters(1 + t)
+
+    list_in = [1, mq.SeriesResult(y1 + 1 / y1), y1**2 + 1 + 1 / y1**2]
+    assert len(
+        mq.decompose_series_characters(list_in, [y1], "A1", max_t=1)
+    ) == 2
+    deg_pairs_list = mq.decompose_series_characters(
+        list_in, [y1], "A1", max_order=1, _return_deg_pairs=True
+    )
+    assert len(deg_pairs_list) == 2 and deg_pairs_list[0] == (0, 1)
+
+    rat_sr = mq.SeriesResult(1 / ((1 - y1 * t) * (1 - t / y1)), order=2)
+    rat_dec = mq.decompose_series_characters(rat_sr, [y1], "A1")
+    assert len(rat_dec) == 3
+    assert dict(rat_dec[2]) == {(2,): 1}
+
+    third_sr = mq.SeriesResult(1 + (y1 + 1 / y1) * t ** sp.Rational(1, 3))
+    assert len(mq.decompose_series_characters(third_sr, [y1], "A1")) == 2
+    assert dict(mq.decompose_series_characters(y1 + 1 / y1, [y1], "A1")) == {
+        (1,): 1
+    }
+    assert (
+        len(
+            mq.decompose_series_characters(
+                y1 + 1 / y1, [y1], "A1", _return_deg_pairs=True
+            )
+        )
+        == 1
+    )
+
+    # collect_expansion and omega_z2_replace edge cases
+    assert mq.collect_expansion([1, 0, z0 + 1 / z0])[1] == z0 + 1 / z0
+    assert isinstance(
+        mq.collect_expansion(1 + z0 * t + t / z0), mq.SeriesResult
+    )
+    assert isinstance(mq.collect_expansion(1 / (1 - z0 * t)), mq.SeriesResult)
+
+    w_plain = sp.Symbol("w")
+    assert mq.omega_z2_replace(1 + w_plain**3 * t, omega_var=w_plain)[1] == (
+        w_plain
+    )
+    assert mq.omega_z2_replace(1 + z0 * t, omega_var="w")[1] == z0
+
+    # to_latex and to_mathematica across PolySeries, lists, chi, and rational
+    ps = PolySeries.from_sympy(z0, [z0], t_power=1, order=1)
+    assert mq.to_latex(ps) == ps.to_latex()
+    assert mq.to_mathematica(ps) == ps.to_mathematica()
+    assert "t" in mq.to_latex([1, 0, -1, 2])
+    assert "t" in mq.to_mathematica([1, 0, -1, 2])
+    assert mq.to_latex(sp.Integer(0)) == "0"
+    assert mq.to_mathematica(sp.Integer(0)) == "0"
+
+    chi_alg = sp.Symbol("chi(A2,[1,0])")
+    chi_plain = sp.Symbol("chi[2]")
+    m1_2 = sp.Symbol("m1_2")
+    fancy_poly = (
+        1
+        - t
+        + (chi_alg + chi_plain) * t ** sp.Rational(3, 2)
+        + 2 * m1_2 * z0 * t**2
+    )
+    ltx_fancy = mq.to_latex(fancy_poly)
+    mm_fancy = mq.to_mathematica(fancy_poly)
+    assert r"\chi^{A_{2}}_{[1,0]}" in ltx_fancy
+    assert r"\chi_{[2]}" in ltx_fancy
+    assert "m_{1,2}" in ltx_fancy
+    assert "chi[A2, {1, 0}]" in mm_fancy
+    assert "chi[2]" in mm_fancy
+    assert "m[1, 2]" in mm_fancy
+
+    rat_closed = (1 + t + t**2) / ((1 - t) ** 2 * (1 - t**2))
+    assert r"\frac{" in mq.to_latex(rat_closed)
+    assert "/" in mq.to_mathematica(rat_closed)
+    rat_frac_pow = 1 / sp.Pow(1 - t, sp.Rational(3, 2))
+    assert "3/2" in mq.to_mathematica(rat_frac_pow)
+    assert "z[0]" in mq.to_mathematica(z0 * t ** sp.Rational(1, 3))
+    assert "z_{0}" in mq.to_latex(z0 * t ** sp.Rational(1, 3))
+
+    # Palindromic/anti-palindromic helpers and resum_hilbert_series edge cases
+    pal, deg_a, sign_a, full_a = hs_utils._detect_palindromic_prefix(
+        [1, 2, -2, -1, 0, 0], 5
+    )
+    assert (pal, deg_a, sign_a, full_a) == (True, 3, -1, [1, 2, -2, -1])
+    pal_u, deg_u, sign_u, full_u = hs_utils._detect_palindromic_prefix(
+        [1, 2, -2], 2, allow_unterminated=True
+    )
+    assert (pal_u, deg_u, sign_u, full_u) == (True, 3, -1, [1, 2, -2, -1])
+    assert list(hs_utils._yield_a_vals([], 3)) == [()]
+    assert (1, 1) in list(hs_utils._yield_a_vals([(1, 2), (2, 1)], 2))
+
+    res_list = mq.resum_hilbert_series([1, 0, 1, 0, 1, 0, 1], warn=False)
+    assert res_list is not None
+    assert sp.simplify(res_list.expr - 1 / (1 - t)) == 0
+
+    res_from_rat = mq.resum_hilbert_series(1 / (1 - t), order=5)
+    assert res_from_rat is not None
+    assert sp.simplify(res_from_rat.expr - 1 / (1 - t)) == 0
+
+    raw_half = sum(t ** sp.Rational(k, 2) for k in range(8))
+    res_raw_half = mq.resum_hilbert_series(raw_half, order=3.5)
+    assert res_raw_half is not None
+    assert (
+        mq.resum_hilbert_series(
+            1 + t ** sp.Rational(1, 2) + 5 * t,
+            order=1,
+            max_denom_power=1,
+            strict=True,
+            warn=False,
+        )
+        is None
+    )
+
+    shifted_geom = sum(t**k for k in range(2, 8))
+    res_shift = mq.resum_hilbert_series(shifted_geom, order=7)
+    assert res_shift is not None
+    assert sp.simplify(res_shift.expr - t**2 / (1 - t)) == 0
+
+    assert mq.resum_hilbert_series(mq.SeriesResult(0, order=3)).expr == 0
+    assert mq.resum_hilbert_series(sp.Integer(0), order=2).expr == 0
+    assert mq.resum_hilbert_series(1 + z0 * t, order=1) is None
+    assert (
+        mq.resum_hilbert_series(
+            1 + t + 3 * t**2 + 11 * t**3,
+            order=3,
+            max_denom_power=1,
+            warn=False,
+        )
+        is None
+    )
+
+
+def test_resolve_symbol_list_and_rational_ascending_formatting() -> None:
+    """Verify _resolve_symbol_list and rational ascending string formatting."""
+    t, z1, z2, z3, x = sp.symbols("t z1 z2 z3 x", positive=True)
+    x_1, x_2 = sp.symbols("x_1 x_2", positive=True)
+
+    # _resolve_symbol_list padding, rank mismatch, prefix modes, and fallbacks
+    padded = res_mod._resolve_symbol_list(z1 * t, None, t, expected_rank=3)
+    assert [s.name for s in padded] == ["z1", "z2", "z3"]
+
+    with pytest.raises(ValueError, match="Expected 2"):
+        res_mod._resolve_symbol_list(
+            (z1 + z2 + z3) * t, None, t, expected_rank=2
+        )
+
+    assert res_mod._resolve_symbol_list(z1 * t, z1, t) == [z1]
+    assert res_mod._resolve_symbol_list(x * t, "x", t, expected_rank=1) == [x]
+    assert res_mod._resolve_symbol_list(
+        (x_1 + x_2) * t, "x", t, expected_rank=2
+    ) == [x_1, x_2]
+    assert res_mod._resolve_symbol_list(
+        (z1 + z2) * t, "z", t, expected_rank=2
+    ) == [z1, z2]
+    assert res_mod._resolve_symbol_list(x * t, "x", t) == [x]
+    assert res_mod._resolve_symbol_list((x_1 + x_2) * t, "x", t) == [x_1, x_2]
+    assert [
+        s.name for s in res_mod._resolve_symbol_list(sp.Integer(1), "q", t)
+    ] == ["q"]
+    resolved_mix = res_mod._resolve_symbol_list(
+        sp.Integer(1), [z1, "z_2", 7], t
+    )
+    assert resolved_mix[2] == 7
+    assert res_mod._resolve_symbol_list(sp.Integer(1), 42, t) == [42]
+
+    # _extract_ascending_terms and _taylor_expand_rational edge paths
+    assert res_mod._extract_ascending_terms(5, t) == [(0, sp.Integer(5))]
+    z_plain = sp.Symbol("z_plain")
+    assert (
+        res_mod._extract_ascending_terms(
+            sp.Pow(z_plain**2, sp.Rational(1, 2), evaluate=False) * t
+            + (z1 + 1) * (z1 - 1) * t**2,
+            t,
+        )
+        is not None
+    )
+    unexp = t * (1 + t ** sp.Rational(1, 2) + t)
+    asc_unexp = res_mod._extract_ascending_terms(unexp, t)
+    assert asc_unexp == [(1, 1), (sp.Rational(3, 2), 1), (2, 1)]
+    assert res_mod._taylor_expand_rational(1 / t, t, order=2) == 1 / t
+
+    # _decompose_rational_ascending and _format_ascending_str via str(sr)
+    assert res_mod._decompose_rational_ascending(5, t) is None
+    assert res_mod._decompose_rational_ascending(1 + t, t) is None
+
+    sr_rat_multi = mq.SeriesResult(
+        (1 + 2 * t + t**2) / (z1 * (1 - t) ** 3 * (1 - t**2))
+    )
+    txt_multi = str(sr_rat_multi)
+    assert txt_multi.startswith("(1 + 2*t + t**2)/")
+    assert "(1 - t)**3" in txt_multi
+    assert "(1 - t**2)" in txt_multi
+
+    sr_neg_pow = mq.SeriesResult(1 / sp.Pow(t - 1, 3, evaluate=False))
+    assert str(sr_neg_pow) == "-1/(1 - t)**3"
+
+    sr_neg_add = mq.SeriesResult(1 / (t - 1))
+    assert str(sr_neg_add) == "-1/(1 - t)"
+
+    neg_den = sp.Mul(sp.Integer(-2), 1 - t, evaluate=False)
+    sr_neg_num = mq.SeriesResult(sp.Pow(neg_den, -1, evaluate=False))
+    assert "-1/" in str(sr_neg_num)
+
+    sr_frac_exp = mq.SeriesResult(1 / sp.Pow(1 - t, sp.Rational(3, 2)))
+    assert "**(3/2)" in str(sr_frac_exp)
+
+    assert "t**(1/3)" in str(mq.SeriesResult(1 + t ** sp.Rational(1, 3)))
+    assert str(mq.SeriesResult(0)) == "0"
+    sr_poly_fmt = mq.SeriesResult(t - t**2 + (z1 + 1) * t**3)
+    assert "t - t**2 + " in str(sr_poly_fmt)
+    assert sr_poly_fmt._repr_latex_().startswith("$")
+
+
+def test_series_result_constructors_serialization_and_io(
+    tmp_path: Path,
+) -> None:
+    """Verify SeriesResult constructors, to_dict/from_dict, and disk I/O.
+
+    Args:
+        tmp_path (Path): Temporary directory fixture for JSON/pickle files.
+    """
+    q_sym = sp.Symbol("q", positive=True)
+
+    # sp.Dict and {degree: coeff} map constructors
+    sr_sp_dict = mq.SeriesResult(sp.Dict({0: 1, 1: 3}))
+    assert sr_sp_dict.to_list() == [1, 3]
+
+    sr_deg_map = mq.SeriesResult(
+        {0: 1, 0.5: 2, 1: mq.SeriesResult(3), 2: 0}, grading_var="q"
+    )
+    assert sr_deg_map.grading_var == q_sym
+    assert sr_deg_map[sp.Rational(1, 2)] == 2
+    assert sr_deg_map[1] == 3
+
+    sr_deg_sym = mq.SeriesResult({0: 1, 1: 4}, grading_var=q_sym)
+    assert sr_deg_sym[1] == 4
+
+    with pytest.raises(TypeError, match="Unrecognized dictionary"):
+        mq.SeriesResult({"not_a_degree": 1})
+
+    # Serialized dict forms: hilbert_series, srepr, expr Basic, non-ident fugs
+    sr_hs_key = mq.SeriesResult(
+        {
+            "hilbert_series": [1, 2, 3],
+            "grading_var": "q",
+            "order": 2,
+            "branch": "coulomb",
+            "node_fugacities": {"0": ["z_0"]},
+            "double_charge": True,
+            "slansky": True,
+            "decompositions": {"0": {"0": 1}, "1": 0},
+        }
+    )
+    assert sr_hs_key.double_charge is True
+    assert sr_hs_key.slansky is True
+    assert sr_hs_key.branch == "coulomb"
+    assert 0 in sr_hs_key.node_fugacities
+    assert sr_hs_key.decompositions == {0: {(0,): 1}, 1: 0}
+
+    sr_srepr = mq.SeriesResult(
+        {"srepr": sp.srepr(1 + 2 * q_sym), "decompositions": [1, 2]}
+    )
+    assert sr_srepr.decompositions == [1, 2]
+
+    sr_basic_key = mq.SeriesResult({"expr": 1 + 5 * q_sym, "grading_var": "q"})
+    assert sr_basic_key[1] == 5
+
+    sr_chi_str = mq.SeriesResult(
+        {
+            "expr": "1 + chi(A1,[2])*t + z0*t**2",
+            "fugacities": ["chi(A1,[2])", "z0"],
+            "order": 2,
+        }
+    )
+    assert sr_chi_str[2] == sp.Symbol("z0", positive=True)
+
+    # Copy-wrapping SeriesResult, list grading_var variants, string errors
+    sr_copy = mq.SeriesResult(sr_hs_key)
+    assert sr_copy.double_charge is True
+    assert sr_copy.slansky is True
+    assert sr_copy.branch == "coulomb"
+    assert sr_copy.order == 2
+
+    sr_list_q = mq.SeriesResult([1, mq.SeriesResult(2)], grading_var="q")
+    assert sr_list_q.grading_var == q_sym
+    sr_list_qsym = mq.SeriesResult([1, 0, 3], grading_var=q_sym, order=2)
+    assert sr_list_qsym.to_list() == [1, 0, 3]
+
+    sr_from_list_q = mq.SeriesResult.from_list(
+        [1, mq.SeriesResult(2), 0], grading_var="q", half_steps=True
+    )
+    assert sr_from_list_q[sp.Rational(1, 2)] == 2
+    sr_from_list_sym = mq.SeriesResult.from_list(
+        [1, 3], grading_var=q_sym, half_steps=False
+    )
+    assert sr_from_list_sym[1] == 3
+
+    assert mq.SeriesResult("1 + 4*t")[1] == 4
+    with pytest.raises(ValueError, match="Empty"):
+        mq.SeriesResult("   ")
+    with pytest.raises(ValueError, match="Invalid symbolic"):
+        mq.SeriesResult("1 + * /")
+    with pytest.raises(TypeError, match="symbolic expression"):
+        mq.SeriesResult(sp.FiniteSet(1, 2))
+
+    # to_dict integer coefficient packing, metadata keys, JSON/pickle/save
+    sr_unref = mq.SeriesResult(
+        1 + 2 * q_sym ** sp.Rational(1, 2) + 3 * q_sym,
+        grading_var=q_sym,
+        order=2.0,
+    )
+    d_unref = sr_unref.to_dict()
+    assert d_unref["coefficients"] == [1, 2, 3, 0, 0]
+    assert d_unref["order"] == 2
+    assert d_unref["grading_var"] == "q"
+
+    d_dc = sr_hs_key.to_dict()
+    assert d_dc["double_charge"] is True
+    assert d_dc["slansky"] is True
+    assert d_dc["decompositions"]["1"] == 0
+
+    json_txt = sr_unref.to_json()
+    assert '"coefficients"' in json_txt
+    json_path = tmp_path / "series.json"
+    assert sr_unref.to_json(json_path) == str(json_path)
+    assert json_path.exists()
+
+    pkl_path = tmp_path / "series.pkl"
+    assert sr_unref.to_pickle(pkl_path) == pkl_path
+    assert mq.load(pkl_path) == sr_unref
+
+    save_path = tmp_path / "saved_series.json"
+    assert sr_unref.save(save_path) == save_path
+    assert mq.load(save_path) == sr_unref
+
+
+def test_series_result_delegation_dunders_rational_ops_and_unrefine() -> None:
+    """Verify SeriesResult __getattr__, arithmetic dunders, subs, & unrefine."""
+    t, z0, z1, u0 = sp.symbols("t z0 z1 u0", positive=True)
+    sr = mq.SeriesResult(
+        1 + (z0 + z1) * t + t**2,
+        order=2,
+        node_fugacities={0: (z0,), 1: (z1,)},
+    )
+
+    # __getattr__ delegation to SymPy Expr
+    assert isinstance(sr.factor(), mq.SeriesResult)
+    assert not isinstance(sr.as_poly(t), mq.SeriesResult)
+    with pytest.raises(AttributeError):
+        _ = sr.__nonexistent_dunder__
+
+    # Reverse arithmetic, division, power, unary, bool, and eq guards
+    assert (3 + sr)[0] == 4
+    assert (3 - sr)[0] == 2
+    assert isinstance(sr / (1 - t), mq.SeriesResult)
+    assert isinstance(1 / sr, mq.SeriesResult)
+    assert (+sr) is sr
+    assert (-sr)[0] == -1
+    assert bool(sr) is True
+    assert bool(mq.SeriesResult(0)) is False
+    assert (sr == "1 + * /") is False
+
+    sr_alg = mq.SeriesResult(1 + 3 * t, order=1, algebra="A1")
+    assert (sr_alg**1).algebra == "A1"
+    sr_shifted = mq.SeriesResult(t + 2 * t**2, order=2)
+    assert (sr_shifted**2).order == 3
+    assert (mq.SeriesResult(0, order=2) * sr).order == 2
+
+    sr_nf2 = mq.SeriesResult(1 + u0 * t, order=3, node_fugacities={2: (u0,)})
+    merged = sr + sr_nf2
+    assert set(merged.node_fugacities.keys()) == {0, 1, 2}
+
+    # Rational SeriesResult indexing, slicing, expand, coeff, coefficients, list
+    sr_rat = mq.SeriesResult(1 / (1 - 2 * t), order=3)
+    assert sr_rat[2] == 4
+    assert sr_rat[2:0:-1] == [4, 2]
+    with pytest.raises(ValueError, match="zero"):
+        _ = sr_rat[0:2:0]
+    assert sr_rat.expand(order=4)[4] == 16
+    assert sr.expand() == sr
+    assert sr_rat.coefficients(order=2) == {0: 1, 1: 2, 2: 4}
+    assert sr_rat.to_list(order=3) == [1, 2, 4, 8]
+
+    assert isinstance(sr.coeff(z0), mq.SeriesResult)
+    assert mq.SeriesResult(5 * z0).coeff(z0) == 5
+    assert sr.coeff(mq.SeriesResult(z0), 1) == t
+    assert mq.SeriesResult(3 + z0).coeff(z0, 0) == 3
+    assert mq.SeriesResult(z0 * z1).coeff(z0, 1) == z1
+
+    # subs positional pairs, Symbol/SeriesResult keys & values, arity error
+    assert sr.subs([("z0", "u0"), ("z1", 1)])[1] == u0 + 1
+    assert sr.subs(z0, mq.SeriesResult(2))[1] == 2 + z1
+    assert sr.subs(mq.SeriesResult(z0), 3)[1] == 3 + z1
+    with pytest.raises(TypeError, match="at most 2"):
+        sr.subs(z0, 1, 2)
+
+    # unrefine: node list, chi symbols, heuristic names, Symbol, and rational
+    assert sr.unrefine([0, 1]) == 1 + 2 * t + t**2
+
+    chi_a1 = sp.Symbol("chi(A1,[2])")
+    chi_u1 = sp.Symbol("chi(U1,[3])")
+    chi_rep = sp.Symbol("chi[2]")
+    sr_chis = mq.SeriesResult(
+        1 + (chi_a1 + chi_u1) * t + chi_rep * t**2, order=2, algebra="A1"
+    )
+    assert sr_chis.unrefine() == 1 + 4 * t + 3 * t**2
+
+    xf0, yf0_1 = sp.symbols("xf0 yf0_1", positive=True)
+    sr_heur = mq.SeriesResult(1 + (z0 + xf0 + yf0_1) * t, order=1)
+    assert sr_heur.unrefine(0) == 1 + 3 * t
+    assert sr_heur.unrefine("yf0")[1] == z0 + xf0 + 1
+    assert sr_heur.unrefine(z0)[1] == 1 + xf0 + yf0_1
+    assert sr_heur.unrefine(z0="u0")[1] == u0 + xf0 + yf0_1
+
+    sr_rat_f = mq.SeriesResult(1 / (1 - z0 * t), order=2)
+    assert sr_rat_f.unrefine()[2] == 1
+
+
+def test_series_result_auto_decompose_to_hs_and_identify_algebra_modes() -> (
+    None
+):
+    """Verify auto-decompose, to_hs AlgebraMatch, and identify_algebra paths."""
+    t, z0, x, w, extra = sp.symbols("t z_0 x w extra", positive=True)
+
+    # decompose with algebra=None (auto-identify), AlgebraMatch, as_list, error
+    hs_su3 = mq.t_su(3).coulomb_hs(order=1, refined=True)
+    dec_auto = hs_su3.decompose()
+    assert dec_auto.algebra == "A2"
+    assert dec_auto.unrefine() == 1 + 8 * t
+
+    id_su3 = hs_su3.identify_algebra()
+    dec_from_id = hs_su3.decompose(id_su3)
+    assert dec_from_id.algebra == "A2"
+
+    hs_su2 = mq.t_su(2).coulomb_hs(order=1, refined=True)
+    dec_as_list = hs_su2.decompose("A1", as_list=True)
+    assert isinstance(dec_as_list, list) and len(dec_as_list) == 2
+
+    sr_gap = mq.SeriesResult(1 + 2 * t**2, order=2)
+    dec_gap = sr_gap.decompose("A1 + A0")
+    assert dec_gap[0] == 1 and dec_gap[1] == 0 and dec_gap[2] == 2
+
+    with pytest.raises(ValueError, match="identify"):
+        mq.SeriesResult(1 + 7 * t, order=1).decompose()
+
+    # to_hs with AlgebraMatch dict and missing-algebra error
+    hwg_su3 = hs_su3.to_hwg(id_su3)
+    assert hwg_su3.to_hs(id_su3).unrefine() == 1 + 8 * t
+    with pytest.raises(ValueError, match="algebra"):
+        mq.SeriesResult(1 + t, order=1).to_hs()
+
+    # identify_algebra: doubled R-charge fallback warning at t^2
+    sr_implicit_dc = mq.SeriesResult(1 + (z0 + 1 + 1 / z0) * t**2, order=2)
+    with pytest.warns(mq.MqtoolsWarning, match="t\\^2"):
+        m_dc = sr_implicit_dc.identify_algebra()
+    assert m_dc["config"] == "A1"
+
+    # identify_algebra: free hypers with return_all=True, Z2 w + use_pl, power
+    free_h = mq.pe((x + 1 / x) * t ** sp.Rational(1, 2), order=1)
+    hs_free_su2 = (free_h * hs_su2).truncate(1)
+    all_matches = hs_free_su2.identify_algebra(return_all=True)
+    assert isinstance(all_matches, list) and len(all_matches) >= 1
+    assert all_matches[0]["has_free_hypers"] is True
+
+    sr_osp = mq.SeriesResult(1 + (1 + 2 * w) * t, order=1)
+    m_osp = sr_osp.identify_algebra(orthosymplectic=True, use_pl=True)
+    assert m_osp is not None
+
+    sr_pow3 = mq.SeriesResult(1 + (z0 + 1 + 1 / z0) * t**3, order=3)
+    m_pow = sr_pow3.identify_algebra(power=3, source_fugacities=[z0])
+    assert m_pow["config"] == "A1"
+
+    m_static = mq.SeriesResult(z0 + 1 + 1 / z0).identify_algebra(
+        source_fugacities=[z0]
+    )
+    assert m_static["config"] == "A1"
+
+    # Extra unused fugacity in self.fugacities triggers adj_fugs retry
+    sr_unused_fug = mq.SeriesResult(
+        1 + (z0 + 1 + 1 / z0) * t,
+        fugacities=[z0, extra],
+        order=1,
+    )
+    m_retry = sr_unused_fug.identify_algebra(depth=2)
+    assert m_retry["config"] == "A1"
+
+
+def test_series_result_non_polynomial_formatting_no_temp_leak() -> None:
+    """Verify non-Laurent expressions never leak temporary grading symbols."""
+    t = sp.Symbol("t", positive=True)
+    k = sp.Symbol("k")
+
+    cases = [
+        sp.sin(t),
+        t * sp.sin(t),
+        1 + t**k,
+        sp.sqrt(1 + t),
+        1 + t + sp.O(t**2),
+        sp.sin(t) / (1 - t),
+        (1 + t) / (1 - sp.sin(t)),
+    ]
+
+    leaked_tokens = ("u_grading", "u_taylor", "_u_grading", "_u_taylor")
+
+    for expr in cases:
+        assert res_mod._extract_ascending_terms(expr, t) is None
+        sr = mq.SeriesResult(expr, grading_var=t)
+        assert res_mod._extract_ascending_terms(sr, t) is None
+        assert sr._asc_terms_cache is None
+
+        rendered_outputs = [
+            str(sr),
+            repr(sr),
+            sr.to_latex(),
+            mq.to_latex(sr),
+            sr._repr_latex_(),
+        ]
+        try:
+            rendered_outputs.append(sr.to_mathematica())
+            rendered_outputs.append(mq.to_mathematica(sr))
+        except sp.printing.codeprinter.PrintMethodNotImplementedError as exc:
+            assert expr.has(sp.Order)
+            rendered_outputs.append(str(exc))
+
+        for out_str in rendered_outputs:
+            for tok in leaked_tokens:
+                assert tok not in out_str, f"Leaked {tok!r} in {out_str!r}"
+
+        for idx in (0, 1):
+            c_val = sr[idx]
+            c_str = str(c_val)
+            for tok in leaked_tokens:
+                assert tok not in c_str, f"Leaked {tok!r} in sr[{idx}]={c_str}"
+            if isinstance(c_val, sp.Basic):
+                assert not any(
+                    isinstance(sym, sp.Dummy)
+                    for sym in c_val.atoms(sp.Symbol)
+                )
+
+    assert mq.SeriesResult(sp.sin(t), grading_var=t)[0] == 0
+    assert mq.SeriesResult(sp.sin(t), grading_var=t)[1] == 1
+    assert mq.SeriesResult(t * sp.sin(t), grading_var=t)[0] == 0
+    assert mq.SeriesResult(t * sp.sin(t), grading_var=t)[1] == 0
+    assert mq.SeriesResult(t * sp.sin(t), grading_var=t)[2] == 1
+    assert mq.SeriesResult(1 + t**k, grading_var=t)[1] == 0
+    assert mq.SeriesResult(sp.sqrt(1 + t), grading_var=t)[0] == 1
+    assert mq.SeriesResult(sp.sqrt(1 + t), grading_var=t)[1] == sp.Rational(
+        1, 2
+    )
+    assert mq.SeriesResult(1 + t + sp.O(t**2), grading_var=t)[0] == 1
+    assert mq.SeriesResult(1 + t + sp.O(t**2), grading_var=t)[1] == 1
+    assert mq.SeriesResult(sp.sin(t) / (1 - t), grading_var=t)[0] == 0
+    assert mq.SeriesResult(sp.sin(t) / (1 - t), grading_var=t)[1] == 1
+    assert mq.SeriesResult((1 + t) / (1 - sp.sin(t)), grading_var=t)[0] == 1
+    assert mq.SeriesResult((1 + t) / (1 - sp.sin(t)), grading_var=t)[1] == 2
+
+    fallback_sym = res_mod._taylor_expand_rational(1 + t**k, t, order=2)
+    assert fallback_sym == 1 + t**k
+    assert not any(
+        isinstance(sym, sp.Dummy) for sym in fallback_sym.atoms(sp.Symbol)
+    )
+
+
+def test_hwg_and_plethystics_scalar_coercion_and_bool_guards() -> None:
+    """Verify scalar/sequence/algebra coercion and bool TypeError guards."""
+    t = sp.Symbol("t", positive=True)
+    m1_pos = sp.Symbol("m1_1", positive=True)
+
+    class _CustomSymScalar:
+        def __sympy__(self) -> sp.Expr:
+            return sp.Integer(4)
+
+    # 1. hwg_to_hs on int, float, sp.Rational, custom __sympy__, and tuple
+    assert mq.hwg_to_hs(0, algebra="A1").expr == 0
+    hs_int = mq.hwg_to_hs(1, algebra="A1")
+    assert hs_int.expr == 1 and hs_int.algebra == "A1"
+    assert mq.hwg_to_hs(5, algebra="A1").expr == 5
+
+    hs_flt = mq.hwg_to_hs(2.5, algebra="A1")
+    assert sp.simplify(hs_flt.expr - sp.Float(2.5)) == 0
+    hs_rat = mq.hwg_to_hs(sp.Rational(3, 2), algebra="A1")
+    assert hs_rat.expr == sp.Rational(3, 2)
+    assert mq.hwg_to_hs(_CustomSymScalar(), algebra="A1").expr == 4
+
+    hs_tup = mq.hwg_to_hs((1, m1_pos**2), algebra="A1")
+    assert isinstance(hs_tup, mq.SeriesResult)
+    assert hs_tup.unrefine() == 1 + 3 * t
+    hs_tup_list = mq.hwg_to_hs((1, 0, "m1_1**2"), algebra="A1", as_list=True)
+    assert len(hs_tup_list) == 3 and hs_tup_list[1] == 0
+
+    # 2. ["A1", "U(1)"] and ["U(2)"] canonicalization in HWG helpers & hwg_to_hs
+    assert [
+        s.name for s in hwg_mod._default_hw_symbols(["A1", "U(1)"], 2)
+    ] == ["m1_1", "q1"]
+    assert [s.name for s in hwg_mod._default_hw_symbols(["U(2)"], 2)] == [
+        "m1_1",
+        "q1",
+    ]
+    hwg_a1_u1 = mq.highest_weight_generating_function(
+        {0: 1, 1: {(1, -2): 1}}, algebra=["A1", "U(1)"]
+    )
+    assert [s.name for s in hwg_a1_u1.fugacities] == ["m1_1", "q1"]
+    hs_a1_u1 = mq.hwg_to_hs(
+        "1 + m1_1 * q1**(-2) * t", algebra=["A1", "U(1)"]
+    )
+    assert hs_a1_u1.algebra == "A1 + U1"
+    assert hs_a1_u1.unrefine() == 1 + 2 * t
+
+    # 3. highest_weight_generating_function on 1, "12", and custom scalar
+    hwg_one = mq.highest_weight_generating_function(1, algebra="A1")
+    assert hwg_one.expr == 1 and hwg_one.order == 0 and hwg_one.algebra == "A1"
+    hwg_twelve = mq.highest_weight_generating_function("12", algebra="A1")
+    assert hwg_twelve.expr == 12 and hwg_twelve.order == 0
+    assert (
+        mq.highest_weight_generating_function(
+            _CustomSymScalar(), algebra="A1"
+        ).expr
+        == 4
+    )
+    with pytest.raises(ValueError, match="algebra"):
+        mq.highest_weight_generating_function(1)
+    with pytest.raises(ValueError, match="algebra"):
+        mq.highest_weight_generating_function("12")
+    with pytest.raises(ValueError, match="Empty"):
+        mq.highest_weight_generating_function("   ", algebra="A1")
+    with pytest.raises(ValueError, match="Empty"):
+        mq.hwg_to_hs("   ", algebra="A1")
+
+    # 4. pe, pl, pef, plf on int and float
+    assert mq.pe(0) == 1
+    assert mq.pe(0.0) == 1
+    assert mq.pe(2, degree=1, order=2) == 1 + 2 * t + 3 * t**2
+    assert sp.nsimplify(mq.pe(2.0, degree=1, order=2).expr) == (
+        1 + 2 * t + 3 * t**2
+    )
+    assert mq.pl(1) == 0
+    assert mq.pl(1.0) == 0
+    assert mq.pl(2, warn=False) == 0
+    assert mq.pl(2.5, warn=False) == 0
+    assert mq.pef(0) == 1
+    assert mq.pef(0.0) == 1
+    assert mq.pef(2, degree=1, order=2) == 1 + 2 * t + t**2
+    assert sp.nsimplify(mq.pef(2.0, degree=1, order=2).expr) == (
+        1 + 2 * t + t**2
+    )
+    assert mq.plf(1) == 0
+    assert mq.plf(1.0) == 0
+    assert mq.plf(2, warn=False) == 0
+    assert mq.plf(2.5, warn=False) == 0
+    with pytest.raises(ValueError, match="starts with 0"):
+        mq.pl(0.0)
+    with pytest.raises(ValueError, match="starts with 0"):
+        mq.plf(0.0)
+
+    # 5. TypeError on bool across HWG and plethystic operators
+    for bad_bool in (True, False):
+        with pytest.raises(TypeError):
+            mq.hwg_to_hs(bad_bool, algebra="A1")
+        with pytest.raises(TypeError):
+            mq.hwg_to_hs((1, bad_bool), algebra="A1")
+        with pytest.raises(TypeError):
+            mq.highest_weight_generating_function(bad_bool, algebra="A1")
+        with pytest.raises(TypeError):
+            mq.pe(bad_bool)
+        with pytest.raises(TypeError):
+            mq.pl(bad_bool)
+        with pytest.raises(TypeError):
+            mq.pef(bad_bool)
+        with pytest.raises(TypeError):
+            mq.plf(bad_bool)
+
+    for bad_obj in (None, {"a": 1}, sp.FiniteSet(1, 2)):
+        with pytest.raises(TypeError):
+            mq.hwg_to_hs(bad_obj, algebra="A1")
+
+    for non_finite in (float("nan"), float("inf"), float("-inf")):
+        for p_op in (mq.pe, mq.pl, mq.pef, mq.plf):
+            with pytest.raises(ValueError, match="finite"):
+                p_op(non_finite)

@@ -6,6 +6,7 @@ over highest weight fugacities, and inverts them back to character expansions.
 
 from __future__ import annotations
 
+import numbers
 from typing import Any
 
 import sympy as sp
@@ -91,7 +92,7 @@ def _default_hw_symbols(
     Returns:
         list[sp.Symbol]: Ordered list of highest-weight and `U1` fugacities.
     """
-    from mqtools.liealgebras.characters import RootSpace
+    from mqtools.liealgebras.characters import RootSpace, canonicalize_algebra
 
     free_by_name: dict[str, sp.Symbol] = {}
     if expr is not None and hasattr(expr, "free_symbols"):
@@ -124,16 +125,24 @@ def _default_hw_symbols(
     q_idx = 1
     for alg in algs:
         if isinstance(alg, str):
-            if alg == "U1":
-                syms.append(_sym(f"q{q_idx}"))
-                q_idx += 1
-            elif alg == "A0":
-                continue
+            if alg in ("U1", "A0"):
+                sub_algs = [alg]
             else:
-                r = RootSpace(alg).rank
-                for w_idx in range(1, r + 1):
-                    syms.append(_sym(f"m{alg_idx}_{w_idx}"))
-                alg_idx += 1
+                canon_sub = canonicalize_algebra(alg)
+                sub_algs = [
+                    a.strip() for a in canon_sub.split("+") if a.strip()
+                ]
+            for sub_alg in sub_algs:
+                if sub_alg == "U1":
+                    syms.append(_sym(f"q{q_idx}"))
+                    q_idx += 1
+                elif sub_alg == "A0":
+                    continue
+                else:
+                    r = RootSpace(sub_alg).rank
+                    for w_idx in range(1, r + 1):
+                        syms.append(_sym(f"m{alg_idx}_{w_idx}"))
+                    alg_idx += 1
         else:
             r = int(alg.rank)
             for w_idx in range(1, r + 1):
@@ -170,10 +179,10 @@ def highest_weight_generating_function(
     labels.
 
     Args:
-        series (list[dict] | dict | SeriesResult | sp.Expr): Order-by-order
-            character decomposition list/dict, or a symbolic series (which is
-            automatically decomposed when `algebra` is supplied or when
-            `series` is a decomposed `SeriesResult`).
+        series (Any): Order-by-order character decomposition list/dict, or a
+            symbolic series, string, or numeric scalar (automatically
+            decomposed when `algebra` is supplied or when `series` is a
+            decomposed `SeriesResult`).
         hw_fugacities (str | Sequence[sp.Symbol | str], optional): Highest
             weight fugacity prefix (e.g. `"m"` -> [m_1, ..., m_r]) or
             explicit symbol sequence. Defaults to `"m"`.
@@ -201,12 +210,63 @@ def highest_weight_generating_function(
         `SeriesResult`.
 
     Raises:
-        ValueError: If an undecomposed `SeriesResult` or symbolic expression
-            is passed without specifying `algebra`, or if a weight tuple
-            length mismatches the number of highest weight fugacity symbols.
+        TypeError: If `series` is a `bool` or a string/scalar that does not
+            evaluate to a symbolic `sp.Expr`.
+        ValueError: If `series` is an empty or unparseable symbolic string, if
+            an undecomposed `SeriesResult` or symbolic expression is passed
+            without specifying `algebra`, or if a weight tuple length
+            mismatches the number of highest weight fugacity symbols.
     """
     from mqtools.hilbert_series.utils.utils import decompose_series_characters
     from mqtools.liealgebras.characters import canonicalize_algebra
+
+    if isinstance(series, bool):
+        raise TypeError(
+            "highest_weight_generating_function does not accept bool input."
+        )
+    if isinstance(series, str):
+        s_clean = series.strip()
+        if not s_clean:
+            raise ValueError(
+                "Empty expression string passed to "
+                "highest_weight_generating_function."
+            )
+        try:
+            parsed_s = sp.sympify(s_clean)
+        except (sp.SympifyError, TypeError, ValueError) as exc:
+            raise ValueError(
+                "Invalid symbolic expression passed to "
+                f"highest_weight_generating_function: {series!r}"
+            ) from exc
+        if not isinstance(parsed_s, sp.Expr):
+            raise TypeError(
+                "Symbolic string passed to "
+                "highest_weight_generating_function must evaluate to a "
+                f"SymPy Expr, got {type(parsed_s).__name__}."
+            )
+        series = parsed_s
+    elif not isinstance(series, (SeriesResult, sp.Expr)) and (
+        isinstance(series, (int, float, numbers.Number))
+        or hasattr(series, "__sympy__")
+        or hasattr(series, "_sympy_")
+    ):
+        try:
+            coerced_s = (
+                series.__sympy__()
+                if hasattr(series, "__sympy__") and callable(series.__sympy__)
+                else sp.sympify(series, strict=True)
+            )
+        except (sp.SympifyError, TypeError, ValueError) as exc:
+            raise TypeError(
+                "Unsupported scalar passed to "
+                f"highest_weight_generating_function: {type(series).__name__}."
+            ) from exc
+        if not isinstance(coerced_s, sp.Expr):
+            raise TypeError(
+                "Scalar passed to highest_weight_generating_function must "
+                f"coerce to a SymPy Expr, got {type(coerced_s).__name__}."
+            )
+        series = coerced_s
 
     if isinstance(algebra, dict) and (
         "manifest_algebra" in algebra
@@ -421,8 +481,9 @@ def hwg_to_hs(
     character polynomial chi_lambda(z).
 
     Args:
-        expr (SeriesResult | sp.Expr | str | list[sp.Expr]): HWG polynomial,
-            rational generating function, or coefficient list.
+        expr (Any): HWG polynomial, rational generating function, symbolic
+            string, numeric scalar, or coefficient sequence (`list` or
+            `tuple`).
         algebra (str | list[str] | RootSpace | dict | None, optional): Lie
             algebra specification (e.g. `"E6"` or `"A2 + U1"`). Defaults to
             `None` (inferred from `expr.algebra` if available).
@@ -451,8 +512,11 @@ def hwg_to_hs(
         SeriesResult | list[sp.Expr]: Reconstructed refined Hilbert series.
 
     Raises:
-        ValueError: If `algebra` is not specified and cannot be inferred from
-            `expr`.
+        TypeError: If `expr` is a `bool`, contains `bool` coefficients, or
+            cannot be coerced to a symbolic expression or coefficient
+            sequence.
+        ValueError: If `expr` is an empty or unparseable symbolic string, or
+            if `algebra` is not specified and cannot be inferred from `expr`.
     """
     from mqtools.hilbert_series.result import _taylor_expand_rational
     from mqtools.liealgebras.characters import (
@@ -460,6 +524,9 @@ def hwg_to_hs(
         canonicalize_algebra,
         irrep_character,
     )
+
+    if isinstance(expr, bool):
+        raise TypeError("hwg_to_hs does not accept bool input.")
 
     eff_slansky = (
         (expr.slansky if isinstance(expr, SeriesResult) else False)
@@ -469,11 +536,77 @@ def hwg_to_hs(
     dc_meta = expr.double_charge if isinstance(expr, SeriesResult) else False
 
     if isinstance(expr, str):
-        raw_expr: Any = sp.sympify(expr)
+        s_clean = expr.strip()
+        if not s_clean:
+            raise ValueError("Empty expression string passed to hwg_to_hs.")
+        try:
+            raw_expr: Any = sp.sympify(s_clean)
+        except (sp.SympifyError, TypeError, ValueError) as exc:
+            raise ValueError(
+                f"Invalid symbolic expression passed to hwg_to_hs: {expr!r}"
+            ) from exc
+        if not isinstance(raw_expr, sp.Expr):
+            raise TypeError(
+                "Symbolic string passed to hwg_to_hs must evaluate to a "
+                f"SymPy Expr, got {type(raw_expr).__name__}."
+            )
     elif isinstance(expr, SeriesResult):
         raw_expr = expr.expr
+    elif isinstance(expr, (list, tuple)):
+        coerced_seq: list[sp.Expr] = []
+        for item in expr:
+            if isinstance(item, bool):
+                raise TypeError(
+                    "hwg_to_hs coefficient sequence cannot contain bool."
+                )
+            if isinstance(item, SeriesResult):
+                c_item: Any = item.expr
+            elif isinstance(item, str):
+                it_clean = item.strip()
+                if not it_clean:
+                    raise ValueError(
+                        "Empty expression string in hwg_to_hs sequence."
+                    )
+                try:
+                    c_item = sp.sympify(it_clean)
+                except (sp.SympifyError, TypeError, ValueError) as exc:
+                    raise ValueError(
+                        "Invalid symbolic string in hwg_to_hs sequence: "
+                        f"{item!r}"
+                    ) from exc
+            elif hasattr(item, "__sympy__") and callable(item.__sympy__):
+                c_item = item.__sympy__()
+            else:
+                try:
+                    c_item = sp.sympify(item, strict=True)
+                except (sp.SympifyError, TypeError, ValueError) as exc:
+                    raise TypeError(
+                        "Unsupported coefficient type in hwg_to_hs sequence: "
+                        f"{type(item).__name__}."
+                    ) from exc
+            if not isinstance(c_item, sp.Expr):
+                raise TypeError(
+                    "hwg_to_hs sequence items must coerce to SymPy Expr, "
+                    f"got {type(c_item).__name__}."
+                )
+            coerced_seq.append(c_item)
+        raw_expr = coerced_seq
     else:
-        raw_expr = expr
+        try:
+            raw_expr = (
+                expr.__sympy__()
+                if hasattr(expr, "__sympy__") and callable(expr.__sympy__)
+                else sp.sympify(expr, strict=True)
+            )
+        except (sp.SympifyError, TypeError, ValueError) as exc:
+            raise TypeError(
+                f"Unsupported expr type for hwg_to_hs: {type(expr).__name__}."
+            ) from exc
+        if not isinstance(raw_expr, sp.Expr):
+            raise TypeError(
+                "hwg_to_hs requires a symbolic expression or sequence, got "
+                f"{type(expr).__name__}."
+            )
 
     if isinstance(algebra, dict) and (
         "manifest_algebra" in algebra
@@ -508,10 +641,26 @@ def hwg_to_hs(
 
     if isinstance(algebra, str):
         canon_alg = canonicalize_algebra(algebra)
-        algebras = [a.strip() for a in canon_alg.split("+") if a.strip()]
+        algebras: list[Any] = [
+            a.strip() for a in canon_alg.split("+") if a.strip()
+        ]
     elif isinstance(algebra, (list, tuple)):
-        algebras = list(algebra)
-        canon_alg = None
+        canon_alg = canonicalize_algebra(algebra)
+        algebras = []
+        for item in algebra:
+            if isinstance(item, str):
+                if item == "A0":
+                    algebras.append("A0")
+                else:
+                    c_item = canonicalize_algebra(item)
+                    algebras.extend(
+                        a.strip() for a in c_item.split("+") if a.strip()
+                    )
+            else:
+                algebras.append(item)
+    elif isinstance(algebra, RootSpace):
+        canon_alg = canonicalize_algebra(algebra)
+        algebras = [algebra]
     else:
         algebras = [algebra]
         canon_alg = None

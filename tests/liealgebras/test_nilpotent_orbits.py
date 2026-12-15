@@ -580,3 +580,276 @@ class TestPartitionsCollapseDominanceAndValidation:
         with pytest.raises(ValueError):
             mq.dual_partition([-2, -1])
         assert mq.dual_partition([3, 1, 0]) == [2, 1, 1]
+
+
+class TestOrbitEdgeCasesWeightedDynkinAndClosures:
+    """Verify weighted Dynkin characteristics, Hasse subgraphs, and guards."""
+
+    def test_orbit_algebra_canonicalization_and_classical_resolution(
+        self,
+    ) -> None:
+        """Verify `C'(2N)`/`USp'(2N)` aliases, `SO_even(4)`, and errors."""
+        assert mq.nilpotent_orbits("C'(2)").algebra == "C1"
+        assert mq.nilpotent_orbits("C_prime(4)").algebra == "C2"
+        assert mq.identify_classical("SO_even", 4, 2).labels == [
+            "[2, 2]^I",
+            "[2, 2]^II",
+        ]
+        assert mq.identify_classical("SO_even", 4, 4).labels == ["[3, 1]"]
+        assert mq.classical_partition_to_weighted_dynkin("D", [3, 1]) == [2, 2]
+        assert mq.classical_partition_to_weighted_dynkin(
+            mq.RootSpace("A2"), [2, 1]
+        ) == [1, 1]
+
+        for bad_spec in ("USp'(0)", "Sp_prime(0)", "USp'(3)", "Sp'(5)"):
+            with pytest.raises(ValueError):
+                mq.nilpotent_orbits(bad_spec)
+
+        for bad_series, bad_n in (
+            ("C", 0),
+            ("A", 0),
+            ("D", 2),
+            ("D", 5),
+            ("B", 4),
+            ("C", 3),
+        ):
+            with pytest.raises(ValueError):
+                mq.identify_classical(bad_series, bad_n, 0)
+
+        with pytest.raises(ValueError):
+            mq.classical_partition_to_weighted_dynkin("A", [])
+        with pytest.raises(ValueError):
+            mq.classical_partition_to_weighted_dynkin(
+                "A", [1, "2"]  # type: ignore[list-item]
+            )
+        with pytest.raises(ValueError):
+            mq.classical_partition_to_weighted_dynkin("E6", [2, 1])
+
+    def test_classical_weighted_dynkin_characteristics_and_catalog_helpers(
+        self,
+    ) -> None:
+        """Verify classical `d_i in {0, 1, 2}` and Slansky catalog helpers."""
+        assert mq.classical_partition_to_weighted_dynkin("A3", [4]) == [
+            2,
+            2,
+            2,
+        ]
+        assert mq.classical_partition_to_weighted_dynkin("A3", [3, 1]) == [
+            2,
+            0,
+            2,
+        ]
+        assert mq.classical_partition_to_weighted_dynkin("A3", [2, 2]) == [
+            0,
+            2,
+            0,
+        ]
+        assert mq.classical_partition_to_weighted_dynkin("C3", [4, 2]) == [
+            2,
+            0,
+            2,
+        ]
+        assert mq.classical_partition_to_weighted_dynkin(
+            "C3", [2, 2, 1, 1]
+        ) == [
+            0,
+            1,
+            0,
+        ]
+        assert mq.classical_partition_to_weighted_dynkin("B3", [5, 1, 1]) == [
+            2,
+            2,
+            0,
+        ]
+
+        for alg in ("SU(4)", "SO(5)", "SO(7)", "USp(6)", "SO(8)"):
+            orbs = mq.nilpotent_orbits(alg)
+            assert orbs.zero.dim == 0
+            for orb in orbs:
+                assert all(x in (0, 1, 2) for x in orb.weighted_dynkin)
+
+        assert len(mq.nilpotent_orbits("SO(5)")) == 4
+        assert mq.nilpotent_orbits("SO(7)").zero.partition == [1] * 7
+
+        assert mq.NilpotentOrbitCatalog.identify_exceptional("E6", 60) == [
+            "A4",
+            "D4",
+        ]
+        assert mq.NilpotentOrbitCatalog.identify_exceptional("E6", 999) == []
+        assert mq.NilpotentOrbitCatalog.weighted_dynkin_diagram(
+            "E6", "A1", slansky=False
+        ) == [0, 1, 0, 0, 0, 0]
+        assert mq.NilpotentOrbitCatalog.weighted_dynkin_diagram(
+            "E6", "A1", slansky=True
+        ) == [0, 0, 0, 0, 0, 1]
+        p_b = mq.NilpotentOrbitCatalog.sl2_projection_matrix(
+            "E6", "A1", slansky=False
+        )
+        p_s = mq.NilpotentOrbitCatalog.sl2_projection_matrix(
+            "E6", "A1", slansky=True
+        )
+        assert p_b.shape == (1, 6) and p_s.shape == (1, 6)
+        assert not (p_b == p_s).all()
+        br_27 = mq.NilpotentOrbitCatalog.branch_sl2_irrep(
+            "E6", "A1", (1, 0, 0, 0, 0, 0), slansky=False
+        )
+        assert br_27.dim == 27
+
+        orb_a1 = mq.get_nilpotent_orbit("E6", "A1")
+        assert mq.NilpotentOrbitCatalog.get_orbit("E6", orb_a1) is orb_a1
+        with pytest.raises(KeyError):
+            mq.NilpotentOrbitCatalog.get_orbit("E6", "NON_EXISTENT")
+
+    def test_spinor_int_bool_validation_and_centralizer_ordering(self) -> None:
+        """Verify integer/boolean spinor selectors and centralizer sorting."""
+        o_1 = mq.get_nilpotent_orbit("D4", [4, 4], spinor=1)
+        o_2 = mq.get_nilpotent_orbit("D4", [4, 4], spinor=2)
+        assert o_1.label == "[4, 4]^I" and o_1.spinor == "I"
+        assert o_2.label == "[4, 4]^II" and o_2.spinor == "II"
+        assert (
+            mq.get_nilpotent_orbit("D4", "[4, 4]^II", spinor="II").label
+            == "[4, 4]^II"
+        )
+        assert (
+            mq.get_nilpotent_orbit("D4", "[4, 4]_2", spinor=2).label
+            == "[4, 4]^II"
+        )
+
+        assert mq.get_nilpotent_orbit("E6", "A1").spinor is None
+        assert mq.get_nilpotent_orbit("D4", [5, 1, 1, 1]).spinor is None
+        custom_ii = mq.NilpotentOrbit(
+            "D4", "[4, 4]", 20, [0, 2, 0, 2], spinor="II"
+        )
+        assert custom_ii.spinor == "II"
+
+        for bad_sp in (True, False, 0, 3):
+            with pytest.raises(ValueError):
+                mq.get_nilpotent_orbit(
+                    "D4", [4, 4], spinor=bad_sp  # type: ignore[arg-type]
+                )
+
+        with pytest.raises(ValueError, match="Conflicting spinor"):
+            mq.get_nilpotent_orbit("D4", "[4, 4]^I", spinor="II")
+        with pytest.raises(ValueError):
+            mq.get_nilpotent_orbit("A2", "not_a_partition")
+        with pytest.raises(ValueError):
+            mq.get_nilpotent_orbit("A2", 123)  # type: ignore[arg-type]
+
+        # Non-abelian centralizer factors sorted by descending dimension
+        assert (
+            mq.get_nilpotent_orbit("SU(7)", [2, 2, 1, 1, 1]).centralizer
+            == "A2+A1+U1"
+        )
+        # Symplectic parity: odd part -> sp(m), even part -> so(m)
+        assert mq.get_nilpotent_orbit("USp(6)", [3, 3]).centralizer == "A1"
+        assert mq.get_nilpotent_orbit("USp(8)", [4, 4]).centralizer == "U1"
+        assert (
+            mq.get_nilpotent_orbit("SO(9)", [3, 1, 1, 1, 1, 1, 1]).centralizer
+            == "D3"
+        )
+        assert (
+            mq.get_nilpotent_orbit("SO(8)", [3, 1, 1, 1, 1, 1]).centralizer
+            == "B2"
+        )
+
+    def test_dominates_incomparable_spinors_and_orbit_list_edge_cases(
+        self,
+    ) -> None:
+        """Verify equal-dim spinor non-dominance, list lookups, and errors."""
+        o_i = mq.get_nilpotent_orbit("D4", "[4, 4]^I")
+        o_ii = mq.get_nilpotent_orbit("D4", "[4, 4]^II")
+        assert o_i.dominates(o_i) is True
+        assert o_i.dominates(o_ii) is False
+        assert o_ii.dominates(o_i) is False
+
+        with pytest.raises(TypeError):
+            o_i.dominates("[4, 4]^I")  # type: ignore[arg-type]
+        with pytest.raises(ValueError):
+            o_i.dominates(mq.get_nilpotent_orbit("E6", "A1"))
+
+        a2_custom = mq.NilpotentOrbit("A2", "custom", 0, [0, 0])
+        assert mq.get_nilpotent_orbit("A2", [3]).dominates(a2_custom) is False
+
+        e6_custom = mq.NilpotentOrbit("E6", "CUSTOM", 0, [0] * 6)
+        assert mq.get_nilpotent_orbit("E6", "E6").dominates(e6_custom) is False
+        with pytest.raises(ValueError, match="No tabulated Spaltenstein dual"):
+            e6_custom.spaltenstein_dual()
+
+        d4_orbs = mq.nilpotent_orbits("D4")
+        assert "[4, 4]" in d4_orbs
+        assert "[4, 4]^I" in d4_orbs
+        assert "[4, 4]^III" not in d4_orbs
+        assert "[9, 9]" not in d4_orbs
+        with pytest.raises(KeyError):
+            _ = d4_orbs["[9, 9]"]
+        with pytest.raises(KeyError):
+            _ = d4_orbs[[9, 9]]
+
+        sub_d4 = mq.NilpotentOrbitList([o_i], algebra="D4")
+        assert sub_d4["[4, 4]"] == o_i
+        sliced = d4_orbs[1:3]
+        assert isinstance(sliced, mq.NilpotentOrbitList)
+        assert sliced.algebra == "D4" and len(sliced) == 2
+
+        empty_list = mq.NilpotentOrbitList([], algebra="A1")
+        for prop in ("zero", "minimal", "principal", "regular", "subregular"):
+            with pytest.raises(ValueError):
+                getattr(empty_list, prop)
+        zero_only = mq.NilpotentOrbitList([d4_orbs.zero], algebra="D4")
+        with pytest.raises(ValueError):
+            _ = zero_only.minimal
+        with pytest.raises(ValueError):
+            _ = zero_only.subregular
+
+        for fn in (mq.dim_su, mq.dim_so, mq.dim_usp):
+            with pytest.raises(ValueError, match="partition must be provided"):
+                fn(4)
+        assert mq.dim_su(4, [3, 2]) == -1
+        assert mq.dim_so(4, [2, 1, 1]) == -1
+        assert mq.dim_usp(4, [3, 1]) == -1
+
+    def test_closure_hasse_subgraphs_and_sl_kraft_procesi_slices(self) -> None:
+        """Verify `closure_hasse_diagram` filters and `_sl_cover_slice`."""
+        no_mod = importlib.import_module("mqtools.liealgebras.nilpotent_orbits")
+
+        dag_g2_full = mq.NilpotentOrbitCatalog.closure_hasse_diagram("G2")
+        assert dag_g2_full.number_of_nodes() == 5
+        assert dag_g2_full.number_of_edges() == 4
+
+        dag_g2_root = mq.NilpotentOrbitCatalog.closure_hasse_diagram(
+            "G2", root_orbit="~A1"
+        )
+        assert set(dag_g2_root.nodes()) == {"~A1", "A1", "0"}
+        assert dag_g2_root.number_of_edges() == 2
+
+        dag_g2_min = mq.NilpotentOrbitCatalog.closure_hasse_diagram(
+            "G2", min_dim=6
+        )
+        assert set(dag_g2_min.nodes()) == {"G2", "G2(a1)", "~A1", "A1"}
+
+        dag_g2_both = mq.NilpotentOrbitCatalog.closure_hasse_diagram(
+            "G2", root_orbit="G2(a1)", min_dim=6
+        )
+        assert set(dag_g2_both.nodes()) == {"G2(a1)", "~A1", "A1"}
+
+        dag_a3_sub = mq.NilpotentOrbitCatalog.closure_hasse_diagram(
+            "A3", root_orbit=[3, 1], min_dim=6
+        )
+        assert set(dag_a3_sub.nodes()) == {"[3, 1]", "[2, 2]", "[2, 1, 1]"}
+        assert dag_a3_sub.number_of_edges() == 2
+
+        dag_a5 = mq.NilpotentOrbitCatalog.closure_hasse_diagram("A5")
+        a5_slices = {
+            (u, v): d["slice"] for u, v, d in dag_a5.edges(data=True)
+        }
+        assert a5_slices[("[3, 3]", "[3, 2, 1]")] == "A2"
+        assert a5_slices[("[2, 2, 1, 1]", "[2, 1, 1, 1, 1]")] == "A3^(1)"
+
+        sl_slice = no_mod._sl_cover_slice
+        assert sl_slice([3, 3], [3, 2, 1]) == "A2"
+        assert sl_slice([2, 2, 1, 1], [2, 1, 1, 1, 1]) == "A3^(1)"
+        assert sl_slice([3, 1], [2, 3]) is None
+        assert sl_slice([3, 1], [1, 2]) is None
+        assert sl_slice([2, 1], [1, 2]) is None
+        assert sl_slice([2, 2], [1, 3]) is None
+        assert sl_slice([4], [2, 1, 1]) is None

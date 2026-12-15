@@ -178,7 +178,7 @@ def _cycles_to_perm_dict(
             )
         cyc_ints: list[int] = []
         for u in cyc:
-            if isinstance(u, bool) or not isinstance(u, (int, np.integer)):
+            if isinstance(u, bool) or not isinstance(u, numbers.Integral):
                 raise TypeError(
                     f"Cycle node indices must be integers, got {u!r} in "
                     f"{cyc!r}."
@@ -2214,8 +2214,8 @@ class AffineDiagramHomomorphism:
                 if (
                     isinstance(k_raw, bool)
                     or isinstance(v_raw, bool)
-                    or not isinstance(k_raw, (int, np.integer))
-                    or not isinstance(v_raw, (int, np.integer))
+                    or not isinstance(k_raw, numbers.Integral)
+                    or not isinstance(v_raw, numbers.Integral)
                 ):
                     raise TypeError(
                         f"Permutation dict keys and values must be integers, "
@@ -2284,7 +2284,8 @@ class AffineDiagramHomomorphism:
             isinstance(cyc, (tuple, list))
             and len(cyc) >= 1
             and all(
-                isinstance(node, int) and not isinstance(node, bool)
+                isinstance(node, numbers.Integral)
+                and not isinstance(node, bool)
                 for node in cyc
             )
             for cyc in subgroup
@@ -2524,7 +2525,10 @@ class AffineDiagramHomomorphism:
         if all(
             isinstance(cyc, (tuple, list))
             and len(cyc) >= 1
-            and all(isinstance(u, int) and not isinstance(u, bool) for u in cyc)
+            and all(
+                isinstance(u, numbers.Integral) and not isinstance(u, bool)
+                for u in cyc
+            )
             for cyc in seq
         ):
             return [[phi[int(u)] for u in cyc] for cyc in seq]
@@ -2855,19 +2859,24 @@ class AffineDiagramHomomorphism:
         self,
         subgroup: SymmetryGroup
         | Sequence[Sequence[Sequence[int]]]
-        | Sequence[Sequence[int]],
+        | Sequence[Sequence[int]]
+        | dict[int, int],
         global_group: GlobalLieGroup | str | RootSpace | None = None,
         *,
+        order: int | None = None,
         quiver: Any | None = None,
         warn: bool = True,
     ) -> LiftingObstruction:
         """Compute the Stiefel--Whitney lifting obstruction of `subgroup`.
 
         Args:
-            subgroup: Diagram symmetry subgroup or element.
+            subgroup (SymmetryGroup | Sequence[Any] | dict[int, int]): Diagram
+                symmetry subgroup, cycle element, or node bijection dictionary.
             global_group (GlobalLieGroup | str | RootSpace | None, optional):
                 Target global Lie group `G = G_sc / Z_quot`. When `None`,
                 defaults to `adjoint_group(self.algebra)`. Defaults to None.
+            order (int | None, optional): Optional explicit cyclic period `N`.
+                Defaults to None.
             quiver (Any | None, optional): Optional affine Dynkin `Quiver` used
                 to translate `subgroup` from quiver node IDs. Defaults to None.
             warn (bool, optional): Emit `MqtoolsWarning` when outer diagram
@@ -2877,15 +2886,29 @@ class AffineDiagramHomomorphism:
         Returns:
             LiftingObstruction: Cohomological obstruction record over
             `H_inn = H cap Omega(g)`.
+
+        Raises:
+            ValueError: If `subgroup` is invalid for `self.algebra` or
+                mismatches `global_group`.
         """
         from .anomalies import lifting_obstruction
         from .groups import adjoint_group
 
-        sg = (
-            self.from_quiver_symmetry(quiver, subgroup)
-            if quiver is not None
-            else subgroup
-        )
+        sub_alg = getattr(subgroup, "_algebra", None)
+        if sub_alg is not None and sub_alg != self.algebra:
+            raise ValueError(
+                f"SymmetryGroup algebra {sub_alg!r} does not match "
+                f"homomorphism algebra {self.algebra!r}."
+            )
+        if quiver is not None:
+            sg = self.from_quiver_symmetry(quiver, subgroup)
+        else:
+            elems = self._normalize_subgroup_elements(subgroup)
+            sg = SymmetryGroup(
+                [list(key) for key, _ in elems], nodes=list(self.nodes)
+            )
+            sg._algebra = self.algebra
+            sg._slansky = self.slansky
         target_grp = (
             adjoint_group(self.algebra, slansky=self.slansky)
             if global_group is None
@@ -2894,6 +2917,7 @@ class AffineDiagramHomomorphism:
         return lifting_obstruction(
             sg,
             global_group=target_grp,
+            order=order,
             slansky=self.slansky,
             warn=warn,
         )

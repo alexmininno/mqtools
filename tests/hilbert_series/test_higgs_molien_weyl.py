@@ -10,7 +10,9 @@ from __future__ import annotations
 
 import inspect
 import typing
+from fractions import Fraction
 
+import numpy as np
 import pytest
 import sympy as sp
 
@@ -1692,3 +1694,589 @@ def test_finite_permutation_group_identification() -> None:
     )
     assert s4_x_s3.order == 144
     assert s4_x_s3.name == "S4 x S3"
+
+
+def test_fugacity_list_normalization_and_scalar_cleaning() -> None:
+    """Verify fugacity normalization and scalar tolerance cleaning helpers."""
+    assert h_utils._normalize_fugacity_list(None) == []
+    syms = h_utils._normalize_fugacity_list("x, y  z")
+    assert [s.name for s in syms] == ["x", "y", "z"]
+    assert all(s.is_positive for s in syms)
+
+    x = sp.Symbol("x", positive=True)
+    assert h_utils._normalize_fugacity_list(x) == [x]
+    assert h_utils._normalize_fugacity_list(1) == [sp.Integer(1)]
+    assert h_utils._normalize_fugacity_list(2.5) == [sp.Float(2.5)]
+
+    frac = Fraction(1, 2)
+    mixed = h_utils._normalize_fugacity_list(["a, b", 1, x, frac])
+    assert len(mixed) == 5
+    assert mixed[2] == sp.Integer(1)
+    assert mixed[3] == x
+    assert mixed[4] == frac
+
+    singleton_set = frozenset({x})
+    assert h_utils._normalize_fugacity_list(singleton_set) == [singleton_set]
+
+    assert h_utils._clean_scalar_coeff(7) == 7
+    assert h_utils._clean_scalar_coeff(sp.Integer(-4)) == -4
+    c_int = h_utils._clean_scalar_coeff(complex(3.0 + 1e-13, -1e-13))
+    assert c_int == 3 and isinstance(c_int, int)
+    c_real = h_utils._clean_scalar_coeff(complex(2.5, 1e-13))
+    assert c_real == 2.5 and isinstance(c_real, float)
+    c_imag = h_utils._clean_scalar_coeff(complex(2.0, 0.5))
+    assert c_imag == complex(2.0, 0.5)
+
+    f_int = h_utils._clean_scalar_coeff(5.0 - 1e-12)
+    assert f_int == 5 and isinstance(f_int, int)
+    f_val = h_utils._clean_scalar_coeff(sp.Float(1.25))
+    assert f_val == 1.25 and isinstance(f_val, float)
+
+    exact_rat = sp.Rational(3, 2)
+    assert h_utils._clean_scalar_coeff(exact_rat) == exact_rat
+
+
+def test_get_dynkin_classical_exceptional_and_slansky_conventions() -> None:
+    """Verify get_dynkin across classical, exceptional, and rank-0 algebras."""
+    for triv_spec in (
+        ("SU(1)", None),
+        ("SO(1)", None),
+        ("A0", None),
+        ("U(1)", None),
+        ("U(1) + U(1)", None),
+        ("A", 0),
+        ("U", 1),
+        ("SU", 1),
+        ("USp", 0),
+        ("SO", 0),
+        ("SU(1)", 0),
+        ("U(1)", 0),
+        ("U(1) + U(1)", 0),
+    ):
+        assert get_dynkin(*triv_spec) == []
+
+    assert get_dynkin("SO(2)", irrep="fundamental") == [1]
+    assert get_dynkin("SO(2)", irrep="adjoint") == [0]
+    assert get_dynkin("O+(2)", irrep="fundamental") == [1]
+    assert get_dynkin("Pin-(2)", irrep="adjoint") == [0]
+    assert get_dynkin("SO(3)", 1) == [2]
+    assert get_dynkin("U(3)") == [1, 0]
+    assert get_dynkin("U", np.int64(3)) == [1, 0]
+    assert get_dynkin("U(3)", 2) == [1, 0]
+    assert get_dynkin("SU(3)", 2) == [1, 0]
+    assert get_dynkin("USp", 2) == [1, 0]
+    assert get_dynkin("Sp", 3) == [1, 0, 0]
+    assert get_dynkin("SO", 3) == [1, 0, 0]
+    assert get_dynkin("Spin", 4) == [1, 0, 0, 0]
+    assert get_dynkin("O+", 2) == [1, 1]
+    assert get_dynkin("Pin-", 3) == [1, 0, 0]
+
+    assert get_dynkin("SU(4)", "antifundamental") == [0, 0, 1]
+    assert get_dynkin("SU(3)", "trivial") == [0, 0]
+    assert get_dynkin("E6", irrep="singlet") == [0, 0, 0, 0, 0, 0]
+
+    exceptional_dims = {
+        "E6": (27, 78),
+        "E7": (56, 133),
+        "E8": (248, 248),
+        "F4": (26, 52),
+        "G2": (7, 14),
+    }
+    for alg, (fund_dim, adj_dim) in exceptional_dims.items():
+        for sl in (False, True):
+            hw_f = get_dynkin(alg, irrep="fundamental", slansky=sl)
+            hw_af = get_dynkin(alg, irrep="antifundamental", slansky=sl)
+            hw_adj = get_dynkin(alg, irrep="adjoint", slansky=sl)
+            assert mq.weyl_dimension(alg, hw_f, slansky=sl) == fund_dim
+            assert mq.weyl_dimension(alg, hw_af, slansky=sl) == fund_dim
+            assert mq.weyl_dimension(alg, hw_adj, slansky=sl) == adj_dim
+
+    assert get_dynkin("E", 6) == [1, 0, 0, 0, 0, 0]
+    assert get_dynkin("E", 7) == [0, 0, 0, 0, 0, 0, 1]
+    assert get_dynkin("E", 8) == [0, 0, 0, 0, 0, 0, 0, 1]
+    assert get_dynkin("F", 4) == [0, 0, 0, 1]
+    assert get_dynkin("G", 2) == [1, 0]
+
+
+def test_get_dynkin_invalid_algebra_rank_and_irrep_guards() -> None:
+    """Verify ValueError guards in get_dynkin for invalid algebras and ranks."""
+    for bad_alg in ("", "   ", 123):
+        with pytest.raises(ValueError, match="Unrecognized algebra"):
+            get_dynkin(bad_alg)  # type: ignore[arg-type]
+
+    for comp_args in (
+        ("SU(2) + SU(3)", None),
+        ("U(1) + SU(3)", None),
+        ("SU(2) + SU(3)", 2),
+    ):
+        with pytest.raises(ValueError, match="Composite direct-sum"):
+            get_dynkin(*comp_args)
+
+    for bad_rank in (True, False, 2.5):
+        with pytest.raises(ValueError, match="rank must be an integer"):
+            get_dynkin("A", bad_rank)  # type: ignore[arg-type]
+
+    for neg_spec in (
+        ("U", 0),
+        ("SU", 0),
+        ("A", -1),
+        ("USp", -1),
+        ("SO", -1),
+    ):
+        with pytest.raises(ValueError):
+            get_dynkin(*neg_spec)
+
+    with pytest.raises(ValueError, match="Unsupported representation"):
+        get_dynkin("SU(3)", irrep="spinor")
+
+
+def test_laurent_expr_to_dict_symbolic_parameters_and_cancellation() -> None:
+    """Verify symbolic Laurent conversion, name matching, and cancellation."""
+    z_pos = sp.Symbol("z", positive=True)
+    z_plain = sp.Symbol("z")
+    a, b = sp.symbols("a b")
+
+    assert h_utils._laurent_expr_to_dict(sp.Integer(0), [z_pos]) == {}
+
+    sr = mq.SeriesResult(z_pos**2 + 3 + 2 / z_pos, fugacities=[z_pos])
+    rp_sr = ResPoly.from_sympy(sr, [z_pos])
+    assert rp_sr.data_dict == {(2,): 1, (0,): 3, (-1,): 2}
+
+    rp_plain = ResPoly.from_sympy(2 * z_plain + 5 / z_plain**2, "z")
+    assert rp_plain.data_dict == {(1,): 2, (-2,): 5}
+
+    rp_cancel = ResPoly.from_sympy(z_pos - z_plain, [z_pos])
+    assert rp_cancel.data_dict == {}
+
+    rp_accum = ResPoly.from_sympy(z_pos + 2 * z_plain, [z_pos])
+    assert rp_accum.data_dict == {(1,): 3}
+
+    rp_param = ResPoly.from_sympy(a**2 * z_pos + b / z_pos + 4, [z_pos])
+    assert rp_param.data_dict == {(1,): a**2, (-1,): b, (0,): 4}
+    assert sp.expand(rp_param.to_sympy() - (a**2 * z_pos + b / z_pos + 4)) == 0
+
+    rp_cplx = ResPoly.from_sympy((1 + 2 * sp.I) * z_pos, [z_pos])
+    assert rp_cplx.data_dict == {(1,): complex(1.0, 2.0)}
+
+
+def test_respoly_equality_constant_term_and_serialization() -> None:
+    """Verify ResPoly equality, constant term, and LaTeX/Mathematica exports."""
+    z = sp.Symbol("z", positive=True)
+    a = sp.Symbol("a")
+
+    rp = ResPoly.from_sympy(z + 2 + 1 / z, [z])
+    rp_same = ResPoly({(1,): 1, (0,): 2, (-1,): 1}, "z")
+    rp_diff = ResPoly({(1,): 1}, [z])
+    assert rp == rp_same
+    assert rp != rp_diff
+    assert rp == z + 2 + 1 / z
+    assert rp.get_constant_term() == 2
+    assert rp_diff.get_constant_term() == 0
+
+    rp_scalar = ResPoly({(): 9}, None)
+    assert rp_scalar.get_constant_term() == 9
+
+    rp_types = ResPoly(
+        {
+            (2,): Fraction(3, 5),
+            (1,): complex(4.0, 1e-14),
+            (0,): a,
+            (-1,): complex(1.0, 2.0),
+        },
+        [z],
+    )
+    sym_expr = rp_types.to_sympy()
+    assert sym_expr.coeff(z, 2) == sp.Rational(3, 5)
+    assert sym_expr.coeff(z, 1) == 4
+    assert sym_expr.subs(z, 1).has(a)
+
+    latex_str = rp.to_latex()
+    math_str = rp.to_mathematica()
+    jupyter_str = rp._repr_latex_()
+    assert "z" in latex_str
+    assert "z" in math_str
+    assert jupyter_str.startswith("$") and jupyter_str.endswith("$")
+    assert "z" in str(rp)
+    assert repr(rp) == str(rp)
+
+    rp_zero = ResPoly({}, [z])
+    assert rp_zero.to_sympy() == 0
+    assert rp_zero.to_latex() == "0"
+    assert rp_zero.to_mathematica() == "0"
+    assert str(rp_zero) == "0"
+    assert repr(rp_zero) == "0"
+    assert rp_zero._repr_latex_() == "$0$"
+
+
+def test_bifundamental_trivial_and_abelian_so2_endpoints() -> None:
+    """Verify A0, U(1), and SO(2)/D1 endpoints in bifundamental characters."""
+    x, y = sp.symbols("x y", positive=True)
+
+    for triv_hw in ("fundamental", "adjoint", "trivial", "0", "1", 0, 1, ()):
+        ch = higgs_bifundamental_character(
+            "SU(1)", triv_hw, "U(1)", 1, u_fugacities=None, v_fugacities=[y]
+        )
+        assert sp.expand(ch.expr) == y + 1 / y
+
+    c_none, cb_none, syms_none = h_utils._eval_bifund_leg(
+        "SO(1)", None, None, False
+    )
+    assert c_none.expr == 1 and cb_none.expr == 1 and syms_none == []
+
+    c_a0, _, syms_a0 = h_utils._eval_bifund_leg(
+        "A", "trivial", None, False
+    )
+    assert c_a0.expr == 1 and syms_a0 == []
+
+    for bad_a0_hw in ("spinor", 2, [1], {"dynkin": []}):
+        with pytest.raises(ValueError):
+            higgs_bifundamental_character("U(1)", 1, "SU(1)", bad_a0_hw)
+
+    for bad_alg in ("", "   ", "U(1) + U(1)"):
+        with pytest.raises(ValueError, match="Unrecognized algebra"):
+            higgs_bifundamental_character(bad_alg, "fundamental", "U(1)", 1)
+
+    assert (
+        sp.expand(
+            higgs_bifundamental_character(
+                "U(1)", "fundamental", "U(1)", 1, "x", "y"
+            ).expr
+        )
+        == x / y + y / x
+    )
+    assert (
+        sp.expand(
+            higgs_bifundamental_character(
+                "U(1)", "antifundamental", "U(1)", {"q": 2}, "x", "y"
+            ).expr
+        )
+        == y**2 * x + 1 / (y**2 * x)
+    )
+    assert (
+        sp.expand(
+            higgs_bifundamental_character(
+                "U(1)", "adjoint", "U(1)", {"charge": -3}, [x], [y]
+            ).expr
+        )
+        == y**3 + 1 / y**3
+    )
+    assert (
+        sp.expand(
+            higgs_bifundamental_character(
+                "U(1)", [2], "U(1)", np.int64(1), [x], [y]
+            ).expr
+        )
+        == x**2 / y + y / x**2
+    )
+
+    for bad_u1_hw in ({"dynkin": [1]}, [1, 2], None):
+        with pytest.raises(ValueError):
+            h_utils._eval_bifund_leg("U(1)", bad_u1_hw, [x], False)
+
+    ch_so2_fund = higgs_bifundamental_character(
+        "SO(2)", {"dynkin": [2]}, "U(1)", 1, [x], [y]
+    )
+    assert sp.expand(ch_so2_fund.expr) == sp.expand(
+        (x**2 + 1 / x**2) * (y + 1 / y)
+    )
+    ch_so2_adj = higgs_bifundamental_character(
+        "SO(2)", "adjoint", "U(1)", 1, [x], [y]
+    )
+    assert sp.expand(ch_so2_adj.expr) == y + 1 / y
+    ch_d1_letter = higgs_bifundamental_character(
+        "D", 2, "U(1)", 1, [x], [y]
+    )
+    assert sp.expand(ch_d1_letter.expr) == sp.expand(ch_so2_fund.expr)
+
+    with pytest.raises(ValueError, match="length 1"):
+        higgs_bifundamental_character(
+            "SO(2)", {"dynkin": [1, 2]}, "U(1)", 1, [x], [y]
+        )
+
+
+def test_bifundamental_unitary_un_representations_and_guards() -> None:
+    """Verify U(N) string/mapping representations and Z_N congruence guards."""
+    x1, x2, y = sp.symbols("x1 x2 y", positive=True)
+
+    assert (
+        higgs_bifundamental_character("U(3)", "adjoint", "U(1)", 1, 1, 1) == 18
+    )
+    assert (
+        higgs_bifundamental_character("U(3)", "trivial", "U(1)", 1, 1, 1) == 2
+    )
+    assert (
+        higgs_bifundamental_character(
+            "U(3)", "antifundamental", "U(1)", 1, 1, 1
+        )
+        == 6
+    )
+
+    ch_map = higgs_bifundamental_character(
+        "U(3)",
+        {"dynkin": [1, 0], "q": 1},
+        "U(2)",
+        {"hw": [1], "charge": -1},
+        u_fugacities=1,
+        v_fugacities="v",
+        slansky=True,
+    )
+    assert ch_map.unrefine() == 12
+    assert {s.name for s in ch_map.fugacities} == {"v_1", "v_2"}
+
+    ch_semi_only = higgs_bifundamental_character(
+        "U(2)", "fundamental", "U(1)", 1, u_fugacities=[x1], v_fugacities=[y]
+    )
+    assert sp.expand(ch_semi_only.expr) == sp.expand(
+        (x1 + 1 / x1) * (y + 1 / y)
+    )
+
+    for bad_un_hw in (
+        "spinor",
+        {"dynkin": [1, 0]},
+        {"dynkin": [1], "q": 1},
+        (-1, 0, -1),
+        1,
+    ):
+        with pytest.raises(ValueError):
+            higgs_bifundamental_character(
+                "U(1)", 1, "U(3)", bad_un_hw, 1, [x1, x2, y]
+            )
+
+
+def test_bifundamental_semisimple_shorthands_and_exceptional_characters() -> (
+    None
+):
+    """Verify 2/4-arg shorthands, 1-letter families, and semisimple guards."""
+    ch_2arg = higgs_bifundamental_character("SU(2)", "SU(3)")
+    assert ch_2arg.unrefine() == 12
+    assert {s.name for s in ch_2arg.fugacities} == {"u_1", "v_1", "v_2"}
+
+    ch_4arg = higgs_bifundamental_character("G2", "F4", 1, 1)
+    assert ch_4arg == 2 * 7 * 26
+
+    assert (
+        higgs_bifundamental_character(
+            "A", "fundamental", "U(1)", 1, ["x1", "x2"], 1
+        ).unrefine()
+        == 6
+    )
+    assert (
+        higgs_bifundamental_character(
+            "B", "fundamental", "U(1)", 1, ["x"], 1
+        ).unrefine()
+        == 6
+    )
+    assert (
+        higgs_bifundamental_character(
+            "B", {"hw": [2]}, "U(1)", 1, 1, 1
+        )
+        == 6
+    )
+    assert (
+        higgs_bifundamental_character(
+            "C", {"dynkin": [1, 0]}, "U(1)", 1, 1, 1
+        )
+        == 8
+    )
+    assert higgs_bifundamental_character("G", [1, 0], "U(1)", 1, 1, 1) == 14
+
+    assert (
+        higgs_bifundamental_character(
+            "SU(3)", {"dynkin": [2, 0]}, "U(1)", 1, 1, 1
+        )
+        == 12
+    )
+    assert higgs_bifundamental_character("SU(2)", 2, "U(1)", 1, 1, 1) == 6
+    assert (
+        higgs_bifundamental_character(
+            "E6", "fundamental", "G2", "adjoint", 1, 1, slansky=True
+        )
+        == 2 * 27 * 14
+    )
+
+    for bad_semi_hw in ({"q": 1}, 1, [1, 0, 0], [1, -1]):
+        with pytest.raises(ValueError):
+            higgs_bifundamental_character("SU(3)", bad_semi_hw, "U(1)", 1, 1, 1)
+
+
+def test_laurent_expr_to_dict_rejects_non_laurent_expressions() -> None:
+    """Verify ResPoly rejects fractional, symbolic, or rational functions."""
+    z = sp.Symbol("z", positive=True)
+    z_plain = sp.Symbol("z")
+    x, y = sp.symbols("x y", positive=True)
+
+    for bad_laurent in (
+        z ** sp.Rational(1, 2),
+        sp.sqrt(z),
+        z**0.5,
+        z**2.0,
+        z ** sp.Symbol("k"),
+        z ** sp.Symbol("k", integer=True),
+        1 / (1 - z),
+        1 / (1 - z_plain),
+        sp.sin(z),
+        sp.exp(z),
+        2**z,
+    ):
+        with pytest.raises(ValueError):
+            ResPoly(bad_laurent, [z])
+
+    with pytest.raises(ValueError):
+        ResPoly(1 / (1 - (x + y)), [x + y])
+
+    assert ResPoly(z * z_plain, [z]).data_dict == {(2,): 1}
+
+
+def test_respoly_exact_large_integers_rationals_gaussian_and_cyclotomic() -> (
+    None
+):
+    """Verify exact rational/integer accumulation, Gaussians, and Z7 sums."""
+    z = sp.Symbol("z", positive=True)
+
+    big_int = 10**25 + 1
+    rp_big = ResPoly(big_int * z - (10**30 + 7) / z, [z])
+    assert rp_big.data_dict == {(1,): big_int, (-1,): -(10**30 + 7)}
+    assert rp_big.to_sympy() == big_int * z - (10**30 + 7) / z
+
+    tiny_rat = sp.Rational(1, 10**10 + 1)
+    rp_tiny = ResPoly(tiny_rat * z, [z])
+    assert rp_tiny.data_dict == {(1,): tiny_rat}
+    assert rp_tiny.to_sympy() == tiny_rat * z
+
+    rp_rat_sum = ResPoly(
+        sp.Rational(1, 3) * z + sp.Rational(1, 6) * z,
+        [z],
+    )
+    assert rp_rat_sum.data_dict == {(1,): sp.Rational(1, 2)}
+    assert rp_rat_sum.to_sympy() == sp.Rational(1, 2) * z
+
+    assert ResPoly((1 + 2 * sp.I) * z, [z]).to_sympy() == (1 + 2 * sp.I) * z
+    assert (
+        ResPoly((big_int + 2 * sp.I) * z, [z]).to_sympy()
+        == (big_int + 2 * sp.I) * z
+    )
+    assert ResPoly(tiny_rat * sp.I * z, [z]).to_sympy() == tiny_rat * sp.I * z
+    gauss_rat = sp.Rational(1, 3) + sp.Rational(2, 7) * sp.I
+    assert ResPoly(gauss_rat * z, [z]).to_sympy() == gauss_rat * z
+
+    rp_raw_cplx = ResPoly(
+        {(1,): complex(0.0, 2.0), (-1,): complex(0.25, -0.5)}, [z]
+    )
+    assert rp_raw_cplx.to_sympy() == (
+        2 * sp.I * z + (sp.Rational(1, 4) - sp.Rational(1, 2) * sp.I) / z
+    )
+
+    z7_sum = sum(sp.exp(2 * sp.pi * sp.I * k / 7) * z for k in range(7))
+    rp_z7 = ResPoly(z7_sum, [z])
+    assert rp_z7.data_dict == {}
+    assert rp_z7.to_sympy() == 0
+
+    z3_prim = sum(sp.exp(2 * sp.pi * sp.I * k / 3) * z for k in (1, 2))
+    assert ResPoly(z3_prim, [z]).to_sympy() == -z
+    assert ResPoly(sp.sqrt(2) * z, [z]).to_sympy() == sp.sqrt(2) * z
+
+
+def test_get_dynkin_cartan_domain_bounds_and_conflicting_ranks() -> None:
+    """Verify Cartan rank domain validation and conflicting rank checks."""
+    assert get_dynkin("A", 0) == []
+    assert get_dynkin("B", 1) == [2]
+    assert get_dynkin("C", 1) == [1]
+    assert get_dynkin("D", 1) == [1]
+    assert get_dynkin("D", 2) == [1, 1]
+    assert get_dynkin("D", 3) == [1, 0, 0]
+    assert get_dynkin("SO(2)", 1) == [1]
+    assert get_dynkin("SO(3)", 1) == [2]
+    assert get_dynkin("E", 6) == [1, 0, 0, 0, 0, 0]
+    assert get_dynkin("E", 7) == [0, 0, 0, 0, 0, 0, 1]
+    assert get_dynkin("E", 8) == [0, 0, 0, 0, 0, 0, 0, 1]
+    assert get_dynkin("F", 4) == [0, 0, 0, 1]
+    assert get_dynkin("G", 2) == [1, 0]
+
+    for bad_spec in (
+        ("B", 0),
+        ("C", 0),
+        ("D", 0),
+        ("B0",),
+        ("C0",),
+        ("D0",),
+        ("E", 0),
+        ("E", 5),
+        ("E", 9),
+        ("F", 0),
+        ("F", 2),
+        ("F", 5),
+        ("G", 0),
+        ("G", 1),
+        ("G", 3),
+        ("E6", 5),
+        ("F4", 2),
+        ("G2", 3),
+        ("SU(3)", 5),
+        ("SO(3)", 2),
+        ("SO(2)", 2),
+        ("U(3)", 5),
+        ("U(1)", 2),
+        ("SU(1)", 1),
+    ):
+        with pytest.raises(ValueError):
+            get_dynkin(*bad_spec)
+
+
+def test_bifundamental_rejects_composite_and_invalid_cartan_endpoints() -> None:
+    """Verify bifundamental rejects non-U(N) direct sums and invalid Cartans."""
+    for bad_comp in (
+        "SU(2) + SU(3)",
+        "A1 + A1",
+        "A1 + A2 + U1",
+        "SU(2) + U(1) + U(1)",
+        "U(1) + SU(2)",
+        "U(1) + U(1)",
+        "SO(5) + U(1)",
+        "B2 + U1",
+    ):
+        with pytest.raises(
+            ValueError, match="Unrecognized algebra specification"
+        ):
+            higgs_bifundamental_character(
+                bad_comp, "fundamental", "U(1)", 1, 1, 1
+            )
+        with pytest.raises(
+            ValueError, match="Unrecognized algebra specification"
+        ):
+            higgs_bifundamental_character(
+                "U(1)", 1, bad_comp, "fundamental", 1, 1
+            )
+
+    for bad_alg, bad_hw in (
+        ("B", []),
+        ("B0", "fundamental"),
+        ("E", [1, 0, 0, 0, 0]),
+        ("E5", "fundamental"),
+        ("F", [1, 0]),
+        ("F2", "fundamental"),
+        ("G", [1, 0, 0]),
+        ("G3", "fundamental"),
+    ):
+        with pytest.raises(
+            ValueError, match="Unrecognized algebra specification"
+        ):
+            higgs_bifundamental_character(bad_alg, bad_hw, "U(1)", 1, None, 1)
+
+    assert (
+        higgs_bifundamental_character("U(3)", "fundamental", "U(1)", 1, 1, 1)
+        == 6
+    )
+    assert (
+        higgs_bifundamental_character("SO(4)", "fundamental", "U(1)", 1, 1, 1)
+        == 8
+    )
+    assert (
+        higgs_bifundamental_character("A", "trivial", "U(1)", 1, None, 1) == 2
+    )
+    assert mq.get_dynkin("U(1) + U(1)") == []
+    assert mq.get_dynkin("U(1) + U(1)", 0) == []
+    with pytest.raises(ValueError, match="Conflicting rank"):
+        mq.get_dynkin("U(1) + U(1)", 1)
+    for bad_dynkin_comp in ("SO(5) + U(1)", "E6 + U1", "U(1) + SU(3)"):
+        with pytest.raises(ValueError, match="Composite direct-sum"):
+            mq.get_dynkin(bad_dynkin_comp)

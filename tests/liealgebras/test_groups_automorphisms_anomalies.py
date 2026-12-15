@@ -267,13 +267,18 @@ def test_lie_group_factory_suffixes_overrides_and_isomorphisms() -> None:
     assert g_ab.is_isomorphic_to(g_ba)
 
     assert len(mq.global_forms("D4")) == 5
-    assert [
-        g.name for g in mq.global_forms("D4", up_to_isomorphism=True)
-    ] == ["Spin(8)", "SO(8)", "PSO(8)"]
+    assert [g.name for g in mq.global_forms("D4", up_to_isomorphism=True)] == [
+        "Spin(8)",
+        "SO(8)",
+        "PSO(8)",
+    ]
     assert len(mq.global_forms("D6")) == 5
-    assert [
-        g.name for g in mq.global_forms("D6", up_to_isomorphism=True)
-    ] == ["Spin(12)", "SO(12)", "Ss(12)", "PSO(12)"]
+    assert [g.name for g in mq.global_forms("D6", up_to_isomorphism=True)] == [
+        "Spin(12)",
+        "SO(12)",
+        "Ss(12)",
+        "PSO(12)",
+    ]
 
 
 def test_admits_representation_slansky_nested_weights_and_validation() -> None:
@@ -667,9 +672,7 @@ def test_affine_diagram_quiver_alignment_and_guards() -> None:
     with pytest.raises(ValueError, match="unitary"):
         hom_a2.align_quiver(q_so)
 
-    q_hyp = mq.Quiver(
-        [1, 1, 1], [(0, 1, 1), (1, 2, 1)], hyperedges=[(0, 1, 2)]
-    )
+    q_hyp = mq.Quiver([1, 1, 1], [(0, 1, 1), (1, 2, 1)], hyperedges=[(0, 1, 2)])
     with pytest.raises(ValueError, match="hyperedges"):
         hom_a2.align_quiver(q_hyp)
 
@@ -870,9 +873,7 @@ def test_fluent_lifting_obstructions_on_d5_quiver_symmetries() -> None:
     assert obs_z4_so10.is_anomalous is True
     assert obs_z4_so10.obstruction_order == 2
 
-    obs_z4_pso10 = mq.stiefel_whitney_obstruction(
-        sg_z4_inn, pso10, quiver=q_d5
-    )
+    obs_z4_pso10 = mq.stiefel_whitney_obstruction(sg_z4_inn, pso10, quiver=q_d5)
     assert obs_z4_pso10.lands_in_group is True
     assert obs_z4_pso10.is_anomalous is True
     assert obs_z4_pso10.obstruction_order == 2
@@ -957,3 +958,514 @@ def test_root_space_delegates_and_rich_summaries() -> None:
         assert isinstance(txt, str) and len(txt) > 10
         assert tex.startswith("$") and tex.endswith("$")
         assert "<table" in htm and "</table>" in htm
+
+
+def test_smith_normal_form_and_abelian_factor_invariants() -> None:
+    """Verify exact integer Smith Normal Form unimodularity and divisibility."""
+    assert groups_mod._format_abelian_factors(()) == "1"
+    assert groups_mod._format_abelian_factors((1,)) == "1"
+    assert groups_mod._format_abelian_factors((1, 2, 1, 4)) == "Z2 x Z4"
+
+    matrices = (
+        np.array([[2, 0, 0], [0, 2, 0], [0, 0, 3]], dtype=int),
+        np.array([[-2, 4, 0], [6, 2, -3], [0, 0, -5]], dtype=int),
+        mq.RootSpace("E6").cartan_matrix,
+    )
+    expected_diags = (
+        (1, 2, 6),
+        (1, 2, 70),
+        (1, 1, 1, 1, 1, 3),
+    )
+    for mat, exp_diag in zip(matrices, expected_diags, strict=True):
+        m, n = mat.shape
+        u_mat, u_inv, s_mat, v_mat = groups_mod._smith_normal_form_rect(mat)
+        assert np.array_equal(u_mat @ u_inv, np.eye(m, dtype=int))
+        assert np.array_equal(u_inv @ u_mat, np.eye(m, dtype=int))
+        assert np.array_equal(u_mat @ mat @ v_mat, s_mat)
+        assert abs(round(float(np.linalg.det(u_mat)))) == 1
+        assert abs(round(float(np.linalg.det(v_mat)))) == 1
+
+        diag = tuple(int(s_mat[i, i]) for i in range(min(m, n)))
+        assert diag == exp_diag
+        off_diag = s_mat.copy()
+        for i in range(min(m, n)):
+            off_diag[i, i] = 0
+        assert not np.any(off_diag)
+        for i in range(len(diag) - 1):
+            assert diag[i] >= 0 and diag[i + 1] % diag[i] == 0
+
+
+def test_center_arithmetic_minuscule_lifts_and_type_guards() -> None:
+    """Verify semisimple minuscule coweights, addition, and type guards."""
+    assert mq.center_of("A2 + E6").minuscule_nodes == (1, 2, 3, 8)
+
+    c_a3 = mq.center_of("A3")
+    assert c_a3.add((1,), (1,)) == (2,)
+    assert c_a3.add((1,), (2,)) == (3,)
+    assert c_a3.scale(3, (1,)) == (3,)
+
+    for bad_scalar in (True, False, 1.5, "2"):
+        with pytest.raises(TypeError, match="integer"):
+            c_a3.scale(bad_scalar, (1,))  # type: ignore[arg-type]
+
+    c_e8 = mq.center_of("E8")
+    for bad_seq in ("", b""):
+        with pytest.raises(TypeError, match="sequence of integers"):
+            c_e8.element_order(bad_seq)  # type: ignore[arg-type]
+
+    c_a2 = mq.center_of("A2")
+    for bad_elem in ("1", b"1", {1}, 1):
+        with pytest.raises(TypeError, match="sequence of integers"):
+            c_a2.element_order(bad_elem)  # type: ignore[arg-type]
+    for bad_coord in ((True,), (False,), (1.5,), ("1",)):
+        with pytest.raises(TypeError, match="integers"):
+            c_a2.element_order(bad_coord)  # type: ignore[arg-type]
+
+    for bad_cw in ("10", b"10", {1, 2}, 12):
+        with pytest.raises(TypeError, match="sequence of integers"):
+            c_a2.project_coweight(bad_cw)  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="integers"):
+        c_a2.project_coweight((1.5, 0))  # type: ignore[arg-type]
+
+    # Exact minuscule representatives on E6 (including last node idx_1b == r_c)
+    c_e6 = mq.center_of("E6", slansky=False)
+    e6_reps = {
+        c_e6.coweight_representative((1,)),
+        c_e6.coweight_representative((2,)),
+    }
+    assert e6_reps == {(1, 0, 0, 0, 0, 0), (0, 0, 0, 0, 0, 1)}
+
+    # Exact boundary 4^6 == 4096 of minuscule Cartesian search
+    ctr_6a3 = mq.center_of(" + ".join(["A3"] * 6))
+    z_6a3 = (2, 0, 0, 0, 0, 0)
+    cw_6a3 = ctr_6a3.coweight_representative(z_6a3)
+    assert sum(cw_6a3) == 1 and set(cw_6a3) == {0, 1}
+    assert ctr_6a3.project_coweight(cw_6a3) == z_6a3
+
+    # Slansky inheritance and semisimple conversion in character_phase
+    c_e6_sl = mq.center_of("E6", slansky=True)
+    assert c_e6_sl.character_phase((0, 0, 0, 0, 0, 1), (1,)) == Fraction(0, 1)
+    assert c_e6_sl.character_phase(
+        (0, 0, 0, 0, 0, 1), (1,), slansky=False
+    ) != Fraction(0, 1)
+
+    c_ss_sl = mq.center_of("A2 + E6", slansky=True)
+    w_a2_e6_adj_bo = (0, 0, 0, 1, 0, 0, 0, 0)
+    w_a2_e6_27_bo = (0, 0, 0, 0, 0, 0, 0, 1)
+    assert c_ss_sl.character_phase(
+        w_a2_e6_adj_bo, (1, 1), slansky=False
+    ) == Fraction(0, 1)
+    assert c_ss_sl.character_phase(
+        w_a2_e6_27_bo, (1, 1), slansky=False
+    ) != Fraction(0, 1)
+
+    with pytest.raises(ValueError, match="Weight length"):
+        c_a2.character_phase((), (1,))
+
+    c_so4 = mq.center_of("SO(4)")
+    for bad_seg in ("1", b"1", 1, {1}):
+        with pytest.raises(ValueError, match="sequence of Dynkin integers"):
+            c_so4.character_phase(((1,), bad_seg), (1, 1))  # type: ignore[arg-type]
+    for bad_val in (True, 1.5):
+        with pytest.raises(TypeError, match="integers"):
+            c_so4.character_phase(((1,), (bad_val,)), (1, 1))  # type: ignore[arg-type]
+        with pytest.raises(TypeError, match="integers"):
+            c_a2.character_phase((bad_val, 0), (1,))  # type: ignore[arg-type]
+
+
+def test_global_group_parsing_boundaries_and_admissibility() -> None:
+    """Verify global group string boundaries, products, and `RepSum` checks."""
+    assert [g.name for g in mq.global_forms("C3")] == ["USp(6)", "PUSp(6)"]
+
+    g_prod_x = mq.lie_group("PSU(3) x SO(3)")
+    g_prod_star = mq.lie_group("PSU(3) * SO(3)")
+    g_prod_times = mq.lie_group("PSU(3) \u00d7 SO(3)")
+    assert g_prod_x == g_prod_star == g_prod_times
+    assert g_prod_x == mq.adjoint_group("A2 + A1") and g_prod_x.is_adjoint
+
+    assert mq.lie_group("SU(2)/Z2") == mq.lie_group("PSU(2)")
+    assert mq.lie_group("SU(3)/Z1") == mq.lie_group("SU(3)")
+    assert mq.lie_group("Spin(3)").is_simply_connected
+    assert mq.lie_group("Spin(3)").algebra == "A1"
+    assert mq.lie_group("Spin(4)").algebra == "A1 + A1"
+    assert mq.lie_group("PSO(3)") == mq.lie_group("SO(3)")
+    assert mq.lie_group("PSO(4)").algebra == "A1 + A1"
+    assert [g.name for g in mq.global_forms("E8")] == ["E8"]
+
+    invalid_specs = (
+        "SU(3)/Z2",
+        "SU(1)/Z1",
+        "SU(1)",
+        "PSU(1)",
+        "Spin(2)",
+        "PSO(2)",
+        "SO(2)",
+        "Ss(4)",
+        "Ss(10)",
+        "Sc(4)",
+        "Sc(10)",
+        "(Spin(8))/Z2",
+    )
+    for bad_spec in invalid_specs:
+        with pytest.raises(ValueError):
+            mq.lie_group(bad_spec)
+
+    psu3 = mq.lie_group("PSU(3)")
+    assert psu3.admits_representation(8) is True
+    assert psu3.admits_representation(3) is False
+    with pytest.raises(TypeError):
+        psu3.admits_representation(True)
+    with pytest.raises(TypeError, match="integers"):
+        psu3.admits_representation((1.5, 0))
+
+    assert mq.lie_group("SO(5)").admits_representation(
+        mq.RepSum("A2", {(1, 0): 0})
+    )
+    assert psu3.admits_representation(mq.RepSum(None, {(1, 0): 1})) is False
+    assert psu3.admits_representation(mq.RepSum(None, {(1, 1): 1})) is True
+
+    rs_e6_sl = mq.RootSpace("E6", slansky=True)
+    g_e6_bo = mq.lie_group("E6/Z3", slansky=False)
+    assert g_e6_bo.admits_representation(
+        mq.RepSum(rs_e6_sl, {(0, 0, 0, 0, 0, 1): 1})
+    )
+    assert not g_e6_bo.admits_representation(
+        mq.RepSum(rs_e6_sl, {(0, 0, 0, 0, 1, 0): 1})
+    )
+
+    g_e6_sl = mq.lie_group("E6/Z3", slansky=True)
+    assert g_e6_sl.lifting_obstruction((2, 0, 0, 0, 0, 1, 0)).order == 3
+    auts_sl = g_e6_sl.torsion_homomorphisms(2)
+    assert auts_sl and all(a.slansky is True for a in auts_sl)
+    auts_bo = g_e6_sl.torsion_homomorphisms(2, slansky=False)
+    assert auts_bo and all(a.slansky is False for a in auts_bo)
+
+
+def test_latex_representations_across_trivial_and_nontrivial_cohomology() -> (
+    None
+):
+    """Verify `_repr_latex_` for centers, global groups, and anomalies."""
+    assert r"\cong 1 " in mq.center_of("E8")._repr_latex_()
+    assert r"\mathbb{Z}_{3}" in mq.center_of("E6")._repr_latex_()
+    assert (
+        r"\mathbb{Z}_{2} \times \mathbb{Z}_{2}"
+        in mq.center_of("D4")._repr_latex_()
+    )
+
+    tex_su3 = mq.lie_group("SU(3)")._repr_latex_()
+    assert r"\pi_1 \cong 1," in tex_su3
+    assert r"Z(G) \cong \mathbb{Z}_{3}" in tex_su3
+
+    tex_psu3 = mq.lie_group("PSU(3)")._repr_latex_()
+    assert r"\pi_1 \cong \mathbb{Z}_{3}," in tex_psu3
+    assert r"Z(G) \cong 1)" in tex_psu3
+
+    tex_triv_coh = mq.lifting_obstruction((1, 1, 0), "PSU(3)")._repr_latex_()
+    assert r"\cong 1," in tex_triv_coh
+    assert r"\text{class} = ()" in tex_triv_coh
+
+    tex_anom = mq.lifting_obstruction(
+        (1, 1, 0, 0, 0, 0), "SO(10)"
+    )._repr_latex_()
+    assert r"\cong \mathbb{Z}_{2}," in tex_anom
+    assert r"\text{class} = (1,)" in tex_anom
+
+    tex_not_in_g = mq.lifting_obstruction((1, 1, 0), "SU(3)")._repr_latex_()
+    assert r"\text{class} = \text{not in } G" in tex_not_in_g
+
+    v4_d4 = mq.affine_diagram_automorphisms("D4", inner_only=True)
+    tex_v4 = mq.lifting_obstruction(v4_d4, "PSO(8)", warn=False)._repr_latex_()
+    assert r"\cong \mathbb{Z}_{2} \times \mathbb{Z}_{2}," in tex_v4
+    assert r"\text{class} = \neq 0" in tex_v4
+
+
+def test_lifting_obstruction_order_one_slansky_semisimple_and_guards() -> None:
+    """Verify `order=1` lifts, Slansky resolution, and semisimple diagrams."""
+    obs_id_kac = mq.lifting_obstruction((1, 0, 0), "PSU(3)", order=1)
+    assert obs_id_kac.order == 1 and obs_id_kac.is_anomaly_free is True
+
+    obs_id_ss = mq.lifting_obstruction(
+        [(1, 0, 0), (1, 0)], "(SU(3) x SU(2))/Z6", order=1
+    )
+    assert obs_id_ss.order == 1 and obs_id_ss.is_anomaly_free is True
+
+    obs_id_diag_none = mq.lifting_obstruction([], "PSU(3)")
+    assert obs_id_diag_none.order == 1 and obs_id_diag_none.is_anomaly_free
+    obs_id_diag = mq.lifting_obstruction([], "PSU(3)", order=1)
+    assert obs_id_diag.order == 1 and obs_id_diag.inner_subgroup_order == 1
+    assert obs_id_diag.is_anomaly_free is True
+    obs_id_diag3 = mq.lifting_obstruction([], "PSU(3)", order=3)
+    assert obs_id_diag3.order == 3
+    assert obs_id_diag3.cohomology_group_name == "Z3"
+
+    with pytest.raises(ValueError, match=">= 1"):
+        mq.lifting_obstruction((1, 0, 0), "PSU(3)", order=0)
+    with pytest.raises(ValueError, match="identically zero"):
+        mq.lifting_obstruction((0, 0, 0), "PSU(3)")
+    with pytest.raises(ValueError, match="all zero"):
+        mq.lifting_obstruction([(0, 0, 0), (1, 0)], "(SU(3) x SU(2))/Z6")
+
+    # Direct boundary order=0 checks on internal helpers
+    with pytest.raises(ValueError, match=">= 1"):
+        mq.liealgebras.anomalies._evaluate_coweight_obstruction(
+            mq.lie_group("PSU(3)"), (0, 0), 0
+        )
+    with pytest.raises(ValueError, match="positive multiple"):
+        mq.liealgebras.anomalies._obstruction_for_kac_sequence(
+            [mq.kac_automorphism("A2", (1, 0, 0))], mq.lie_group("PSU(3)"), 0
+        )
+    with pytest.raises(ValueError, match=">= 1"):
+        mq.liealgebras.anomalies._obstruction_for_diagram_subgroup(
+            [], mq.lie_group("PSU(3)"), order=0
+        )
+
+    # Non-coprime Kac tuple with gcd(*seq) == 2 > 1
+    obs_non_coprime = mq.lifting_obstruction((2, 2, 0), "PSU(3)")
+    assert obs_non_coprime.order == 4 and obs_non_coprime.is_anomaly_free
+
+    # Slansky convention inheritance and explicit overrides
+    g_e6_sl = mq.lie_group("E6/Z3", slansky=True)
+    g_e6_bo = mq.lie_group("E6/Z3", slansky=False)
+    obs_g_inh = mq.lifting_obstruction((2, 0, 0, 0, 0, 1, 0), g_e6_sl)
+    assert obs_g_inh.global_group.slansky is True and obs_g_inh.order == 3
+    obs_g_ovr = mq.lifting_obstruction(
+        (2, 0, 0, 0, 0, 1, 0), g_e6_bo, slansky=True
+    )
+    assert obs_g_ovr.global_group.slansky is True and obs_g_ovr.order == 3
+
+    rs_e6_sl = mq.RootSpace("E6", slansky=True)
+    rs_e6_bo = mq.RootSpace("E6", slansky=False)
+    obs_rs_inh = mq.lifting_obstruction((2, 0, 0, 0, 0, 1, 0), rs_e6_sl)
+    assert obs_rs_inh.global_group.slansky is True and obs_rs_inh.order == 3
+    obs_rs_ovr = mq.lifting_obstruction(
+        (2, 0, 0, 0, 0, 1, 0), rs_e6_bo, slansky=True
+    )
+    assert obs_rs_ovr.global_group.slansky is True and obs_rs_ovr.order == 3
+
+    ka_e6_sl = mq.kac_automorphism("E6", (2, 0, 0, 0, 0, 1, 0), slansky=True)
+    assert mq.lifting_obstruction(ka_e6_sl).global_group.slansky is True
+    assert (
+        mq.lifting_obstruction(
+            ka_e6_sl, "E6/Z3", slansky=False
+        ).global_group.slansky
+        is False
+    )
+
+    # Pure inner diagram subgroup emits zero warnings when warn=True
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", mq.MqtoolsWarning)
+        obs_pure_inn = mq.lifting_obstruction([(0, 1, 2)], "PSU(3)", warn=True)
+    assert obs_pure_inn.outer_quotient_order == 1
+
+    # Scaled cyclic diagram subgroup scales every element in cyclic_obstructions
+    obs_diag8 = mq.lifting_obstruction([(0, 1, 2, 3)], "PSU(4)", order=8)
+    assert sorted(c.order for c in obs_diag8.cyclic_obstructions) == [4, 8, 8]
+
+    # Semisimple diagram subgroups (component base > 0) and Kac-tuple guards
+    sg_a2_a1_inn = mq.affine_diagram_automorphisms("A2 + A1", inner_only=True)
+    obs_ss_diag = mq.lifting_obstruction(sg_a2_a1_inn, "(SU(3) x SU(2))/Z6")
+    assert obs_ss_diag.order == 6 and obs_ss_diag.inner_subgroup_order == 6
+
+    obs_d4_a1 = mq.lifting_obstruction([(0, 1), (3, 4)], "PSO(8) x SO(3)")
+    assert obs_d4_a1.order == 2 and obs_d4_a1.lands_in_group is True
+
+    with pytest.raises(TypeError):
+        mq.lifting_obstruction([(True, 1, 0), (1, 1)], "(SU(3) x SU(2))/Z6")
+
+
+def test_semisimple_diagram_vs_kac_disambiguation_and_cousins() -> None:
+    """Verify semisimple cycle vs Kac disambiguation, dicts, and tags."""
+    g_z6 = mq.lie_group("(SU(3) x SU(2))/Z6")
+    hom_z6 = mq.canonical_automorphism_lift("A2 + A1")
+
+    # Full-support cycle list [(0, 1, 2), (3, 4)] -> Z6 inner diagram lift
+    cyc_elem = [(0, 1, 2), (3, 4)]
+    obs_hom = hom_z6.lifting_obstruction(cyc_elem, g_z6)
+    obs_top = mq.lifting_obstruction(cyc_elem, g_z6)
+    obs_grp = g_z6.lifting_obstruction(cyc_elem)
+    obs_sw = mq.stiefel_whitney_obstruction(cyc_elem, "(SU(3) x SU(2))/Z6")
+    for obs in (obs_hom, obs_top, obs_grp, obs_sw):
+        assert obs.order == 6
+        assert obs.inner_subgroup_order == 6
+        assert obs.outer_quotient_order == 1
+        assert obs.lands_in_group is True
+        assert obs == obs_hom
+
+    # Explicit tuple-of-tuples ((0, 1, 2), (3, 4)) -> per-factor Kac (lcm=21)
+    kac_tup = ((0, 1, 2), (3, 4))
+    obs_kac_top = mq.lifting_obstruction(kac_tup, g_z6)
+    obs_kac_grp = g_z6.lifting_obstruction(kac_tup)
+    assert obs_kac_top.order == 21 and obs_kac_grp.order == 21
+    assert obs_kac_top == obs_kac_grp
+
+    # Non-diagram permutation of 0..4 in a list falls back to Kac labels
+    obs_non_aut = mq.lifting_obstruction([(0, 3, 4), (1, 2)], g_z6)
+    assert obs_non_aut.order == 21
+
+    # SO(4): simultaneous inner flip vs outer factor swap vs Kac tuple
+    so4 = mq.lie_group("SO(4)")
+    hom_so4 = mq.canonical_automorphism_lift("SO(4)")
+
+    obs_so4_inn = mq.lifting_obstruction([(0, 1), (2, 3)], so4)
+    assert obs_so4_inn == hom_so4.lifting_obstruction([(0, 1), (2, 3)], so4)
+    assert obs_so4_inn == so4.lifting_obstruction([(0, 1), (2, 3)])
+    assert obs_so4_inn.order == 2
+    assert obs_so4_inn.inner_subgroup_order == 2
+    assert obs_so4_inn.outer_quotient_order == 1
+    assert obs_so4_inn.lands_in_group is True
+    assert obs_so4_inn.obstruction_class == (1,)
+    assert obs_so4_inn.is_anomaly_free is False
+
+    with pytest.warns(mq.MqtoolsWarning, match="outer quotient index"):
+        obs_so4_out = mq.lifting_obstruction([(0, 2), (1, 3)], so4)
+    assert obs_so4_out == hom_so4.lifting_obstruction(
+        [(0, 2), (1, 3)], so4, warn=False
+    )
+    assert obs_so4_out == so4.lifting_obstruction([(0, 2), (1, 3)], warn=False)
+    assert obs_so4_out.order == 1
+    assert obs_so4_out.inner_subgroup_order == 1
+    assert obs_so4_out.outer_quotient_order == 2
+    assert obs_so4_out.is_anomaly_free is True
+
+    obs_so4_kac = mq.lifting_obstruction(((0, 1), (2, 3)), so4)
+    assert obs_so4_kac == so4.lifting_obstruction(((0, 1), (2, 3)))
+    assert obs_so4_kac.order == 5
+
+    # Node bijection dict[int, int] and np.int64 cycle entries
+    psu3 = mq.lie_group("PSU(3)")
+    hom_a2 = mq.canonical_automorphism_lift("A2")
+    perm_d = {0: 1, 1: 2, 2: 0}
+    obs_dict_top = mq.lifting_obstruction(perm_d, psu3)
+    obs_dict_grp = psu3.lifting_obstruction(perm_d)
+    obs_dict_hom = hom_a2.lifting_obstruction(perm_d, psu3)
+    obs_cyc_ref = mq.lifting_obstruction([(0, 1, 2)], psu3)
+    assert obs_dict_top == obs_cyc_ref
+    assert obs_dict_grp == obs_cyc_ref
+    assert obs_dict_hom == obs_cyc_ref
+
+    np_cyc = [(np.int64(0), np.int64(1), np.int64(2))]
+    assert hom_a2.lifting_obstruction(np_cyc, psu3) == obs_cyc_ref
+    q_a2 = mq.affine_dynkin_quiver("A2")
+    q_nodes = sorted(q_a2.graph.nodes())
+    q_np_cyc = [(np.int64(q_nodes[0]), np.int64(q_nodes[1]))]
+    sg_q_np = hom_a2.from_quiver_symmetry(q_a2, q_np_cyc)
+    assert sg_q_np.order == 2
+    q_dict = {
+        q_nodes[0]: q_nodes[1],
+        q_nodes[1]: q_nodes[2],
+        q_nodes[2]: q_nodes[0],
+    }
+    assert mq.lifting_obstruction(q_dict, psu3, quiver=q_a2) == obs_cyc_ref
+
+    # Tagged SymmetryGroup and homomorphism algebra mismatch ValueErrors
+    sg_a1 = mq.affine_diagram_automorphisms("A1", inner_only=True)
+    sg_a2 = mq.affine_diagram_automorphisms("A2", inner_only=True)
+    hom_d4 = mq.canonical_automorphism_lift("D4")
+    q_d5 = mq.affine_dynkin_quiver("D5")
+
+    with pytest.raises(ValueError, match="does not match"):
+        mq.lifting_obstruction(sg_a1, "PSU(3)")
+    with pytest.raises(ValueError, match="does not match"):
+        mq.lie_group("PSO(8)").lifting_obstruction(sg_a2)
+    with pytest.raises(ValueError, match="does not match"):
+        hom_d4.lifting_obstruction(sg_a2)
+    with pytest.raises(ValueError, match="does not match"):
+        hom_a2.lifting_obstruction([(0, 1, 2)], "PSO(8)")
+    with pytest.raises(ValueError, match="does not match"):
+        mq.lifting_obstruction(sg_a2, "PSO(10)", quiver=q_d5)
+    with pytest.raises(ValueError, match="does not match"):
+        hom_d4.lifting_obstruction(sg_a2, quiver=q_d5)
+
+
+def test_global_group_parenthesized_products_quotients_and_zero_guards() -> (
+    None
+):
+    """Verify depth-0 group products, general quotients, and Z0/A0 guards."""
+    # General <base>/Zk and <base>/(Zk_1 x ... x Zk_m) central quotients
+    assert mq.lie_group("Spin(8)/(Z2 x Z2)") == mq.lie_group("PSO(8)")
+    assert mq.lie_group("Spin(8)/(Z2 x Z2)").name == "PSO(8)"
+    assert mq.lie_group("Spin(8)/((Z2) x (Z2))") == mq.lie_group("PSO(8)")
+    assert mq.lie_group("D4/(Z2 x Z2)") == mq.lie_group("PSO(8)")
+    assert mq.lie_group("Spin(8)/Z1") == mq.lie_group("Spin(8)")
+    assert mq.lie_group("Spin(8)/(Z1 x Z1)") == mq.lie_group("Spin(8)")
+    assert mq.lie_group("Spin(10)/Z2") == mq.lie_group("SO(10)")
+    assert mq.lie_group("Spin(10)/Z2").name == "SO(10)"
+    assert mq.lie_group("Spin(10)/Z4") == mq.lie_group("PSO(10)")
+    assert mq.lie_group("USp(4)/Z2") == mq.lie_group("PUSp(4)")
+    assert mq.lie_group("USp(4)/Z2").name == "PUSp(4)"
+    assert mq.lie_group("(SU(3) x SU(2))/(Z2 x Z3)") == mq.lie_group(
+        "(SU(3) x SU(2))/Z6"
+    )
+    assert mq.lie_group("(SU(2) x SU(2))/(Z2 x Z2)") == mq.lie_group(
+        "PSU(2) x PSU(2)"
+    )
+    assert mq.lie_group("((SU(2) x SU(2))/Z2)") == mq.lie_group("SO(4)")
+    assert mq.lie_group("(SU(3) x SU(2))") == mq.lie_group("SU(3) x SU(2)")
+    assert not groups_mod._has_balanced_outer_parens("(SU(2)))(")
+    assert not groups_mod._has_balanced_outer_parens("(()))")
+
+    # Depth-0 direct products combining parenthesized diagonal quotients
+    g_mix = mq.lie_group("(SU(3) x SU(2))/Z6 x SU(2)")
+    assert g_mix.algebra == "A2 + A1 + A1"
+    assert g_mix.fundamental_group == (6,)
+    assert g_mix.center_invariant_factors == (2,)
+    assert g_mix.admits_representation((0, 0, 0, 1)) is True
+    assert g_mix.admits_representation((0, 0, 1, 0)) is False
+    assert mq.lie_group("((SU(3) x SU(2))/Z6 x SU(2))") == g_mix
+
+    g_dbl = mq.lie_group("(SU(3) x SU(2))/Z6 x (SU(3) x SU(2))/Z6")
+    assert g_dbl.algebra == "A2 + A1 + A2 + A1"
+    assert g_dbl.is_adjoint is True
+    assert g_dbl.fundamental_group_order == 36
+    assert g_dbl.center_order == 1
+
+    # Zero-rank algebras rejected across all group/automorphism entry points
+    for zero_alg in ("A0", "B0", "C0", "D0", "SU(1)", "SO(1)", "Spin(1)"):
+        with pytest.raises(ValueError):
+            mq.lie_group(zero_alg)
+        with pytest.raises(ValueError):
+            mq.center_of(zero_alg)
+        with pytest.raises(ValueError):
+            mq.global_forms(zero_alg)
+        with pytest.raises(ValueError):
+            mq.simply_connected_group(zero_alg)
+        with pytest.raises(ValueError):
+            mq.adjoint_group(zero_alg)
+        with pytest.raises(ValueError):
+            mq.canonical_automorphism_lift(zero_alg)
+
+    # Z0, non-simply-connected bases, ambiguous, and malformed specs
+    bad_group_specs = (
+        "SU(2)/Z0",
+        "SU(3)/Z0",
+        "Spin(8)/(Z2 x Z0)",
+        "Spin(8)/(Z0 x Z2)",
+        "E6/Z0",
+        "(SU(2) x SU(2))/Z0",
+        "Spin(8)/Z2",
+        "(Spin(8))/Z2",
+        "D2/Z2",
+        "Spin(4)/Z2",
+        "Spin(8)/Z4",
+        "Spin(10)/(Z2 x Z2)",
+        "SO(8)/Z2",
+        "SO(10)/Z2",
+        "PSU(3)/Z1",
+        "(SO(3) x SU(2))/Z2",
+        "(SU(3)",
+        "SU(3))",
+        "((SU(2) x SU(2))/Z2",
+        "Spin(8)/(Z2 x Z2",
+        "()",
+        "Spin(8)/()",
+        "Spin(8)/foo",
+        "Spin(8)/(Z2 x foo)",
+        "Spin(8)/Z2/Z2",
+        "/Z2",
+        "Spin(8)/",
+        "SU(3) *",
+        "* SU(3)",
+    )
+    for bad in bad_group_specs:
+        with pytest.raises(ValueError):
+            mq.lie_group(bad)

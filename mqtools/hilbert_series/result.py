@@ -331,7 +331,7 @@ def _extract_ascending_terms(
         return None
 
     # Substitute grading_var = u^2 to handle half-integer powers cleanly
-    u = sp.Symbol("_u_grading_temp", positive=True)
+    u = sp.Dummy("u_grading", positive=True)
     try:
         expr_pos, reps = sp.posify(expr_s)
         expr_clean = sp.powsimp(expr_pos).subs(reps)
@@ -347,6 +347,10 @@ def _extract_ascending_terms(
 
     deg_to_coeff = {}
     for p_term, coeff in collected.items():
+        if coeff.has(u) or coeff.has(grading_var):
+            if is_sr and grading_var == expr.grading_var:
+                expr._asc_terms_cache = None
+            return None
         if p_term == 1:
             deg_2x = 0
         elif p_term == u:
@@ -364,6 +368,10 @@ def _extract_ascending_terms(
 
         deg = deg_2x // 2 if deg_2x % 2 == 0 else sp.Rational(deg_2x, 2)
         c_exp = sp.expand(coeff)
+        if c_exp.has(u) or c_exp.has(grading_var):
+            if is_sr and grading_var == expr.grading_var:
+                expr._asc_terms_cache = None
+            return None
         if c_exp != 0:
             deg_to_coeff[deg] = c_exp
 
@@ -397,7 +405,7 @@ def _taylor_expand_rational(
         sp.Expr: Expanded polynomial or Puiseux series in `grading_var`.
     """
     eff_order = 10.0 if order is None else float(order)
-    u = sp.Symbol("_u_taylor_temp", positive=True)
+    u = sp.Dummy("u_taylor", positive=True)
     try:
         expr_pos, reps = sp.posify(expr)
         expr_clean = sp.powsimp(expr_pos).subs(reps)
@@ -408,8 +416,17 @@ def _taylor_expand_rational(
     u_max = max(0, int(round(2 * eff_order)))
     try:
         ser_u = sp.series(f_u, u, 0, u_max + 1).removeO()
-        return sp.expand(ser_u.subs(u, grading_var ** sp.Rational(1, 2)))
-    except (ValueError, TypeError, sp.PoleError, sp.SympifyError):
+        expanded = sp.expand(ser_u.subs(u, grading_var ** sp.Rational(1, 2)))
+        if expanded.has(u):
+            return sp.expand(expr)
+        return expanded
+    except (
+        ValueError,
+        TypeError,
+        sp.PoleError,
+        sp.SympifyError,
+        NotImplementedError,
+    ):
         return sp.expand(expr)
 
 

@@ -5,16 +5,15 @@ gauge balance via node rebalancing rules on spectator nodes.
 """
 
 import copy
+import warnings
 from collections.abc import Generator
 from fractions import Fraction
 from typing import Any
 
-import networkx as nx
-
 from ..liealgebras.properties import canonicalize_algebra
 from ..physics import _compute_gauge_lacing_ratios
 from ..quiver import Quiver, QuiverNode
-from ..utils import _emit_user_warning, sort_algebra_labels
+from ..utils import MqtoolsWarning, _emit_user_warning, sort_algebra_labels
 from .base import (
     BaseDeformer,
     SubtractionMatch,
@@ -261,32 +260,41 @@ class QuiverSubtraction(BaseDeformer):
                                     sub_with_mapping = copy.copy(sub)
                                     sub_with_mapping.mapping = mapping
 
-                                    if keep_connected:
-                                        parent_g = g.copy()
-                                        parent_g.remove_nodes_from(
-                                            sub.node_indices
-                                        )
+                                    cached_cand: Quiver | None = None
+                                    if (
+                                        not allow_bad_quivers
+                                        or keep_connected
+                                    ):
+                                        with warnings.catch_warnings(
+                                            record=True
+                                        ) as probe_warns:
+                                            warnings.simplefilter(
+                                                "always", MqtoolsWarning
+                                            )
+                                            res_cand = self.apply_subtraction(
+                                                sub_with_mapping,
+                                                template,
+                                                allow_bad_quivers=True,
+                                            )
                                         if (
-                                            parent_g.number_of_nodes() > 0
-                                            and not nx.is_connected(parent_g)
+                                            keep_connected
+                                            and res_cand.ncc > 1
                                         ):
                                             continue
-
-                                    res_cand: Quiver | None = None
-                                    if not allow_bad_quivers:
-                                        res_cand = self.apply_subtraction(
-                                            sub_with_mapping,
-                                            template,
-                                            allow_bad_quivers=True,
-                                        )
-                                        if res_cand.classify_quiver() == "Bad":
+                                        if (
+                                            not allow_bad_quivers
+                                            and res_cand.classify_quiver()
+                                            == "Bad"
+                                        ):
                                             continue
+                                        if not probe_warns:
+                                            cached_cand = res_cand
 
                                     yield SubtractionMatch(
                                         (name, sub_with_mapping, template),
                                         mode="subtract",
                                         deformer=self,
-                                        result=res_cand,
+                                        result=cached_cand,
                                     )
 
                 if size < max_t_n:
@@ -403,7 +411,7 @@ class QuiverSubtraction(BaseDeformer):
             and all(n.algebra in ("SO", "USp") for n in gauge_nodes)
         )
         live_remaining = [
-            i for i in remaining_nodes if quiver.graph.nodes[i]["data"].rank > 0
+            i for i in remaining_nodes if quiver.graph.nodes[i]["data"].N > 0
         ]
 
         # Compute current excess after rank subtraction
@@ -685,6 +693,15 @@ class QuiverSubtraction(BaseDeformer):
                 if new_n == 0:
                     q_node.global_form = None
                     q_node.discrete_theta = None
+                elif new_n == 1:
+                    if q_node.global_form in ("Spin", "Pin+", "Pin-"):
+                        q_node.global_form = {
+                            "Spin": None,
+                            "Pin+": "O+",
+                            "Pin-": "O-",
+                        }[q_node.global_form]
+                    if q_node.global_form is None:
+                        q_node.discrete_theta = None
                 q_node.N = new_n
             else:
                 q_node.rank -= t_node.rank
@@ -714,9 +731,9 @@ class QuiverSubtraction(BaseDeformer):
         )
 
         # Cleanup
+        result.drop_zeros()
         result.compute_excess()
         result.compute_connection()
-        result.drop_zeros()
 
         if not allow_bad_quivers and result.classify_quiver() == "Bad":
             raise ValueError(

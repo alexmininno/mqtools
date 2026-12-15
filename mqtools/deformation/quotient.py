@@ -388,6 +388,9 @@ class BaseQuotientSubtraction(BaseDeformer):
             not n.is_flavor and n.algebra in ("SO", "USp")
             for n in self.quiver.nodes
         )
+        has_concrete_rebalance = (
+            type(self)._rebalance is not BaseQuotientSubtraction._rebalance
+        )
 
         for name, template in resolved_templates:
             q_legs = self._find_external_legs()
@@ -402,7 +405,7 @@ class BaseQuotientSubtraction(BaseDeformer):
             for leg in q_legs:
                 q_leaf = leg[0]
                 seen_signatures = set()
-                union_subs = []
+                union_subs: list[tuple[SubQuiver, Quiver | None]] = []
 
                 for mapping in all_mappings:
                     if mapping.get(q_leaf) != t_start:
@@ -442,10 +445,9 @@ class BaseQuotientSubtraction(BaseDeformer):
                         if not self._is_physically_valid(sub):
                             continue
 
-                        if (
-                            not allow_bad_quivers
-                            and type(self)._rebalance
-                            is not BaseQuotientSubtraction._rebalance
+                        branch_q: Quiver | None = None
+                        if has_concrete_rebalance and (
+                            not allow_bad_quivers or keep_connected
                         ):
                             prev_warn = self.warn
                             self.warn = False
@@ -458,27 +460,59 @@ class BaseQuotientSubtraction(BaseDeformer):
                                 )
                             finally:
                                 self.warn = prev_warn
-                            if branch_q.classify_quiver() == "Bad" or any(
-                                not nd.is_flavor and (nd.excess_number or 0) < 0
-                                for nd in branch_q.nodes
+                            if not allow_bad_quivers and (
+                                branch_q.classify_quiver() == "Bad"
+                                or any(
+                                    not nd.is_flavor
+                                    and (nd.excess_number or 0) < 0
+                                    for nd in branch_q.nodes
+                                )
                             ):
                                 continue
 
-                        # Connectivity check
-                        if keep_connected:
+                        union_subs.append((sub, branch_q))
+
+                if union_subs:
+                    subs_only = [s for s, _ in union_subs]
+                    if keep_connected:
+                        if len(subs_only) > 1:
+                            continue
+                        s0, b0 = union_subs[0]
+                        if b0 is not None:
+                            if b0.ncc > 1:
+                                continue
+                        else:
+                            depleted = [
+                                q_idx
+                                for q_idx, t_idx in s0.mapping.items()
+                                if (
+                                    self.quiver.graph.nodes[q_idx]["data"].N
+                                    - template.graph.nodes[t_idx]["data"].N
+                                )
+                                <= 0
+                            ]
                             parent_g = self.quiver.graph.copy()
-                            parent_g.remove_nodes_from(sub.node_indices)
+                            parent_g.remove_nodes_from(depleted)
+                            for he in _get_quiver_hyperedges(self.quiver):
+                                if int(he.get("multiplicity", 1)) <= 0:
+                                    continue
+                                live_he = [
+                                    u
+                                    for u in he.get("nodes", ())
+                                    if u in parent_g
+                                ]
+                                for idx_a in range(len(live_he)):
+                                    for idx_b in range(idx_a + 1, len(live_he)):
+                                        parent_g.add_edge(
+                                            live_he[idx_a], live_he[idx_b]
+                                        )
                             if (
                                 parent_g.number_of_nodes() > 0
                                 and not nx.is_connected(parent_g)
                             ):
                                 continue
-
-                        union_subs.append(sub)
-
-                if union_subs:
                     yield SubtractionMatch(
-                        (name, union_subs, template),
+                        (name, subs_only, template),
                         mode="quotient",
                         deformer=self,
                     )
@@ -685,6 +719,15 @@ class BaseQuotientSubtraction(BaseDeformer):
                 if new_n == 0:
                     q_node.global_form = None
                     q_node.discrete_theta = None
+                elif new_n == 1:
+                    if q_node.global_form in ("Spin", "Pin+", "Pin-"):
+                        q_node.global_form = {
+                            "Spin": None,
+                            "Pin+": "O+",
+                            "Pin-": "O-",
+                        }[q_node.global_form]
+                    if q_node.global_form is None:
+                        q_node.discrete_theta = None
                 q_node.N = new_n
             else:
                 q_node.rank -= t_node.rank
@@ -966,7 +1009,7 @@ class UnitaryQuotientSubtraction(BaseQuotientSubtraction):
         """
         _ = (subtracted_nodes, template_name)
         live_remaining = [
-            i for i in remaining_nodes if quiver.graph.nodes[i]["data"].rank > 0
+            i for i in remaining_nodes if quiver.graph.nodes[i]["data"].N > 0
         ]
         quiver.compute_excess()
         diffs = {
@@ -1124,7 +1167,7 @@ class ClassicalQuotientSubtraction(BaseQuotientSubtraction):
         else:
             quiver.graph_type = "D" if eff_type == "USp" else "C"
         live_remaining = [
-            i for i in remaining_nodes if quiver.graph.nodes[i]["data"].rank > 0
+            i for i in remaining_nodes if quiver.graph.nodes[i]["data"].N > 0
         ]
 
         if eff_type == "USp":
@@ -1152,7 +1195,7 @@ class ClassicalQuotientSubtraction(BaseQuotientSubtraction):
 
                 for neighbor in list(quiver.graph.neighbors(j_node_idx)):
                     nb_data = quiver.graph.nodes[neighbor]["data"]
-                    if not nb_data.is_flavor and nb_data.rank <= 0:
+                    if not nb_data.is_flavor and nb_data.N <= 0:
                         continue
                     weight = quiver.graph[j_node_idx][neighbor].get("weight", 1)
                     if neighbor == j_node_idx:
@@ -1192,7 +1235,7 @@ class ClassicalQuotientSubtraction(BaseQuotientSubtraction):
                 if neighbor == j_node_idx:
                     continue
                 nb_data = quiver.graph.nodes[neighbor]["data"]
-                if not nb_data.is_flavor and nb_data.rank <= 0:
+                if not nb_data.is_flavor and nb_data.N <= 0:
                     continue
                 weight = quiver.graph[j_node_idx][neighbor].get("weight", 1)
                 chans = _unpack_edge_channels(
@@ -1267,7 +1310,7 @@ class OrthosymplecticQuotientSubtraction(BaseQuotientSubtraction):
         live_unsubtracted = [
             i
             for i in remaining_nodes
-            if i not in sub_set and quiver.graph.nodes[i]["data"].rank > 0
+            if i not in sub_set and quiver.graph.nodes[i]["data"].N > 0
         ]
         diffs = {
             i: int(

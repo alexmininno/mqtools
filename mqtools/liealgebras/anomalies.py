@@ -21,6 +21,7 @@ from ..utils import _emit_user_warning
 from .automorphisms import (
     AffineDiagramHomomorphism,
     KacAutomorphism,
+    _cycles_to_perm_dict,
     _perm_dict_order,
     _perm_dict_to_cycles,
     canonical_automorphism_lift,
@@ -680,8 +681,46 @@ def _obstruction_for_diagram_subgroup(
     )
 
 
+def _is_semisimple_diagram_cycle_element(
+    morphism: Any,
+    seq: Sequence[Any],
+    grp: GlobalLieGroup,
+    slansky: bool,
+) -> bool:
+    """Check if `morphism` is a full-support semisimple diagram cycle list.
+
+    Disambiguates a single cycle-notation diagram element `[(c_1), ...,
+    (c_K)]` moving every affine node of a `K`-factor semisimple algebra (such
+    as `[(0, 1, 2), (3, 4)]` on `A2 + A1` or `[(0, 1), (2, 3)]` and `[(0, 2),
+    (1, 3)]` on `A1 + A1`) from a tuple of per-factor Kac labelings `((s_0,
+    ...), ...)`.
+
+    Args:
+        morphism (Any): Original caller-supplied morphism container.
+        seq (Sequence[Any]): Materialized top-level sequence of `morphism`.
+        grp (GlobalLieGroup): Resolved semisimple target `GlobalLieGroup`.
+        slansky (bool): Effective Slansky numbering convention.
+
+    Returns:
+        bool: True if `morphism` is a `list` of disjoint cycles forming a
+        valid affine diagram automorphism of `grp.algebra` across all affine
+        nodes `0 .. n_aff - 1`, False otherwise.
+    """
+    if not isinstance(morphism, list):
+        return False
+    n_aff = sum(rank_of(comp) + 1 for comp in grp.components)
+    flat = [int(v) for part in seq for v in part]
+    if len(flat) != n_aff or set(flat) != set(range(n_aff)):
+        return False
+    hom = canonical_automorphism_lift(grp.algebra, slansky=slansky)
+    norm_cycles = [[int(v) for v in part] for part in seq]
+    p_dict = _cycles_to_perm_dict(norm_cycles, hom.nodes)
+    cyc_key = tuple(_perm_dict_to_cycles(p_dict, hom.nodes))
+    return cyc_key in hom._group_dicts
+
+
 def lifting_obstruction(
-    morphism: KacAutomorphism | SymmetryGroup | Sequence[Any],
+    morphism: KacAutomorphism | SymmetryGroup | dict[int, int] | Sequence[Any],
     global_group: GlobalLieGroup | str | RootSpace | None = None,
     *,
     order: int | None = None,
@@ -704,13 +743,13 @@ def lifting_obstruction(
     3. A raw untwisted Kac label tuple `(s_0, s_1, ..., s_r)` on a simple
        `global_group` (or a sequence of per-factor Kac label tuples on a
        semisimple `global_group`).
-    4. A `SymmetryGroup` (or cycle-notation element/subgroup) of affine diagram
-       automorphisms `H <= Aut(tilde_D_g)`, evaluated by restricting to the
-       inner subgroup `H_inn = H cap Omega(g)`.
+    4. A `SymmetryGroup`, cycle-notation element/subgroup, or node bijection
+       `dict[int, int]` of affine diagram automorphisms `H <= Aut(tilde_D_g)`,
+       evaluated by restricting to the inner subgroup `H_inn = H cap Omega(g)`.
 
     Args:
-        morphism (KacAutomorphism | SymmetryGroup | Sequence[Any]): Discrete
-            symmetry morphism specification.
+        morphism (KacAutomorphism | SymmetryGroup | Any): Discrete symmetry
+            morphism specification.
         global_group (GlobalLieGroup | str | RootSpace | None, optional):
             Target global Lie group `G = G_sc / Z_quot` (e.g. `"PSU(3)"`,
             `"E6/Z3"`, `"SO(10)"`, `"(SU(3) x SU(2))/Z6"`, or a `RootSpace`
@@ -748,6 +787,11 @@ def lifting_obstruction(
     if quiver is not None:
         fb_alg = getattr(morphism, "_algebra", None)
         grp_q = _resolve_global_group(global_group, fb_alg, slansky)
+        if fb_alg is not None and grp_q.algebra != fb_alg:
+            raise ValueError(
+                f"SymmetryGroup algebra {fb_alg!r} does not match "
+                f"global_group algebra {grp_q.algebra!r}."
+            )
         hom_q = canonical_automorphism_lift(
             grp_q.algebra, slansky=grp_q.slansky
         )
@@ -769,6 +813,17 @@ def lifting_obstruction(
         )
         fb_alg = getattr(morphism, "_algebra", None)
         grp = _resolve_global_group(global_group, fb_alg, eff_sl)
+        if fb_alg is not None and grp.algebra != fb_alg:
+            raise ValueError(
+                f"SymmetryGroup algebra {fb_alg!r} does not match "
+                f"global_group algebra {grp.algebra!r}."
+            )
+        return _obstruction_for_diagram_subgroup(
+            morphism, grp, order=order, warn=warn
+        )
+
+    if isinstance(morphism, dict):
+        grp = _resolve_global_group(global_group, None, slansky)
         return _obstruction_for_diagram_subgroup(
             morphism, grp, order=order, warn=warn
         )
@@ -845,6 +900,9 @@ def lifting_obstruction(
             )
             for part, comp in zip(seq, grp.components, strict=True)
         )
+        and not _is_semisimple_diagram_cycle_element(
+            morphism, seq, grp, raw_sl
+        )
     ):
         built_auts: list[KacAutomorphism] = []
         for part, comp in zip(seq, grp.components, strict=True):
@@ -883,7 +941,7 @@ def lifting_obstruction(
 
 
 def stiefel_whitney_obstruction(
-    morphism: KacAutomorphism | SymmetryGroup | Sequence[Any],
+    morphism: KacAutomorphism | SymmetryGroup | dict[int, int] | Sequence[Any],
     global_group: GlobalLieGroup | str | RootSpace | None = None,
     *,
     order: int | None = None,
@@ -896,8 +954,8 @@ def stiefel_whitney_obstruction(
     Alias for `lifting_obstruction`.
 
     Args:
-        morphism (KacAutomorphism | SymmetryGroup | Sequence[Any]): Discrete
-            symmetry morphism specification.
+        morphism (KacAutomorphism | SymmetryGroup | Any): Discrete symmetry
+            morphism specification.
         global_group (GlobalLieGroup | str | RootSpace | None, optional):
             Target global Lie group `G = G_sc / Z_quot`. Defaults to None.
         order (int | None, optional): Optional explicit cyclic period. Defaults

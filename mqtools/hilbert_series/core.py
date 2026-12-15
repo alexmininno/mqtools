@@ -27,7 +27,7 @@ from .utils.utils import _validate_hs_order, _with_quiver_hs_kwargs
 
 
 if TYPE_CHECKING:
-    from ...quiver import Quiver
+    from ..quiver import Quiver
 
 
 @_with_quiver_hs_kwargs()

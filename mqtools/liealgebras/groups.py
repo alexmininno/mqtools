@@ -306,7 +306,8 @@ def _normalize_semisimple_components(
         simple component labels, and resolved `use_slansky` boolean.
 
     Raises:
-        ValueError: If `algebra` contains abelian `"U1"` factors.
+        ValueError: If `algebra` contains abelian `"U1"` or zero-rank `"A0"`
+            factors.
     """
     use_slansky = (
         bool(getattr(algebra, "slansky", False))
@@ -326,6 +327,11 @@ def _normalize_semisimple_components(
             raise ValueError(
                 "Compact semisimple group centers and global forms do not "
                 f"accept abelian u(1) factors (got {canon!r})."
+            )
+        if c == "A0":
+            raise ValueError(
+                "Compact semisimple group centers and global forms require "
+                f"positive rank (got {algebra!r})."
             )
         if c == "D2":
             comps.extend(["A1", "A1"])
@@ -1069,6 +1075,128 @@ def _project_semisimple_quotient_factors(
     return (len(quotient) == prod_order), factor_pairs
 
 
+def _check_balanced_parens(s: str) -> list[int]:
+    """Validate balanced parentheses and record depth before each character.
+
+    Args:
+        s (str): Input group specification string.
+
+    Returns:
+        list[int]: Parenthesis nesting depth immediately before each index.
+
+    Raises:
+        ValueError: If parentheses in `s` are unbalanced.
+    """
+    depths: list[int] = []
+    depth = 0
+    for ch in s:
+        depths.append(depth)
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if depth < 0:
+                raise ValueError(
+                    f"Unbalanced parentheses in group specification: {s!r}."
+                )
+    if depth != 0:
+        raise ValueError(
+            f"Unbalanced parentheses in group specification: {s!r}."
+        )
+    return depths
+
+
+def _has_balanced_outer_parens(s: str) -> bool:
+    """Check whether `s` is enclosed in a single matching outer `(...)` pair.
+
+    Args:
+        s (str): Stripped specification string.
+
+    Returns:
+        bool: True if `s` starts with `"("`, ends with `")"`, has balanced
+        parentheses throughout, and its opening `"("` closes only at the final
+        character of `s`.
+    """
+    if len(s) < 2 or s[0] != "(" or s[-1] != ")":
+        return False
+    depth = 0
+    for idx, ch in enumerate(s):
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if depth < 0:
+                return False
+            if depth == 0 and idx < len(s) - 1:
+                return False
+    return depth == 0
+
+
+def _split_top_level_product(s: str) -> list[str]:
+    """Split direct-product factors separated by `x` or `*` at depth 0.
+
+    Args:
+        s (str): Balanced group specification string.
+
+    Returns:
+        list[str]: Top-level direct-product factor substrings.
+
+    Raises:
+        ValueError: If parentheses in `s` are unbalanced or a top-level
+            product separator has an empty operand.
+    """
+    depths = _check_balanced_parens(s)
+    sep_re = re.compile(r"\s+[xX]\s+|\s*(?:\*|\u00d7)\s*")
+    spans = [m.span() for m in sep_re.finditer(s) if depths[m.start()] == 0]
+    if not spans:
+        return [s]
+    parts: list[str] = []
+    prev = 0
+    for start, end in spans:
+        part = s[prev:start].strip()
+        if not part:
+            raise ValueError(f"Malformed direct product specification: {s!r}.")
+        parts.append(part)
+        prev = end
+    tail = s[prev:].strip()
+    if not tail:
+        raise ValueError(f"Malformed direct product specification: {s!r}.")
+    parts.append(tail)
+    return parts
+
+
+def _split_top_level_quotient(s: str) -> tuple[str, str] | None:
+    """Split `<base>/<quotient>` at a single `/` at parenthesis depth 0.
+
+    Args:
+        s (str): Balanced group specification string.
+
+    Returns:
+        tuple[str, str] | None: `(base_str, quot_str)` if a top-level `/` is
+        present, else `None`.
+
+    Raises:
+        ValueError: If parentheses in `s` are unbalanced, multiple top-level
+            `/` operators appear, or either side of `/` is empty.
+    """
+    depths = _check_balanced_parens(s)
+    slashes = [
+        idx for idx, ch in enumerate(s) if ch == "/" and depths[idx] == 0
+    ]
+    if not slashes:
+        return None
+    if len(slashes) > 1:
+        raise ValueError(
+            f"Multiple top-level quotients in group specification: {s!r}."
+        )
+    pos = slashes[0]
+    base_str = s[:pos].strip()
+    quot_str = s[pos + 1 :].strip()
+    if not base_str or not quot_str:
+        raise ValueError(f"Malformed quotient in group specification: {s!r}.")
+    return base_str, quot_str
+
+
 def _parse_global_group_string(
     spec: str, slansky: bool | None = None
 ) -> tuple[LieGroupCenter, tuple[tuple[int, ...], ...], str | None]:
@@ -1076,9 +1204,11 @@ def _parse_global_group_string(
 
     Supports `"SU(N)"`, `"PSU(N)"`, `"SU(N)/Zk"`, `"Spin(M)"`, `"SO(M)"`,
     `"PSO(M)"`, `"Ss(4k)"`, `"Sc(4k)"`, `"USp(2N)"`, `"PUSp(2N)"`, `"E6"`,
-    `"E6/Z3"`, `"PE6"`, `"E7/Z2"`, `"PE7"`, direct products separated by
-    `" x "` or `" * "`, and parenthesized diagonal quotients such as
-    `"(SU(2) x SU(2))/Z2"` or `"(SU(3) x SU(2))/Z6"`.
+    `"E6/Z3"`, `"PE6"`, `"E7/Z2"`, `"PE7"`, general central quotients
+    `"<base>/Zk"` and `"<base>/(Zk_1 x ... x Zk_m)"` (such as
+    `"Spin(8)/(Z2 x Z2)"`, `"Spin(10)/Z2"`, `"USp(4)/Z2"`), direct products
+    separated by `" x "` or `" * "`, and parenthesized diagonal quotients such
+    as `"(SU(2) x SU(2))/Z2"` or `"(SU(3) x SU(2))/Z6"`.
 
     Args:
         spec (str): Global group specification string.
@@ -1093,37 +1223,14 @@ def _parse_global_group_string(
         ValueError: If `spec` cannot be resolved uniquely to a global Lie group.
     """
     s = spec.strip()
-    m_diag = re.match(r"^\(\s*(.+?)\s*\)\s*/\s*Z_?(\d+)\s*$", s, re.IGNORECASE)
-    if m_diag:
-        inner_str = m_diag.group(1)
-        q_order = int(m_diag.group(2))
-        base_group = GlobalLieGroup(inner_str, slansky=slansky)
-        if not base_group.is_simply_connected:
-            raise ValueError(
-                f"Diagonal quotient base {inner_str!r} must be simply "
-                "connected."
-            )
-        cnt = base_group.universal_cover_center
-        matches = [sg for sg in cnt.subgroups() if len(sg) == q_order]
-        if len(matches) > 1 and len(cnt.components) > 1:
-            diag_only = [
-                sg
-                for sg in matches
-                if not _project_semisimple_quotient_factors(cnt, sg)[0]
-            ]
-            if len(diag_only) == 1:
-                matches = diag_only
-        if len(matches) != 1:
-            raise ValueError(
-                f"Quotient order {q_order} does not determine a unique central "
-                f"subgroup of {inner_str!r} (found {len(matches)} subgroups)."
-            )
-        return cnt, matches[0], None
+    _check_balanced_parens(s)
+    while _has_balanced_outer_parens(s):
+        s = s[1:-1].strip()
+    if not s:
+        raise ValueError(f"Empty Lie group specification: {spec!r}.")
 
-    if " x " in s or " * " in s or " × " in s:
-        parts = [
-            p.strip() for p in re.split(r"\s+(?:x|\*|×)\s+", s) if p.strip()
-        ]
+    parts = _split_top_level_product(s)
+    if len(parts) > 1:
         sub_groups = [GlobalLieGroup(p, slansky=slansky) for p in parts]
         full_alg = " + ".join(g.algebra for g in sub_groups)
         cnt = LieGroupCenter(full_alg, slansky=slansky)
@@ -1150,10 +1257,98 @@ def _parse_global_group_string(
     )
     if m_su_q:
         n, k = int(m_su_q.group(1)), int(m_su_q.group(2))
-        if n < 2 or n % k != 0 or k < 1:
+        if n < 2 or k < 1 or n % k != 0:
             raise ValueError(f"Invalid SU({n})/Z{k} quotient specification.")
         cnt = LieGroupCenter(f"A{n - 1}", slansky=slansky)
         matches = [sg for sg in cnt.subgroups() if len(sg) == k]
+        return cnt, matches[0], None
+
+    q_split = _split_top_level_quotient(s)
+    if q_split is not None:
+        base_str, quot_str = q_split
+        m_single_z = re.match(r"^Z_?(\d+)$", quot_str, re.IGNORECASE)
+        if m_single_z:
+            k_factors = [int(m_single_z.group(1))]
+        elif _has_balanced_outer_parens(quot_str):
+            inner_q = quot_str
+            while _has_balanced_outer_parens(inner_q):
+                inner_q = inner_q[1:-1].strip()
+            if not inner_q:
+                raise ValueError(
+                    f"Empty central quotient in specification: {spec!r}."
+                )
+            q_tokens = _split_top_level_product(inner_q)
+            k_factors = []
+            for tok in q_tokens:
+                tok_clean = tok
+                while _has_balanced_outer_parens(tok_clean):
+                    tok_clean = tok_clean[1:-1].strip()
+                m_tok = re.match(r"^Z_?(\d+)$", tok_clean, re.IGNORECASE)
+                if not m_tok:
+                    raise ValueError(
+                        f"Invalid central quotient factor {tok!r} in {spec!r}."
+                    )
+                k_factors.append(int(m_tok.group(1)))
+        else:
+            raise ValueError(
+                f"Invalid central quotient {quot_str!r} in {spec!r}."
+            )
+
+        if any(k < 1 for k in k_factors):
+            raise ValueError(
+                f"Central quotient orders must be >= 1 in {spec!r}, got "
+                f"{k_factors!r}."
+            )
+
+        base_has_outer_parens = _has_balanced_outer_parens(base_str)
+        base_group = GlobalLieGroup(base_str, slansky=slansky)
+        if not base_group.is_simply_connected:
+            raise ValueError(
+                f"Central quotient base {base_str!r} must be simply "
+                f"connected (got {base_group.name!r})."
+            )
+
+        non_triv_k = [k for k in k_factors if k > 1]
+        if not non_triv_k:
+            target_inv: tuple[int, ...] = ()
+        elif len(non_triv_k) == 1:
+            target_inv = (non_triv_k[0],)
+        else:
+            _, _, s_k, _ = _smith_normal_form_rect(np.diag(non_triv_k))
+            target_inv = tuple(
+                int(s_k[i, i])
+                for i in range(len(non_triv_k))
+                if int(s_k[i, i]) > 1
+            )
+
+        q_order = math.prod(k_factors)
+        cnt = base_group.universal_cover_center
+        matches = [
+            sg
+            for sg in cnt.subgroups()
+            if len(sg) == q_order
+            and _abelian_subquotient_snf(
+                cnt.invariant_factors, sg, [cnt.identity]
+            )[0]
+            == target_inv
+        ]
+        if (
+            len(matches) > 1
+            and len(cnt.components) > 1
+            and base_has_outer_parens
+        ):
+            diag_only = [
+                sg
+                for sg in matches
+                if not _project_semisimple_quotient_factors(cnt, sg)[0]
+            ]
+            if len(diag_only) == 1:
+                matches = diag_only
+        if len(matches) != 1:
+            raise ValueError(
+                f"Quotient {quot_str!r} does not determine a unique central "
+                f"subgroup of {base_str!r} (found {len(matches)} subgroups)."
+            )
         return cnt, matches[0], None
 
     m_psu = re.match(r"^PSU\s*\(\s*(\d+)\s*\)$", s, re.IGNORECASE)
@@ -1264,18 +1459,6 @@ def _parse_global_group_string(
         m = int(m_usp.group(1))
         cnt = LieGroupCenter(f"USp({m})", slansky=slansky)
         return cnt, (cnt.identity,), None
-
-    m_exc_q = re.match(r"^([A-Za-z]_?\d+)\s*/\s*Z_?(\d+)$", s, re.IGNORECASE)
-    if m_exc_q:
-        alg_part = canonicalize_algebra(m_exc_q.group(1))
-        k = int(m_exc_q.group(2))
-        cnt = LieGroupCenter(alg_part, slansky=slansky)
-        matches = [sg for sg in cnt.subgroups() if len(sg) == k]
-        if len(matches) != 1:
-            raise ValueError(
-                f"Quotient order {k} is ambiguous or invalid for {alg_part!r}."
-            )
-        return cnt, matches[0], None
 
     m_pe = re.match(r"^P(E_?[678]|F_?4|G_?2)$", s, re.IGNORECASE)
     if m_pe:
