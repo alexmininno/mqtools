@@ -104,23 +104,33 @@ The table below lists all core dependencies and extra groups declared in `pyproj
 | `psutil` | Core | Available-memory checks for dynamic programming limits and `PolySeries` memory bounds. |
 | `tqdm` | Core | Progress bars for multi-worker quiver catalog generation and breadth-first deformation database searches. |
 | `ipykernel` / `ipywidgets` | Core | Named Jupyter kernel support and interactive spine plots in notebooks. |
-| `pytest` / `ruff` / `debugpy` / `py-spy` | `dev` | Unit tests, Google-style linting and formatting, debugging, and sampling profilers (`uv sync --group dev` or `pip install -e ".[dev]"`). |
+| `pytest` / `pytest-cov` / `ruff` / `debugpy` / `py-spy` | `dev` | Unit tests, statement and branch coverage, Google-style linting and formatting, debugging, and sampling profilers (`uv sync --group dev` or `pip install -e ".[dev]"`). |
 | `mkdocs-material` | `docs` | Building and serving the MathJax HTML documentation (`uv sync --group docs` or `pip install -e ".[docs]"`). |
 | `pandas` | `dataframe` / `pandas` | Optional tabular conversion with `QuiverDatabase.to_dataframe()` (`pip install "mqtools[dataframe]"`, `uv add "mqtools[dataframe]"`, or editable `pip install -e ".[dataframe]"`). |
 
 ---
 
-## 5. Building & Verifying the Documentation Locally
+## 5. Running the Test Suite & Building the Documentation
 
-In an editable repository clone with the `docs` group installed, `mkdocs serve` previews the built HTML pages locally at `http://127.0.0.1:8000` with live reloading.
+Let us first run the unit test suite from an editable repository clone. The test tree stays in Git outside the PyPI wheel. Once the development group is installed, `pytest` runs 594 tests (with headless Matplotlib cleanup in `conftest.py`), whereas `-m "not slow"` skips nine multi-worker or large-lattice checks during rapid source edits. At the top level, `test_public_api.py` parses every test syntax tree to confirm that all 240 exported root symbols appear in live checks, while companion modules cover core quivers or balance rules together with Matplotlib or TikZ plots and `.mqdb` archives. Coverage flags report both statement and branch execution.
+
+```bash
+# Full suite (594 tests; or plain `pytest` inside an activated .venv):
+uv run pytest
+
+# Fast 585-test subset skipping @pytest.mark.slow checks, or a single domain folder:
+uv run pytest -m "not slow"
+uv run pytest tests/liealgebras/
+
+# Statement and branch coverage report:
+uv run pytest --cov=mqtools --cov-branch
+```
+
+Five domain subdirectories mirror the internal package layout. In `tests/hilbert_series/`, closed-form Coulomb or Higgs series (including discrete wreathings) on SQED or affine ADE instantons together with Kleinian $\mathbb{C}^2/\Gamma$ quotients and $G_2$ or $F_4$ quivers are checked against 3d mirror symmetry $\mathrm{HS}_C(T_\rho^\sigma[G]) = \mathrm{HS}_H(T_\sigma^\rho[G^\vee])$ and differential comparisons of Numba dynamic programs against depth-first sums or Molien--Weyl integrals. Bidirectional character and HWG inversions close those checks. On the algebraic side, `tests/liealgebras/` compares Carter's Chevalley lifts against wreathed $t^1$ currents and checks Smith-normal-form centers together with Stiefel--Whitney obstructions, whereas `tests/deformation/` and `tests/diagrams/` test dimension and balance conservation under Kraft--Procesi or hyperkähler quotient subtractions and Fayet--Iliopoulos deformations. Catalog builders and parallel breadth-first searches live in `tests/generation/`, and offline syntax-tree mutation checks exceed a 90% score on the pure-Python algebraic, unitarity-bound, and subtraction modules.
+
+We finally check the local documentation build with MkDocs. In an editable clone with the `docs` group installed, `mkdocs serve` previews the MathJax pages at `http://127.0.0.1:8000`, whereas `--strict` aborts the build whenever any internal link or navigation target fails to resolve.
 
 ```bash
 uv run mkdocs serve
-```
-
-Let us finally check the unit test suite and the strict documentation build before committing changes. Running `pytest` tests the Hilbert series and Lie-algebra modules against known closed-form analytical expressions, while `--strict` mode in MkDocs aborts the site build whenever any internal cross-reference link or navigation target cannot be resolved.
-
-```bash
-uv run pytest
 uv run mkdocs build --strict
 ```

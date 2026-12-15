@@ -32,12 +32,15 @@
 #    uv add mqtools
 #    # (or from Git: uv add git+https://github.com/alexmininno/mqtools.git)
 #    ```
-# 2. **Or clone the repository to run `tutorials/` and edit the source:**
+# 2. **Or clone the repository to run `tutorials/`, execute `tests/`, and edit
+#    the source:**
 #    ```bash
 #    git clone https://github.com/alexmininno/mqtools.git && cd mqtools
 #    uv sync                     # or: python3 -m venv .venv
 #                                #     && source .venv/bin/activate
 #                                #     && pip install -e ".[dev]"
+#    uv run pytest -m "not slow"
+#    uv run pytest --cov=mqtools --cov-branch
 #    ```
 # 3. **Register `.venv` as a Jupyter kernel and launch notebooks or scripts:**
 #    ```bash
@@ -51,6 +54,15 @@
 #    environment and a cloned repository can register a named kernel. Every
 #    `.ipynb` file in `tutorials/` records `"Python 3 (mqtools)"` in its kernel
 #    metadata so that JupyterLab and editor notebooks select `.venv` by default.
+#
+# In a repository clone, unit tests follow domain boundaries. Subdirectories
+# under `tests/hilbert_series/` and `tests/liealgebras/` check closed-form
+# monopole or Molien--Weyl series together with 3d mirror symmetry and
+# global-group obstructions, whereas `tests/deformation/` and
+# `tests/diagrams/` pair with `tests/generation/` on Kraft--Procesi Hasse
+# diagrams or Fayet--Iliopoulos RG flows and quiver catalogs. At the top
+# level, `test_public_api.py` parses every test module to confirm that all
+# 240 root symbols are tested.
 #
 # Let us first check the active interpreter and declared dependency groups
 # with `importlib.metadata`.

@@ -109,7 +109,7 @@ The documentation comprises four parts covering environment setup, the symbol-by
 
 ### 3.1 Getting Started
 
-- [Installation](getting_started/installation.md): Installing `mqtools` into a dedicated working directory or virtual environment from PyPI or GitHub (`pip` or `uv`), editable repository clones, and IPython kernel registration.
+- [Installation](getting_started/installation.md): Installing `mqtools` into a working directory or virtual environment from PyPI or GitHub (`pip` or `uv`). Editable repository clones support IPython kernel registration together with running the `tests/` suite and local documentation builds.
 - [Configuration & Display](getting_started/configuration.md): Root-level imports and positive fugacities (`symbols`). Here, we also cover MathJax display methods and `MqtoolsWarning` filters.
 
 ### 3.2 References
