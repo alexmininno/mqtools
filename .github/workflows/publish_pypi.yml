@@ -2,11 +2,15 @@ name: Build Distributions and Publish to PyPI
 
 on:
   release:
-    types: [published]
+    types: [published, prereleased]
   push:
     tags:
       - "v*"
   workflow_dispatch:
+
+concurrency:
+  group: publish-pypi-${{ github.ref_name }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -23,6 +27,38 @@ jobs:
         uses: astral-sh/setup-uv@v5
         with:
           python-version: "3.13"
+
+      - name: Verify Git tag matches package version
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GITHUB_REF_NAME: ${{ github.ref_name }}
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          import re
+          import tomllib
+
+          tag = os.environ["GITHUB_REF_NAME"]
+          assert tag.startswith("v"), f"Expected v-prefixed tag, got {tag!r}"
+          expected = tag[1:]
+
+          pyproject = tomllib.loads(
+              Path("pyproject.toml").read_text(encoding="utf-8")
+          )
+          pp_ver = pyproject["project"]["version"]
+          assert pp_ver == expected, (
+              f"Tag {tag!r} ({expected!r}) != pyproject.toml version {pp_ver!r}"
+          )
+
+          init_txt = Path("mqtools/__init__.py").read_text(encoding="utf-8")
+          m = re.search(r'__version__\s*=\s*"([^"]+)"', init_txt)
+          assert m is not None, "Fallback __version__ missing in mqtools/__init__.py"
+          assert m.group(1) == expected, (
+              f"Tag {tag!r} ({expected!r}) != mqtools/__init__.py fallback {m.group(1)!r}"
+          )
+          print(f"Verified tag {tag} == version {expected}")
+          PY
 
       - name: Build clean sdist and universal wheel
         run: uv build --out-dir dist
@@ -83,7 +119,9 @@ jobs:
           cd "$TMP_DIR"
           uv run --isolated --no-project --python 3.13 \
             --with "$WHEEL_PATH" --with pytest \
-            pytest tests --import-mode=importlib -q
+            pytest tests --import-mode=importlib \
+            -o "markers=slow: marks exhaustive combinatorial or multi-order integration tests" \
+            -q
 
       - name: Upload distribution artifacts
         uses: actions/upload-artifact@v4

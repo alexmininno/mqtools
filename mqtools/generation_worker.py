@@ -555,7 +555,7 @@ def save_database_graph(graph: nx.DiGraph, filename: str) -> str:
     data = nx.node_link_data(graph)
     payload = json.dumps(data, indent=2)
     temp_filename = f"{filename}.tmp.{os.getpid()}"
-    with open(temp_filename, "w") as f:
+    with open(temp_filename, "w", encoding="utf-8") as f:
         f.write(payload)
     os.replace(temp_filename, filename)
     return filename
@@ -584,7 +584,7 @@ def load_database_graph(
                 return obj
             if isinstance(obj, Mapping):
                 return DatabaseGraph.from_dict(obj)
-        with open(fname_str) as f:
+        with open(fname_str, encoding="utf-8") as f:
             raw = json.load(f)
         if isinstance(raw, Mapping) and "payload" in raw and "format" in raw:
             from mqtools.io import load as _load_mq

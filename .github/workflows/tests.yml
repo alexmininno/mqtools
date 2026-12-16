@@ -5,31 +5,64 @@ on:
     branches:
       - main
       - master
+      - "release/**"
   pull_request:
   workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
   tests:
-    name: Ruff Lint and Pytest (Python 3.13)
-    runs-on: ubuntu-latest
+    name: Pytest (${{ matrix.os }}, Python ${{ matrix.python-version }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            python-version: "3.11"
+            full-suite: false
+          - os: ubuntu-latest
+            python-version: "3.12"
+            full-suite: false
+          - os: ubuntu-latest
+            python-version: "3.13"
+            full-suite: true
+          - os: ubuntu-latest
+            python-version: "3.14"
+            full-suite: false
+          - os: macos-latest
+            python-version: "3.13"
+            full-suite: false
+          - os: windows-latest
+            python-version: "3.13"
+            full-suite: false
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
 
-      - name: Set up uv and Python 3.13
+      - name: Set up uv and Python ${{ matrix.python-version }}
         uses: astral-sh/setup-uv@v5
         with:
-          python-version: "3.13"
+          python-version: ${{ matrix.python-version }}
           enable-cache: true
 
       - name: Install dependencies
         run: uv sync --locked --group dev
 
       - name: Run Ruff lint and docstring checks
+        if: matrix.full-suite
         run: uv run ruff check mqtools tests
 
-      - name: Run pytest suite with coverage
+      - name: Run full pytest suite with coverage (Linux Python 3.13)
+        if: matrix.full-suite
         run: uv run pytest tests --cov=mqtools --cov-report=term -q
+
+      - name: Run standard pytest suite across OS and Python matrix
+        if: ${{ !matrix.full-suite }}
+        run: uv run pytest tests -m "not slow" -q

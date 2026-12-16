@@ -3430,7 +3430,8 @@ def test_collective_bad_monopoles_and_good_trifundamental_survivors() -> None:
     for q_good in good_survivors:
         assert classify_quiver(q_good) == "Good"
 
-    # Mixed U(1)+SO(2) hyperedge pins both abelian fluxes; Ugly+collective Bad -> Bad
+    # Mixed U(1)+SO(2) hyperedge pins both abelian fluxes;
+    # Ugly + collective Bad -> Bad
     q_uso = Quiver(["U(1)", "SO(2)", "[USp(4)]"], [(1, 2)]).add_hyperedge(
         [0, 1, 2]
     )
@@ -3441,7 +3442,8 @@ def test_collective_bad_monopoles_and_good_trifundamental_survivors() -> None:
     ).add_hyperedge([2, 3, 4], matter="half")
     assert classify_quiver(q_ugly_bad) == "Bad"
 
-    # Self-conjugate SU(2) hyperedge leg & split conjugate multiplicity canonicalization
+    # Self-conjugate SU(2) hyperedge leg & split conjugate multiplicity
+    # canonicalization
     q_su2_a = Quiver(["SU(2)", "U(2)", "U(2)"], []).add_hyperedge(
         [0, 1, 2], charges=[1, 1, 1]
     )

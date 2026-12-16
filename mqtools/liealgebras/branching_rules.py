@@ -1210,7 +1210,7 @@ class BranchingEngine:
             )
             err_detail: str | None = None
             try:
-                with open(cache_path) as f:
+                with open(cache_path, encoding="utf-8") as f:
                     loaded_specials = json.load(f)
                 if isinstance(loaded_specials, dict):
                     BranchingEngine._dict_specials_cache = loaded_specials
@@ -1678,7 +1678,7 @@ class BranchingEngine:
             if os.path.exists(cache_file):
                 err_detail: str | None = None
                 try:
-                    with open(cache_file) as f:
+                    with open(cache_file, encoding="utf-8") as f:
                         loaded_cache = json.load(f)
                     if isinstance(loaded_cache, dict):
                         BranchingEngine._branching_cache = loaded_cache

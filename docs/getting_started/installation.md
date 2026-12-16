@@ -1,6 +1,6 @@
 # Installation
 
-`mqtools` requires Python `3.13` or newer on Linux and macOS workstations, where all numerical and graph libraries are fetched as prebuilt wheels. Since evaluating the monopole formula on a Coulomb branch $\mathcal{M}_C(Q)$ sums conformal dimensions $\Delta(\vec{m})$ over GNO charge lattices, the package compiles its transfer matrices and dynamic-programming kernels into native machine code through Numba. Here, $\vec{m}$ labels the magnetic flux sectors of $G$ in the Weyl chamber. Symbolic Laurent series in the fugacities $(t, \vec{z})$ (including Molien--Weyl residue integrals on $\mathcal{M}_H(Q)$ and plethystic logarithms $\mathrm{PL}$) operate over rational coefficients of arbitrary precision, whereas root and weight projections use integer Cartan matrices. For daily calculations, one creates a working directory and installs `mqtools` as a standard package into a virtual environment from PyPI or from GitHub. Clones of the repository in development mode remain available whenever one modifies the source tree or builds the documentation locally. We summarize both setups and all optional groups of dependencies below.
+`mqtools` requires Python `3.11` or newer on Linux, macOS, and Windows, where all numerical and graph libraries are fetched as prebuilt wheels. Since evaluating the monopole formula on a Coulomb branch $\mathcal{M}_C(Q)$ sums conformal dimensions $\Delta(\vec{m})$ over GNO charge lattices, the package compiles its transfer matrices and dynamic-programming kernels into native machine code through Numba. Here, $\vec{m}$ labels the magnetic flux sectors of $G$ in the Weyl chamber. Symbolic Laurent series in the fugacities $(t, \vec{z})$ (including Molien--Weyl residue integrals on $\mathcal{M}_H(Q)$ and plethystic logarithms $\mathrm{PL}$) operate over rational coefficients of arbitrary precision, whereas root and weight projections use integer Cartan matrices. For daily calculations, one creates a working directory and installs `mqtools` as a standard package into a virtual environment from PyPI or from GitHub. Clones of the repository in development mode remain available whenever one modifies the source tree or builds the documentation locally. We summarize both setups and all optional groups of dependencies below.
 
 ---
 
@@ -8,12 +8,12 @@
 
 ### 1.1 Standard Virtual Environment (`venv` and `pip`)
 
-Let us start by creating a clean project folder outside the source repository. Python's built-in `venv` module initializes a local `.venv/` environment in that folder, after which `pip` installs `mqtools` (together with all required scientific and notebook packages) from PyPI or from GitHub. We can run the same command inside any existing Python 3.13+ virtual or Conda environment once it is activated.
+Let us start by creating a clean project folder outside the source repository. Python's built-in `venv` module initializes a local `.venv/` environment in that folder, after which `pip` installs `mqtools` (together with all required scientific and notebook packages) from PyPI or from GitHub. We can run the same command inside any existing Python 3.11+ virtual or Conda environment once it is activated.
 
 ```bash
 mkdir my_project && cd my_project
 python3 -m venv .venv
-source .venv/bin/activate
+source .venv/bin/activate          # On Windows: .venv\Scripts\activate
 pip install --upgrade pip
 pip install mqtools
 # Or install the latest revision from GitHub:
@@ -68,7 +68,7 @@ uv sync --all-extras
 
 # Option B: standard venv + pip
 python3 -m venv .venv
-source .venv/bin/activate
+source .venv/bin/activate          # On Windows: .venv\Scripts\activate
 pip install --upgrade pip
 pip install -e ".[dev,docs]"
 ```

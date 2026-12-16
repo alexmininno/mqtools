@@ -187,7 +187,7 @@ class DiskQueue:
             os.remove(self.current_file_path)
 
         if os.path.exists(self.next_file_path):
-            os.rename(self.next_file_path, self.current_file_path)
+            os.replace(self.next_file_path, self.current_file_path)
 
         self._has_current = True
         self.current_count = self.next_count

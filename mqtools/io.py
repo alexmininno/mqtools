@@ -91,7 +91,9 @@ def _mqtools_version() -> str:
     try:
         return version("mqtools")
     except PackageNotFoundError:
-        return "0.8.0"
+        import mqtools
+
+        return mqtools.__version__
 
 
 def _json_safe_hs_value(val: Any) -> Any:

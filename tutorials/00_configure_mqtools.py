@@ -15,14 +15,15 @@
 #
 # ## 1. Installing `mqtools` and Registering the Jupyter Kernel
 #
-# Under Python 3.13+, `mqtools` can either be installed as a standard package
-# inside your own project folder or checked out from Git in editable mode:
+# Under Python 3.11+ on Linux, macOS, or Windows, `mqtools` can either be
+# installed as a standard package inside your own project folder or checked out
+# from Git in editable mode:
 #
 # 1. **Install `mqtools` into your own working folder (PyPI or GitHub):**
 #    ```bash
 #    mkdir my_project && cd my_project
 #
-#    # Option A -- venv and pip:
+#    # Option A -- venv and pip (use .venv\Scripts\activate on Windows):
 #    python3 -m venv .venv && source .venv/bin/activate
 #    pip install mqtools
 #    # (or from Git: pip install git+https://github.com/alexmininno/mqtools.git)

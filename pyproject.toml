@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=61.0"]
+requires = ["setuptools>=77.0.3"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -11,7 +11,7 @@ license = "GPL-3.0-or-later"
 authors = [
     { name = "Alessandro Mininno" }
 ]
-requires-python = ">=3.13"
+requires-python = ">=3.11"
 keywords = [
     "hep-th",
     "hilbert-series",
@@ -24,9 +24,14 @@ classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Science/Research",
     "Operating System :: MacOS",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: OS Independent",
     "Operating System :: POSIX :: Linux",
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Topic :: Scientific/Engineering :: Mathematics",
     "Topic :: Scientific/Engineering :: Physics",
 ]
@@ -89,8 +94,8 @@ dev = [
 ]
 
 [project.urls]
-Homepage = "https://amininno.com/mqtools/"
-Documentation = "https://amininno.com/mqtools/"
+Homepage = "https://www.amininno.com/mqtools/"
+Documentation = "https://www.amininno.com/mqtools/"
 Repository = "https://github.com/alexmininno/mqtools.git"
 
 [tool.setuptools.packages.find]

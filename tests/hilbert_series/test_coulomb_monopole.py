@@ -3972,7 +3972,8 @@ def test_arxiv_2612_00127_orthosymplectic_z2k_cosets_and_ortho_parity() -> (
         order=3, double_charge=True, half_integer=True
     ).to_list() == [1, 2, 11, 20, 56, 92, 192]
 
-    # Pure continuous kernel K_0=U(1) rejects half_integer=True; wreathed k=2 Tri223-tail
+    # Pure continuous kernel K_0=U(1) rejects half_integer=True;
+    # wreathed k=2 Tri223-tail
     q_233_chk = mq.Quiver([2, 3, 3, "[1]"], [(1, 3)]).add_hyperedge([0, 1, 2])
     with pytest.raises(ValueError, match="inadmissible"):
         q_233_chk.coulomb_hs(order=1, half_integer=True)

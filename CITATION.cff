@@ -1,0 +1,21 @@
+cff-version: 1.2.0
+message: "If you use mqtools in your research, please cite it using the metadata below."
+title: "MQTools: Magnetic Quiver Tools"
+type: software
+version: "0.8.0"
+date-released: "2026-12-16"
+license: GPL-3.0-or-later
+repository-code: "https://github.com/alexmininno/mqtools"
+url: "https://www.amininno.com/mqtools/"
+keywords:
+  - hep-th
+  - magnetic-quivers
+  - hilbert-series
+  - lie-algebras
+  - nilpotent-orbits
+  - supersymmetry
+authors:
+  - family-names: Mininno
+    given-names: Alessandro
+    affiliation: "Department of Physics, University of Wisconsin-Madison"
+    email: mininno@physics.wisc.edu
