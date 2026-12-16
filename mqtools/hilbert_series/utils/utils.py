@@ -955,7 +955,25 @@ def decompose_series_characters(
                 asc = [(d, c) for d, c in asc if d <= lim_sym]
             if _return_deg_pairs:
                 return [(d, _decompose(c)) for d, c in asc]
-            if all(getattr(d, "is_integer", False) for d, _ in asc):
+            def _is_int_deg(val: Any) -> bool:
+                """Check whether a degree value is an exact integer.
+
+                Args:
+                    val (Any): Python `int`/`float` or SymPy numeric degree.
+
+                Returns:
+                    bool: `True` when `val` represents an integer degree.
+                """
+                if isinstance(val, bool):
+                    return False
+                if isinstance(val, int):
+                    return True
+                if isinstance(val, float):
+                    return val.is_integer()
+                attr = getattr(val, "is_integer", False)
+                return bool(attr() if callable(attr) else attr)
+
+            if all(_is_int_deg(d) for d, _ in asc):
                 max_deg = (
                     int(eff_limit)
                     if eff_limit is not None
@@ -966,7 +984,7 @@ def decompose_series_characters(
                     _decompose(coeff_map.get(k, sp.Integer(0)))
                     for k in range(max_deg + 1)
                 ]
-            if all(getattr(2 * d, "is_integer", False) for d, _ in asc):
+            if all(_is_int_deg(2 * d) for d, _ in asc):
                 max_2x = (
                     int(round(2 * float(eff_limit)))
                     if eff_limit is not None
