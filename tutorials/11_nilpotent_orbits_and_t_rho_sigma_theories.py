@@ -29,13 +29,14 @@
 # algebra. Classical orbits correspond to Jordan-block partitions
 # $\lambda = [\lambda_1, \dots, \lambda_k]$ of the defining dimension $N$
 # subject to parity constraints imposed by the orthogonal or symplectic
-# bilinear form. Very-even partitions in $\mathfrak{so}_{4k}$, however, carry
-# an extra spinor chirality label. Whenever every part of $\lambda$ is even and
-# appears with even multiplicity, its $\mathrm{O}(4k)$ orbit splits under
-# $\mathrm{SO}(4k)$ into two distinct chiral spinor orbits $\lambda^I$ and
-# $\lambda^{II}$. Exceptional orbits in $G_2$ and $F_4$, as well as in
-# $E_{6,7,8}$, are instead indexed by Bala--Carter labels naming the minimal
-# Levi subalgebra in which $e$ is distinguished.
+# bilinear form. Very-even partitions in $\mathfrak{so}_{4k}$ ($D_{2k}$),
+# however, carry an additional label for spinor chirality. Whenever every part
+# of $\lambda$ is even and appears with even multiplicity, its
+# $\mathrm{O}(4k)$ orbit splits under $\mathrm{SO}(4k)$ into two
+# spinor-labeled orbits $\lambda^I$ and $\lambda^{II}$ of opposite chirality.
+# Exceptional orbits in $G_2$ and $F_4$, as well as in $E_{6,7,8}$, are instead
+# indexed by Bala--Carter labels naming the minimal Levi subalgebra in which
+# $e$ is distinguished.
 #
 # We inspect the orbit catalogs of $\mathrm{SU}(4)$ and $\mathrm{SO}(8)$
 # together with $E_6$ in the listing below.
@@ -69,9 +70,9 @@ orbs_su4  # noqa: B018
 # %% [markdown]
 # ## 2. Closed-Form Classical Dimensions and Inverse Dimension Lookups
 #
-# In terms of the transpose partition $\lambda^T$, the complex orbit dimensions
-# for unitary and orthosymplectic classical series take the following closed
-# form:
+# In terms of the transpose partition $\lambda^T$, the complex dimensions of
+# $\mathcal{O}_\lambda$ for the unitary and orthosymplectic series take the
+# following closed form:
 # $$
 # \begin{aligned}
 # \dim_{\mathbb{C}}\mathcal{O}_\lambda(\mathfrak{sl}_N) &=
@@ -90,7 +91,7 @@ orbs_su4  # noqa: B018
 # enter with opposite signs in $\mathfrak{so}_N$ and $\mathfrak{usp}_{2n}$.
 #
 # On the other hand, `identify_nilpotent_orbit` and `identify_classical` invert
-# the dimension map and return every orbit of a target complex dimension.
+# the dimension map and return every orbit of a given complex dimension.
 
 # %%
 print(
@@ -157,8 +158,8 @@ orb_e6_a2  # noqa: B018
 # representation branching. From the Cartan matrix $\mathbf{A}$ and
 # characteristic vector $\mathbf{d}$, the weight-projection row for
 # $\mathfrak{sl}_2 \hookrightarrow \mathfrak{g}$ and the adjoint decomposition
-# $\operatorname{adj}(\mathfrak{g})\big|_{\mathfrak{sl}_2} \simeq
-# \bigoplus_{a=1}^m V_{j_a}$ satisfy
+# $\operatorname{adj}(\mathfrak{g})\big|_{\mathfrak{sl}_2} \simeq$
+# $\bigoplus_{a=1}^m V_{j_a}$ satisfy
 # $$
 # P_{\mathfrak{sl}_2} = (\mathbf{A}^{-1}\mathbf{d})^T \, , \qquad
 # \dim_{\mathbb{C}} \mathfrak{c}_{\mathfrak{g}}(e) = m =
@@ -195,9 +196,9 @@ adj_e6_a2  # noqa: B018
 # %% [markdown]
 # ## 5. Dominance Partial Order and $B/C/D$-Partition Collapse
 #
-# Zariski closure inclusions $\overline{\mathcal{O}}_\mu \subset
-# \overline{\mathcal{O}}_\lambda$ between classical nilpotent orbits follow the
-# dominance partial order on partitions,
+# Inclusions $\overline{\mathcal{O}}_\mu \subset \overline{\mathcal{O}}_\lambda$
+# between Zariski closures of classical nilpotent orbits follow the partial
+# order of dominance on partitions,
 # $$
 # \lambda \ge \mu \quad \Longleftrightarrow \quad
 # \sum_{i=1}^k \lambda_i \ge \sum_{i=1}^k \mu_i
@@ -208,11 +209,11 @@ adj_e6_a2  # noqa: B018
 # Note that dominance is only a partial order once $N \ge 6$. Since Young
 # transposition $\sigma^T$ need not preserve orthogonal or symplectic parity
 # rules, `collapse_partition` lowers an arbitrary partition $\nu$ to the
-# largest admissible orthosymplectic partition $\nu_{\mathcal{A}} \le \nu$ in
-# dominance order.
+# largest partition $\nu_{\mathcal{A}} \le \nu$ satisfying those parity rules
+# in dominance order.
 #
-# Let us test dominance comparisons and $D$- or $C$-type partition collapse on
-# $\mathrm{SO}(6)$ and $\mathrm{USp}(4)$.
+# Let us test dominance comparisons and partition collapse in types $D$ and $C$
+# on $\mathrm{SO}(6)$ and $\mathrm{USp}(4)$.
 
 # %%
 parts_so6 = mqtools.get_partitions("SO(6)")
@@ -236,12 +237,13 @@ min_so8  # noqa: B018
 # %% [markdown]
 # ## 6. Barbasch--Vogan--Spaltenstein Duality and Lusztig Special Orbits
 #
-# We now turn to Barbasch--Vogan--Spaltenstein duality $d_{\mathrm{BV}} :
-# \mathcal{P}(\mathfrak{g}) \to \mathcal{P}(\mathfrak{g}^\vee)$
-# (Spaltenstein 1982; Barbasch--Vogan 1985). On classical
-# families, $d_{\mathrm{BV}}$ maps nilpotent orbits of $\mathfrak{g}$ onto
-# Lusztig special orbits of the Langlands dual algebra $\mathfrak{g}^\vee$ by
-# combining transposition with partition collapse according to
+# We now turn to Barbasch--Vogan--Spaltenstein duality $d_{\mathrm{BV}} :$
+# $\mathcal{P}(\mathfrak{g}) \to \mathcal{P}(\mathfrak{g}^\vee)$
+# (Spaltenstein 1982; Barbasch--Vogan 1985). On classical families,
+# $d_{\mathrm{BV}}$ maps nilpotent orbits of $\mathfrak{g}$ onto special orbits
+# (in the sense of Lusztig) of the Langlands-dual Lie algebra
+# $\mathfrak{g}^\vee$ by combining transposition with partition collapse
+# according to
 # $$
 # \begin{aligned}
 # A_{N-1} \to A_{N-1}&:\quad \sigma^\vee = \sigma^T \, , &
@@ -251,14 +253,15 @@ min_so8  # noqa: B018
 # \end{aligned}
 # \tag{5}
 # $$
-# where $\nu^-$ decreases the smallest positive part of $\nu$ by $1$. Every
-# simple Lie algebra satisfies the identity $d_{\mathrm{BV}}^3 =
-# d_{\mathrm{BV}}$. Therefore, non-special orbits collide with larger special
-# orbits under $d_{\mathrm{BV}}$, and an orbit $\sigma$ is special if and only
-# if $(\sigma^\vee)^\vee = \sigma$. Passing `"USp_prime"` to
-# `spaltenstein_dual` instead computes $\sigma \mapsto d_{B \to
-# C}\bigl((\sigma \sqcup \{1\})_B\bigr)$, which labels the Higgs branch
-# nilpotent slice of $T_\rho^\sigma[\mathrm{USp}'(2n)]$.
+# where $\nu^-$ decreases the minimal part of $\nu$ by $1$. Every simple Lie
+# algebra satisfies the identity $d_{\mathrm{BV}}^3 = d_{\mathrm{BV}}$.
+# Therefore, non-special orbits collide with larger special orbits under
+# $d_{\mathrm{BV}}$, and an orbit $\sigma$ is special if and only if
+# $(\sigma^\vee)^\vee = \sigma$. Passing `"USp_prime"` to `spaltenstein_dual`
+# instead computes
+# $\sigma \mapsto d_{B \to C}\bigl((\sigma \sqcup \{1\})_B\bigr)$, which labels
+# the nilpotent slice on the Higgs branch of
+# $T_\rho^\sigma[\mathrm{USp}'(2n)]$.
 
 # %%
 for p in parts_usp4:
@@ -292,18 +295,18 @@ dual_so8_44i  # noqa: B018
 # Hanany--Witten $s$-rule $\sigma^T > \rho$ (arXiv:hep-th/9611230) is
 # satisfied, the low-energy
 # worldvolume theory $T_\rho^\sigma[\mathrm{SU}(N)]$ flows to a 3d
-# $\mathcal{N}=4$ linear unitary quiver whose gauge ranks $N_j$ and flavor
-# multiplicities $M_j$ read
+# $\mathcal{N}=4$ linear quiver of unitary nodes whose gauge ranks $N_j$ and
+# flavor multiplicities $M_j$ read
 # $$
 # N_j = \sum_{i=1}^{j} \hat{\sigma}_i - \sum_{k=1}^{j} \rho_k \, , \qquad
 # M_j = \hat{\sigma}_j - \hat{\sigma}_{j+1}
 # \qquad (1 \le j \le \ell' - 1) \, .
 # \tag{6}
 # $$
-# Each unitary node carries non-negative excess $e_j = \rho_j - \rho_{j+1} \ge
-# 0$. As a result, every non-empty $T_\rho^\sigma[\mathrm{SU}(N)]$ quiver is
-# good in the Gaiotto--Witten classification (arXiv:0807.3720). Partition
-# pairs violating
+# Each unitary node carries non-negative excess
+# $e_j = \rho_j - \rho_{j+1} \ge 0$. As a result, every non-empty
+# $T_\rho^\sigma[\mathrm{SU}(N)]$ quiver is good in the Gaiotto--Witten
+# classification (arXiv:0807.3720). Partition pairs violating
 # $\sigma^T > \rho$, on the other hand, preserve no supersymmetric vacuum. The
 # builders `t_su` and `Quiver.t_rho_sigma` return an empty quiver whenever the
 # $s$-rule fails, whereas leading $N_1 = 0$ slots drop out at boundary
@@ -353,8 +356,8 @@ q_su_e  # noqa: B018
 # $T_\rho^\sigma[\mathrm{SU}(N)]$ and the Higgs branch of its mirror
 # $T_\sigma^\rho[\mathrm{SU}(N)]$ both realize the transverse Slodowy slice
 # $\mathcal{S}_\rho = e_\rho + \mathfrak{c}_{\mathfrak{g}}(f_\rho)$ intersected
-# with the nilpotent orbit closure $\overline{\mathcal{O}}_{\sigma^T} \subset
-# \mathfrak{sl}_N$, namely
+# with the closure of the nilpotent orbit
+# $\overline{\mathcal{O}}_{\sigma^T} \subset \mathfrak{sl}_N$, namely
 # $$
 # \mathcal{M}_{\mathcal{C}}\!\left(T_\rho^\sigma[\mathrm{SU}(N)]\right)
 # \cong \overline{\mathcal{O}}_{\sigma^T} \cap \mathcal{S}_\rho
@@ -366,11 +369,11 @@ q_su_e  # noqa: B018
 # - \dim_{\mathbb{C}}\mathcal{O}_\rho\right) \, ,
 # \tag{7}
 # $$
-# so that the infrared Coulomb global symmetry coincides with the orbit
-# centralizer $\mathfrak{c}_{\mathfrak{sl}_N}(e_\rho)$. This match holds at the
-# level of the full Hilbert series.
+# so that the global symmetry on the Coulomb branch in the infrared agrees with
+# the orbit centralizer $\mathfrak{c}_{\mathfrak{sl}_N}(e_\rho)$. This match
+# holds at the level of the full Hilbert series.
 #
-# We test both unrefined mirror dualities and the centralizer symmetry match on
+# We test both mirror pairs at $z_i = 1$ and the centralizer symmetry match on
 # $T_{[2,1,1]}^{[1^4]}[\mathrm{SU}(4)]$ below.
 
 # %%
@@ -395,20 +398,21 @@ sym_cb  # noqa: B018
 # ## 9. Orthosymplectic $T_\rho^\sigma[G]$ Quivers and Parity-Rounding Maps
 #
 # Including O3-orientifold planes parallel to the D3-branes engineers
-# alternating $\mathrm{SO}/\mathrm{USp}$ linear quivers for $G \in
-# \{\mathrm{SO}(2n), \mathrm{SO}(2n+1), \mathrm{USp}(2n), \mathrm{USp}'(2n)\}$
-# (arXiv:1410.1548, Section 2). Here, $\sigma$ is a $G$-partition while $\rho$
-# is a Langlands-dual $G^\vee$-partition. We implement even-upward rounding in
-# `r_o_even` together with odd-upward and even-downward rounding in `r_o_odd`
-# and `r_usp` as
+# alternating $\mathrm{SO}/\mathrm{USp}$ linear quivers for
+# $G \in \{\mathrm{SO}(2n), \mathrm{SO}(2n+1)\}$ and
+# $G \in \{\mathrm{USp}(2n), \mathrm{USp}'(2n)\}$ (arXiv:1410.1548, Section 2).
+# Here, $\sigma$ is a $G$-partition while $\rho$ is a $G^\vee$-partition for
+# the Langlands dual. In `mqtools`, `r_o_even` rounds upward to the next even
+# integer, while `r_o_odd` and `r_usp` round upward to an odd integer and
+# downward to an even integer according to
 # $$
 # [x]_+ = \min\{2m \in 2\mathbb{Z} : 2m \ge x\} \, , \quad
 # [x]_{\tilde{+}} = \min\{2m+1 \in 2\mathbb{Z}+1 : 2m+1 \ge x\} \, , \quad
 # [x]_- = \max\{2m \in 2\mathbb{Z} : 2m \le x\} \, ,
 # \tag{8}
 # $$
-# in terms of which the alternating orthogonal and symplectic gauge ranks take
-# the form
+# in terms of which the alternating orthogonal and symplectic ranks take the
+# form
 # $$
 # N_j = \left[\delta_j + \sum_{k=j+1}^{\ell'} \rho_k\right]_{\epsilon_j}
 # - \sum_{i=j+1}^{\hat{\ell}} \hat{\sigma}_i \, ,
@@ -416,11 +420,11 @@ sym_cb  # noqa: B018
 # $$
 # where $\delta_j$ and $\epsilon_j$ encode the O3-plane variant at the $j$-th
 # interval. Generic $T[\mathrm{SO}(2n+1)]$ and $T[\mathrm{USp}'(2n)]$ theories
-# contain underbalanced orthogonal nodes with $e_{\mathfrak{so}(k)} = N_f - k +
-# 1 < 0$ and are therefore bad.
+# contain orthogonal nodes with negative excess
+# $e_{\mathfrak{so}(k)} = N_f - k + 1 < 0$ and are therefore bad.
 #
-# One can suppress bad-quiver monopole warnings during batch inspections either
-# with `warn=False` or inside `mqtools.mute_warnings()`.
+# One can suppress monopole warnings on bad quivers during batch inspections
+# either with `warn=False` or inside `mqtools.mute_warnings()`.
 
 # %%
 print(
@@ -474,10 +478,10 @@ q_t_so6  # noqa: B018
 # T_\sigma^\rho[\mathrm{USp}(2n)] \, .
 # \tag{10}
 # $$
-# Global gauge group topology enters through the magnetic flux lattice. On
-# orthosymplectic quivers with $\mathrm{SO}(2k)$ nodes, summing over integer
-# magnetic fluxes (`half_integer=False`) computes the Coulomb branch of the
-# $\mathrm{SO}(2k)$ gauge theory and matches the Higgs branch of the mirror
+# The global topology of the gauge group enters through the lattice of magnetic
+# fluxes. On orthosymplectic quivers with $\mathrm{SO}(2k)$ nodes, summing over
+# integer magnetic fluxes (`half_integer=False`) computes the Coulomb branch of
+# the $\mathrm{SO}(2k)$ gauge theory and matches the Higgs branch of the mirror
 # $\mathrm{SO}$ quiver. Including the shifted cosets
 # $(\mathbb{Z} + \frac{1}{2})^k$ via `half_integer=True` instead gauges
 # $\mathrm{Spin}(2k)$ and adds spinorial monopoles at half-integer degrees
@@ -511,16 +515,16 @@ cb_so6_int  # noqa: B018
 # %% [markdown]
 # ## 11. Langlands-Dual $\mathrm{SO}(5)$ and $\mathrm{USp}(4)$ Mirror Pairs
 #
-# Let us next test the non-simply-laced Langlands pair $\mathrm{SO}(5)
-# \leftrightarrow \mathrm{USp}(4)$. For $\rho = [2, 2]$ and $\sigma = [1^5]$,
-# both $T_{[2,2]}^{[1^5]}[\mathrm{SO}(5)]$ and its mirror
-# $T_{[1^5]}^{[2,2]}[\mathrm{USp}(4)]$ satisfy the good node-excess bounds on
-# every orthogonal and symplectic gauge factor. Their integer-lattice Coulomb
-# and Higgs series match in both directions.
+# Let us next test the non-simply-laced Langlands pair
+# $\mathrm{SO}(5) \leftrightarrow \mathrm{USp}(4)$. For $\rho = [2, 2]$ and
+# $\sigma = [1^5]$, both $T_{[2,2]}^{[1^5]}[\mathrm{SO}(5)]$ and its mirror
+# $T_{[1^5]}^{[2,2]}[\mathrm{USp}(4)]$ satisfy the good excess bounds
+# ($e \ge 0$) on every orthogonal and symplectic node. Their integer-lattice
+# Coulomb and Higgs series match in both directions.
 #
-# We also verify that $T[\mathrm{USp}(4)]$ reproduces the regular nilpotent
-# cone coefficients `[1, 10, 54, 210, 659]` of $\mathcal{N}(\mathfrak{so}_5)$
-# (arXiv:1410.1548, Table 3).
+# We also verify that $T[\mathrm{USp}(4)]$ reproduces the Hilbert-series
+# coefficients `[1, 10, 54, 210, 659]` of the nilpotent cone
+# $\mathcal{N}(\mathfrak{so}_5)$ (arXiv:1410.1548, Table 3).
 
 # %%
 q_so5_slice = mqtools.t_so_odd([2, 2], [1, 1, 1, 1, 1])
@@ -570,15 +574,15 @@ cb_reg_usp4  # noqa: B018
 # \tag{11}
 # $$
 # By default, `higgs_hs` integrates over the connected component
-# $\mathrm{SO}(N_j)$. Since $\mathrm{O}(3) \cong \mathrm{SO}(3) \times
-# \mathbb{Z}_2$ acts on half-hypermultiplets through $t^{1/2} \mapsto
-# -t^{1/2}$, the integer-$t$ coefficients of $T_{[4,2]}[\mathrm{USp}'(6)]$
-# project onto the $\mathrm{O}(3)$-even subring and match
-# $T_{[3,3,1]}[\mathrm{USp}(6)]$. Both series begin with coefficients
-# `[1, 21, 216, 1470, 7539]`. The remaining half-integer powers isolate
-# $\mathbb{Z}_2$-odd $\varepsilon$-baryons, starting at $t^{3/2}$ in the
-# rank-$3$ traceless antisymmetric representation $\Lambda^3_0(\mathbf{6}) =
-# \mathbf{14}'$.
+# $\mathrm{SO}(N_j)$. Since
+# $\mathrm{O}(3) \cong \mathrm{SO}(3) \times \mathbb{Z}_2$ acts on
+# half-hypermultiplets through $t^{1/2} \mapsto -t^{1/2}$, the integer-$t$
+# coefficients of $T_{[4,2]}[\mathrm{USp}'(6)]$ project onto the
+# $\mathrm{O}(3)$-even subring and match $T_{[3,3,1]}[\mathrm{USp}(6)]$. Both
+# series begin with coefficients `[1, 21, 216, 1470, 7539]`. The half-integer
+# powers isolate $\mathbb{Z}_2$-odd $\varepsilon$-baryons, starting at
+# $t^{3/2}$ in the representation $\Lambda^3_0(\mathbf{6}) = \mathbf{14}'$ (the
+# traceless part of $\Lambda^3\mathbf{6}$).
 
 # %%
 rho_p = [4, 2]

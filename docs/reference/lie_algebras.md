@@ -1,6 +1,6 @@
 # Reference: Lie Algebras, Representations & Global Groups
 
-In this reference, we document 73 of the 87 public symbols in `mqtools.liealgebras`, all of which are re-exported at the top level of `mqtools`. Let us outline how these modules fit together. Sections 1 and 2 construct finite root systems and Cartan metrics together with dominant weight lattices, computing inner weight multiplicities from Freudenthal's recursion formula while decomposing Clebsch--Gordan tensor products through the Brauer--Klimyk reflection sum. In Sections 3 and 4, maximal regular and special subalgebra embeddings provide integer weight-projection matrices (chaining multi-step embeddings whenever a target subalgebra is non-maximal) that decompose Weyl characters and identify global symmetry algebras from graded Hilbert series. Discrete and global group structures follow in the second half. Sections 5 and 6 classify finite-order Kac automorphisms on twisted affine diagrams $\mathfrak{g}^{(\ell)}$ and lift untwisted diagram subgroups to Carter's Chevalley basis, while also computing Smith-normal-form universal-cover centers and degree-2 Stiefel--Whitney lifting obstructions. The remaining 14 symbols of the subpackage consist of 13 nilpotent-orbit routines in [Reference: Nilpotent Orbits](nilpotent_orbits.md) together with [`haar_measure`](hilbert_series.md#mqtools.haar_measure).
+In this reference, we document 73 of the 87 public symbols in `mqtools.liealgebras`, all of which are re-exported at the top level of `mqtools`. Let us outline how these modules fit together. Sections 1 and 2 construct finite root systems and Cartan metrics together with dominant weight lattices, computing weight multiplicities from Freudenthal's recursion formula while decomposing Clebsch--Gordan tensor products through the Brauer--Klimyk reflection sum. In Sections 3 and 4, embeddings of maximal regular and special subalgebras give projection matrices on the weight lattice (chaining multi-step paths whenever a target subalgebra is non-maximal) to decompose Weyl characters and identify global symmetry algebras from graded Hilbert series. Discrete and global group structures follow in the second half. We classify Kac automorphisms of finite order in Sections 5 and 6 on affine diagrams $\mathfrak{g}^{(\ell)}$ and lift untwisted diagram subgroups to Carter's Chevalley basis, while also computing centers of universal covers in Smith normal form and degree-2 Stiefel--Whitney obstructions to lifting. The remaining 14 symbols of the subpackage consist of 13 nilpotent-orbit routines in [Reference: Nilpotent Orbits](nilpotent_orbits.md) together with [`haar_measure`](hilbert_series.md#mqtools.haar_measure).
 
 For step-by-step derivations and figures, see Guides [8](../guides/08_lie_algebras_and_reps.md)--[10](../guides/10_global_symmetries_and_hwg.md) on representations and characters together with Guides [14](../guides/14_twisted_affine_algebras.md) and [15](../guides/15_global_lie_groups.md) on affine automorphisms and global Lie groups.
 
@@ -101,7 +101,7 @@ mqtools.parse_algebra(
 ) -> RootSpace
 ```
 
-`parse_algebra` constructs or converts a [`RootSpace`](#mqtools.RootSpace) from any Cartan--Killing label, physics Lie group name (`"SU(4)"`, `"SO(10)"`, `"USp(6)"`, `"Sp(6)"`, `"U(3)"`), or direct-sum string.
+`parse_algebra` constructs or converts a [`RootSpace`](#mqtools.RootSpace) from any Cartan--Killing label, group name in physics notation (`"SU(4)"`, `"SO(10)"`, `"USp(6)"`, `"Sp(6)"`, `"U(3)"`), or direct-sum string.
 
 ##### Parameters
 
@@ -168,7 +168,7 @@ mqtools.rank_of(
 ) -> int
 ```
 
-`rank_of` computes the total Cartan rank $r = \mathrm{rk}(\mathfrak{g}) = \sum_a \mathrm{rk}(\mathfrak{g}_a) + m$ of a simple, semisimple, or reductive Lie algebra $\mathfrak{g} = \bigoplus_a \mathfrak{g}_a \oplus \mathfrak{u}(1)^m$.
+`rank_of` computes the Cartan rank $r = \mathrm{rk}(\mathfrak{g}) = \sum_a \mathrm{rk}(\mathfrak{g}_a) + m$ of a simple, semisimple, or reductive Lie algebra $\mathfrak{g} = \bigoplus_a \mathfrak{g}_a \oplus \mathfrak{u}(1)^m$.
 
 ##### Parameters
 
@@ -232,7 +232,7 @@ mqtools.dimension_of(
 ) -> int
 ```
 
-`dimension_of` is an alias for [`dim_of`](#mqtools.dim_of) returning the total adjoint dimension $\dim(\mathfrak{g})$ of `algebra`.
+`dimension_of` is an alias for [`dim_of`](#mqtools.dim_of) returning the adjoint dimension $\dim(\mathfrak{g})$ of `algebra`.
 
 ##### Parameters
 
@@ -296,7 +296,7 @@ mqtools.dual_coxeter_number(
 ) -> int
 ```
 
-`dual_coxeter_number` returns the dual Coxeter number $h^\vee(\mathfrak{g}) = \sum_{i=0}^r a_i^\vee = 1 + \sum_{i=1}^r a_i^\vee$ of a simple Lie algebra $\mathfrak{g}$, which governs one-loop beta functions and fixes the long-root-normalized adjoint Dynkin index $l(\mathrm{adj}) = 2h^\vee(\mathfrak{g})$.
+`dual_coxeter_number` returns the dual Coxeter number $h^\vee(\mathfrak{g}) = \sum_{i=0}^r a_i^\vee = 1 + \sum_{i=1}^r a_i^\vee$ of a simple Lie algebra $\mathfrak{g}$, which governs one-loop beta functions and fixes the adjoint Dynkin index $l(\mathrm{adj}) = 2h^\vee(\mathfrak{g})$ in long-root normalization.
 
 ##### Parameters
 
@@ -333,7 +333,7 @@ mqtools.kac_marks(
 ) -> tuple[int, ...]
 ```
 
-`kac_marks` returns the coprime positive integer Kac marks $\mathbf{a} = (a_0, \dots, a_m)$ or dual Kac comarks $\mathbf{a}^\vee = (a_0^\vee, \dots, a_m^\vee)$ spanning the nullspaces of the generalized Cartan matrix $\widetilde{A}^{(\ell)}$ of $\mathfrak{g}^{(\ell)}$, which satisfy
+`kac_marks` returns the Kac marks $\mathbf{a} = (a_0, \dots, a_m)$ or dual comarks $\mathbf{a}^\vee = (a_0^\vee, \dots, a_m^\vee)$ (coprime positive integers) spanning the nullspaces of the generalized Cartan matrix $\widetilde{A}^{(\ell)}$ of $\mathfrak{g}^{(\ell)}$, which satisfy
 
 $$
 \sum_{i=0}^m a_i \widetilde{A}_{ij}^{(\ell)} = 0 \, , \qquad \sum_{j=0}^m \widetilde{A}_{ij}^{(\ell)} a_j^\vee = 0 \, ,
@@ -531,7 +531,7 @@ mqtools.lowest_orbit(
 ) -> list
 ```
 
-`lowest_orbit` constructs the smallest non-trivial Weyl orbit when `weight=None` ($\omega_1$ on $A_n, B_{n \ge 3}, C_n, D_{n \ge 4}, E_6, G_2, D_2$, $\omega_2$ on $B_2, D_3$, and $\omega_r$ on $E_7, E_8, F_4$ in Bourbaki numbering), or calls [`orbit`](#mqtools.orbit) when `weight` is given.
+`lowest_orbit` constructs the Weyl orbit of smallest non-trivial size when `weight=None` ($\omega_1$ on $A_n, B_{n \ge 3}, C_n, D_{n \ge 4}, E_6, G_2, D_2$, $\omega_2$ on $B_2, D_3$, and $\omega_r$ on $E_7, E_8, F_4$ in Bourbaki numbering), or calls [`orbit`](#mqtools.orbit) when `weight` is given.
 
 ##### Parameters
 
@@ -601,7 +601,7 @@ mqtools.dynkin_slansky_to_bourbaki(
 ) -> tuple
 ```
 
-`dynkin_slansky_to_bourbaki` converts a Dynkin label tuple from Slansky numbering back into Bourbaki numbering on simple or composite direct-sum Lie algebras.
+`dynkin_slansky_to_bourbaki` converts a Dynkin label tuple from Slansky numbering back into Bourbaki numbering on simple or direct-sum Lie algebras.
 
 ##### Parameters
 
@@ -634,7 +634,7 @@ mqtools.get_slansky_permutation(
 ) -> list
 ```
 
-`get_slansky_permutation` returns the `0`-based index permutation `P` mapping Slansky nodes to Bourbaki indices (`P[i]` is the Bourbaki index of the `i`-th Slansky simple root), shifting component offsets on direct-sum algebras.
+`get_slansky_permutation` returns the `0`-based index permutation `P` mapping Slansky nodes to Bourbaki indices (`P[i]` is the Bourbaki index of simple root `i` in Slansky numbering), shifting component offsets on direct-sum algebras.
 
 ##### Parameters
 
@@ -677,7 +677,7 @@ mqtools.find_lie_algebras_by_dimension(
 ) -> list[str]
 ```
 
-`find_lie_algebras_by_dimension` finds all simple, semisimple, or reductive Lie algebras $\mathfrak{g}$ whose total adjoint dimension equals `target_dim`, subject to any requested bounds on the rank and number of summands.
+`find_lie_algebras_by_dimension` finds all simple, semisimple, or reductive Lie algebras $\mathfrak{g}$ of adjoint dimension `target_dim`, subject to any bounds on the rank and number of summands.
 
 ##### Parameters
 
@@ -819,13 +819,13 @@ class mqtools.Representation(
 )
 ```
 
-We model each finite-dimensional irreducible representation $V(\Lambda)$ of a simple or reductive Lie algebra with `Representation`, resolving Dynkin tuples as well as standard Slansky labels. Starting from $m_\Lambda(\Lambda) = 1$ on the dominant weight lattice $P^+(\Lambda)$, inner weight multiplicities $m_\Lambda(\mu)$ follow from Freudenthal's recursion formula
+We model each finite-dimensional irreducible representation $V(\Lambda)$ of a simple or reductive Lie algebra with `Representation`, resolving Dynkin tuples as well as standard Slansky labels. Starting from $m_\Lambda(\Lambda) = 1$ on the dominant weight lattice $P^+(\Lambda)$, weight multiplicities $m_\Lambda(\mu)$ follow from Freudenthal's recursion formula
 
 $$
 \bigl((\Lambda + \rho, \Lambda + \rho) - (\mu + \rho, \mu + \rho)\bigr)\, m_\Lambda(\mu) = 2 \sum_{\alpha \in \Phi^+} \sum_{k \ge 1} (\mu + k\alpha, \alpha)\, m_\Lambda(\mu + k\alpha) \, ,
 $$
 
-where $\rho$ denotes the Weyl vector and $\Phi^+$ is the set of positive roots. On semisimple and reductive direct sums, the weight system and quadratic Casimir invariant factorize over the individual simple and abelian ideals.
+where $\rho$ denotes the Weyl vector and $\Phi^+$ is the set of positive roots. On semisimple and reductive direct sums, the weight system and quadratic Casimir invariant factorize over the simple and abelian ideals.
 
 ##### Parameters
 
@@ -935,7 +935,7 @@ mqtools.irrep(
 ) -> Representation
 ```
 
-`irrep` constructs an irreducible [`Representation`](#mqtools.Representation) of `algebra` from a Dynkin tuple, Slansky dimensional label (`"27"`, `"27*"`, `"16_s"`), symbolic name (`"fundamental"`, `"adjoint"`, `"spinor"`), or unambiguous integer dimension.
+`irrep` constructs an irreducible [`Representation`](#mqtools.Representation) of `algebra` from a Dynkin tuple, Slansky dimensional label (`"27"`, `"27*"`, `"16_s"`), symbolic name (`"fundamental"`, `"adjoint"`, `"spinor"`), or integer dimension (when unambiguous).
 
 ##### Parameters
 
@@ -972,7 +972,7 @@ mqtools.resolve_representation(
 ) -> HighestWeight
 ```
 
-`resolve_representation` converts any representation input (Dynkin tuple, Slansky string, symbolic alias, per-factor tuple on composite algebras, or unambiguous integer dimension) into a bound [`HighestWeight`](#mqtools.HighestWeight) without building the full weight system.
+`resolve_representation` converts any representation input (Dynkin tuple, Slansky string, symbolic alias, per-factor tuple on composite algebras, or integer dimension when unambiguous) into a bound [`HighestWeight`](#mqtools.HighestWeight) without building the weight system.
 
 ##### Parameters
 
@@ -1441,7 +1441,7 @@ mqtools.decompose_product(
 ) -> RepSum
 ```
 
-`decompose_product` computes the Clebsch--Gordan tensor product decomposition $V(\Lambda_1) \otimes V(\Lambda_2) = \bigoplus_\mu N_{\Lambda_1 \Lambda_2}^\mu V(\mu)$ using the Brauer--Klimyk formula, reflecting $\Omega(\Lambda_1) + \Lambda_2 + \rho$ into the dominant Weyl chamber with signed reflection parities.
+`decompose_product` computes the Clebsch--Gordan decomposition of the tensor product $V(\Lambda_1) \otimes V(\Lambda_2) = \bigoplus_\mu N_{\Lambda_1 \Lambda_2}^\mu V(\mu)$ using the Brauer--Klimyk formula, reflecting $\Omega(\Lambda_1) + \Lambda_2 + \rho$ into the dominant Weyl chamber with reflection parities.
 
 ##### Parameters
 
@@ -1477,7 +1477,7 @@ print(dec.dim, dec.by_name)
 class mqtools.BranchingEngine()
 ```
 
-`BranchingEngine` tabulates maximal regular Borel--de Siebenthal subalgebras (constructed from extended Dynkin node deletion and diagram folding) together with maximal Dynkin special ($S$) subalgebras on classical and exceptional Lie algebras, chaining multi-step paths whenever an embedding is non-maximal. We also build their integer weight-projection matrices here.
+`BranchingEngine` tabulates maximal regular Borel--de Siebenthal subalgebras (constructed from extended Dynkin node deletion and diagram folding) together with maximal Dynkin special ($S$) subalgebras on classical and exceptional Lie algebras, chaining multi-step paths whenever an embedding is non-maximal. We also build their weight-projection matrices over $\mathbb{Z}$ here.
 
 #### 3.1.1 Key Static & Class Methods
 
@@ -1550,7 +1550,7 @@ mqtools.projection_matrix(
 ) -> numpy.ndarray | list[numpy.ndarray]
 ```
 
-`projection_matrix` computes the $r_{\mathfrak{h}} \times r_{\mathfrak{g}}$ integer weight-projection matrix $P : P(\mathfrak{g}) \to P(\mathfrak{h})$ mapping Dynkin weights as $\mu_{\mathfrak{h}} = P \mu_{\mathfrak{g}}$, chaining multi-step embeddings by breadth-first search whenever $\mathfrak{h} \subset \mathfrak{g}$ is not maximal.
+`projection_matrix` computes the $r_{\mathfrak{h}} \times r_{\mathfrak{g}}$ matrix $P : P(\mathfrak{g}) \to P(\mathfrak{h})$ of integer weight projections mapping Dynkin weights as $\mu_{\mathfrak{h}} = P \mu_{\mathfrak{g}}$, chaining multi-step embeddings by breadth-first search whenever $\mathfrak{h} \subset \mathfrak{g}$ is not maximal.
 
 ##### Parameters
 
@@ -1636,7 +1636,7 @@ mqtools.decompose_irrep_by_projection(
 ) -> RepSum
 ```
 
-`decompose_irrep_by_projection` branches an irreducible [`Representation`](#mqtools.Representation) onto `target_root_space` using a given $r_{\mathfrak{h}} \times r_{\mathfrak{g}}$ integer weight-projection matrix `projection_matrix`.
+`decompose_irrep_by_projection` branches an irreducible [`Representation`](#mqtools.Representation) onto `target_root_space` using the $r_{\mathfrak{h}} \times r_{\mathfrak{g}}$ matrix `projection_matrix` of integer weight projections.
 
 ##### Parameters
 
@@ -1680,7 +1680,7 @@ class mqtools.AlgebraMatch(
 )
 ```
 
-`AlgebraMatch` stores a symmetry result from [`identify_algebra`](#mqtools.identify_algebra). Each match dictionary records the identified global Lie algebra together with its monomial fugacity substitution and bound [`SeriesResult`](series_result.md#mqtools.SeriesResult), allowing us to compute character decompositions into irreducible representations as well as Highest Weight Generating functions without repeating the subalgebra search.
+`AlgebraMatch` stores a symmetry result from [`identify_algebra`](#mqtools.identify_algebra). Each match dictionary records the global Lie algebra together with its monomial substitution on fugacities and bound [`SeriesResult`](series_result.md#mqtools.SeriesResult), allowing us to compute character decompositions into irreducible representations as well as Highest Weight Generating functions without repeating the subalgebra search.
 
 ##### Parameters
 
@@ -1735,7 +1735,7 @@ mqtools.identify_algebra(
 ) -> AlgebraMatch | list[AlgebraMatch] | None
 ```
 
-`identify_algebra` determines the global symmetry Lie algebra $\mathfrak{g}$ from a spin-1 moment-map character $\chi(\mathbf{z})$ or a refined [`SeriesResult`](series_result.md#mqtools.SeriesResult) over four progressive search depths. Depths 1 and 2 check unbranched adjoint characters. When `orthosymplectic=True`, the search also matches $\mathbb{Z}_2$-graded decompositions $\mathfrak{g} = \mathfrak{g}_+ \oplus \mathfrak{g}_-$ induced by inner or outer involutions, while leaving `nodes=None` bounds candidate parent ranks by $\max(k + 4, 8)$ with at most four $\mathfrak{u}(1)$ summands. Let us summarize the branched subalgebra search next. At Depth 3, composite parents with pairwise distinct semisimple factors are skipped, and a breadth-first search explores up to $64$ subalgebra states (of path length at most $5$) subject to the term bound $n_{\text{terms}}(\chi_{\text{in}}) \le n_{\text{terms}}(\chi_{\mathfrak{h}})$. Regular ($R$) and special ($S$) branchings are permitted only during the first two steps on states with at most two semisimple factors, whereas steps $3$ and $4$ apply diagonal ($D$) contractions on repeated simple factors. Finally, Depth 4 tests unrefined fugacity specializations, i.e., monomial identifications reducing the active Cartan rank. We restrict these Depth 4 checks to candidate parents and Depth 3 states within two branching steps whose active specialization pool satisfies $\lvert \text{pool} \rvert^{r_{\text{active}}} \le 2 \times 10^6$.
+`identify_algebra` determines the global symmetry algebra $\mathfrak{g}$ from a spin-1 character $\chi(\mathbf{z})$ of moment maps or a refined [`SeriesResult`](series_result.md#mqtools.SeriesResult) over four search depths. Depths 1 and 2 check unbranched adjoint characters. When `orthosymplectic=True`, the search also matches $\mathbb{Z}_2$-graded decompositions $\mathfrak{g} = \mathfrak{g}_+ \oplus \mathfrak{g}_-$ induced by inner or outer involutions, while leaving `nodes=None` bounds candidate parent ranks by $\max(k + 4, 8)$ with at most four $\mathfrak{u}(1)$ summands. Let us summarize the subalgebra search next. At Depth 3, composite parents whose semisimple factors are pairwise distinct are skipped, and a breadth-first search explores up to $64$ subalgebra states (of path length at most $5$) subject to the term bound $n_{\text{terms}}(\chi_{\text{in}}) \le n_{\text{terms}}(\chi_{\mathfrak{h}})$. Regular ($R$) and special ($S$) branchings are permitted only during the first two steps on states with at most two semisimple factors, whereas steps $3$ and $4$ apply diagonal ($D$) contractions on repeated factors. Finally, Depth 4 tests specializations of fugacities, i.e., monomial identifications reducing the Cartan rank. We restrict these Depth 4 checks to candidate parents and Depth 3 states within two branching steps whose specialization pool satisfies $\lvert \text{pool} \rvert^{r_{\text{active}}} \le 2 \times 10^6$.
 
 ##### Parameters
 
@@ -1785,7 +1785,7 @@ mqtools.find_fugacity_mapping(
 ) -> dict | None
 ```
 
-`find_fugacity_mapping` determines the Laurent monomial substitution $z_i \mapsto \prod_j y_j^{M_{ij}}$ mapping a character polynomial `source_expr` in `source_fugacities` onto `target_expr` in `target_fugacities` by matching simple-root exponent bases.
+`find_fugacity_mapping` determines the substitution by Laurent monomials $z_i \mapsto \prod_j y_j^{M_{ij}}$ mapping a character polynomial `source_expr` in `source_fugacities` onto `target_expr` in `target_fugacities` by matching exponent bases of simple roots.
 
 ##### Parameters
 
@@ -1909,7 +1909,7 @@ mqtools.make_character(
 ) -> list[SeriesResult] | SeriesResult
 ```
 
-`make_character` constructs either a list of adjoint characters for a sequence of algebra strings `configs` or a linear combination $\sum_\Lambda c_\Lambda \chi_\Lambda(\mathbf{z})$ from a highest-weight multiplicity dictionary on a single Lie algebra.
+`make_character` constructs either a list of adjoint characters for a sequence of algebra strings `configs` or a linear combination $\sum_\Lambda c_\Lambda \chi_\Lambda(\mathbf{z})$ from a dictionary of highest-weight multiplicities on a single Lie algebra.
 
 ##### Parameters
 
@@ -1949,7 +1949,7 @@ mqtools.character_decomposition(
 ) -> RepSum
 ```
 
-`character_decomposition` decomposes a Weyl-invariant Laurent polynomial `expr` into a [`RepSum`](#mqtools.RepSum) $\bigoplus_\Lambda c_\Lambda V(\Lambda)$ of `algebra` by subtracting dominant highest-weight characters until the remainder vanishes.
+`character_decomposition` decomposes a Weyl-invariant Laurent polynomial `expr` into a [`RepSum`](#mqtools.RepSum) $\bigoplus_\Lambda c_\Lambda V(\Lambda)$ of `algebra` by subtracting characters of dominant highest weights until the remainder vanishes.
 
 ##### Parameters
 
@@ -2253,7 +2253,7 @@ mqtools.outer_automorphism_group(
 ) -> SymmetryGroup
 ```
 
-`outer_automorphism_group` returns the finite Dynkin diagram symmetry group $\mathrm{Out}(\mathfrak{g}) \cong \mathrm{Aut}(\mathfrak{g}) / \mathrm{Inn}(\mathfrak{g})$ as a [`SymmetryGroup`](core.md#mqtools.SymmetryGroup) acting on `1`-based finite simple-root indices `[1, ..., r]`.
+`outer_automorphism_group` returns the symmetry group $\mathrm{Out}(\mathfrak{g}) \cong \mathrm{Aut}(\mathfrak{g}) / \mathrm{Inn}(\mathfrak{g})$ of the finite Dynkin diagram as a [`SymmetryGroup`](core.md#mqtools.SymmetryGroup) acting on `1`-based simple-root indices `[1, ..., r]`.
 
 ##### Parameters
 
@@ -2334,7 +2334,7 @@ class mqtools.AffineDiagramHomomorphism(
 )
 ```
 
-`AffineDiagramHomomorphism` constructs Carter's Chevalley-basis homomorphism $\hat{\rho} : \mathrm{Aut}(\widetilde{D}(\mathfrak{g})) \to \mathrm{Aut}(\mathfrak{g}) \subset \mathrm{GL}(\mathfrak{g})$, lifting untwisted affine diagram symmetries to integer matrices on the $\dim(\mathfrak{g})$-dimensional Chevalley basis. Given any cyclic or non-abelian diagram subgroup $H \le \mathrm{Aut}(\widetilde{D}(\mathfrak{g}))$, we obtain the fixed-point subalgebra $\mathfrak{g}^{\hat{\rho}(H)} = \mathrm{Im}(P_H)$ from the idempotent Reynolds projector
+`AffineDiagramHomomorphism` constructs Carter's homomorphism $\hat{\rho} : \mathrm{Aut}(\widetilde{D}(\mathfrak{g})) \to \mathrm{Aut}(\mathfrak{g}) \subset \mathrm{GL}(\mathfrak{g})$, lifting symmetries of the untwisted affine diagram to integer matrices in the Chevalley basis of dimension $\dim(\mathfrak{g})$. Given any cyclic or non-abelian subgroup $H \le \mathrm{Aut}(\widetilde{D}(\mathfrak{g}))$, we obtain the fixed-point subalgebra $\mathfrak{g}^{\hat{\rho}(H)} = \mathrm{Im}(P_H)$ from the Reynolds projector
 
 $$
 P_H = \frac{1}{\lvert H \rvert} \sum_{h \in H} \hat{\rho}(h) \, ,
@@ -2589,7 +2589,7 @@ mqtools.lie_group(
 ) -> GlobalLieGroup
 ```
 
-`lie_group` constructs a compact connected [`GlobalLieGroup`](#mqtools.GlobalLieGroup) $G = \widetilde{G} / Z_{\mathrm{quot}}$ from standard physics group notation (including diagonal semisimple quotients) or an `(algebra, quotient)` pair.
+`lie_group` constructs a compact connected [`GlobalLieGroup`](#mqtools.GlobalLieGroup) $G = \widetilde{G} / Z_{\mathrm{quot}}$ from standard group labels in physics (including diagonal quotients on semisimple products) or an `(algebra, quotient)` pair.
 
 ##### Parameters
 
@@ -2630,7 +2630,7 @@ mqtools.global_forms(
 ) -> list[GlobalLieGroup]
 ```
 
-`global_forms` enumerates all connected compact global Lie groups $G = \widetilde{G} / Z_{\mathrm{quot}}$ sharing Lie algebra `algebra`, ordered from simply connected ($Z_{\mathrm{quot}} = 1$) to adjoint ($Z_{\mathrm{quot}} = Z(\widetilde{G})$).
+`global_forms` enumerates all compact connected Lie groups $G = \widetilde{G} / Z_{\mathrm{quot}}$ sharing the Lie algebra `algebra`, ordered from simply connected ($Z_{\mathrm{quot}} = 1$) to adjoint ($Z_{\mathrm{quot}} = Z(\widetilde{G})$).
 
 ##### Parameters
 
@@ -3067,7 +3067,7 @@ mqtools.plot_roots(
 ) -> Figure | None
 ```
 
-`plot_roots` plots the root system $\Phi = \Phi^+ \cup \Phi^-$ of `algebra` in 2D Euclidean Cartan--Killing coordinates for rank $r \le 2$ (with optional fundamental weights and shaded dominant Weyl chamber), or projects it onto Steinberg's 2D bipartite Coxeter eigenplane with $h$-fold rotational symmetry for rank $r \ge 3$.
+`plot_roots` plots the root system $\Phi = \Phi^+ \cup \Phi^-$ of `algebra` in Cartan--Killing coordinates on $\mathbb{R}^2$ for rank $r \le 2$ (with optional fundamental weights and shaded Weyl chamber), or projects it onto Steinberg's bipartite Coxeter plane with $h$-fold rotational symmetry for rank $r \ge 3$.
 
 ##### Parameters
 
@@ -3189,7 +3189,7 @@ mqtools.plot_branching(
 ) -> Figure | None
 ```
 
-`plot_branching` plots a layered directed symmetry-breaking tree along a single-step or multi-step subalgebra chain $\mathfrak{g} \to \mathfrak{h}_1 \to \cdots \to \mathfrak{h}_k$, connecting each irreducible summand at level $\ell$ to the branched summands it produces at level $\ell + 1$.
+`plot_branching` plots a directed tree of symmetry breaking in layers along a chain of subalgebras $\mathfrak{g} \to \mathfrak{h}_1 \to \cdots \to \mathfrak{h}_k$ (single- or multi-step), connecting each irreducible summand at level $\ell$ to the branched summands it produces at level $\ell + 1$.
 
 ##### Parameters
 

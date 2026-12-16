@@ -1,8 +1,8 @@
 # Reference: SeriesResult Class
 
-In this reference page, we document `mqtools.SeriesResult`, the main class representing graded moduli-space Hilbert series and Lie algebra character expansions in `mqtools`. Let us outline the algebraic forms that share this representation. Truncated Coulomb- and Higgs-branch computations produce Puiseux polynomials in integer or half-integer powers of the $R$-charge variable $t$, whereas closed-form Gorenstein reconstructions keep rational generating functions $P(t)/Q(t)$ with palindromic numerators. We also use the same class for plethystic logarithms and Highest Weight Generating Functions (HWGs). Every instance wraps an underlying SymPy expression together with quiver-node fugacity dictionaries and global-symmetry labels so that ring arithmetic preserves the physical branch attributes. Indexing at rational degrees expands closed rational expressions on demand around $t = 0$. One can therefore move from a refined monopole sum to its chiral-ring generator spectrum or to a Weyl character decomposition without manual type conversions between intermediate steps. Each method appears below with a reproducible example.
+In this reference, we document `mqtools.SeriesResult`, the main class representing graded Hilbert series of moduli spaces and character expansions of Lie algebras in `mqtools`. Let us outline the algebraic forms that share this representation. Truncated Coulomb- and Higgs-branch computations produce Puiseux polynomials in integer or half-integer powers of the $R$-charge variable $t$, whereas Gorenstein reconstructions in closed form keep rational generating functions $P(t)/Q(t)$ with palindromic numerators. We also use the same class for plethystic logarithms and Highest Weight Generating Functions (HWGs). Every instance wraps a SymPy expression together with fugacity dictionaries per quiver node and global-symmetry labels so that ring arithmetic preserves the branch attributes. Indexing at rational degrees expands closed rational expressions on demand around $t = 0$. One can therefore move from a refined monopole sum to the spectrum of chiral-ring generators or to a Weyl character decomposition without converting types by hand between steps. Each method appears below with a reproducible example.
 
-The standalone Hilbert-series routines and sparse polynomial classes (`PolySeries` and `ResPoly`) appear in [Hilbert Series, Plethystics & Integration](hilbert_series.md) together with [Lie Algebras, Representations & Global Groups](lie_algebras.md). For step-by-step physical derivations, see the [Hilbert Series guide](../guides/03_hilbert_series.md) and the [Plethystic Calculus guide](../guides/04_plethystics.md) as well as the [Global Symmetries & HWGs guide](../guides/10_global_symmetries_and_hwg.md).
+The top-level Hilbert-series routines and sparse polynomial classes (`PolySeries` and `ResPoly`) appear in [Hilbert Series, Plethystics & Integration](hilbert_series.md) together with [Lie Algebras, Representations & Global Groups](lie_algebras.md). For physical derivations step by step, see the [Hilbert Series guide](../guides/03_hilbert_series.md) and the [Plethystic Calculus guide](../guides/04_plethystics.md) as well as the [Global Symmetries & HWGs guide](../guides/10_global_symmetries_and_hwg.md).
 
 ---
 
@@ -33,7 +33,7 @@ $$
 \mathrm{HS}(t; \mathbf{z}) = \sum_{k \ge 0} c_k(\mathbf{z})\, t^k \, ,
 $$
 
-where $k \in \frac{1}{2}\mathbb{Z}_{\ge 0}$ denotes the $\mathrm{SU}(2)_R$ spin grading of the chiral ring. Setting `double_charge=True` rescales all exponents of $t$ to doubled integer $R$-charges $2\Delta$ instead. Each coefficient $c_k(\mathbf{z}) \in \mathbb{Z}[\mathbf{z}^{\pm 1}]$ is a Laurent polynomial in the active topological or flavor fugacities $\mathbf{z} = (z_1, \dots, z_r)$, while `.node_fugacities` records which symbols belong to each quiver vertex. Closed rational expressions $P(t)/Q(t)$ remain unexpanded until a degree query or truncation requests their Taylor series around $t = 0$. Cached Weyl character multiplicities live in `.decompositions`. Instances convert into native SymPy objects through `_sympy_()` without losing symbol definitions, and other algebraic operations forward to the underlying expression while wrapping SymPy outputs so that branch attributes carry over through ring arithmetic. Both polynomial truncations and resummed Gorenstein cones can therefore be combined in one algebraic expression.
+where $k \in \frac{1}{2}\mathbb{Z}_{\ge 0}$ denotes the $\mathrm{SU}(2)_R$ spin grading of the chiral ring. Setting `double_charge=True` rescales all exponents of $t$ to doubled integer $R$-charges $2\Delta$ instead. Each coefficient $c_k(\mathbf{z}) \in \mathbb{Z}[\mathbf{z}^{\pm 1}]$ is a Laurent polynomial in the active topological or flavor fugacities $\mathbf{z} = (z_1, \dots, z_r)$, while `.node_fugacities` records which symbols belong to each quiver vertex. Closed rational expressions $P(t)/Q(t)$ remain unexpanded until a degree query or truncation requests their Taylor series around $t = 0$. Weyl character multiplicities are cached in `.decompositions`. Instances convert into native SymPy objects through `_sympy_()` without losing symbol definitions, and other algebraic operations forward to `.expr` while wrapping SymPy outputs so that branch attributes carry over through ring arithmetic. Both polynomial truncations and resummed Gorenstein cones can therefore be combined in one algebraic expression.
 
 ##### Parameters
 
@@ -122,7 +122,7 @@ SeriesResult.from_list(
 ) -> SeriesResult
 ```
 
-We construct a polynomial `SeriesResult` from an ordered coefficient sequence with `from_list()`. Entry $k$ is placed at half-integer degree $t^{k/2}$ when `double_charge=False` unless `half_steps=False` is set or the sequence length equals $N + 1$ for an integer bound $N$, whereas `double_charge=True` assigns integer powers $t^k$ at every entry.
+We construct a polynomial `SeriesResult` from an ordered sequence of coefficients with `from_list()`. Entry $k$ is placed at half-integer degree $t^{k/2}$ when `double_charge=False` unless `half_steps=False` is set or the length of the sequence equals $N + 1$ for an integer bound $N$, whereas `double_charge=True` assigns integer powers $t^k$ at every entry.
 
 ```python
 import mqtools as mq
@@ -152,7 +152,7 @@ SeriesResult.from_dict(
 ) -> SeriesResult
 ```
 
-Note that `from_dict()` reconstructs a `SeriesResult` from a JSON-compatible dictionary produced by `to_dict()`, reading either compact integer coefficient arrays or stored symbolic expressions together with the grading variable and branch attributes. Keyword overrides in `**kwargs` take precedence.
+Note that `from_dict()` reconstructs a `SeriesResult` from a JSON-compatible dictionary produced by `to_dict()`, reading either integer arrays of coefficients or symbolic expressions together with the grading variable and branch attributes. Keyword overrides in `**kwargs` take precedence.
 
 ```python
 import mqtools as mq
@@ -181,7 +181,7 @@ SeriesResult.at_degree(
 ) -> SeriesResult
 ```
 
-In particular, `at_degree()` multiplies the series by $t^{\text{degree}}$, shifting a $t$-independent Lie algebra character $\chi_R(\mathbf{z})$ or Laurent polynomial onto a chosen integer or rational $R$-charge power before one takes a plethystic exponential or adds graded sectors. Attached fugacity tuples remain intact.
+In particular, `at_degree()` multiplies the series by $t^{\text{degree}}$, shifting a Lie algebra character $\chi_R(\mathbf{z})$ independent of $t$ or a Laurent polynomial onto an integer or rational power of $t$ before one takes a plethystic exponential or adds graded sectors. Fugacity tuples on the series remain intact.
 
 ```python
 import mqtools as mq
@@ -238,7 +238,7 @@ SeriesResult.coefficients(
 ) -> dict[int | sp.Rational, Any]
 ```
 
-Let us inspect non-vanishing series terms through `coefficients()`. The method returns an ordered dictionary mapping each non-zero integer or half-integer exponent of $t$ up to `order` (defaulting to the stored series bound, or degree $10$ on untruncated rational functions) to its scalar or Laurent-polynomial weight. Integer scalars become Python `int` values when `as_sympy=False`, while non-integer rationals remain `sp.Rational` instances.
+Let us inspect non-zero terms of the series through `coefficients()`. The method returns an ordered dictionary that maps each non-zero integer or half-integer exponent of $t$ up to `order` (defaulting to the bound of the series, or degree $10$ on rational functions without a bound) to its scalar or Laurent-polynomial weight. Integer scalars become Python `int` values when `as_sympy=False`, while non-integer rationals remain `sp.Rational` instances.
 
 ```python
 import mqtools as mq
@@ -265,7 +265,7 @@ SeriesResult.to_list(
 ) -> list[Any]
 ```
 
-`to_list()` returns a dense coefficient vector up to `order`. Integer-graded expansions produce $N + 1$ integer-step entries $[c_0, c_1, \dots, c_N]$, whereas Puiseux series containing half-integer exponents $t^{k/2}$ produce $2N + 1$ half-step entries from $t^0$ through $t^N$ so that odd spin sectors are preserved without loss.
+`to_list()` returns a dense list of coefficients up to `order`. Integer-graded expansions produce $N + 1$ integer-step entries $[c_0, c_1, \dots, c_N]$, whereas Puiseux series containing half-integer exponents $t^{k/2}$ produce $2N + 1$ half-step entries from $t^0$ through $t^N$ so that sectors of odd spin are preserved without loss.
 
 ```python
 import mqtools as mq
@@ -324,7 +324,7 @@ SeriesResult.truncate(
 ) -> SeriesResult
 ```
 
-We discard all terms above degree `order` with `truncate()`. Closed rational expressions are Taylor-expanded around $t = 0$ up to the requested bound (using `self.order` whenever `order` is omitted) and the new degree cap is recorded on the returned `SeriesResult`.
+We discard all terms above degree `order` with `truncate()`. Closed rational expressions are Taylor-expanded around $t = 0$ up to the requested bound (using `self.order` whenever `order` is omitted) and the updated bound is recorded on the returned `SeriesResult`.
 
 ```python
 import mqtools as mq
@@ -380,7 +380,7 @@ SeriesResult.unrefine(
 ) -> SeriesResult
 ```
 
-Here, `unrefine()` sets every non-grading fugacity to $1$ when no arguments are given. Passing quiver node indices or fugacity prefixes specializes only that selected flavor subgroup to $1$ while updating `node_fugacities` on the returned series, and on character-decomposed expansions written in `chi(G,[...])` tokens each irreducible character becomes its Weyl dimension $\dim V_{\boldsymbol{\lambda}}$.
+Here, `unrefine()` sets every non-grading fugacity to $1$ when no arguments are given. Passing quiver node indices or fugacity prefixes specializes only that flavor subgroup to $1$ while updating `node_fugacities` on the returned series, and on character-decomposed expansions written in `chi(G,[...])` tokens each irreducible character becomes its Weyl dimension $\dim V_{\boldsymbol{\lambda}}$.
 
 ```python
 import mqtools as mq
@@ -408,7 +408,7 @@ SeriesResult.collect(
 ) -> SeriesResult
 ```
 
-`collect()` regroups an uncollected sum in ascending powers of `grading_var` (defaulting to the attached grading symbol when omitted) and simplifies fractional exponents inside each fugacity coefficient so that every $t$-degree sits in clean Laurent-polynomial form. Existing branch tags stay unchanged.
+`collect()` regroups an uncollected sum in ascending powers of `grading_var` (defaulting to `.grading_var` when omitted) and simplifies fractional exponents inside each fugacity coefficient so that every $t$-degree sits in clean Laurent-polynomial form. Existing branch tags stay unchanged.
 
 ```python
 import mqtools as mq
@@ -442,13 +442,13 @@ SeriesResult.pl(
 ) -> SeriesResult | list
 ```
 
-Let us extract the single-trace chiral-ring spectrum from a graded Hilbert series $f(t; \mathbf{z})$ through the bosonic Plethystic Logarithm `pl()`, defined up to `order` by Möbius inversion as
+Let us extract the chiral-ring spectrum from a graded Hilbert series $f(t; \mathbf{z})$ through the bosonic Plethystic Logarithm `pl()`, defined up to `order` by Möbius inversion as
 
 $$
 \mathrm{PL}[f](t; \mathbf{z}) = \sum_{k=1}^\infty \frac{\mu(k)}{k} \log f(t^k; \mathbf{z}^k) \, .
 $$
 
-Here, $\mu(k)$ denotes the arithmetic Möbius function. Positive terms at degree $t^k$ count minimal chiral-ring generators in their global-symmetry representations, whereas the first negative terms identify the lowest-degree algebraic relations among those generators. For a complete intersection, `pl()` terminates at finite degree; on non-complete intersections, higher alternating terms encode syzygies of arbitrarily high order. In the self-mirror theory $T[\mathrm{SU}(3)]$, we obtain $\mathrm{PL}[\mathrm{HS}(t)] = 8t - t^2 - t^3$, which reflects the $8$ adjoint $\mathfrak{su}_3$ moment-map generators subject to the quadratic and cubic Casimir constraints cutting out the nilpotent cone $\mathcal{N}(\mathfrak{sl}_3)$. A vanishing constant term ($c_0 = 0$) raises a `ValueError`. Whenever $c_0 \neq 1$, the routine normalizes $f / c_0$ before taking the logarithm and issues an [`MqtoolsWarning`](core.md#mqtools.MqtoolsWarning) unless `warn=False`.
+Here, $\mu(k)$ denotes the arithmetic Möbius function. Positive terms at degree $t^k$ count minimal generators of the chiral ring in their global-symmetry representations, whereas the first negative terms identify the algebraic relations of lowest degree among those generators. For a complete intersection, `pl()` terminates at finite degree; on non-complete intersections, alternating terms at higher degree encode syzygies of arbitrarily high order. In the self-mirror theory $T[\mathrm{SU}(3)]$, we obtain $\mathrm{PL}[\mathrm{HS}(t)] = 8t - t^2 - t^3$, which reflects the $8$ adjoint $\mathfrak{su}_3$ moment-map generators subject to the quadratic and cubic Casimir relations cutting out the nilpotent cone $\mathcal{N}(\mathfrak{sl}_3)$. A vanishing constant term ($c_0 = 0$) raises a `ValueError`. Whenever $c_0 \neq 1$, the routine normalizes $f / c_0$ before taking the logarithm and issues an [`MqtoolsWarning`](core.md#mqtools.MqtoolsWarning) unless `warn=False`.
 
 ```python
 import mqtools as mq
@@ -543,7 +543,7 @@ SeriesResult.plf(
 ) -> SeriesResult | list
 ```
 
-`plf()` inverts `pef()` by recovering the Grassmann-odd generator spectrum through Dirichlet inversion $\sum_{k=1}^\infty \frac{h(k)}{k} \log g(t^k; \mathbf{z}^k)$, where $h(m) = \mu(m)$ for odd $m$ while $h(2^a m) = 2^{a-1}\mu(m)$ for $a \ge 1$. A zero constant term raises a `ValueError` (and $c_0 \neq 1$ triggers normalization warnings).
+`plf()` inverts `pef()` by recovering the spectrum of Grassmann-odd generators through Dirichlet inversion $\sum_{k=1}^\infty \frac{h(k)}{k} \log g(t^k; \mathbf{z}^k)$, where $h(m) = \mu(m)$ for odd $m$ while $h(2^a m) = 2^{a-1}\mu(m)$ for $a \ge 1$. A constant term $c_0 = 0$ raises a `ValueError` (and $c_0 \neq 1$ triggers normalization warnings).
 
 ```python
 import mqtools as mq
@@ -575,7 +575,7 @@ SeriesResult.resum(
 ) -> SeriesResult | None
 ```
 
-Let us reconstruct a closed rational generating function from a truncated univariate expansion with `resum()`. Reading candidate pole degrees $d_i$ from the positive generator terms of $\mathrm{PL}[\text{self}]$, the routine searches for a denominator $\prod_i (1 - t^{d_i})^{a_i}$ with $\sum_i a_i \le \text{max\_denom\_power}$ whose numerator $P(t)$ is palindromic or anti-palindromic, as required on Gorenstein symplectic cones. If no palindromic fit terminates within the available truncation window, `None` is returned. For the Kleinian singularity $\mathbb{C}^2 / \mathbb{Z}_2$ (`1-[2]`), resummation gives $(1 + t) / (1 - t)^2$.
+Let us reconstruct a closed rational generating function from a univariate expansion truncated at finite order with `resum()`. Reading pole degrees $d_i$ from the positive terms of $\mathrm{PL}[\text{self}]$, the routine searches for a denominator $\prod_i (1 - t^{d_i})^{a_i}$ with $\sum_i a_i \le \text{max\_denom\_power}$ whose numerator $P(t)$ is palindromic or anti-palindromic, as required on Gorenstein cones. If no palindromic fit is found within the truncation window, `None` is returned. For the Kleinian singularity $\mathbb{C}^2 / \mathbb{Z}_2$ (`1-[2]`), resummation gives $(1 + t) / (1 - t)^2$.
 
 ```python
 import mqtools as mq
@@ -616,7 +616,7 @@ SeriesResult.identify_algebra(
 ) -> Any
 ```
 
-`identify_algebra()` determines the infrared global symmetry Lie algebra $\mathfrak{g}_F$ from the spin-$1$ moment-map character (at degree $1$, or degree $2$ under `double_charge=True`, after stripping decoupled spin-$1/2$ free hypermultiplets) and returns an [`AlgebraMatch`](lie_algebras.md#mqtools.AlgebraMatch) mapping quiver fugacities onto fundamental-weight coordinates $(y_1, \dots, y_r)$. Abelian factors are tracked together with semisimple roots.
+`identify_algebra()` determines the Lie algebra $\mathfrak{g}_F$ of the global symmetry in the IR from the moment-map character at spin $1$ (degree $1$, or degree $2$ under `double_charge=True`, after stripping decoupled spin-$1/2$ free hypermultiplets) and returns an [`AlgebraMatch`](lie_algebras.md#mqtools.AlgebraMatch) that maps quiver fugacities onto fundamental-weight coordinates $(y_1, \dots, y_r)$. Abelian factors are tracked together with semisimple roots.
 
 ```python
 import mqtools as mq
@@ -787,7 +787,7 @@ SeriesResult.to_hs(
 ) -> SeriesResult | list
 ```
 
-Conversely, `to_hs()` inverts an HWG expansion back into a refined Weyl character series up to `order` (defaulting to the attached series degree or $10$ when omitted) by substituting the Weyl character polynomial $\chi_{[\lambda_1, \dots, \lambda_r]}(\mathbf{z})$ for each highest-weight monomial $\prod_{i=1}^r \mu_i^{\lambda_i}$. Omitting `algebra` without a cached algebra tag raises a `ValueError`.
+Conversely, `to_hs()` inverts an HWG expansion back into a Weyl character series up to `order` (defaulting to the bound of the series or $10$ when omitted) by substituting the Weyl character polynomial $\chi_{[\lambda_1, \dots, \lambda_r]}(\mathbf{z})$ for each highest-weight monomial $\prod_{i=1}^r \mu_i^{\lambda_i}$. Omitting `algebra` when no algebra tag is recorded raises a `ValueError`.
 
 ```python
 import mqtools as mq
@@ -824,7 +824,7 @@ SeriesResult.integrate(
 ) -> SeriesResult
 ```
 
-We gauge a continuous or discrete symmetry acting on `self` with `integrate()`. For continuous Lie groups (such as $\mathrm{U}(1)$ or $\mathrm{SU}(N)$, as well as orthogonal and symplectic factors), the method extracts the gauge-invariant sector via Molien--Weyl Haar residue projection and includes the $\mathcal{N}=4$ vector-multiplet dressing factor whenever `vector_factor=True`. Abelian discrete products and finite non-abelian subgroups of $\mathrm{SU}(2)$ or $S_n$ are averaged over conjugacy classes instead.
+We gauge a continuous or discrete symmetry acting on `self` with `integrate()`. For continuous Lie groups (such as $\mathrm{U}(1)$ or $\mathrm{SU}(N)$, as well as orthogonal and symplectic factors), the method extracts the gauge-invariant sector via Molien--Weyl residue projection and includes the dressing factor of the $\mathcal{N}=4$ vector multiplet whenever `vector_factor=True`. Discrete abelian products and finite subgroups of $\mathrm{SU}(2)$ or $S_n$ are averaged over conjugacy classes instead.
 
 ```python
 import mqtools as mq
@@ -853,7 +853,7 @@ SeriesResult.to_latex(
 ) -> str
 ```
 
-Note that `to_latex()` formats the underlying expression as a LaTeX math string ordered in ascending powers of `grading_var`, converting numbered fugacity names into subscripted symbols while rendering character tokens in `\chi^{A_{2}}_{[1,1]}` notation. Omitting `grading_var` uses the attached grading variable.
+Note that `to_latex()` formats `.expr` as a LaTeX math string ordered in ascending powers of `grading_var`, converting numbered fugacities into subscripted symbols while rendering character tokens in `\chi^{A_{2}}_{[1,1]}` notation. Omitting `grading_var` uses `.grading_var`.
 
 ```python
 import mqtools as mq
@@ -879,7 +879,7 @@ SeriesResult.to_mathematica(
 ) -> str
 ```
 
-`to_mathematica()` formats the underlying expression in Wolfram Language syntax ordered in ascending powers of `grading_var`, rewriting numbered fugacity symbols such as $z_0$ or $m_{1,2}$ into bracketed expressions (`z[0]` and `m[1, 2]`) ready for Mathematica evaluation. Omitting `grading_var` keeps the stored grading symbol.
+`to_mathematica()` formats `.expr` in Wolfram Language syntax ordered in ascending powers of `grading_var`, rewriting numbered fugacities such as $z_0$ or $m_{1,2}$ into bracketed expressions (`z[0]` and `m[1, 2]`) ready for Mathematica evaluation. Omitting `grading_var` keeps `.grading_var`.
 
 ```python
 import mqtools as mq
@@ -903,7 +903,7 @@ print(hs.to_mathematica())
 SeriesResult.to_dict() -> dict[str, Any]
 ```
 
-Let us inspect how `to_dict()` builds a JSON-compatible dictionary from the series. Unrefined polynomials with non-negative integer or half-integer exponents pack compact integer arrays under `"coefficients"` (using half-steps under standard spin grading and integer steps when `double_charge=True`). Refined Laurent expansions and closed rational functions keep their symbolic `"expr"` string instead, together with active fugacity tuples and branch labels.
+Let us inspect how `to_dict()` builds a JSON-compatible dictionary from the series. Unrefined polynomials with non-negative integer or half-integer exponents pack integer arrays under `"coefficients"` (using half-steps under standard spin grading and integer steps when `double_charge=True`). Laurent expansions with fugacities and closed rational functions keep their symbolic `"expr"` string instead, together with fugacity tuples and branch labels.
 
 ```python
 import mqtools as mq
@@ -959,7 +959,7 @@ SeriesResult.to_pickle(
 ) -> Any
 ```
 
-For high-order multi-fugacity Laurent expansions where reparsing text expressions is slow, `to_pickle()` writes the series to a Python pickle file at `path` (applying gzip compression whenever `compress=True` or the filename ends in `.gz`). It returns the target `Path`.
+For Laurent expansions at high order in several fugacities where reparsing text expressions is slow, `to_pickle()` writes the series to a pickle file at `path` (applying gzip compression whenever `compress=True` or the filename ends in `.gz`). It returns the target `Path`.
 
 ```python
 from pathlib import Path
@@ -990,7 +990,7 @@ SeriesResult.save(
 ) -> Any
 ```
 
-`save()` writes the series to disk in `.mqdb` or JSON format (as well as binary pickle archives), inferring the output serializer from the file extension of `path` whenever the format keyword is omitted. We can reload the archived series with `mqtools.load()`.
+`save()` writes the series to disk in `.mqdb` or JSON format (as well as pickle archives), inferring the output serializer from the file extension of `path` whenever the format keyword is omitted. We can reload the archived series with `mqtools.load()`.
 
 ```python
 from pathlib import Path

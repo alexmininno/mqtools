@@ -5,13 +5,13 @@
 #
 # Magnetic quivers describe the Coulomb and Higgs branches of supersymmetric
 # gauge theories in dimensions $3 \le d \le 6$ as symplectic singularities
-# graded by flavor and topological symmetries. We begin here with the local
-# package configuration. Each file in `tutorials/` is provided both as a
-# percent-delimited Python script for terminal runs and as an executed Jupyter
-# notebook that displays HTML summary tables and Matplotlib quiver plots
-# together with MathJax power series. Since terminal scripts and interactive
-# notebooks share the same top-level namespace, calculations developed in a
-# shell carry over without modification to JupyterLab.
+# graded by flavor and topological symmetries. We start here by setting up the
+# local environment. Each file in `tutorials/` is provided both as a
+# percent-delimited script for Python in the terminal and as an executed
+# notebook in Jupyter, displaying tables in HTML and quiver plots from
+# Matplotlib together with power series in MathJax. Since scripts and notebooks
+# share the same top-level namespace, calculations written in a shell carry
+# over unchanged to JupyterLab.
 #
 # ## 1. Installing `mqtools` and Registering the Jupyter Kernel
 #
@@ -22,7 +22,7 @@
 #    ```bash
 #    mkdir my_project && cd my_project
 #
-#    # Option A -- Standard venv + pip:
+#    # Option A -- venv and pip:
 #    python3 -m venv .venv && source .venv/bin/activate
 #    pip install mqtools
 #    # (or from Git: pip install git+https://github.com/alexmininno/mqtools.git)
@@ -48,23 +48,22 @@
 #    python -m ipykernel install --user \
 #        --name mqtools --display-name "Python 3 (mqtools)"
 #    uv run --with jupyterlab jupyter lab
-#    uv run python tutorials/00_configure_mqtools.py
+#    uv run python ./tutorials/00_configure_mqtools.py
 #    ```
-#    Since `ipykernel` is a core dependency, both a standalone `my_project/`
-#    environment and a cloned repository can register a named kernel. Every
-#    `.ipynb` file in `tutorials/` records `"Python 3 (mqtools)"` in its kernel
-#    metadata so that JupyterLab and editor notebooks select `.venv` by default.
+#    Here, `ipykernel` is already a core dependency. Both a standalone
+#    `my_project/` folder and a repository clone can therefore register the
+#    `"Python 3 (mqtools)"` kernel recorded in every notebook header under
+#    `tutorials/`, ensuring that JupyterLab and local editors select `.venv`
+#    without switching kernels by hand.
 #
-# In a repository clone, unit tests follow domain boundaries. Subdirectories
-# under `tests/hilbert_series/` and `tests/liealgebras/` check closed-form
-# monopole or Molien--Weyl series together with 3d mirror symmetry and
-# global-group obstructions, whereas `tests/deformation/` and
-# `tests/diagrams/` pair with `tests/generation/` on Kraft--Procesi Hasse
-# diagrams or Fayet--Iliopoulos RG flows and quiver catalogs. At the top
-# level, `test_public_api.py` parses every test module to confirm that all
-# 240 root symbols are tested.
+# In a repository clone, unit tests follow domain boundaries. Modules under
+# `tests/hilbert_series/` and `tests/liealgebras/` check monopole and
+# Molien--Weyl series together with 3d mirror symmetry and global-group
+# obstructions, whereas `tests/deformation/` and `tests/diagrams/` test
+# Kraft--Procesi transitions, Fayet--Iliopoulos flows, and Hasse diagrams.
 #
-# Let us first check the active interpreter and declared dependency groups
+# We confirm in `test_public_api.py` that all 240 symbols exported by `mqtools`
+# are covered; let us first check the active interpreter and dependency groups
 # with `importlib.metadata`.
 
 # %%
@@ -175,16 +174,16 @@ for category, names in role_samples.items():
 # = z_1^{a_1 / q} z_2^{a_2 / q} \,,
 # \qquad z_1, z_2 \in \mathbb{R}_{>0} \,, \tag{2}
 # $$
-# over the positive real axis. Unconstrained complex symbols in SymPy do not
-# apply identity (2). Because general complex variables carry no positivity
-# flag, they also hash to distinct dictionary keys from positive fugacities
-# during series substitution. We therefore construct grading variables with
+# for real $z_i > 0$. Complex symbols in SymPy without sign assumptions do not
+# apply identity (2). Because unconstrained variables carry no positivity flag,
+# they also hash to dictionary keys distinct from positive fugacities during
+# series substitution. We therefore construct grading variables with
 # `symbols(...)` or its alias `var(...)`, both of which attach `positive=True`
 # by default. Tuple slices such as `"z0:3"` and string inputs to `pe` follow
 # the same convention.
 #
 # Passing keyword flags such as `integer=True` overrides that positivity
-# assumption whenever discrete magnetic fluxes are needed.
+# assumption whenever magnetic fluxes in $\mathbb{Z}$ are needed.
 
 # %%
 t = symbols("t")
@@ -209,7 +208,7 @@ pe_from_str  # noqa: B018
 #
 # Let us test fugacity specialization on the self-mirror tail
 # $T[\mathrm{SU}(3)] = \mathfrak{u}(1) - \mathfrak{u}(2) - [\mathrm{SU}(3)]$.
-# Since internal topological variables $z_0, z_1$ carry the same positivity
+# Since the topological fugacities $z_0, z_1$ carry the same positivity
 # flags as `symbols("z0:2")`, passing either a symbol dictionary or keyword
 # arguments to `hs.subs(...)` matches every refined variable without key
 # collisions. Setting $z_0 = z_1 = 1$ at order $t^1$ recovers the unrefined
@@ -231,16 +230,18 @@ hs_tsu3_ref  # noqa: B018
 # %% [markdown]
 # ## 5. Node and Quiver Console Summaries and HTML Tables
 #
-# We next inspect terminal and notebook formatting on quivers. For an
-# individual vertex, `str(nd)` prints a short group label whereas `nd.latex`
+# We next inspect terminal and notebook formatting on quivers. The string form
+# `str(nd)` prints a short label for a single vertex, whereas `nd.latex`
 # produces the mathematical string (such as `"\mathrm{SO}(5)"`) inserted into
-# plots and TikZ figures. Note that the standard Python representation instead
-# records the constructor arguments. Whole quivers admit two complementary
-# views in interactive work. In the terminal, `q.summary()` formats an ASCII
-# table of vertex ranks together with Gaiotto--Witten node excesses and balance
-# classes. Figure layouts are drawn on the same quiver instance through
-# `q.plot(...)`. When a quiver expression stands on the final line of a
-# notebook cell, Jupyter displays its HTML summary table below the cell.
+# plots and TikZ figures. Note that `repr(nd)` instead records the constructor
+# arguments.
+#
+# Whole quivers admit two complementary views in interactive work. In the
+# terminal, `q.summary()` formats an ASCII table of vertex ranks together with
+# Gaiotto--Witten node excesses and balance classes. Figure layouts are drawn
+# on the same quiver instance through `q.plot(...)`. When a quiver expression
+# stands on the final line of a notebook cell, Jupyter displays its HTML
+# summary table below the cell.
 
 # %%
 nd_so5 = QuiverNode("SO(5)")
@@ -257,7 +258,7 @@ q_tsu3  # noqa: B018
 # SymPy orders multivariate polynomials by descending degree in standard
 # printouts. By contrast, `SeriesResult` formats terminal strings and
 # `to_latex` or `to_mathematica` exports in ascending powers of $t$ so that
-# low-lying chiral-ring generators appear ahead of higher-order terms,
+# low-lying generators of the chiral ring appear ahead of higher-order terms,
 # $$
 # \mathrm{HS}_{\mathcal{C}}\bigl(T[\mathrm{SU}(3)]; t\bigr)
 # = 1 + 8t + 35t^2 + 111t^3 + O(t^4) \,, \qquad
@@ -265,7 +266,7 @@ q_tsu3  # noqa: B018
 # = 8t - t^2 - t^3 + O(t^4) \,, \tag{3}
 # $$
 # where $+8t$ counts the $\mathfrak{su}(3)$ moment-map operators and
-# $-t^2 - t^3$ records the quadratic and cubic Casimir relations.
+# $-t^2 - t^3$ records the Casimir relations of degree two and three.
 
 # %%
 hs_tsu3 = q_tsu3.coulomb_hs(order=3, refined=False)
@@ -323,20 +324,20 @@ orbits_su3  # noqa: B018
 # %% [markdown]
 # ## 9. Physical Consistency Checks and `MqtoolsWarning`
 #
-# Quivers lying outside the balanced or Lagrangian regime trigger an
-# `MqtoolsWarning` (derived from `UserWarning`) through Python's warning filter
-# rather than printing raw text to standard output. Every routine nevertheless
-# returns a well-defined Python object on exit. On non-Lagrangian
+# When a quiver lies outside the balanced or Lagrangian regime, the package
+# issues an `MqtoolsWarning` (derived from `UserWarning`) through Python's
+# warning filter rather than printing text to standard output. Every routine
+# nevertheless returns a valid object on exit. On non-Lagrangian
 # non-simply-laced graphs such as $F_4^{(1)}$, Higgs-branch functions like
 # `dim_hb` cannot apply naive hypermultiplet counting and therefore return
-# `None` to the caller. Underbalanced orthosymplectic chains with
-# $n_H - n_V < 0$ likewise give `None` on the Higgs branch. Notice that the
-# Coulomb branch behaves differently in this underbalanced case. For
-# $\mathrm{SO}(3) - \mathrm{USp}(2)$ ($n_H - n_V = -3 < 0$), in particular, the
-# monopole formula still computes a truncated power series despite the negative
-# node excess. Here, standard context managers capture each warning record
-# without interrupting script execution. Note that the captured message always
-# names the underbalanced vertex or non-simply-laced bond.
+# `None` to the caller. Orthosymplectic chains with $n_H - n_V < 0$ likewise
+# give `None` on the Higgs branch. Notice that the Coulomb branch behaves
+# differently in this underbalanced case. For $\mathrm{SO}(3) - \mathrm{USp}(2)$
+# ($n_H - n_V = -3 < 0$), in particular, the monopole formula still computes a
+# truncated power series despite the negative node excess. Here, Python's
+# context managers capture each warning record without interrupting script
+# execution. Note that the captured message always names the underbalanced
+# vertex or non-simply-laced bond.
 #
 # Passing `warn=False` to a function call suppresses these physical notices
 # when scanning deliberate edge cases.
@@ -368,7 +369,7 @@ hs_bad_cb  # noqa: B018
 # `warn=False`. During database scans, one can mute `MqtoolsWarning` notices
 # inside a `with mq.mute_warnings():` block (or toggle `set_warnings(False)`
 # for the session) without hiding unrelated warnings from external packages.
-# Undefined Higgs invariants then serialize as null entries in JSON.
+# Uncomputed values on the Higgs branch then serialize as null entries in JSON.
 
 # %%
 with mq.mute_warnings():

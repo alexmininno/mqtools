@@ -1,4 +1,4 @@
-"""Tutorial 18: Multi-core parallel Hilbert series computations and checks."""
+"""Tutorial 18: Parallel Hilbert series computations and checks."""
 
 # %% [markdown]
 # # Tutorial 18: Multi-Core Parallel Hilbert Series Computations and Checks
@@ -6,14 +6,13 @@
 # In high-rank $3\mathrm{d}\ \mathcal{N}=4$ magnetic quivers, computing the
 # Coulomb-branch monopole formula up to fixed conformal dimension
 # $\Delta_{\max}$ requires summing millions of Weyl-chamber points (each
-# weighted by a rational Casimir factor). We parallelize this lattice sum over
-# multiple CPU cores in `mqtools`. Whenever `num_cpus > 1` is passed to
-# `Quiver.coulomb_hs` or `Quiver.wreathed_hs`, the Numba solver partitions the
-# dominant coweight lattice among `num_cpus` workers without Python interpreter
-# locks. Each worker accumulates partial series in private limb buffers. Final
-# multi-limb carry propagation then combines those local buffers in
-# deterministic order so arbitrary-precision integer coefficients suffer no
-# rounding.
+# weighted by a Casimir factor). We parallelize this lattice sum over multiple
+# CPU cores in `mqtools`. Whenever `num_cpus > 1` is passed to
+# `Quiver.coulomb_hs` or `Quiver.wreathed_hs`, the Numba solver divides the
+# coweight lattice among `num_cpus` workers without holding the Python GIL.
+# Each worker accumulates partial sums in its own limb buffer. Carry
+# propagation over the limbs then merges those buffers in deterministic order,
+# preserving integer coefficients of arbitrary precision without rounding.
 #
 # Let us check below that single-core and four-core runs agree in every quiver
 # regime supported by `mq.hilbert_series`.
@@ -21,19 +20,18 @@
 # ## 1. Thread-Pool Setup and Top-Level Coulomb/Higgs Entry Points
 #
 # Let us start from the Coulomb-branch monopole formula for a
-# $3\text{d}\;\mathcal{N}=4$ quiver $Q$, which sums the Casimir-dressed
-# conformal dimensions $\Delta(m)$ over gauge-inequivalent magnetic fluxes
-# $m \in \Gamma_{G^\vee} / \mathcal{W}_G$,
+# $3\text{d}\;\mathcal{N}=4$ quiver $Q$, which sums the conformal dimensions
+# $\Delta(m)$ over inequivalent fluxes $m \in \Gamma_{G^\vee} / \mathcal{W}_G$,
 # $$
 # \mathrm{HS}_{\mathcal{C}}(t, z) = \sum_{m \in \Gamma_{G^\vee} / \mathcal{W}_G}
 # z^{J(m)} \, P_G(t; m) \, t^{\Delta(m)} \, , \tag{1}
 # $$
 # where $z^{J(m)}$ tracks the topological charges and $P_G(t; m)$ is the
-# residual Casimir factor. Top-level calls on `branch="coulomb"` or
-# `branch="both"` (including coefficient lists with `as_list=True`) forward
-# `num_cpus` to the monopole sum while leaving symbolic and list outputs
-# unchanged. Note that Higgs-branch Molien--Weyl residue integration runs on
-# one core.
+# Casimir factor for the residual stabilizer of $m$. Top-level calls on
+# `branch="coulomb"` or `branch="both"` (including coefficient lists with
+# `as_list=True`) forward `num_cpus` to the monopole sum while leaving symbolic
+# and list outputs unchanged. Note that Molien--Weyl integration for the Higgs
+# branch uses a single core.
 
 # %%
 import matplotlib.pyplot as plt
@@ -87,16 +85,16 @@ hs_f4_4  # noqa: B018
 # %% [markdown]
 # ## 2. Topological Fugacity Refinement and Root $\mathrm{U}(1)$ Decoupling
 #
-# On unframed unitary quivers, ungauging an overall $\mathrm{U}(1)$ eliminates
-# the topological fugacity of `decoupling_node` at the root level once all
-# parallel workers and cut-vertex branches finish accumulating, namely
+# On unframed quivers of unitary nodes, ungauging an overall $\mathrm{U}(1)$
+# eliminates the topological fugacity of `decoupling_node` at the root level
+# once all parallel workers and cut-vertex branches finish accumulating, namely
 # $$
 # z_{\text{dec}} \longmapsto \prod_{u \neq \text{dec}}
 # z_u^{-r_u / r_{\text{dec}}} \, , \tag{2}
 # $$
-# where $r_u = N_u \ell_u$ multiplies the unitary rank $N_u$ by the integer
-# lacing weight $\ell_u$. This root substitution preserves full refinement
-# (`refined=True`) as well as partial node selections (`refined=[0]` or
+# where $r_u = N_u \ell_u$ multiplies the unitary rank $N_u$ by the lacing
+# weight $\ell_u \in \mathbb{Z}_{>0}$. This substitution preserves full
+# refinement (`refined=True`) as well as subset selections (`refined=[0]` or
 # `unrefine_nodes`). We test it on simply-laced $A_2^{(1)}$ and
 # non-simply-laced $C_2^{(1)}$ quivers.
 
@@ -152,18 +150,18 @@ hs_a2_ref_4  # noqa: B018
 # %% [markdown]
 # ## 3. Half-Integer Monopole Sectors and Orthosymplectic/NSL Quivers
 #
-# Let us next check half-integer coweight cosets. Even orthogonal gauge groups
-# $\mathrm{SO}(2r)$ and odd-charge unitary theories split the monopole lattice
-# into integer and half-integer sectors,
+# Let us next check half-integer cosets of the coweight lattice. Orthogonal
+# groups $\mathrm{SO}(2r)$ and unitary theories with odd charges split the
+# monopole lattice into integer and half-integer sectors,
 # $$
 # \Gamma_{\mathrm{SO}(2r)^\vee} = \mathbb{Z}^r \sqcup
 # \left(\mathbb{Z} + \tfrac{1}{2}\right)^r \, , \tag{3}
 # $$
 # which one activates with `half_integer=True` and `double_charge=True`.
 #
-# On non-simply-laced quivers such as $\mathrm{USp}(2) \Rightarrow
-# \mathrm{SO}(2)$ and $G_2^{(1)}$, per-node `max_flux` cutoffs apply on every
-# active CPU core.
+# On non-simply-laced quivers such as
+# $\mathrm{USp}(2) \Rightarrow \mathrm{SO}(2)$ and $G_2^{(1)}$, per-node
+# `max_flux` cutoffs apply on every CPU core.
 
 # %%
 sec_3 = "3. Half-Integer & OS/NSL"
@@ -207,8 +205,8 @@ hs_os_ref_4  # noqa: B018
 # ## 4. Tree Dynamic Programming vs. Parallel DFS (`force_dfs=True`)
 #
 # On star and tree quivers factored at a cut vertex $v_c$, each branch $b$
-# contributes a conditional transfer series $Z_b(t, z_b \mid m_{v_c})$ that
-# recombines at the central hub according to
+# contributes a transfer series $Z_b(t, z_b \mid m_{v_c})$ conditioned on
+# $m_{v_c}$ that recombines at the central hub according to
 # $$
 # \mathrm{HS}_{\mathcal{C}}(t, z) =
 # \sum_{m_{v_c} \in \Gamma_{G_{v_c}^\vee} / \mathcal{W}_{G_{v_c}}}
@@ -216,17 +214,17 @@ hs_os_ref_4  # noqa: B018
 # t^{\Delta_{\text{loc}}(v_c, m_{v_c})}
 # \prod_{b} Z_b(t, z_b \mid m_{v_c}) \, , \tag{4}
 # $$
-# where $\Delta_{\text{loc}}(v_c, m_{v_c})$ denotes the local hub dimension.
-# Two independent algorithms compute this factored sum. Tree dynamic
+# where $\Delta_{\text{loc}}(v_c, m_{v_c})$ denotes the local dimension at
+# $v_c$. Two independent algorithms compute this factored sum. Tree dynamic
 # programming, by default (`force_dfs=False`), eliminates degree-$1$ leaves
 # inwards and caches each leg series $Z_b$ as a function of the boundary flux
-# $m_{v_c}$. The flag `force_dfs=True` selects a bucketed depth-first search
-# instead. In that mode, the solver groups top-level $(f_0, f_1, f_2)$ flux
-# triples into work buckets so that `num_cpus` cores traverse disjoint subtrees
-# in parallel. Under topological fugacity refinement, decoupling either the
-# central hub or an external leaf node after tree recombination gives the same
-# rational series in both modes. We confirm below that both strategies agree on
-# $D_4^{(1)}$ and $D_6^{(1)}$.
+# $m_{v_c}$. The flag `force_dfs=True` selects a depth-first search over flux
+# slices instead. In that mode, the solver groups top-level $(f_0, f_1, f_2)$
+# triples into work buckets so that `num_cpus` cores can scan disjoint subtrees
+# in parallel. Under fugacity refinement, decoupling either the central hub or
+# an external leaf after tree recombination gives the same rational series in
+# both modes. We confirm below that both strategies agree on $D_4^{(1)}$ and
+# $D_6^{(1)}$.
 
 # %%
 sec_4 = "4. Cut-Vertex DP vs. DFS"
@@ -274,18 +272,17 @@ hs_d4_dfs_4  # noqa: B018
 # %% [markdown]
 # ## 5. Discrete Wreathing and $\Gamma$-Conjugacy Grouping
 #
-# We now turn to discrete wreathing by $\Gamma \subseteq \mathrm{Aut}(Q)$. The
-# wreathed Coulomb-branch Hilbert series averages the fixed-sector monopole
-# sums over the conjugacy classes $[\gamma] \subset \Gamma$, giving
+# We now turn to discrete wreathing by $\Gamma \subseteq \mathrm{Aut}(Q)$. On
+# the Coulomb branch, the wreathed Hilbert series averages the fixed-sector
+# monopole sums over the conjugacy classes $[\gamma] \subset \Gamma$, giving
 # $$
 # \mathrm{HS}_{\mathcal{C}}^{\Gamma}(t, z) = \frac{1}{|\Gamma|}
 # \sum_{[\gamma] \subset \Gamma} |[\gamma]| \,
 # \mathrm{HS}_{\mathcal{C}}^{(\gamma)}(t, z) \, , \tag{5}
 # $$
 # where $|[\gamma]|$ is the size of the conjugacy class. Parallel summation
-# inside each $\gamma$-fixed flux sublattice preserves the refined
-# global-symmetry characters on framed $A_3$ as well as $D_4^{(1)}$ and
-# $E_6^{(1)}$.
+# inside each $\gamma$-fixed sublattice preserves the refined characters of the
+# global symmetry on framed $A_3$ as well as $D_4^{(1)}$ and $E_6^{(1)}$.
 
 # %%
 sec_5 = "5. Discrete Wreathing"
@@ -328,10 +325,10 @@ hs_d4_s4_ref_4  # noqa: B018
 # %% [markdown]
 # ## 6. Kac Twisted Affine Diagram Foldings ($A_3^{(1)}, D_4^{(1)}, E_6^{(1)}$)
 #
-# Discrete wreathing of an untwisted affine quiver $Q(\mathfrak{g}^{(1)})$ by a
+# Discrete wreathing of an affine quiver $Q(\mathfrak{g}^{(1)})$ by a
 # diagram-automorphism subgroup
 # $\Gamma \subset \mathrm{Aut}(\widetilde{D}_{\mathfrak{g}})$ of order
-# $\ell \in \{2, 3\}$ projects the $t^1$ adjoint character onto the Kac fixed
+# $\ell \in \{2, 3\}$ projects the $t^1$ adjoint character onto the fixed
 # subalgebra $\mathfrak{g}_0 \subset \mathfrak{g}$,
 # $$
 # \mathfrak{g} \;\xrightarrow{\;\Gamma \subset
@@ -340,8 +337,8 @@ hs_d4_s4_ref_4  # noqa: B018
 # $$
 # where $\mathfrak{g}_0$ has smaller rank than $\mathfrak{g}$.
 #
-# Let us check this projection on simply-laced affine quivers from $A_3^{(1)}$
-# to $E_6^{(1)}$ and on the orthosymplectic $E_6$ star.
+# Let us check this projection on simply-laced quivers from $A_3^{(1)}$ to
+# $E_6^{(1)}$ and on the orthosymplectic $E_6$ star.
 
 # %%
 sec_6 = "6. Kac Twisted Foldings"
@@ -380,20 +377,19 @@ hs_tw_last_4  # noqa: B018
 # %% [markdown]
 # ## 7. Global Forms, Generalized Matter, and Flux-Lattice Constraints
 #
-# Constrained magnetic sublattices also admit multi-core partitioning. On
-# $\mathrm{Spin}(N)$ gauge nodes and unitary quivers carrying `@asym1@sym1`
-# tensors, each active core filters its assigned flux slice while enforcing
-# fixed-charge Cartan restrictions $0 \in m_{u_0}$ under
-# `ungauge_mode="fixed-charge"`. Linear `lattice_constraints` and simultaneous
-# $\mathbb{Z}_2$ outer-automorphism `discrete_gauging` impose the hyperplane
-# and charge-conjugation relations
+# Sublattices of magnetic fluxes also admit multi-core partitioning. On
+# $\mathrm{Spin}(N)$ nodes and unitary quivers carrying `@asym1@sym1` tensors,
+# each worker restricts its flux slice while enforcing the Cartan condition
+# $0 \in m_{u_0}$ under `ungauge_mode="fixed-charge"`. Linear
+# `lattice_constraints` and $\mathbb{Z}_2$ outer-automorphism
+# `discrete_gauging` impose the hyperplane and charge-conjugation relations
 # $$
 # \sum_k c_k \sum_{a=1}^{r_{u_k}} m_{u_k, a} = 0 \, , \qquad
 # m_u \longmapsto -m_u \, . \tag{7}
 # $$
-# Both projections commute with multi-core bucket summation. Let us compare
+# Both projections commute with summation over parallel threads. Let us compare
 # single-core and four-core runs in all five constrained configurations below
-# (including mirror magnetic Spin gauging on $T[\mathrm{SO}(6)]$).
+# (including magnetic gauging on the mirror of $T[\mathrm{SO}(6)]$).
 
 # %%
 sec_7 = "7. Global Forms & Constraints"
@@ -450,10 +446,10 @@ hs_tso6_4  # noqa: B018
 # %% [markdown]
 # ## 8. Exceptional $G_2$ and Disconnected $\mathrm{O}^+(2)$ Wreathed Quivers
 #
-# For symmetric two-leg quivers combining exceptional $G_2$ Weyl chambers or
-# disconnected $\mathrm{O}^+(2)$ root foldings (as well as multi-node
-# trifundamental hyperedges), $\mathbb{Z}_2$ exchange of nodes $(0\,2)$ gives
-# the Pólya-averaged sum
+# For symmetric quivers with two legs combining $G_2$ Weyl chambers or root
+# foldings of disconnected $\mathrm{O}^+(2)$ groups (as well as trifundamental
+# hyperedges), $\mathbb{Z}_2$ exchange of nodes $(0\,2)$ gives the
+# Pólya-averaged sum
 # $$
 # \mathrm{HS}_{\mathcal{C}}^{\mathbb{Z}_2}(t) = \frac{1}{2} \Bigl(
 # \mathrm{HS}_{\mathcal{C}}^{(e)}(t)
@@ -505,8 +501,8 @@ hs_g2_w_4  # noqa: B018
 # %% [markdown]
 # ## 9. Affine Dynkin Catalogs and Unitary/Orthosymplectic $E_{6,7,8}$ Stars
 #
-# For untwisted affine Dynkin quivers $Q(\mathfrak{g}^{(1)})$ and three-leg
-# unitary or orthosymplectic star realizations of
+# For affine Dynkin quivers $Q(\mathfrak{g}^{(1)})$ and three-leg stars (with
+# unitary or orthosymplectic hubs) realizing
 # $\overline{\mathcal{O}}_{\min}(E_{6,7,8})$, the multi-core monopole sum
 # reproduces the adjoint dimension at order $t^1$, i.e.,
 # $$
@@ -514,8 +510,10 @@ hs_g2_w_4  # noqa: B018
 # = \dim(\mathfrak{e}_n) \in \{78, 133, 248\} \, . \tag{9}
 # $$
 #
-# We check both the unitary and orthosymplectic $E_n$ star hubs for
-# `num_cpus=1` and `num_cpus=4` in the listing below.
+# We test these $E_n$ stars below. Both unitary and orthosymplectic hubs are
+# checked at `num_cpus=1` and `num_cpus=4`, together with the catalog entries
+# for $B_3^{(1)}$ and $C_3^{(1)}$ as well as $E_6^{(1)}$, so that every minimal
+# orbit representation is covered.
 
 # %%
 sec_9 = "9. Catalogs & E_n Star Mergers"
@@ -560,13 +558,15 @@ hs_e8_star_4  # noqa: B018
 # %% [markdown]
 # ## 10. Summary of Single- and Multi-Core Agreement
 #
-# Finally, summing over all nine test groups gives the total comparison count
+# Finally, summing over all nine sections gives the comparison total
 # $$
 # N_{\text{total}} = \sum_{s=1}^{9} N_s \, , \tag{10}
 # $$
-# where $N_s$ denotes the number of pairs recorded in stage $s$. Every pair
-# $(\mathrm{HS}_{1}, \mathrm{HS}_{4})$ matches term by term. The horizontal bar
-# chart below displays the coinciding pair counts for all nine stages.
+# where $N_s$ denotes the number of pairs $(\mathrm{HS}_{1}, \mathrm{HS}_{4})$
+# recorded in stage $s$, ranging from fugacity-refined and half-integer cases
+# up to tree-factored or wreathed monopole sums. Every pair matches term by
+# term. The bar chart below displays the counts of coinciding pairs for all
+# nine stages.
 
 # %%
 total_verified = sum(section_counts.values())

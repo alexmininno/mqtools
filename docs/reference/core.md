@@ -1,6 +1,6 @@
 # Reference: Core Quivers, Topology & Export
 
-In this reference, we document the foundational graph classes and balance consistency checks together with the automorphism solvers and graphics or database utilities of the package. Here, `QuiverNode` and `EdgeList` represent individual vertices and hypermultiplet channels inside the base graph class `CoreQuiver`. From these building blocks, functional constructors assemble finite or affine Dynkin diagrams and Sicilian star-shaped quivers, while Gaiotto--Witten excess routines determine node balance and quaternionic Coulomb- or Higgs-branch dimensions. We also provide topological partition inversion along star legs together with Weisfeiler--Lehman isomorphism hashing and finite automorphism subgroup lattices. For manuscript figures, NetworkX layouts and LaTeX TikZ exporters draw both simply-laced chains and multi-node hyperedges. Symbolic fugacity helpers and custom warning controls are included as well. Finally, compressed binary archives and indexed `QuiverDatabase` catalogs record large magnetic-quiver scans with literature provenance. The object-oriented [`Quiver`](quiver.md#mqtools.Quiver) interface is detailed separately in [Quiver Class](quiver.md), whereas worked calculations appear in [Quiver Construction & Manipulation](../guides/01_quiver_construction.md) together with [Topology, Balance & Automorphisms](../guides/02_topology_and_symmetries.md) and [Universal Serialization & Databases](../guides/19_database_io_and_serialization.md).
+In this reference, we document the core graph classes and balance consistency checks together with the automorphism solvers and graphics or database utilities of the package. Here, `QuiverNode` and `EdgeList` represent vertices and hypermultiplet channels inside the base class `CoreQuiver`. From these building blocks, functional constructors assemble finite or affine Dynkin diagrams and Sicilian star-shaped quivers, while Gaiotto--Witten excess routines determine node balance and quaternionic Coulomb- or Higgs-branch dimensions. We also invert partitions along star legs and compute Weisfeiler--Lehman isomorphism hashes together with subgroup lattices of finite automorphisms. For manuscript figures, NetworkX layouts and LaTeX TikZ exporters draw both simply-laced chains and multi-node hyperedges. Helpers for symbolic fugacities and custom warning controls are included as well. Finally, compressed binary archives and indexed `QuiverDatabase` catalogs record large magnetic-quiver scans with literature provenance. The object-oriented [`Quiver`](quiver.md#mqtools.Quiver) interface is detailed separately in [Quiver Class](quiver.md), whereas worked calculations appear in [Quiver Construction & Manipulation](../guides/01_quiver_construction.md) together with [Topology, Balance & Automorphisms](../guides/02_topology_and_symmetries.md) and [Universal Serialization & Databases](../guides/19_database_io_and_serialization.md).
 
 ---
 
@@ -27,7 +27,7 @@ class mqtools.QuiverNode(
 )
 ```
 
-`QuiverNode` stores the group-theoretic data of a single dynamical gauge vertex (`is_flavor=False`) or background flavor vertex (`is_flavor=True`) inside a $3\text{d}\ \mathcal{N}=4$ quiver $Q$. Each vertex records its Cartan rank $r_v$ and Lie algebra family (unitary, classical, or exceptional), together with the fundamental zero-weight count $\varepsilon_v$ and any global Lie group form or discrete theta angle. In terms of $r_v$ and $\varepsilon_v$, the dimension $N_v$ of the minimal defining representation is given by
+`QuiverNode` stores the group-theoretic data of a dynamical gauge vertex (`is_flavor=False`) or a flavor vertex (`is_flavor=True`) inside a $3\text{d}\ \mathcal{N}=4$ quiver $Q$. Each vertex records its Cartan rank $r_v$ and Lie algebra family (unitary, classical, or exceptional), together with the fundamental zero-weight count $\varepsilon_v$ and any global form or discrete $\theta$-angle. In terms of $r_v$ and $\varepsilon_v$, the dimension $N_v$ of the defining representation is given by
 
 $$
 N_v = \begin{cases}
@@ -39,7 +39,7 @@ r_v + 1 & \text{for } \mathrm{SU}(r_v + 1) \quad (r_v \ge 1) \, , \\
 \end{cases}
 $$
 
-From any node instance, one can inspect or update `node.N` and convert between string specifications and dictionaries through `QuiverNode.from_str` and `node.to_dict`. Plain-text and LaTeX vertex labels are read from `.label` and `.latex`.
+From any node instance, one can inspect or update `node.N` and convert between string specifications and dictionaries through `QuiverNode.from_str` and `node.to_dict`. Plain-text and LaTeX labels for the vertex are read from `.label` and `.latex`.
 
 ##### Parameters
 
@@ -88,7 +88,7 @@ print(
 class mqtools.EdgeList(iterable=())
 ```
 
-`EdgeList` subclasses Python lists to store the matter connections returned by `CoreQuiver.edges` and `Quiver.edges`, producing ordered two-node triples $(u, v, w)$ with $u \le v$ followed by any multi-node hyperedge tuples. With `edges(data=False)` or `edges(data=True)`, one recovers the two-node NetworkX edge view.
+`EdgeList` subclasses Python lists to store the matter connections returned by `CoreQuiver.edges` and `Quiver.edges`, producing ordered triples $(u, v, w)$ on two nodes with $u \le v$ followed by any hyperedge tuples. With `edges(data=False)` or `edges(data=True)`, one recovers the NetworkX edge view on two-node channels.
 
 ```python
 import mqtools as mq
@@ -118,7 +118,7 @@ class mqtools.CoreQuiver(
 )
 ```
 
-`CoreQuiver` provides the base multigraph representation inherited by [`Quiver`](quiver.md#mqtools.Quiver). Internally, vertices and two-node channels reside in a `networkx.Graph` attribute, while higher-point matter couplings are normalized through `add_hyperedge`. We use this class to manage vertex insertion or removal and self-loop channel merging, together with dense adjacency-matrix extraction, without running full physical balance checks. Dictionary serialization and pruning of zero-dimension vertices (`drop_zeros`) are handled at this level as well.
+`CoreQuiver` provides the multigraph representation inherited by [`Quiver`](quiver.md#mqtools.Quiver). Internally, vertices and two-node channels reside in a `networkx.Graph` attribute, while higher-point couplings are normalized through `add_hyperedge`. We use this class to manage vertex insertion or removal and self-loop channel merging, together with extraction of dense adjacency matrices, without running physical balance checks. Dictionary serialization and pruning of zero-dimension vertices (`drop_zeros`) are handled at this level as well.
 
 ```python
 import mqtools as mq
@@ -196,7 +196,7 @@ mqtools.dynkin_quiver(
 ) -> Quiver
 ```
 
-Given a Cartan--Killing label or `(series, rank)` pair, `dynkin_quiver` builds the corresponding finite (`affine=False`) or untwisted affine (`affine=True`) Dynkin quiver with all node ranks multiplied by $k \ge 1$.
+Given a Cartan--Killing label or `(series, rank)` pair, `dynkin_quiver` builds the finite (`affine=False`) or untwisted affine (`affine=True`) Dynkin quiver with all node ranks multiplied by $k \ge 1$.
 
 ```python
 import mqtools as mq
@@ -224,7 +224,7 @@ mqtools.affine_dynkin_quiver(
 ) -> Quiver
 ```
 
-`affine_dynkin_quiver` constructs the untwisted affine Dynkin quiver $k \cdot \mathfrak{g}^{(1)}$ with node ranks $N_i = k a_i^\vee$, where $a_i^\vee$ denote the dual Kac comarks of $\mathfrak{g}^{(1)}$. At $k = 1$, its Coulomb branch realizes $\overline{\mathcal{O}}_{\min}(\mathfrak{g})$ of quaternionic dimension $h^\vee(\mathfrak{g}) - 1$.
+`affine_dynkin_quiver` constructs the affine Dynkin quiver $k \cdot \mathfrak{g}^{(1)}$ with node ranks $N_i = k a_i^\vee$, where $a_i^\vee$ denote the dual Kac comarks of $\mathfrak{g}^{(1)}$. At $k = 1$, its Coulomb branch realizes $\overline{\mathcal{O}}_{\min}(\mathfrak{g})$ of quaternionic dimension $h^\vee(\mathfrak{g}) - 1$.
 
 ```python
 import mqtools as mq
@@ -256,7 +256,7 @@ mqtools.star_quiver(
 ) -> Quiver
 ```
 
-Given a sequence of $T_{\rho^{(a)}}[G]$ partitions or prebuilt tail quivers, `star_quiver` gauges their common flavor symmetry to assemble a Sicilian star-shaped magnetic quiver with a unitary or orthosymplectic central node (`central_node_type`, supporting global forms such as $\mathrm{Spin}$ or $\mathrm{O}^+$). Mismatched tail partition sums raise a `ValueError`.
+Given a sequence of $T_{\rho^{(a)}}[G]$ partitions or tail quivers, `star_quiver` gauges their common flavor symmetry to assemble a star-shaped magnetic quiver of Sicilian type with a unitary or orthosymplectic node at the center (`central_node_type`, supporting global forms such as $\mathrm{Spin}$ or $\mathrm{O}^+$). Partition sums that disagree between tails raise a `ValueError`.
 
 ```python
 import mqtools as mq
@@ -304,7 +304,7 @@ print(mq.compute_excess(q))
 mqtools.classify_quiver(quiver: Quiver) -> str
 ```
 
-We classify a $3\text{d}\ \mathcal{N}=4$ magnetic quiver into the Gaiotto--Witten balance classes ("Good", "Ugly", or "Bad") with `classify_quiver`, combining local gauge excesses $e_v$ with collective block-monopole conformal dimensions $2\Delta(\mathbf{m})$. Here, $2\Delta(\mathbf{m}) > 1$ is required for every gauge-nontrivial monopole in a "Good" theory. On local vertices, "Good" balance holds whenever $e_v \ge 0$ on all gauge nodes (relaxed to $e_v \ge -1/2$ for abelian $\mathrm{Spin}(2)$ and $\mathrm{Pin}^{\pm}(2)$ factors) and no collective unitary, mixed-chain, or hyperedge monopole drops to $2\Delta \le 1$. Whenever minimal monopoles saturate the free-hypermultiplet unitarity bound $2\Delta = 1$ without a locally bad vertex, the quiver is labeled "Ugly" instead. Local unitarity violations, on the other hand, occur at $e_v < -1$ for $\mathrm{U}(N)$ nodes (or $e_v \le -1$ for $\mathrm{SU}(N)$ and orthosymplectic nodes) and at $e_v < 0$ for exceptional algebras. Any such violation assigns the "Bad" class. Notice that unframed scaled affine quivers $k \cdot \mathfrak{g}^{(1)}$ with $k \ge 2$ satisfy $e_v = 0$ on every vertex and remain "Good" at node level, even though `is_scaled_affine` returns `True`. In that regime, `coulomb_hs` issues an `MqtoolsWarning` because gauge-nontrivial $\Delta = 0$ block monopoles prevent convergence of the monopole sum.
+We classify a $3\text{d}\ \mathcal{N}=4$ magnetic quiver into the Gaiotto--Witten balance classes ("Good", "Ugly", or "Bad") with `classify_quiver`, combining local gauge excesses $e_v$ with conformal dimensions $2\Delta(\mathbf{m})$ of block monopoles. Here, $2\Delta(\mathbf{m}) > 1$ is required for every gauge-nontrivial monopole in a "Good" theory. On local vertices, "Good" balance holds whenever $e_v \ge 0$ on all gauge nodes (relaxed to $e_v \ge -1/2$ for abelian $\mathrm{Spin}(2)$ and $\mathrm{Pin}^{\pm}(2)$ factors) and no unitary, mixed-chain, or hyperedge monopole drops to $2\Delta \le 1$. Whenever minimal monopoles saturate the free-hypermultiplet unitarity bound $2\Delta = 1$ without a locally bad vertex, the quiver is labeled "Ugly" instead. Violations of local unitarity, on the other hand, occur at $e_v < -1$ for $\mathrm{U}(N)$ nodes (or $e_v \le -1$ for $\mathrm{SU}(N)$ and orthosymplectic nodes) and at $e_v < 0$ for exceptional algebras. Any such violation assigns the "Bad" class. Notice that scaled affine quivers $k \cdot \mathfrak{g}^{(1)}$ without framing at $k \ge 2$ satisfy $e_v = 0$ on every vertex and remain "Good" at node level, even though `is_scaled_affine` returns `True`. In that regime, `coulomb_hs` issues an `MqtoolsWarning` because gauge-nontrivial block monopoles of dimension $\Delta = 0$ prevent convergence of the monopole sum.
 
 ```python
 import mqtools as mq
@@ -357,7 +357,7 @@ True False
 mqtools.dim_cb(quiver: Quiver) -> int
 ```
 
-For any magnetic quiver $Q$, `dim_cb` computes $\dim_{\mathbb{H}}\mathcal{M}_C(Q) = \sum_{v \in V_{\text{gauge}}} \mathrm{rk}(\mathfrak{g}_v) - n_{\text{decouple}}$, where $n_{\text{decouple}} = \dim K$ counts the independent generators of the continuous central $\mathrm{U}(1)^k$ matter kernel on unitary gauge vertices.
+For any magnetic quiver $Q$, `dim_cb` computes $\dim_{\mathbb{H}}\mathcal{M}_C(Q) = \sum_{v \in V_{\text{gauge}}} \mathrm{rk}(\mathfrak{g}_v) - n_{\text{decouple}}$, where $n_{\text{decouple}} = \dim K$ counts the independent generators of the central $\mathrm{U}(1)^k$ matter kernel on unitary gauge vertices.
 
 ```python
 import mqtools as mq
@@ -439,7 +439,7 @@ ncc: 2 clusters: ['0', '0', '1']
 mqtools.is_star_shaped(quiver: Quiver) -> bool
 ```
 
-To test for Sicilian star topology, `is_star_shaped` checks that `quiver` forms a connected simply-laced tree without multi-node hyperedges or decoupled singlets and carries at most one vertex of degree $\ge 3$.
+To test for star topology of Sicilian type, `is_star_shaped` checks that `quiver` is connected and forms a simply-laced tree without hyperedges or decoupled singlets, carrying at most one vertex of degree $\ge 3$.
 
 ```python
 import mqtools as mq
@@ -464,7 +464,7 @@ True False
 mqtools.find_center_node(quiver: Quiver) -> int | None
 ```
 
-We locate the central branching vertex of degree $\ge 3$ with `find_center_node` (falling back to the vertex of maximal $N_v$ along a linear chain, or `None` if multiple branching vertices exist).
+We locate the branching vertex of degree $\ge 3$ at the center with `find_center_node` (falling back to the vertex of maximal $N_v$ along a linear chain, or `None` if multiple branching vertices exist).
 
 ```python
 import mqtools as mq
@@ -489,7 +489,7 @@ center: 2 rank: 2
 mqtools.get_legs_lengths(quiver: Quiver) -> list[int]
 ```
 
-After removing the central vertex, `get_legs_lengths` returns the sorted leg vertex counts (or `[]` when no unique center exists).
+After removing the central vertex, `get_legs_lengths` returns the vertex counts along each leg in ascending order (or `[]` when no unique center exists).
 
 ```python
 import mqtools as mq
@@ -516,7 +516,7 @@ mqtools.is_e_shaped(
 ) -> bool
 ```
 
-For $E_6$, $E_7$, or $E_8$, `is_e_shaped` checks whether the sorted leg lengths of `quiver` reproduce the finite exceptional Dynkin triple $(1, 2, 2)$, $(1, 2, 3)$, or $(1, 2, 4)$, respectively.
+For $E_6$, $E_7$, or $E_8$, `is_e_shaped` checks whether the leg lengths of `quiver` in ascending order reproduce the Dynkin triple $(1, 2, 2)$, $(1, 2, 3)$, or $(1, 2, 4)$ of the finite exceptional algebra, respectively.
 
 ```python
 import mqtools as mq
@@ -539,7 +539,7 @@ True False
 mqtools.is_scaled_affine(quiver: Quiver) -> bool
 ```
 
-`is_scaled_affine` tests whether $\gcd_{v \in V}(N_v) > 1$ reduces `quiver` to an untwisted affine Dynkin diagram $\mathfrak{g}^{(1)}$.
+`is_scaled_affine` tests whether $\gcd_{v \in V}(N_v) > 1$ reduces `quiver` to an affine Dynkin diagram $\mathfrak{g}^{(1)}$.
 
 ```python
 import mqtools as mq
@@ -564,7 +564,7 @@ True False
 mqtools.get_generating_partitions(quiver: Quiver) -> list[list[int]]
 ```
 
-Outward from the central vertex of a unitary or orthosymplectic star-shaped quiver, `get_generating_partitions` inverts the rank profile along each leg to recover the defining integer partitions $\rho^{(a)}$ of the $T_{\rho^{(a)}}[G]$ tails.
+Outward from the central vertex of a unitary or orthosymplectic star-shaped quiver, `get_generating_partitions` inverts the rank profile along each leg to recover the integer partitions $\rho^{(a)}$ defining the $T_{\rho^{(a)}}[G]$ tails.
 
 ```python
 import mqtools as mq
@@ -593,7 +593,7 @@ mqtools.get_wl_hash(
 ) -> str
 ```
 
-`get_wl_hash` computes a relabeling-invariant 32-character hexadecimal Weisfeiler--Lehman digest of `quiver` from its Lie algebras, global forms, ranks, flavor or rebalancing markers, decoupled singlet count, and directed edge or conjugate-normalized hyperedge charges.
+`get_wl_hash` computes a relabeling-invariant 32-character hexadecimal Weisfeiler--Lehman digest of `quiver` from its Lie algebras, global forms, ranks, flavor or rebalancing markers, decoupled singlet count, and directed charges on edges or conjugate-normalized hyperedges.
 
 ```python
 import mqtools as mq
@@ -622,7 +622,7 @@ mqtools.get_quiver_id(
 ) -> str
 ```
 
-We index catalog entries by `get_quiver_id`. Because `include_rebalancing` defaults to `False` while `include_free_hypers` stays `True`, temporary FI rebalancing flags never split isomorphic quivers whereas distinct decoupled-singlet counts remain separated.
+We index entries in a catalog by `get_quiver_id`. Because `include_rebalancing` defaults to `False` while `include_free_hypers` stays `True`, temporary FI rebalancing flags never split isomorphic quivers whereas distinct decoupled-singlet counts remain separated.
 
 ```python
 import mqtools as mq
@@ -651,7 +651,7 @@ mqtools.are_isomorphic(
 ) -> bool
 ```
 
-Using VF2 matching on charge-oriented directed multigraphs (with multi-node hyperedges represented by typed hub vertices), `are_isomorphic` tests whether `quiver1` and `quiver2` coincide up to vertex relabeling.
+Using VF2 matching on directed multigraphs oriented by charge (with multi-node hyperedges represented by hub vertices), `are_isomorphic` tests whether `quiver1` and `quiver2` coincide up to vertex relabeling.
 
 ```python
 import mqtools as mq
@@ -678,7 +678,7 @@ class mqtools.SymmetryGroup(
 )
 ```
 
-`SymmetryGroup` subclasses Python lists to represent a finite vertex permutation group $\Gamma \subseteq \mathrm{Aut}(Q)$, encoding each element as a tuple sequence of disjoint cycles (empty for the identity). From any instance, `.order` and `.name` report the cardinality $\lvert\Gamma\rvert$ and finite-group label (such as $\mathbb{Z}_2$, $S_3$, or $D_4$), together with fixed vertices and permuted star legs. Subgroup enumeration and normality checks are available through `.subgroups()` and `.is_normal_in`.
+`SymmetryGroup` subclasses Python lists to represent a permutation group $\Gamma \subseteq \mathrm{Aut}(Q)$ on the vertices of $Q$, encoding each element as a tuple sequence of disjoint cycles (empty for the identity). From any instance, `.order` and `.name` report the cardinality $\lvert\Gamma\rvert$ and finite-group label (such as $\mathbb{Z}_2$, $S_3$, or $D_4$), together with fixed vertices and star legs permuted by $\Gamma$. Subgroup enumeration and normality checks are available through `.subgroups()` and `.is_normal_in`.
 
 ```python
 import mqtools as mq
@@ -732,7 +732,7 @@ mqtools.get_symmetries(
 ) -> SymmetryGroup
 ```
 
-`get_symmetries` returns the full vertex automorphism group $\mathrm{Aut}(Q)$ preserving Lie algebras, global forms, ranks, flavor roles, and all edge or hyperedge charge channels.
+`get_symmetries` returns the automorphism group $\mathrm{Aut}(Q)$ on the vertices of $Q$ preserving Lie algebras, global forms, ranks, flavor roles, and all edge or hyperedge charge channels.
 
 ```python
 import mqtools as mq
@@ -784,7 +784,7 @@ mqtools.generate_subgroup(
 ) -> SymmetryGroup
 ```
 
-`generate_subgroup` forms the finite permutation closure $\langle g_1, \dots, g_k \rangle$ from `generators` given as disjoint-cycle lists or vertex bijections.
+`generate_subgroup` forms the permutation closure $\langle g_1, \dots, g_k \rangle$ from `generators` given as disjoint-cycle lists or vertex bijections.
 
 ```python
 import mqtools as mq
@@ -834,7 +834,7 @@ mqtools.plot_quiver(
 ) -> Figure | None
 ```
 
-We draw an individual magnetic quiver (passed as a `Quiver`, ASCII chain string, or dictionary) with `plot_quiver` using NetworkX coordinates and Matplotlib patches. Here, gauge vertices appear as circles and flavors as squares. Depending on the chosen `layout` and `label` mode, nodes are arranged by linear or force-directed coordinates and annotated by defining dimension $N_v$ or Cartan rank $r_v$ (or by algebra and excess $e_v$). Custom `node_color` fills accept standard LaTeX color mixes or RGB values. Whenever multi-node hyperedges are present, a central black hub dot connects to each incident vertex through solid spokes for full hypermultiplets and dashed spokes for pseudoreal half-hypermultiplets. Higher multiplicities are printed beside the hub. Double and triple non-simply-laced bonds, on the other hand, appear as parallel lines carrying a long-to-short root arrow, whereas general two-node abelian charge pairs display $(q_u, q_v)$ for $u < v$.
+We draw a magnetic quiver (passed as a `Quiver`, ASCII chain string, or dictionary) with `plot_quiver` using NetworkX coordinates and Matplotlib patches. Here, gauge vertices appear as circles and flavors as squares. Depending on the chosen `layout` and `label` mode, nodes are arranged by linear or force-directed coordinates and annotated by defining dimension $N_v$ or Cartan rank $r_v$ (or by algebra and excess $e_v$). Custom `node_color` fills accept LaTeX color mixes or RGB values. Whenever multi-node hyperedges are present, a black dot at the hub connects to each incident vertex through solid spokes for full hypermultiplets and dashed spokes for pseudoreal half-hypermultiplets. Higher multiplicities are printed beside the hub. Double and triple bonds on non-simply-laced edges, on the other hand, appear as parallel lines carrying an arrow from the long root to the short root, whereas abelian charge pairs on two-node edges display $(q_u, q_v)$ for $u < v$.
 
 ```python
 import matplotlib.pyplot as plt
@@ -889,7 +889,7 @@ mqtools.plot_quivers(
 ) -> Figure | None
 ```
 
-Given an iterable of quivers or a `{title: quiver}` mapping, `plot_quivers` arranges a multi-panel Matplotlib figure supporting shared or per-panel vertex labels and color overrides (`node_color`). Multiple Lie algebra families trigger an automatic figure legend.
+Given an iterable of quivers or a `{title: quiver}` mapping, `plot_quivers` arranges a multi-panel Matplotlib figure supporting shared or per-panel labels on vertices and color overrides (`node_color`). Multiple Lie algebra families trigger an automatic figure legend.
 
 ```python
 import matplotlib.pyplot as plt
@@ -936,7 +936,7 @@ mqtools.to_tikz(
 ) -> str
 ```
 
-`to_tikz` formats a `Quiver`, ASCII chain string, or stratification diagram as a standalone LaTeX TikZ environment under Hanany--Witten or colored styling, writing the result to `filename` whenever a path is provided. Orthogonal and symplectic vertices default to shaded fills. When custom colors are passed through `node_color` (as a uniform shade or index-keyed dictionary), standard LaTeX color mixes become inline fill options while hex or RGB values generate scoped color definitions. Note that `include_preamble=True` prepends the required package header.
+`to_tikz` formats a `Quiver`, ASCII chain string, or stratification diagram as a TikZ environment in LaTeX under Hanany--Witten or colored styling, writing the result to `filename` whenever a path is provided. Orthogonal and symplectic vertices default to shaded fills. When custom colors are passed through `node_color` (as a uniform shade or index-keyed dictionary), LaTeX color mixes become fill options on the node while hex or RGB values generate color definitions inside the scope. Note that `include_preamble=True` prepends the package header.
 
 ```python
 import mqtools as mq
@@ -992,7 +992,7 @@ mqtools.symbols(
 ) -> Any
 ```
 
-For symbolic series manipulations, `symbols` creates SymPy variables constrained to the positive real half-line $t, z_i, x_i \in \mathbb{R}_{>0}$ so that plethystic logarithms and Weyl character substitutions avoid branch-cut ambiguities.
+For symbolic manipulations of series, `symbols` creates SymPy variables constrained to the positive real half-line $t, z_i, x_i \in \mathbb{R}_{>0}$ so that plethystic logarithms and Weyl character substitutions avoid branch-cut ambiguities.
 
 ```python
 import mqtools as mq
@@ -1121,7 +1121,7 @@ muted state: False | restored state: True
 mqtools.MQDB_MAGIC: bytes = b"MQDB\x01\n"
 ```
 
-At the start of every compressed `.mqdb` archive, the six-byte header `MQDB_MAGIC` (`b"MQDB\x01\n"`) allows [`load`](#mqtools.load) and [`read_mqdb`](#mqtools.read_mqdb) to distinguish binary catalogs from plain JSON text or raw gzip streams.
+At the start of every compressed `.mqdb` archive, the six-byte header `MQDB_MAGIC` (`b"MQDB\x01\n"`) allows [`load`](#mqtools.load) and [`read_mqdb`](#mqtools.read_mqdb) to distinguish binary catalogs from JSON text or gzip streams.
 
 ```python
 import mqtools as mq
@@ -1143,7 +1143,7 @@ b'MQDB\x01\n' 6
 mqtools.MQDB_FORMAT_VERSION: str = "2.0"
 ```
 
-Here, `MQDB_FORMAT_VERSION` records the archive format release (`"2.0"`).
+Here, `MQDB_FORMAT_VERSION` records the format version (`"2.0"`) of `.mqdb` archives.
 
 ```python
 import mqtools as mq
@@ -1165,7 +1165,7 @@ print(mq.MQDB_FORMAT_VERSION)
 mqtools.MQDB_SCHEMA: str = "mqtools_database"
 ```
 
-Saved [`QuiverDatabase`](#mqtools.QuiverDatabase) catalogs store `MQDB_SCHEMA` (`"mqtools_database"`) inside their top-level `"schema"` field to identify multi-record theory tables during loading.
+Saved [`QuiverDatabase`](#mqtools.QuiverDatabase) catalogs store `MQDB_SCHEMA` (`"mqtools_database"`) inside their top-level `"schema"` field to identify tables of multiple records during loading.
 
 ```python
 import mqtools as mq
@@ -1216,7 +1216,7 @@ class mqtools.QuiverRecord(
 )
 ```
 
-`QuiverRecord` pairs a single `Quiver` in a [`QuiverDatabase`](#mqtools.QuiverDatabase) with precomputed [`SeriesResult`](series_result.md#mqtools.SeriesResult) expansions (Coulomb or Higgs Hilbert series together with plethystic logarithms) as well as symmetry algebra labels and arXiv bibliography tags. One can recompute and attach series in place using `compute_hs`. Dictionary conversion and disk saving are provided on each record.
+`QuiverRecord` pairs a single `Quiver` in a [`QuiverDatabase`](#mqtools.QuiverDatabase) with precomputed [`SeriesResult`](series_result.md#mqtools.SeriesResult) expansions (Coulomb or Higgs Hilbert series together with plethystic logarithms) as well as labels for symmetry algebras and arXiv tags. One can recompute and attach series in place using `compute_hs`. Dictionary conversion and disk saving are provided on each record.
 
 ```python
 import mqtools as mq
@@ -1247,7 +1247,7 @@ class mqtools.QuiverDatabase(
 )
 ```
 
-`QuiverDatabase` organizes an indexed catalog of [`QuiverRecord`](#mqtools.QuiverRecord) entries for systematic magnetic-quiver scans and benchmark suites. Individual records can be retrieved by integer position or string identifier. Through `db.filter`, we can isolate theories matching specific global symmetry algebras or user-defined predicate functions (such as dimension bounds and arXiv tags). With `db.unique`, duplicate quivers or identical series expansions collapse into one entry. In particular, deduplication keeps the highest-order Hilbert-series representative for each equivalence class while recording occurrence counts and source arXiv references inside the surviving record metadata dictionary. We summarize catalog contents with `summary` and write binary archives or tabular files to disk. Unless benchmark retention is enabled at load time, internal timing comparison fields are omitted.
+`QuiverDatabase` organizes an indexed catalog of [`QuiverRecord`](#mqtools.QuiverRecord) entries for systematic magnetic-quiver scans and benchmark suites. Individual records can be retrieved by integer position or string identifier. Through `db.filter`, we can isolate theories by global symmetry algebra or by user-defined predicates (such as dimension bounds and arXiv tags). With `db.unique`, duplicate quivers or records with matching Hilbert-series expansions collapse into one entry. In particular, deduplication keeps the record carrying the Hilbert series of highest order as the representative for each equivalence class while recording occurrence counts and arXiv references inside its metadata dictionary. We summarize catalog contents with `summary` and write binary archives or tabular files to disk. Unless benchmark retention is enabled at load time, timing fields for solver comparisons are omitted.
 
 ```python
 import mqtools as mq
@@ -1324,7 +1324,7 @@ mqtools.save(
 ) -> Path
 ```
 
-For persistent storage of magnetic-quiver scans, `save` writes any `mqtools` object (such as a catalog, quiver, Hilbert-series result, or nested Python collection) into a compressed `.mqdb` archive prefixed by [`MQDB_MAGIC`](#mqtools.MQDB_MAGIC) or a JSON or tabular file. It returns the output `Path`.
+For persistent storage of magnetic-quiver scans, `save` writes any `mqtools` object (such as a catalog, quiver, Hilbert-series result, or nested collection in Python) into a compressed `.mqdb` archive prefixed by [`MQDB_MAGIC`](#mqtools.MQDB_MAGIC) or a JSON or tabular file. It returns the output `Path`.
 
 ```python
 import mqtools as mq
@@ -1358,7 +1358,7 @@ mqtools.load(
 ) -> Any
 ```
 
-We restore saved catalogs and objects from `path` with `load`. By inspecting the [`MQDB_MAGIC`](#mqtools.MQDB_MAGIC) header (or the gzip bytes and file suffix when `format` is omitted), the loader reconstructs embedded type tags into live quivers and series objects without executing arbitrary code. Internal benchmark fields are kept only when `keep_benchmark_info=True`.
+We restore saved catalogs and objects from `path` with `load`. By inspecting the [`MQDB_MAGIC`](#mqtools.MQDB_MAGIC) header (or the gzip bytes and file suffix when `format` is omitted), the loader reconstructs type tags in the file into live quivers and series objects without executing arbitrary code. Benchmark fields are kept only when `keep_benchmark_info=True`.
 
 ```python
 import mqtools as mq
@@ -1386,7 +1386,7 @@ mqtools.read_mqdb(
 ) -> Any
 ```
 
-After verifying the six-byte [`MQDB_MAGIC`](#mqtools.MQDB_MAGIC) prefix on `path`, `read_mqdb` decompresses the UTF-8 JSON stream to reconstruct the stored catalog or quiver object. Benchmark comparison fields are preserved if `keep_benchmark_info=True`.
+After verifying the six-byte [`MQDB_MAGIC`](#mqtools.MQDB_MAGIC) prefix on `path`, `read_mqdb` decompresses the JSON stream in UTF-8 to reconstruct the stored catalog or quiver object. Benchmark fields are preserved if `keep_benchmark_info=True`.
 
 ```python
 import mqtools as mq
@@ -1417,7 +1417,7 @@ mqtools.read_json(
 ) -> Any
 ```
 
-`read_json` parses plain or gzip-compressed UTF-8 JSON files from disk. Every dictionary carrying an internal type tag is converted back into a live `QuiverDatabase` or `Quiver` object (together with any attached Hilbert-series expansions), keeping benchmark fields whenever `keep_benchmark_info=True`.
+`read_json` parses plain or gzip-compressed JSON files in UTF-8 from disk. Every dictionary carrying a type tag is converted back into a live `QuiverDatabase` or `Quiver` object (together with any Hilbert-series expansions), keeping benchmark fields whenever `keep_benchmark_info=True`.
 
 ```python
 import mqtools as mq
@@ -1441,7 +1441,7 @@ Quiver 3 3
 mqtools.read_csv(path: str | Path) -> QuiverDatabase
 ```
 
-From a tabular file written by `QuiverDatabase.to_csv`, `read_csv` rebuilds the full [`QuiverDatabase`](#mqtools.QuiverDatabase) using the embedded JSON columns (or falls back to flat scalar columns on external spreadsheets).
+From a tabular file written by `QuiverDatabase.to_csv`, `read_csv` rebuilds the full [`QuiverDatabase`](#mqtools.QuiverDatabase) using the JSON columns embedded in the table (or falls back to scalar columns on external spreadsheets).
 
 ```python
 import mqtools as mq
@@ -1499,7 +1499,7 @@ mqtools.to_pickle(
 ) -> Path
 ```
 
-When binary Python serialization is needed for local caching, `to_pickle` writes `obj` to `path` and applies gzip compression whenever `compress=True` or the filename ends in `.gz`. It returns the resolved output path.
+When pickle serialization is needed for local caching, `to_pickle` writes `obj` to `path` and applies gzip compression whenever `compress=True` or the filename ends in `.gz`. It returns the resolved output path.
 
 ```python
 import mqtools as mq
@@ -1530,7 +1530,7 @@ mqtools.convert_database(
 ) -> Path
 ```
 
-We translate saved catalogs between archive formats with `convert_database`. Reading `source_path` and writing `target_path` converts between binary `.mqdb` archives and JSON or tabular CSV files (as well as pickle streams, preserving benchmark fields if `keep_benchmark_info=True`) before returning the destination path.
+We translate saved catalogs between archive formats with `convert_database`. Reading `source_path` and writing `target_path` converts between binary `.mqdb` archives and JSON or CSV files (as well as pickle streams, preserving benchmark fields if `keep_benchmark_info=True`) before returning the destination path.
 
 ```python
 import mqtools as mq

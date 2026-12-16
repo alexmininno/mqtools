@@ -1,6 +1,6 @@
 # Reference: Quiver Subtractions, Deformations & Quotients
 
-In this reference page, we document the classes and top-level routines that compute magnetic-quiver subtractions and deformations in `mqtools`. Let us distinguish the three physical operations first. Affine Kraft--Procesi subtractions isolate minimal nilpotent slices on the Coulomb branch $\mathcal{M}_C(\mathsf{Q})$ while restoring every local gauge-node excess through an extra rebalancing node, whereas hyperkähler quotient subtractions implement continuous flavor quotients $\mathcal{M}_C(\mathsf{Q}) /\!\!/\!\!/ G$ along balanced external tails of the graph. We also analyze Fayet--Iliopoulos (FI) flows on unitary magnetic quivers. Since generic FI parameters higgs bifundamental hypermultiplets along connecting chains without altering the quaternionic dimension of the Higgs branch $\mathcal{M}_H(\mathsf{Q})$, every admissible scaled Dynkin or multi-node FI transition satisfies the conservation law $\Delta\dim_{\mathbb{H}}\mathcal{M}_H = 0$. Here, connected induced subgraphs provide the combinatorial starting point. We pair the stateful deformer classes (which store the prepared parent graph and its rebalancing convention) with functional entry points that collect candidate slice matches and return the resulting infrared quivers. For physical derivations and worked examples, see the [Quiver Subtractions & FI Deformations guide](../guides/12_quiver_subtractions.md) together with [Quiver Class](quiver.md#mqtools.Quiver) and [Hasse & Deformation Diagrams](diagrams.md).
+In this reference, we document the classes and top-level routines that compute subtractions and deformations of magnetic quivers in `mqtools`. Let us distinguish the three physical operations first. Affine Kraft--Procesi subtractions isolate minimal nilpotent slices on the Coulomb branch $\mathcal{M}_C(\mathsf{Q})$ while restoring the excess at each gauge node through a rebalancing node, whereas quotients $\mathcal{M}_C(\mathsf{Q}) /\!\!/\!\!/ G$ gauge continuous flavor symmetries along balanced tails of the graph. We also analyze Fayet--Iliopoulos (FI) flows on unitary magnetic quivers. Since generic FI parameters higgs bifundamental hypermultiplets along connecting chains without altering the quaternionic dimension of the Higgs branch $\mathcal{M}_H(\mathsf{Q})$, every deformation by a scaled Dynkin slice or an FI flow on multiple nodes satisfies the conservation law $\Delta\dim_{\mathbb{H}}\mathcal{M}_H = 0$. Here, connected induced subgraphs provide the starting point. We pair the deformer classes (which store the parent graph and its rebalancing convention) with top-level functions that collect slice matches and return the infrared quivers. For physical derivations and worked examples, see the [Quiver Subtractions & FI Deformations guide](../guides/12_quiver_subtractions.md) together with [Quiver Class](quiver.md#mqtools.Quiver) and [Hasse & Deformation Diagrams](diagrams.md).
 
 ---
 
@@ -18,9 +18,9 @@ class mqtools.SubQuiver(
 ) -> None
 ```
 
-`SubQuiver` represents an induced subquiver $\mathsf{Q}_{\text{sub}} \subset \mathsf{Q}$ that inherits all balance criteria and Hilbert-series routines from [`Quiver`](quiver.md#mqtools.Quiver) so that every local calculation acts on the sliced subgraph itself. In particular, detached parent vertices do not contribute to the induced balance status.
+`SubQuiver` represents an induced subquiver $\mathsf{Q}_{\text{sub}} \subset \mathsf{Q}$ that inherits all balance criteria and Hilbert-series routines from [`Quiver`](quiver.md#mqtools.Quiver) so that every local calculation acts on the sliced subgraph itself. In particular, vertices outside $\mathsf{Q}_{\text{sub}}$ do not contribute to its balance status.
 
-The class, however, still tracks how $\mathsf{Q}_{\text{sub}}$ sits inside the parent quiver $\mathsf{Q}$ through `.quiver` and `.node_indices`, while bidirectional vertex maps translate between parent node labels and zero-based local indices. Here, `.mapping` stores any template bijection. Using `.get_quiver(ranks=None)`, we obtain a standalone `Quiver` copy whose gauge ranks are either kept at their parent values or replaced by uniform integers.
+The class, however, still tracks how $\mathsf{Q}_{\text{sub}}$ sits inside the parent quiver $\mathsf{Q}$ through `.quiver` and `.node_indices`, while bidirectional maps translate between node labels in $\mathsf{Q}$ and local indices starting at zero. Here, `.mapping` stores any template bijection. Using `.get_quiver(ranks=None)`, we obtain an independent `Quiver` copy whose gauge ranks are either kept at their parent values or replaced by uniform integers.
 
 ##### Parameters
 
@@ -61,7 +61,7 @@ class mqtools.SubQuiverIterator(
 )
 ```
 
-`SubQuiverIterator` runs a breadth-first search over connected induced [`SubQuiver`](#mqtools.SubQuiver) subgraphs of `quiver` with vertex count $k \in [\text{min\_nodes}, \text{max\_nodes}]$, following both ordinary two-node edges and multi-node hyperedges so that candidate slices appear in non-decreasing size order. We can query total counts through `.count()`.
+`SubQuiverIterator` runs a breadth-first search over connected induced [`SubQuiver`](#mqtools.SubQuiver) subgraphs of `quiver` with vertex count $k \in [\text{min\_nodes}, \text{max\_nodes}]$, following both two-node edges and hyperedges so that candidate slices appear in non-decreasing order of size. We can query total counts through `.count()`.
 
 ##### Parameters
 
@@ -100,7 +100,7 @@ mqtools.subquivers(
 ) -> list[SubQuiver]
 ```
 
-In particular, `subquivers` enumerates induced [`SubQuiver`](#mqtools.SubQuiver) subgraphs of a parent magnetic quiver either at one fixed vertex count $k$ (including disconnected vertex subsets whenever `connected=False`) or over an interval of connected subgraph sizes bounded by `min_nodes` and `max_nodes`. Connected subsets are returned by default.
+In particular, `subquivers` enumerates induced [`SubQuiver`](#mqtools.SubQuiver) subgraphs of a parent magnetic quiver either at one fixed vertex count $k$ (including disconnected subsets of vertices whenever `connected=False`) or over an interval of sizes for connected subgraphs bounded by `min_nodes` and `max_nodes`. Connected subsets are returned by default.
 
 ##### Parameters
 
@@ -143,9 +143,9 @@ class mqtools.SubtractionMatch(
 ) -> SubtractionMatch
 ```
 
-`SubtractionMatch` records an elementary slice transition as a `tuple` subclass. Positional unpacking returns `(name, subquiver, template)` in the case of Coulomb subtractions and flavor quotients, whereas [`QuiverDeformer`](#mqtools.QuiverDeformer) appends the integer rank multiplier and the deformed infrared quiver to form a five-element tuple.
+`SubtractionMatch` records an elementary transition as a `tuple` subclass. Positional unpacking returns `(name, subquiver, template)` in the case of Coulomb subtractions and flavor quotients, whereas [`QuiverDeformer`](#mqtools.QuiverDeformer) appends the integer multiplier and the deformed quiver in the IR to form a five-element tuple.
 
-Here, `.nodes` and `.mapping` record the parent embedding. Once `.apply()` constructs the rebalanced child quiver (or reads a precomputed deformation result from memory), the match reports the Coulomb- and Higgs-branch dimension drops through the properties `.delta_cb` and `.delta_hb`. We can also render highlighted parent-and-child quiver diagrams. Both the Matplotlib plotter and the LaTeX TikZ exporter color the subtracted slice separately from junction and rebalancing gauge nodes, so that multi-step Hasse chains remain clear at each branching point.
+Here, `.nodes` and `.mapping` record the parent embedding. Once `.apply()` constructs the child quiver after rebalancing (or reads a precomputed deformation from memory), the match reports the drops in Coulomb- and Higgs-branch dimension through the properties `.delta_cb` and `.delta_hb`. We can also render highlighted diagrams comparing parent and child. Both Matplotlib plotting and TikZ export color the subtracted slice separately from junction and rebalancing nodes, so that multi-step chains in the Hasse diagram remain clear at each branching point.
 
 ##### Parameters
 
@@ -185,7 +185,7 @@ A2^(1) nodes: [0, 1, 2] delta_CB: 3 child_CB: 2
 class mqtools.SubtractionMatchList(iterable=())
 ```
 
-`SubtractionMatchList` collects [`SubtractionMatch`](#mqtools.SubtractionMatch) records in an ordered `list` subclass. It supports slice-name lookup and batch child generation (returning all infrared quivers in sequence) together with `.filter(name=None, mode=None)` and `.summary()` when one compares competing transitions on a parent quiver.
+`SubtractionMatchList` collects [`SubtractionMatch`](#mqtools.SubtractionMatch) records in an ordered `list` subclass. It supports lookup by slice name and batch generation of child quivers (returning all infrared quivers in sequence) together with `.filter(name=None, mode=None)` and `.summary()` when one compares competing transitions on a parent quiver.
 
 ##### Parameters
 
@@ -228,7 +228,7 @@ class mqtools.BaseDeformer(
 )
 ```
 
-`BaseDeformer` stores the prepared parent graph and excess-restoration state shared by [`QuiverSubtraction`](#mqtools.QuiverSubtraction) and [`QuiverDeformer`](#mqtools.QuiverDeformer) as well as the hyperkähler quotient classes documented below. Here, `rebalancing_mode` fixes the gauge family assigned to inserted rebalancing nodes.
+`BaseDeformer` stores the parent graph and excess-restoration state shared by [`QuiverSubtraction`](#mqtools.QuiverSubtraction) and [`QuiverDeformer`](#mqtools.QuiverDeformer) as well as the quotient classes for $\mathcal{M}_C /\!\!/\!\!/ G$ documented below. Here, `rebalancing_mode` fixes the gauge family assigned to inserted rebalancing nodes.
 
 ##### Parameters
 
@@ -261,13 +261,13 @@ class mqtools.QuiverSubtraction(
 )
 ```
 
-Let us recall how `QuiverSubtraction` implements elementary Kraft--Procesi transitions on the Coulomb branch by isolating minimal affine Dynkin subquivers $\tilde{\mathsf{Q}}_{\mathfrak{g}^{(1)}} \subset \mathsf{Q}$ inside an unframed parent graph. Under an affine $\mathfrak{g}^{(1)}$ subtraction, the quaternionic dimension of the Coulomb branch drops by that of the minimal nilpotent orbit of $\mathfrak{g}$, i.e.,
+Let us recall how `QuiverSubtraction` implements elementary Kraft--Procesi transitions on the Coulomb branch by isolating affine Dynkin subquivers $\tilde{\mathsf{Q}}_{\mathfrak{g}^{(1)}} \subset \mathsf{Q}$ at unit comark scale ($N_i = a_i^\vee$) inside an unframed graph $\mathsf{Q}$. Under an affine $\mathfrak{g}^{(1)}$ subtraction, the quaternionic dimension of the Coulomb branch drops by that of the minimal nilpotent orbit of $\mathfrak{g}$, i.e.,
 
 $$
 \Delta\dim_{\mathbb{H}}\mathcal{M}_C = \dim_{\mathbb{H}}\overline{\mathcal{O}}_{\min}(\mathfrak{g}) = h^\vee(\mathfrak{g}) - 1\,.
 $$
 
-Here, $h^\vee(\mathfrak{g})$ denotes the dual Coxeter number. Subtracting the affine Kac marks from the matched parent vertices shifts local hypermultiplet counts, so we must attach an extra rebalancing gauge node to the residual graph in order to preserve every surviving node excess $e_i = N_{f,i} - 2N_{c,i}$. On unitary quivers this rebalancing node is $\mathrm{U}(1)$, whereas on orthosymplectic quivers it is $C_1 \cong \mathrm{USp}(2)$. Two-node Kleinian slices $A_{k-1}$ appear when `include_kleinian=True`. We find admissible embeddings with `.find_subtractions()` and construct the rebalanced child quiver through `.apply_subtraction()`, while transitions that start from or lead to negative-balance quivers are rejected by default before rebalancing completes. That safeguard can, however, be lifted for exploratory scans.
+Here, $h^\vee(\mathfrak{g})$ denotes the dual Coxeter number. Subtracting the affine Kac marks from the matched vertices of $\mathsf{Q}$ shifts local hypermultiplet counts, so we must attach a rebalancing node to the residual graph in order to preserve the excess $e_i = N_{f,i} - 2N_{c,i}$ at every node. On unitary quivers this rebalancing node is $\mathrm{U}(1)$, whereas on orthosymplectic quivers it is $C_1 \cong \mathrm{USp}(2)$. Kleinian slices $A_{k-1}$ on two nodes appear when `include_kleinian=True`. We find admissible embeddings with `.find_subtractions()` and construct the child quiver after rebalancing through `.apply_subtraction()`, while transitions that start from or lead to negative-balance quivers are rejected by default before rebalancing completes. That safeguard can, however, be lifted for exploratory scans.
 
 ##### Parameters
 
@@ -303,7 +303,7 @@ class mqtools.QuiverDeformer(
 )
 ```
 
-`QuiverDeformer` computes scaled finite and affine Dynkin deformations with $\mathrm{U}(m)$ rebalancing on unitary $3\text{d}\ \mathcal{N}=4$ magnetic quivers, and it integrates multi-node Fayet--Iliopoulos flows along connecting paths of the graph when mass-dual parameters are turned on. Every accepted move preserves the Higgs branch ($\Delta\dim_{\mathbb{H}}\mathcal{M}_H = 0$). Unitary excess divisibility is checked at each step.
+`QuiverDeformer` computes deformations by scaled finite and affine Dynkin slices with $\mathrm{U}(m)$ rebalancing on unitary $3\text{d}\ \mathcal{N}=4$ magnetic quivers, and it integrates multi-node Fayet--Iliopoulos flows along connecting paths of the graph when mass-dual parameters are turned on. Every accepted move preserves the Higgs branch ($\Delta\dim_{\mathbb{H}}\mathcal{M}_H = 0$). Divisibility of each unitary excess is checked at every step.
 
 ##### Parameters
 
@@ -351,13 +351,13 @@ QuiverDeformer.deform_fi_branches(
 ) -> list[Quiver]
 ```
 
-Let us consider turning on generic Fayet--Iliopoulos parameters $\zeta_i$ on a subset $I_{\mathrm{FI}}$ of two or more unitary gauge nodes subject to the overall $\mathrm{U}(1)$ decoupling constraint
+Let us consider turning on generic Fayet--Iliopoulos parameters $\zeta_i$ on a subset $I_{\mathrm{FI}}$ of two or more unitary gauge nodes subject to the $\mathrm{U}(1)$ decoupling constraint
 
 $$
 \sum_{i \in I_{\mathrm{FI}}} N_i\,\zeta_i = 0\,,
 $$
 
-where $N_i$ denotes the unitary rank at node $i$. Non-zero $\zeta_i$ shift the real $D$-term and complex $F$-term moment-map equations, forcing bifundamental hypermultiplets along connecting paths in the parent quiver to acquire vacuum expectation values that partially higgs the product gauge group. Subtracting a higgsed chain of uniform effective rank $m$ requires attaching a $\mathrm{U}(m)$ rebalancing node to absorb the residual flavor excess. Distinct pairings of $\zeta_i$ subsums can give different infrared fixed points. Specifically, `deform_fi` returns one representative infrared quiver by default, whereas `deform_fi_branches` (or setting `return_all=True`) enumerates every non-isomorphic extremal branch that satisfies the Higgs-branch dimension check $\Delta\dim_{\mathbb{H}}\mathcal{M}_H = 0$.
+where $N_i$ denotes the unitary rank at node $i$. Non-zero $\zeta_i$ shift the real $D$-term and complex $F$-term equations of the moment map, forcing bifundamental hypermultiplets along connecting paths in the parent quiver to acquire vacuum expectation values that partially higgs the product gauge group. Subtracting a higgsed chain of uniform rank $m$ requires attaching a $\mathrm{U}(m)$ rebalancing node to absorb the remaining excess. Distinct pairings of $\zeta_i$ subsums can lead to inequivalent fixed points in the IR. Specifically, `deform_fi` returns one representative quiver in the IR by default, whereas `deform_fi_branches` (or setting `return_all=True`) enumerates every extremal branch (up to isomorphism) that satisfies the dimension check $\Delta\dim_{\mathbb{H}}\mathcal{M}_H = 0$ on the Higgs branch.
 
 ```python
 import mqtools as mq
@@ -392,7 +392,7 @@ class mqtools.BaseQuotientSubtraction(
 )
 ```
 
-`BaseQuotientSubtraction` implements the combinatorial rules governing hyperkähler quotient subtractions $\mathcal{M}_C(\mathsf{Q}) /\!\!/\!\!/ G$ along balanced external tails of a magnetic quiver. Let us summarize the three quotient rules. Under the External Leg Rule, a quotient template must align with a balanced chain starting at a degree-one leaf vertex of `quiver` rather than an interior loop of the graph. Whenever the inner end of that matched chain meets a trivalent or higher-degree junction vertex, the Junction Rule tracks all inequivalent rebalancing attachments onto adjacent branches. In multi-cone intersections, moreover, the Union Rule combines the resulting cones into a disjoint-union quiver unless separate branch components are requested through `return_all=True`. We enumerate candidate leg embeddings with `.find_subtractions()`. Because `_rebalance` is left abstract on this base class, actual quotient subtractions run through one of the concrete unitary or orthosymplectic subclasses documented right below.
+`BaseQuotientSubtraction` implements the combinatorial rules governing flavor quotients $\mathcal{M}_C(\mathsf{Q}) /\!\!/\!\!/ G$ along balanced tails of a magnetic quiver. Let us summarize the three quotient rules. Under the External Leg Rule, a quotient template must align with a balanced chain starting at a leaf vertex of degree one in `quiver` rather than an interior loop of the graph. Whenever the inner end of that chain meets a trivalent or higher-degree junction, the Junction Rule tracks all inequivalent attachments for rebalancing onto adjacent branches. In multi-cone intersections, moreover, the Union Rule combines those cones into a disjoint-union quiver unless separate components are requested through `return_all=True`. We enumerate leg embeddings with `.find_subtractions()`. Because `_rebalance` is left abstract on this base class, concrete quotients run through one of the unitary or orthosymplectic subclasses documented right below.
 
 ##### Parameters
 
@@ -426,7 +426,7 @@ class mqtools.UnitaryQuotientSubtraction(
 )
 ```
 
-For unitary magnetic quivers, `UnitaryQuotientSubtraction` subclasses [`BaseQuotientSubtraction`](#mqtools.BaseQuotientSubtraction) to compute $\mathrm{SU}(n)$ hyperkähler quotients by subtracting the symmetric staircase chain $\mathrm{U}(1) - \mathrm{U}(2) - \dots - \mathrm{U}(n) - \dots - \mathrm{U}(1)$ along one or two external legs meeting at a junction. Notice that each quotient lowers $\dim_{\mathbb{H}}\mathcal{M}_C$ by $\dim\mathfrak{su}(n) = n^2 - 1$.
+For unitary magnetic quivers, `UnitaryQuotientSubtraction` subclasses [`BaseQuotientSubtraction`](#mqtools.BaseQuotientSubtraction) to compute $\mathrm{SU}(n)$ quotients on $\mathcal{M}_C$ by subtracting the staircase chain $\mathrm{U}(1) - \mathrm{U}(2) - \dots - \mathrm{U}(n) - \dots - \mathrm{U}(1)$ along one or two external legs meeting at a junction. Notice that each quotient lowers $\dim_{\mathbb{H}}\mathcal{M}_C$ by $\dim\mathfrak{su}(n) = n^2 - 1$.
 
 ##### Parameters
 
@@ -461,7 +461,7 @@ class mqtools.ClassicalQuotientSubtraction(
 )
 ```
 
-`ClassicalQuotientSubtraction` subclasses [`BaseQuotientSubtraction`](#mqtools.BaseQuotientSubtraction) to compute $\mathrm{SO}(m)$ or $\mathrm{USp}(2n)$ hyperkähler quotients along balanced unitary external tails $\mathrm{U}(1) - \mathrm{U}(2) - \dots - \mathrm{U}(k)$, introducing non-simply-laced $C$- or $D$-type boundary edges near the junction according to `subtraction_type`. Both families preserve unitary balance away from the junction.
+`ClassicalQuotientSubtraction` subclasses [`BaseQuotientSubtraction`](#mqtools.BaseQuotientSubtraction) to compute $\mathrm{SO}(m)$ or $\mathrm{USp}(2n)$ quotients on $\mathcal{M}_C$ along balanced tails $\mathrm{U}(1) - \mathrm{U}(2) - \dots - \mathrm{U}(k)$, introducing non-simply-laced edges of type $C$ or $D$ near the junction according to `subtraction_type`. Both families preserve unitary balance away from the junction.
 
 ##### Parameters
 
@@ -498,7 +498,7 @@ class mqtools.OrthosymplecticQuotientSubtraction(
 )
 ```
 
-On orthosymplectic magnetic quivers, `OrthosymplecticQuotientSubtraction` subclasses [`BaseQuotientSubtraction`](#mqtools.BaseQuotientSubtraction) to gauge continuous flavor symmetries along balanced alternating $\mathrm{SO}/\mathrm{USp}$ external tails, where built-in leg templates cover $\mathrm{SU}(2)$ and $\mathrm{SU}(3)$ quotients together with $G_2$ and $\mathrm{SO}(7)$. Note that alternating orthosymplectic node types remain intact after rebalancing.
+On orthosymplectic magnetic quivers, `OrthosymplecticQuotientSubtraction` subclasses [`BaseQuotientSubtraction`](#mqtools.BaseQuotientSubtraction) to gauge continuous flavor symmetries along balanced tails of alternating $\mathrm{SO}/\mathrm{USp}$ nodes, where built-in templates cover $\mathrm{SU}(2)$ and $\mathrm{SU}(3)$ quotients together with $G_2$ and $\mathrm{SO}(7)$. Note that alternating $\mathrm{SO}/\mathrm{USp}$ types remain intact after rebalancing.
 
 ##### Parameters
 
@@ -544,7 +544,7 @@ mqtools.available_subtractions(
 ) -> SubtractionMatchList
 ```
 
-`available_subtractions` returns all admissible affine Kraft--Procesi Coulomb-branch subtractions on `quiver` as a [`SubtractionMatchList`](#mqtools.SubtractionMatchList).
+`available_subtractions` returns all admissible Kraft--Procesi subtractions of affine Dynkin type on the Coulomb branch of `quiver` as a [`SubtractionMatchList`](#mqtools.SubtractionMatchList).
 
 ##### Parameters
 
@@ -652,7 +652,7 @@ mqtools.available_deformations(
 ) -> SubtractionMatchList
 ```
 
-`available_deformations` finds all scaled finite and affine Dynkin deformations of `quiver` that preserve the Higgs branch dimension ($\Delta\dim_{\mathbb{H}}\mathcal{M}_H = 0$ when `check_hb=True`).
+`available_deformations` finds all deformations of `quiver` by scaled finite and affine Dynkin slices that preserve the dimension of the Higgs branch ($\Delta\dim_{\mathbb{H}}\mathcal{M}_H = 0$ when `check_hb=True`).
 
 ##### Parameters
 
@@ -717,7 +717,7 @@ mqtools.deform_quiver(
 ) -> Quiver | list[Quiver] | None | list[tuple[str, int, Quiver]]
 ```
 
-`deform_quiver` applies a scaled Dynkin deformation or a multi-node Fayet--Iliopoulos flow (`fi_nodes`) to `quiver`; when both `target` and `fi_nodes` are `None`, it returns all `(algebra_name, multiplicity, deformed_quiver)` triples.
+`deform_quiver` applies a deformation by a scaled Dynkin slice or a multi-node Fayet--Iliopoulos flow (`fi_nodes`) to `quiver`; when both `target` and `fi_nodes` are `None`, it returns all `(algebra_name, multiplicity, deformed_quiver)` triples.
 
 ##### Parameters
 
@@ -770,7 +770,7 @@ mqtools.available_quotients(
 ) -> SubtractionMatchList
 ```
 
-`available_quotients` finds all admissible hyperkähler quotient subtractions on `quiver`, routing orthosymplectic quivers to [`OrthosymplecticQuotientSubtraction`](#mqtools.OrthosymplecticQuotientSubtraction) and unitary quivers to [`UnitaryQuotientSubtraction`](#mqtools.UnitaryQuotientSubtraction) together with [`ClassicalQuotientSubtraction`](#mqtools.ClassicalQuotientSubtraction).
+`available_quotients` finds all admissible flavor quotients $\mathcal{M}_C /\!\!/\!\!/ G$ on `quiver`, routing orthosymplectic quivers to [`OrthosymplecticQuotientSubtraction`](#mqtools.OrthosymplecticQuotientSubtraction) and unitary quivers to [`UnitaryQuotientSubtraction`](#mqtools.UnitaryQuotientSubtraction) together with [`ClassicalQuotientSubtraction`](#mqtools.ClassicalQuotientSubtraction).
 
 ##### Parameters
 
@@ -817,7 +817,7 @@ mqtools.quotient_subtract(
 ) -> Quiver | list[Quiver] | list[tuple[str, Quiver]]
 ```
 
-`quotient_subtract` computes a hyperkähler quotient subtraction $\mathcal{M}_C(\mathsf{Q}) /\!\!/\!\!/ G$ along an external leg of `quiver`, combining multi-cone junction intersections into a single disjoint-union [`Quiver`](quiver.md#mqtools.Quiver) unless `return_all=True` requests the list of individual branch cones. All built-in unitary and orthosymplectic templates are supported.
+`quotient_subtract` computes a flavor quotient $\mathcal{M}_C(\mathsf{Q}) /\!\!/\!\!/ G$ along an external leg of `quiver`, combining multi-cone intersections at a junction into a disjoint-union [`Quiver`](quiver.md#mqtools.Quiver) unless `return_all=True` requests the list of separate cones. All built-in unitary and orthosymplectic templates are supported.
 
 ##### Parameters
 

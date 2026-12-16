@@ -1,6 +1,6 @@
 # Reference: Hasse & Deformation Diagrams
 
-In this reference, we document the diagram classes and plotting routines that map Coulomb-branch symplectic stratifications and Higgs-branch-preserving deformation graphs of $3\text{d}\ \mathcal{N}=4$ magnetic quivers. Here, each vertex represents an isomorphism class of quivers. The Coulomb branch $\mathcal{M}_C(\mathsf{Q}_0)$ decomposes into a partially ordered set of symplectic leaves linked by Kraft--Procesi affine Dynkin slices or hyperkähler quotients, which `HasseDiagram` constructs starting from a UV root theory $\mathsf{Q}_0$. Mass and Fayet--Iliopoulos flows are tracked by `DeformerDiagram` instead. Since both constructions produce directed graphs of magnetic quivers (up to vertex relabeling), they inherit integer node indexing and Weisfeiler--Lehman isomorphism deduplication from the shared base class `BaseDiagram`. Note that `interactive_spine_plot` isolates maximal root-to-sink chains. We also provide dimension-graded closure-poset matching against classical and exceptional nilpotent orbits, together with standalone Matplotlib gallery figures and LaTeX TikZ code. Worked physical applications appear in [Hasse Diagrams, Spines & Visualization](../guides/13_hasse_diagrams.md) together with [Quiver Class](quiver.md#mqtools.Quiver) and [Quiver Subtractions, Deformations & Quotients](deformations.md).
+In this reference, we document the diagram classes and plotting routines that map symplectic stratifications of the Coulomb branch and deformation graphs preserving the Higgs branch of $3\text{d}\ \mathcal{N}=4$ magnetic quivers. Here, each vertex represents an isomorphism class of quivers. The Coulomb branch $\mathcal{M}_C(\mathsf{Q}_0)$ decomposes into a partially ordered set of symplectic leaves linked by Kraft--Procesi slices of affine Dynkin type or flavor quotients, which `HasseDiagram` constructs starting from a root theory $\mathsf{Q}_0$ in the UV. Mass and Fayet--Iliopoulos flows are tracked by `DeformerDiagram` instead. Since both constructions produce directed graphs of magnetic quivers (up to vertex relabeling), they inherit integer node indexing and Weisfeiler--Lehman deduplication from the base class `BaseDiagram`. Note that `interactive_spine_plot` isolates maximal chains from the root to each sink. We also match dimension-graded posets against closures of classical and exceptional nilpotent orbits, and export gallery figures in Matplotlib together with LaTeX TikZ code. Worked examples appear in [Hasse Diagrams, Spines & Visualization](../guides/13_hasse_diagrams.md) together with [Quiver Class](quiver.md#mqtools.Quiver) and [Quiver Subtractions, Deformations & Quotients](deformations.md).
 
 ---
 
@@ -17,7 +17,7 @@ class mqtools.BaseDiagram(
 ) -> None
 ```
 
-`BaseDiagram` defines the directed graph structure shared by [`HasseDiagram`](#mqtools.HasseDiagram) and [`DeformerDiagram`](#mqtools.DeformerDiagram). Each distinct theory, in particular, receives a contiguous integer ID ($0, 1, \dots$) during traversal after Weisfeiler--Lehman hashing merges isomorphic daughter quivers, while hierarchical or dimension-graded coordinate modes organize Matplotlib figures and TikZ output. The main indexing operations and attributes are summarized below:
+`BaseDiagram` defines the directed graph shared by [`HasseDiagram`](#mqtools.HasseDiagram) and [`DeformerDiagram`](#mqtools.DeformerDiagram). Each distinct theory, in particular, receives an integer ID ($0, 1, \dots$) during traversal after Weisfeiler--Lehman hashing merges isomorphic daughter quivers, while hierarchical or dimension-graded layouts organize Matplotlib figures and TikZ output. The indexing operations and attributes are summarized below:
 
 - **`len(diag)`**: When a diagram `diag` has not yet been populated, evaluating `len(diag)` runs `.build()` on demand before returning the total count of non-isomorphic quivers in `.theories`.
 - **`diag[i]` / `diag["Qi"]`**: Here, integer or `"Qi"` indexing selects $\mathsf{Q}_i$.
@@ -55,7 +55,7 @@ class mqtools.HasseDiagram(
 ) -> None
 ```
 
-`HasseDiagram` constructs the Coulomb-branch Hasse diagram of a $3\text{d}\ \mathcal{N}=4$ magnetic quiver $\mathsf{Q}_0$, mapping out the partially ordered set of symplectic leaves $\mathcal{L}_i \subset \mathcal{M}_C(\mathsf{Q}_0)$ obtained through quiver subtraction. Here, directed edges track elementary degenerations between adjacent leaves. Under affine Dynkin and Kleinian Kraft--Procesi transitions, each step removes a minimal transverse slice of quaternionic dimension $\Delta\dim_{\mathbb{H}}\mathcal{M}_C = h^\vee(\mathfrak{g}) - 1$ (or $\Delta\dim_{\mathbb{H}}\mathcal{M}_C = 1$ for $A_{k-1}$) and records a solid transition arrow. Framed root quivers are unframed under Crawley--Boevey addition before matching. When hyperkähler quotient subtractions are enabled as well, unitary or orthosymplectic gauge quotients appear as dashed arrows in `.edges`, changing to `"both"` whenever a Kraft--Procesi slice connects the same leaf pair. We deduplicate intermediate quivers by Weisfeiler--Lehman hashing. Therefore, convergent subtraction paths merge into a single vertex $(u, v)$ of the diagram.
+`HasseDiagram` constructs the Coulomb-branch Hasse diagram of a $3\text{d}\ \mathcal{N}=4$ magnetic quiver $\mathsf{Q}_0$, mapping out the partially ordered set of symplectic leaves $\mathcal{L}_i \subset \mathcal{M}_C(\mathsf{Q}_0)$ obtained through quiver subtraction. Here, directed edges track elementary degenerations between adjacent leaves. Under affine Dynkin and Kleinian Kraft--Procesi transitions, each step removes a minimal transverse slice of quaternionic dimension $\Delta\dim_{\mathbb{H}}\mathcal{M}_C = h^\vee(\mathfrak{g}) - 1$ (or $\Delta\dim_{\mathbb{H}}\mathcal{M}_C = 1$ for $A_{k-1}$) and records a solid arrow. Framed quivers at the root are unframed under Crawley--Boevey addition before matching. When quotients $\mathcal{M}_C /\!\!/\!\!/ G$ are enabled as well, unitary or orthosymplectic flavor quotients appear as dashed arrows in `.edges`, changing to `"both"` whenever a Kraft--Procesi slice connects the same pair of leaves. We deduplicate intermediate quivers by Weisfeiler--Lehman hashing. Therefore, convergent paths under subtraction merge into a single vertex $(u, v)$ of the diagram.
 
 ##### Parameters
 
@@ -113,7 +113,7 @@ HasseDiagram.identify_nilpotent_orbit(
 HasseDiagram.summary() -> str
 ```
 
-We build and query the Coulomb-branch leaf poset with five methods. From a populated diagram, one can extract maximal transition spines or match $\mathcal{M}_C(\mathsf{Q}_0)$ against nilpotent orbit closures of a Lie algebra:
+We build and query the poset of symplectic leaves on the Coulomb branch with five methods. From a populated diagram, one can extract maximal spines or match $\mathcal{M}_C(\mathsf{Q}_0)$ against nilpotent orbit closures of a Lie algebra:
 
 - **`build(...)`**: Finds all Kraft--Procesi transitions and any requested `quotients` (such as `"SU(2)"` or `True`). When `quotients=True` is given without a template list, the quotient search is bounded by rank `min(rank_limit, 4)` (or `4` when `rank_limit=None`), whereas `include_kleinian=None` enables two-node multi-edge $A_{k-1}$ slices on framed unitary quivers or quivers carrying integer edge multiplicities $w \ge 3$. A `"Bad"` root quiver raises `ValueError` unless `allow_bad_quivers=True`.
 - **`get_spines()`**: Extracts the maximal root-to-sink transition chains, indexed by `"Main KP Branch"` and any quotient branch labels.
@@ -190,7 +190,7 @@ HasseDiagram.save(
 ) -> Any
 ```
 
-We plot the symplectic leaf poset $\mathcal{M}_C(\mathsf{Q}_0)$ with `plot`, grading vertex heights by quaternionic dimension $\dim_{\mathbb{H}}\mathcal{M}_C$ or $\dim_{\mathbb{H}}\mathcal{M}_H$ (or using hierarchical and spring coordinates) and drawing miniature quivers whenever `draw_quivers=True`. Here, `plot_theory_gallery` arranges every non-isomorphic leaf theory into a multi-panel grid. When LaTeX figure code is needed, [`mqtools.to_tikz`](core.md#mqtools.to_tikz) writes a TikZ block graded by branch dimension so that Kraft--Procesi slices appear as solid arrows and hyperkähler quotients as dashed arrows. Diagram instances can also be saved to disk in `.mqdb` or JSON format.
+We plot the poset of symplectic leaves on $\mathcal{M}_C(\mathsf{Q}_0)$ with `plot`, grading vertex heights by quaternionic dimension $\dim_{\mathbb{H}}\mathcal{M}_C$ or $\dim_{\mathbb{H}}\mathcal{M}_H$ (or using hierarchical and spring coordinates) and drawing miniature quivers whenever `draw_quivers=True`. Here, `plot_theory_gallery` arranges every distinct leaf into a multi-panel grid. When LaTeX figure code is needed, [`mqtools.to_tikz`](core.md#mqtools.to_tikz) writes a TikZ block graded by branch dimension so that Kraft--Procesi slices appear as solid arrows and flavor quotients as dashed arrows. Diagram instances can also be saved to disk in `.mqdb` or JSON format.
 
 ```python
 from pathlib import Path
@@ -229,7 +229,7 @@ class mqtools.DeformerDiagram(
 ) -> None
 ```
 
-`DeformerDiagram` constructs the directed transition graph of connected, `"Good"`, non-scaled-affine $3\text{d}\ \mathcal{N}=4$ magnetic quivers obtained from a root quiver through scaled finite and affine Dynkin deformations while preserving $\dim_{\mathbb{H}}\mathcal{M}_H$ whenever `check_hb=True`. Weisfeiler--Lehman deduplication ignores temporary rebalancing node markers.
+`DeformerDiagram` constructs the directed graph of connected, `"Good"`, non-scaled-affine $3\text{d}\ \mathcal{N}=4$ magnetic quivers obtained from a root quiver through deformations by scaled finite and affine Dynkin slices while preserving $\dim_{\mathbb{H}}\mathcal{M}_H$ whenever `check_hb=True`. Weisfeiler--Lehman deduplication ignores rebalancing markers on vertices.
 
 ##### Parameters
 
@@ -268,7 +268,7 @@ DeformerDiagram.get_minimal_theories() -> list[int]
 DeformerDiagram.summary() -> str
 ```
 
-Using [`QuiverDeformer`](deformations.md#mqtools.QuiverDeformer), `build` populates the directed transition graph from the UV root quiver and labels every edge $(u, v)$ by its subtracted Dynkin slice and integer multiplicity. IR sink indices are returned by `get_minimal_theories`.
+Using [`QuiverDeformer`](deformations.md#mqtools.QuiverDeformer), `build` populates the directed graph starting from the root quiver in the UV and labels every edge $(u, v)$ by its Dynkin slice and integer multiplicity. Sink indices in the IR are returned by `get_minimal_theories`.
 
 ```python
 import mqtools as mq
@@ -375,7 +375,7 @@ mqtools.deformer_diagram(
 ) -> DeformerDiagram
 ```
 
-`deformer_diagram` constructs a [`DeformerDiagram`](#mqtools.DeformerDiagram) from either a [`Quiver`](quiver.md#mqtools.Quiver) object or an ASCII chain specification, recording all scaled finite and affine Dynkin deformations obtained from the UV theory. Passing `build=False` defers traversal until `.build` runs.
+`deformer_diagram` constructs a [`DeformerDiagram`](#mqtools.DeformerDiagram) from either a [`Quiver`](quiver.md#mqtools.Quiver) object or an ASCII string, recording all deformations by scaled finite and affine Dynkin slices obtained from the UV theory. Passing `build=False` defers traversal until `.build` runs.
 
 ##### Parameters
 
@@ -415,7 +415,7 @@ mqtools.interactive_spine_plot(
 ) -> Any
 ```
 
-From a Coulomb-branch `hasse_diagram`, `interactive_spine_plot` reconstructs maximal root-to-sink symplectic degeneration chains by depth-first search and plots the resulting sub-diagrams with Matplotlib. Each spine defines a totally ordered degeneration path. Passing an integer index or key string to `spine_choice` selects the spine without reading from standard input.
+From a Coulomb-branch `hasse_diagram`, `interactive_spine_plot` reconstructs maximal chains of symplectic degenerations from the root to each sink by depth-first search and plots those sub-diagrams with Matplotlib. Each spine defines a totally ordered path. Passing an integer index or key string to `spine_choice` selects the spine without reading from standard input.
 
 ##### Parameters
 

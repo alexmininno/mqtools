@@ -13,26 +13,27 @@
 #
 # ## 1. Twisted Affine Kac--Moody Algebras and Generalized Cartan Nullspaces
 #
-# Let us start with an outer diagram automorphism $\vartheta \in
-# \mathrm{Out}(\mathfrak{g})$ of order $\ell \in \{1, 2, 3\}$, which folds a
-# simple Lie algebra $\mathfrak{g}$ into $\mathfrak{g}^{(\ell)}$ of affine rank
+# Let us start with an automorphism $\vartheta \in \mathrm{Out}(\mathfrak{g})$
+# of the Dynkin diagram with order $\ell \in \{1, 2, 3\}$, which folds a simple
+# Lie algebra $\mathfrak{g}$ into $\mathfrak{g}^{(\ell)}$ of affine rank
 # $m + 1$. Its $(m + 1) \times (m + 1)$ generalized Cartan matrix
-# $\widetilde{A}^{(\ell)}$ always has corank $1$. The left and right nullspaces
-# of $\widetilde{A}^{(\ell)}$ (in the Bourbaki pairing $A_{ij} = \langle
-# \alpha_i, \alpha_j^\vee \rangle$) are spanned by coprime positive Kac marks
-# $\mathbf{a} = (a_0, \dots, a_m)$ and dual comarks $\mathbf{a}^\vee =
-# (a_0^\vee, \dots, a_m^\vee)$ satisfying
+# $\widetilde{A}^{(\ell)}$ always has corank $1$. In the Bourbaki pairing
+# $A_{ij} = \langle \alpha_i, \alpha_j^\vee \rangle$, the left and right
+# nullspaces of $\widetilde{A}^{(\ell)}$ are spanned by positive Kac marks
+# $\mathbf{a} = (a_0, \dots, a_m)$ and dual comarks
+# $\mathbf{a}^\vee = (a_0^\vee, \dots, a_m^\vee)$, each with coprime entries
+# satisfying
 # $$
 # \sum_{i=0}^m a_i\,\widetilde{A}_{ij}^{(\ell)} = 0 \, , \qquad
 # \sum_{j=0}^m \widetilde{A}_{ij}^{(\ell)}\,a_j^\vee = 0 \, , \qquad
 # a_0 = 1 \, , \tag{1}
 # $$
-# where $a_0^\vee = 1$ holds for every affine family except $A_{2k}^{(2)}$
-# ($k \ge 1$) with $\mathbf{a}^\vee = (2, \dots, 2, 1)$. The affine extension
-# node $0$ controls the folded fixed-point subalgebra $\mathfrak{g}^\vartheta$.
-# Upon removing node $0$ from $\mathfrak{g}^{(\ell)}$, we recover $B_k$ from
-# $A_{2k}^{(2)}$ or $D_{k+1}^{(2)}$ and $C_k$ from $A_{2k-1}^{(2)}$, while the
-# exceptional folds $E_6^{(2)}$ and $D_4^{(3)}$ give $F_4$ and $G_2$.
+# where $a_0^\vee = 1$ holds for every family except $A_{2k}^{(2)}$ ($k \ge 1$)
+# with $\mathbf{a}^\vee = (2, \dots, 2, 1)$. The extension node $0$ controls
+# the fixed-point subalgebra $\mathfrak{g}^\vartheta$. Upon removing node $0$
+# from $\mathfrak{g}^{(\ell)}$, we recover $B_k$ from $A_{2k}^{(2)}$ or
+# $D_{k+1}^{(2)}$ and $C_k$ from $A_{2k-1}^{(2)}$, while the exceptional folds
+# $E_6^{(2)}$ and $D_4^{(3)}$ give $F_4$ and $G_2$.
 
 # %%
 import mqtools as mq
@@ -125,18 +126,18 @@ mq.plot_dynkins(
 # %% [markdown]
 # ## 3. Semidirect Factorization of Affine Diagram Automorphism Groups
 #
-# For any untwisted affine Dynkin diagram $\widetilde{D}(\mathfrak{g})$, the
-# full diagram automorphism group decomposes as the semidirect product
+# For the Dynkin diagram $\widetilde{D}(\mathfrak{g})$ of $\mathfrak{g}^{(1)}$,
+# its automorphism group decomposes as the semidirect product
 # $$
 # \mathrm{Aut}\bigl(\widetilde{D}(\mathfrak{g})\bigr)
 # \cong \Omega(\mathfrak{g}) \rtimes \mathrm{Out}(\mathfrak{g}) \, , \qquad
 # \Omega(\mathfrak{g}) \cong Z(\widetilde{G}) \, , \tag{3}
 # $$
 # where the normal inner subgroup $\Omega(\mathfrak{g})$ acts transitively on
-# the minuscule affine vertices $\{i : a_i = 1\}$. Every point stabilizer of
-# $\Omega(\mathfrak{g})$ is trivial. The complementary factor
-# $\mathrm{Out}(\mathfrak{g})$, on the other hand, is the stabilizer subgroup
-# fixing the affine root node $0$.
+# the minuscule vertices $\{i : a_i = 1\}$ of $\widetilde{D}(\mathfrak{g})$.
+# Every point stabilizer of $\Omega(\mathfrak{g})$ is trivial. The
+# complementary factor $\mathrm{Out}(\mathfrak{g})$, on the other hand, is the
+# stabilizer subgroup fixing node $0$.
 
 # %%
 for alg in ("A3", "D4", "D5", "E6", "E7", "E8"):
@@ -155,10 +156,10 @@ mq.affine_diagram_automorphisms("E6")  # noqa: B018
 # %% [markdown]
 # ## 4. Twisted Diagram Symmetries and Semisimple Factor Wreathing
 #
-# Twisted affine diagrams can still carry residual symmetries. For instance,
-# the twisted diagram $A_5^{(2)}$ preserves an outer $\mathbb{Z}_2$ fork
-# exchange whereas $E_6^{(2)}$ has no non-trivial diagram symmetry at all, and
-# setting `allow_factor_permutations=True` on a semisimple direct sum
+# Twisted Dynkin diagrams can still carry residual symmetries. For instance,
+# $A_5^{(2)}$ preserves a $\mathbb{Z}_2$ exchange of its fork nodes whereas
+# $E_6^{(2)}$ admits only the trivial symmetry, and setting
+# `allow_factor_permutations=True` on a semisimple direct sum
 # $\mathfrak{g}^{\oplus k}$ extends its componentwise automorphism group to the
 # wreath product
 # $$
@@ -197,8 +198,8 @@ sym_a5_tw2  # noqa: B018
 # %% [markdown]
 # ## 5. Kac Classification of Order-2 Involutions of $E_6$
 #
-# We now turn to Kac's theorem. Every finite-order automorphism $\sigma \in
-# \mathrm{Aut}(\mathfrak{g})$ of period $N$ is conjugate in
+# We now turn to Kac's theorem. Every automorphism
+# $\sigma \in \mathrm{Aut}(\mathfrak{g})$ of finite order $N$ is conjugate in
 # $\mathrm{Aut}(\mathfrak{g})$ to a standard morphism on
 # $\mathfrak{g}^{(\ell)}$ ($\ell \in \{1, 2, 3\}$) labeled by non-negative
 # integer Kac coordinates $\mathbf{s} = (s_0, \dots, s_m)$ with
@@ -207,16 +208,16 @@ sym_a5_tw2  # noqa: B018
 # N_{\text{eff}} = \frac{N}{\gcd(s_0, s_1, \dots, s_m)} \, . \tag{5}
 # $$
 # Under $\sigma$, $\mathfrak{g}$ splits into $N$ Fourier eigenspaces
-# $\mathfrak{g}_k$. The inactive subdiagram $\{i : s_i = 0\} \subset
-# \mathfrak{g}^{(\ell)}$ determines the derived subalgebra of the invariant
-# slice $\mathfrak{g}^\sigma = \mathfrak{g}_0$, i.e., its semisimple part,
-# while the active vertices contribute $|\{i : s_i > 0\}| - 1$ abelian
-# $\mathfrak{u}(1)$ generators. Let us test order-$2$ involutions on $E_6$. We
-# recover all four compact symmetric-space involutions of $E_6$ (two inner
-# classes on $E_6^{(1)}$ and two outer classes on $E_6^{(2)}$), each with
-# graded eigenspace dimensions summing to $78$. The flag `faithful_only=False`
-# adds the trivial morphism $\mathbf{s} = (2, 0, 0, 0, 0, 0, 0)$ of effective
-# order $1$.
+# $\mathfrak{g}_k$. The inactive subdiagram
+# $\{i : s_i = 0\} \subset \mathfrak{g}^{(\ell)}$ determines the derived
+# subalgebra of the invariant slice $\mathfrak{g}^\sigma = \mathfrak{g}_0$,
+# i.e., its semisimple part, while the active vertices contribute
+# $|\{i : s_i > 0\}| - 1$ abelian $\mathfrak{u}(1)$ generators. Let us test
+# order-$2$ involutions on $E_6$. We recover all four involutions of compact
+# symmetric spaces for $E_6$ (two inner classes on $E_6^{(1)}$ and two outer
+# classes on $E_6^{(2)}$), whose eigenspace dimensions sum to $78$. The flag
+# `faithful_only=False` adds the trivial morphism
+# $\mathbf{s} = (2, 0, 0, 0, 0, 0, 0)$ of effective order $1$.
 
 # %%
 e6_inv = mq.kac_automorphisms("E6", order=2)
@@ -248,12 +249,13 @@ e6_inv[0]  # noqa: B018
 # %% [markdown]
 # ## 6. Direct Kac Coordinates, Abelian Centers, and Basis Conversions
 #
-# From any explicit Kac vector $\mathbf{s}$, `mq.kac_automorphism` builds a
-# `KacAutomorphism` object storing the derived fixed subalgebra
-# `.fixed_semisimple_part` together with the abelian $\mathfrak{u}(1)$ rank. It
-# also partitions the affine vertices into active and zero sets. For untwisted
-# inner automorphisms, the object provides the finite fundamental coweight (in
-# the Bourbaki basis) and converts node orderings through `.in_slansky()`.
+# From any Kac vector $\mathbf{s}$, `mq.kac_automorphism` builds a
+# `KacAutomorphism` object storing the derived subalgebra of
+# $\mathfrak{g}^\sigma$ in `.fixed_semisimple_part` together with the abelian
+# $\mathfrak{u}(1)$ rank. It also partitions the vertices into active and zero
+# sets. For inner automorphisms on $\mathfrak{g}^{(1)}$, the object provides
+# the coweight in the Bourbaki basis of $P^\vee(\mathfrak{g})$ and converts
+# node orderings through `.in_slansky()`.
 
 # %%
 kac_d5_u1 = mq.kac_automorphism("E6", (0, 1, 0, 0, 0, 0, 1), slansky=False)
@@ -275,16 +277,17 @@ kac_d5_sl  # noqa: B018
 # %% [markdown]
 # ## 7. Inner Versus Outer Conjugacy on $\mathfrak{so}(8)$ and Triality
 #
-# Two untwisted Kac coordinate vectors $\mathbf{s}$ and $\mathbf{s}'$ are
-# conjugate inside the connected adjoint group $\mathrm{Inn}(\mathfrak{g}) =
-# G_{\text{ad}}$ if and only if $\mathbf{s}' = \omega(\mathbf{s})$ for some
-# alcove symmetry $\omega \in \Omega(\mathfrak{g})$, whereas full
-# $\mathrm{Aut}(\mathfrak{g})$-conjugacy quotients by outer diagram
-# permutations in $\mathrm{Out}(\mathfrak{g})$ as well. Triality makes this
-# distinction sharp on $\mathfrak{so}(8)$. Under the outer $S_3$ action on
-# $D_4^{(1)}$, four $\mathrm{Inn}(D_4)$ involution classes merge into two
-# $\mathrm{Aut}(D_4)$ classes controlled by `conjugacy`. On $D_4^{(3)}$,
-# order-$3$ triality gives fixed subalgebras $G_2$ and $A_2$.
+# Two Kac vectors $\mathbf{s}$ and $\mathbf{s}'$ on $\mathfrak{g}^{(1)}$ are
+# conjugate in $\mathrm{Inn}(\mathfrak{g}) = G_{\text{ad}}$ (the connected
+# group of inner automorphisms) if and only if
+# $\mathbf{s}' = \omega(\mathbf{s})$ for some alcove symmetry
+# $\omega \in \Omega(\mathfrak{g})$, whereas
+# $\mathrm{Aut}(\mathfrak{g})$-conjugacy quotients by diagram permutations in
+# $\mathrm{Out}(\mathfrak{g})$ as well. Triality makes this distinction sharp
+# on $\mathfrak{so}(8)$. Under the outer $S_3$ action on $D_4^{(1)}$, four
+# $\mathrm{Inn}(D_4)$ involution classes (`conjugacy="inn"`) merge into two
+# $\mathrm{Aut}(D_4)$ classes (`conjugacy="aut"`). On $D_4^{(3)}$, order-$3$
+# triality gives fixed subalgebras $G_2$ and $A_2$.
 
 # %%
 d4_aut = mq.kac_automorphisms("SO(8)", order=2, twist=1, conjugacy="aut")
@@ -347,12 +350,12 @@ e8_ord3[1]  # noqa: B018
 # %% [markdown]
 # ## 9. Carter's Chevalley Lift $\widehat{\rho}$ and Reynolds Projectors
 #
-# Let us next lift an affine diagram symmetry $\omega \in \Omega(\mathfrak{g})$
-# into $\mathrm{Aut}(\mathfrak{g})$ without order doubling, using Carter's sign
-# rules on a Chevalley basis (of Cartan and root generators). The routine
-# `canonical_automorphism_lift` constructs this faithful adjoint matrix
-# representation. It provides both the injective lift and the subgroup-averaged
-# Reynolds projector
+# Let us next lift a symmetry $\omega \in \Omega(\mathfrak{g})$ of
+# $\widetilde{D}(\mathfrak{g})$ into $\mathrm{Aut}(\mathfrak{g})$ without order
+# doubling, using Carter's sign rules on a Chevalley basis (of Cartan and root
+# generators). The routine `canonical_automorphism_lift` constructs this
+# faithful representation on the adjoint space $\mathfrak{g}$. It provides both
+# the injective lift and the Reynolds projector
 # $$
 # \widehat{\rho} : \mathrm{Aut}\bigl(\widetilde{D}(\mathfrak{g})\bigr)
 # \hookrightarrow \mathrm{Aut}(\mathfrak{g}) \, , \qquad
@@ -362,8 +365,8 @@ e8_ord3[1]  # noqa: B018
 # where the trace of $P_H$ matches $\dim \mathfrak{g}^{\widehat{\rho}(H)}$ for
 # every diagram subgroup $H$.
 #
-# We also map individual diagram permutations back to Kac coordinates through
-# `.to_kac_automorphism(...)`.
+# We also map each permutation of $\widetilde{D}(\mathfrak{g})$ back to Kac
+# coordinates through `.to_kac_automorphism(...)`.
 
 # %%
 hom_e6 = mq.canonical_automorphism_lift("E6")
@@ -400,10 +403,10 @@ hom_e6  # noqa: B018
 # %% [markdown]
 # ## 10. Wreathed $3\mathrm{d}\ \mathcal{N}=4$ Coulomb Branches at Degree $t^1$
 #
-# Finally, wreathing an unframed simply-laced affine magnetic quiver
-# $\mathsf{Q}(\mathfrak{g}^{(1)})$ by a diagram subgroup $H \le
-# \mathrm{Aut}(\widetilde{D}(\mathfrak{g}))$ projects the $t^1$ Noether current
-# multiplet onto the Chevalley-invariant subalgebra,
+# Finally, for simply-laced $\mathfrak{g}$, wreathing the magnetic quiver
+# $\mathsf{Q}(\mathfrak{g}^{(1)})$ by a subgroup
+# $H \le \mathrm{Aut}(\widetilde{D}(\mathfrak{g}))$ projects the $t^1$
+# Noether-current multiplet onto the Chevalley-invariant subalgebra,
 # $$
 # \bigl[t^1\bigr]\,\mathrm{HS}_{\mathcal{C}}\!\left(
 # \mathsf{Q}(\mathfrak{g}^{(1)}) \wr H;\, t, \mathbf{z}\right)
@@ -412,8 +415,8 @@ hom_e6  # noqa: B018
 # $$
 # Before computing the monopole sum, quiver vertex labels must align with the
 # extended Cartan numbering. Once `hom.align_quiver(q_aff)` identifies the two
-# node orderings, the wreathed monopole series (computed at order $t^1$ over
-# all subgroup conjugacy classes) agrees with `(6)` for both $E_6^{(1)}$ and
+# node orderings, the wreathed Hilbert series (computed at order $t^1$ over all
+# subgroup conjugacy classes) agrees with `(6)` for both $E_6^{(1)}$ and
 # $D_5^{(1)}$. The loop below checks every conjugacy class in turn.
 #
 # Note that unframed $A_n^{(1)}$ cycles require decoupling the overall

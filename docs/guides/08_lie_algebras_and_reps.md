@@ -1,6 +1,6 @@
 # 08. Lie Algebras, Root Systems & Representations
 
-In this guide, we introduce the Lie algebra and representation-theory routines in `mqtools`, following [`tutorials/08_lie_algebras_root_systems_and_representations.py`](https://github.com/alexmininno/mqtools/blob/main/tutorials/08_lie_algebras_root_systems_and_representations.py) from finite and affine root systems up to tensor-product decompositions. We begin with Cartan--Killing labels and Dynkin node conventions. Later sections compute Weyl dimensions and quadratic Casimir invariants on irreducible modules, followed by recursive Freudenthal weight multiplicities and Brauer--Klimyk tensor products on [`RepSum`](../reference/lie_algebras.md#mqtools.RepSum) formal combinations.
+In this guide, we introduce the Lie algebra and representation-theory functions in `mqtools`, following [`tutorials/08_lie_algebras_root_systems_and_representations.py`](https://github.com/alexmininno/mqtools/blob/main/tutorials/08_lie_algebras_root_systems_and_representations.py) from finite and affine root systems up to tensor-product decompositions. We begin with Cartan--Killing labels and node orderings on Dynkin diagrams. Later sections compute Weyl dimensions and Casimir invariants on irreducible modules, followed by weight multiplicities from Freudenthal's recursion and Brauer--Klimyk tensor products on [`RepSum`](../reference/lie_algebras.md#mqtools.RepSum) combinations.
 
 ---
 
@@ -8,7 +8,7 @@ In this guide, we introduce the Lie algebra and representation-theory routines i
 
 ### 1.1 Canonicalizing Physics Group & Algebra Identifiers
 
-Every finite-dimensional simple complex Lie algebra $\mathfrak{g}$ belongs either to one of the four classical infinite series ($A_r$ through $D_r$) or to the five exceptional algebras ($E_6, E_7, E_8, F_4, G_2$). In the gauge-theory literature, authors often label algebras by compact Lie group names instead. [`canonicalize_algebra`](../reference/lie_algebras.md#mqtools.canonicalize_algebra) translates unitary $\mathrm{SU}(N)$ and orthosymplectic $\mathrm{SO}(N)$ or $\mathrm{USp}(2N)/\mathrm{Sp}(2N)$ strings into standard Cartan--Killing symbols, while also parsing semisimple direct sums of simple factors joined by `"+"` or `"x"` separators. At low rank, accidental isomorphisms require a fixed convention. We normalize $B_1 \cong C_1$ to $A_1$ and map the abelian generator $\mathfrak{so}(2) \cong D_1$ onto $\mathrm{U}_1$, whereas trivial rank-zero factors ($\mathrm{SU}(1)$ or $\mathrm{SO}(1)$) reduce to $A_0$ so that direct-sum decompositions stay unambiguous. Distinct classical algebras above rank one remain unmerged. Thus $C_2$ is kept separate from $B_2$ for convention tracking, while $D_2 \cong \mathfrak{so}(4)$ and $D_3 \cong \mathfrak{so}(6)$ keep their orthogonal $D$-series labels.
+Every finite-dimensional simple Lie algebra $\mathfrak{g}$ over $\mathbb{C}$ belongs either to one of the four classical series ($A_r$ through $D_r$) or to the five exceptional algebras ($E_6, E_7, E_8, F_4, G_2$). In the gauge-theory literature, authors often label algebras by compact group names instead. [`canonicalize_algebra`](../reference/lie_algebras.md#mqtools.canonicalize_algebra) translates unitary $\mathrm{SU}(N)$ and orthosymplectic $\mathrm{SO}(N)$ or $\mathrm{USp}(2N)/\mathrm{Sp}(2N)$ strings into standard Cartan--Killing symbols, while also parsing semisimple direct sums of simple factors joined by `"+"` or `"x"` separators. At low rank, accidental isomorphisms require a fixed convention. We normalize $B_1 \cong C_1$ to $A_1$ and map the abelian generator $\mathfrak{so}(2) \cong D_1$ onto $\mathrm{U}_1$, whereas rank-zero factors ($\mathrm{SU}(1)$ or $\mathrm{SO}(1)$) reduce to $A_0$ so that direct-sum decompositions stay unambiguous. Classical algebras above rank one remain separate. Thus $C_2$ is kept separate from $B_2$ for convention tracking, while $D_2 \cong \mathfrak{so}(4)$ and $D_3 \cong \mathfrak{so}(6)$ keep their $D$-series labels.
 
 ```python
 import mqtools as mq
@@ -42,7 +42,7 @@ G2     -> G2  | rank = 2, dim = 14
 
 ### 1.2 Inverting Adjoint Dimensions (`find_lie_algebras_by_dimension`)
 
-We can also invert the spin-one adjoint dimension read off from an unrefined [`SeriesResult`](../reference/series_result.md#mqtools.SeriesResult) using [`find_lie_algebras_by_dimension`](../reference/lie_algebras.md#mqtools.find_lie_algebras_by_dimension), which lists matching simple Lie algebras when `max_factors=1` and includes semisimple direct sums whenever `max_factors >= 2`.
+We can also invert the adjoint dimension read off at order $t^1$ from an unrefined [`SeriesResult`](../reference/series_result.md#mqtools.SeriesResult) using [`find_lie_algebras_by_dimension`](../reference/lie_algebras.md#mqtools.find_lie_algebras_by_dimension), which lists matching simple Lie algebras when `max_factors=1` and includes semisimple direct sums whenever `max_factors >= 2`.
 
 ```python
 import mqtools as mq
@@ -66,11 +66,11 @@ Semisimple candidates for dim = 21: ['B3', 'C3', 'A1 + A1 + A3', 'A1 + A2 + B2']
 
 ## 2. Root Systems, Cartan Matrices & Dynkin Conventions
 
-[`RootSpace`](../reference/lie_algebras.md#mqtools.RootSpace) stores the Cartan matrix $A_{ij} = \langle \alpha_i, \alpha_j^\vee \rangle$ together with its inverse `cartan_matrix_inv` and the positive root set $\Phi^+$, while recording the integer symmetrizing diagonal `D_int` that defines the rational inner-product matrix $G = A^{-1} D_{\text{int}}$ on [`Representation`](../reference/lie_algebras.md#mqtools.Representation).
+[`RootSpace`](../reference/lie_algebras.md#mqtools.RootSpace) stores the Cartan matrix $A_{ij} = \langle \alpha_i, \alpha_j^\vee \rangle$ together with its inverse `cartan_matrix_inv` and the positive root set $\Phi^+$, while recording the integer symmetrizing diagonal `D_int` that defines the inner-product matrix $G = A^{-1} D_{\text{int}}$ on [`Representation`](../reference/lie_algebras.md#mqtools.Representation).
 
 ### 2.1 `RootSpace` Cartan Data & Bourbaki vs. Slansky Numbering
 
-By default, `mqtools` numbers simple roots according to the Bourbaki ordering (`slansky=False`). When comparing representation tables against particle-physics conventions (*Physics Reports* **79**, 1981), one can either pass `slansky=True` at construction time or permute Dynkin weight tuples on $G_2$ and $E_6, E_7, E_8$ through [`dynkin_bourbaki_to_slansky`](../reference/lie_algebras.md#mqtools.dynkin_bourbaki_to_slansky). [`dynkin_slansky_to_bourbaki`](../reference/lie_algebras.md#mqtools.dynkin_slansky_to_bourbaki) performs the inverse node permutation back to Bourbaki coordinates.
+By default, `mqtools` numbers simple roots according to the Bourbaki ordering (`slansky=False`). When comparing representation tables against particle-physics conventions (*Physics Reports* **79**, 1981), one can either pass `slansky=True` at construction time or map the Dynkin labels on $G_2$ and $E_6, E_7, E_8$ through [`dynkin_bourbaki_to_slansky`](../reference/lie_algebras.md#mqtools.dynkin_bourbaki_to_slansky). [`dynkin_slansky_to_bourbaki`](../reference/lie_algebras.md#mqtools.dynkin_slansky_to_bourbaki) applies the inverse permutation back to Bourbaki coordinates.
 
 ```python
 import mqtools as mq
@@ -123,7 +123,7 @@ F4^(1): h = 12, h^v =  9 | marks = (1, 2, 3, 4, 2), comarks = (1, 2, 3, 2, 1)
 G2^(1): h =  6, h^v =  4 | marks = (1, 3, 2), comarks = (1, 1, 2)
 ```
 
-We draw finite and affine Dynkin diagrams with [`plot_dynkin`](../reference/lie_algebras.md#mqtools.plot_dynkin) and [`plot_dynkins`](../reference/lie_algebras.md#mqtools.plot_dynkins), choosing between node index labels (in Bourbaki or Slansky numbering) and highest-weight or Kac-mark annotations above every vertex.
+We draw finite and affine Dynkin diagrams with [`plot_dynkin`](../reference/lie_algebras.md#mqtools.plot_dynkin) and [`plot_dynkins`](../reference/lie_algebras.md#mqtools.plot_dynkins), choosing between vertex indices (in Bourbaki or Slansky numbering) and highest-weight or Kac-mark annotations above every vertex.
 
 ![Finite and Affine Dynkin Diagrams](../assets/images/finite_and_affine_dynkin_diagrams.png)
 
@@ -135,7 +135,7 @@ An irreducible representation $V(\Lambda)$ of highest weight $\Lambda = \sum_{i=
 
 ### 3.1 Weyl Dimension & Quadratic Casimir Invariants
 
-Let us recall the two basic representation invariants. On any [`Representation`](../reference/lie_algebras.md#mqtools.Representation) or [`HighestWeight`](../reference/lie_algebras.md#mqtools.HighestWeight), [`weyl_dimension`](../reference/lie_algebras.md#mqtools.weyl_dimension) and [`casimir_invariant`](../reference/lie_algebras.md#mqtools.casimir_invariant) compute the dimension and quadratic Casimir eigenvalue
+Let us recall two invariants of $V(\Lambda)$. On any [`Representation`](../reference/lie_algebras.md#mqtools.Representation) or [`HighestWeight`](../reference/lie_algebras.md#mqtools.HighestWeight), [`weyl_dimension`](../reference/lie_algebras.md#mqtools.weyl_dimension) and [`casimir_invariant`](../reference/lie_algebras.md#mqtools.casimir_invariant) compute the dimension and the eigenvalue of the quadratic Casimir,
 
 $$
 \dim V(\Lambda) = \prod_{\alpha \in \Phi^+} \frac{(\Lambda + \rho, \alpha)}{(\rho, \alpha)} \, , \qquad C_2(\Lambda) = \frac{1}{2}(\Lambda, \Lambda + 2\rho) \, , \qquad \rho = \frac{1}{2} \sum_{\alpha \in \Phi^+} \alpha = (1, 1, \dots, 1) \, , \tag{2}
@@ -168,7 +168,7 @@ $$
 l(\Lambda) = 2T(\Lambda) = \frac{2\dim V(\Lambda)}{r_{\mathfrak{g}}\,\dim \mathfrak{g}} C_2(\Lambda) \in \mathbb{Z}_{\ge 0} \, , \qquad \mathrm{FS}(\Lambda) = \begin{cases} 0, & \overline{\Lambda} \neq \Lambda, \\ (-1)^{\langle \Lambda, 2\rho^\vee \rangle}, & \overline{\Lambda} = \Lambda \end{cases} \, , \tag{3}
 $$
 
-where $r_{\mathfrak{g}} = \max_i (D_{\text{int}})_i \in \{1, 2, 3\}$ denotes the lacing ratio of $\mathfrak{g}$ and $2\rho^\vee = A^{-1}\mathbf{2}$ in Bourbaki coordinates. Semisimple direct sums $\mathfrak{g} = \bigoplus_a \mathfrak{g}_a$ combine indices over simple ideals. By default, `index_of` returns the total embedding sum $\sum_a l_{\mathfrak{g}_a}(V_a)\prod_{b \neq a}\dim V_b$ weighted by spectator factor dimensions, whereas passing `per_factor=True` returns the separate tuple of Dynkin indices for each simple ideal.
+where $r_{\mathfrak{g}} = \max_i (D_{\text{int}})_i \in \{1, 2, 3\}$ denotes the lacing ratio of $\mathfrak{g}$ and $2\rho^\vee = A^{-1}\mathbf{2}$ in Bourbaki coordinates. Semisimple direct sums $\mathfrak{g} = \bigoplus_a \mathfrak{g}_a$ combine indices over simple ideals. By default, `index_of` returns the sum $\sum_a l_{\mathfrak{g}_a}(V_a)\prod_{b \neq a}\dim V_b$ weighted by the dimensions of the spectator factors, whereas passing `per_factor=True` returns the separate tuple of Dynkin indices for each simple ideal.
 
 ```python
 import mqtools as mq
@@ -192,7 +192,7 @@ E6(27) | dim=27 | 2*h^v=24 | index= 6 | FS=+0 | real=False
 
 ## 4. Weyl Orbits & Freudenthal Weight Multiplicities
 
-The weight system $\Pi(\Lambda)$ of $V(\Lambda)$ decomposes into disjoint Weyl orbits of dominant weights $\mu \preceq \Lambda$, whose multiplicities $m_\Lambda(\mu) = \dim V(\Lambda)_\mu$ are determined recursively by Freudenthal's formula
+The weight system $\Pi(\Lambda)$ of $V(\Lambda)$ decomposes into orbits of the Weyl group generated from dominant weights $\mu \preceq \Lambda$, whose multiplicities $m_\Lambda(\mu) = \dim V(\Lambda)_\mu$ are determined recursively by Freudenthal's formula
 
 $$
 \bigl((\Lambda + \rho, \Lambda + \rho) - (\mu + \rho, \mu + \rho)\bigr) m_\Lambda(\mu) = 2 \sum_{\alpha \in \Phi^+} \sum_{k \ge 1} (\mu + k\alpha, \alpha)\, m_\Lambda(\mu + k\alpha) \, . \tag{4}
@@ -200,7 +200,7 @@ $$
 
 ### 4.1 Dominant Weight Multiplicities & Orbit Sizes
 
-Let us check (4) on the fourteen-dimensional adjoint representation of $G_2$. Weighting each Weyl orbit size in the chamber by its Freudenthal multiplicity gives $6 \times 1 + 6 \times 1 + 1 \times 2 = 14$, accounting for the six long and six short roots together with the two Cartan generators of $\mathfrak{g}_2$.
+Let us check (4) on the fourteen-dimensional adjoint representation of $G_2$. Weighting the size of each orbit in the chamber by its Freudenthal multiplicity gives $6 \times 1 + 6 \times 1 + 1 \times 2 = 14$, accounting for the six long and six short roots together with the two Cartan generators of $\mathfrak{g}_2$.
 
 ```python
 import mqtools as mq
@@ -220,7 +220,7 @@ mu = (0, 0) | mult = 2 | orbit size = 1
 
 ### 4.2 Full Weyl Orbits & Dominant Chamber Reflection
 
-We generate the complete Weyl orbit $\mathcal{W} \cdot \mu$ of any weight vector $\mu$ with [`orbit`](../reference/lie_algebras.md#mqtools.orbit), starting from an arbitrary point in the weight lattice. Non-trivial stabilizers along chamber walls shorten the orbit. On $G_2$, for instance, the short-root highest weight $(1, 0)$ of the seven-dimensional fundamental module forms a hexagonal Weyl orbit of six non-zero weights surrounding the zero weight $(0, 0)$ at the origin of the Cartan plane. Conversely, `rep.reflect_to_dominant` reflects any weight vector back into the fundamental chamber $\lambda_i \ge 0$ by elementary simple-root reflections. In order to inspect every state of $V(\Lambda)$ together with its weight-space degeneracy, `rep.generate_full_weight_system()` expands all chamber orbits into a flat list of `(weight, multiplicity)` pairs. Here, the expansion recovers all seven states of the fundamental module. Interior highest weights with positive Dynkin labels produce full orbits of size $\lvert \mathcal{W} \rvert$ instead.
+We generate the orbit $\mathcal{W} \cdot \mu$ of any weight vector $\mu$ with [`orbit`](../reference/lie_algebras.md#mqtools.orbit), starting from an arbitrary point in the weight lattice. Non-trivial stabilizers along chamber walls shorten the orbit. On $G_2$, for instance, the short-root highest weight $(1, 0)$ of the fundamental representation $\mathbf{7}$ forms a hexagonal orbit of six non-zero weights surrounding $(0, 0)$ at the origin of the Cartan plane. Conversely, `rep.reflect_to_dominant` reflects any weight vector back into the fundamental chamber $\lambda_i \ge 0$ by reflections in the simple roots. In order to check every state of $V(\Lambda)$ together with its degeneracy in weight space, `rep.generate_full_weight_system()` expands all chamber orbits into a flat list of `(weight, multiplicity)` pairs. Here, the expansion recovers all seven states of the fundamental module. Interior highest weights with positive Dynkin labels produce full orbits of size $\lvert \mathcal{W} \rvert$ instead.
 
 ```python
 import mqtools as mq
@@ -242,7 +242,7 @@ G2 (1, 0) Weyl orbit: [(2, -1), (1, 0), (1, -1), (-1, 1), (-1, 0), (-2, 1)]
 Reflect (-2, 1) to dominant: (1, 0) | full weights count: 7
 ```
 
-[`plot_roots`](../reference/lie_algebras.md#mqtools.plot_roots) and [`plot_weights`](../reference/lie_algebras.md#mqtools.plot_weights) project root systems and Freudenthal weight diagrams onto two-dimensional Euclidean coordinate planes or onto the symmetric Steinberg Coxeter plane for higher-rank exceptional algebras.
+[`plot_roots`](../reference/lie_algebras.md#mqtools.plot_roots) and [`plot_weights`](../reference/lie_algebras.md#mqtools.plot_weights) project root systems and Freudenthal weight diagrams onto Euclidean planes or onto the Coxeter plane for exceptional algebras of higher rank.
 
 ![G2 and E8 Root and Weight Systems](../assets/images/g2_e8_root_and_weight_systems.png)
 
@@ -280,7 +280,7 @@ print("27 x 27* (names):", prod_2.by_name, "| dim =", prod_2.dim)
 
 ### 5.2 Direct Sums, Conjugation & Character Export on `RepSum`
 
-[`RepSum`](../reference/lie_algebras.md#mqtools.RepSum) represents formal integer linear combinations of highest-weight modules closed under direct-sum addition and virtual subtraction as well as iterated Brauer--Klimyk tensor products. We can inspect its export helpers on $\mathfrak{su}(3)$. On any combination, `.conjugate` applies charge conjugation to every irreducible summand in the dictionary, whereas `.to_latex()` formats the direct sum in LaTeX notation with bold dimension labels and Dynkin weight tuples. Meanwhile, `.character()` computes the multi-fugacity Weyl character as a [`SeriesResult`](../reference/series_result.md#mqtools.SeriesResult) Laurent polynomial.
+[`RepSum`](../reference/lie_algebras.md#mqtools.RepSum) represents integer linear combinations of highest-weight modules closed under direct-sum addition and virtual subtraction as well as tensor products through the Brauer--Klimyk rule. We can examine its export helpers on $\mathfrak{su}(3)$. On any combination, `.conjugate` applies charge conjugation to every irreducible summand in the dictionary, whereas `.to_latex()` formats the direct sum in LaTeX notation with bold dimensions and Dynkin labels. Meanwhile, `.character()` computes the multi-fugacity Weyl character as a [`SeriesResult`](../reference/series_result.md#mqtools.SeriesResult) Laurent polynomial.
 
 ```python
 import mqtools as mq

@@ -105,7 +105,7 @@ The modules of `mqtools` are grouped into seven main areas, summarized in the ta
 
 ## 3. Documentation Roadmap
 
-The documentation comprises four parts covering environment setup, the symbol-by-symbol references, algebraic and physical conventions, and nineteen worked domain guides.
+The documentation comprises four parts covering environment setup, the symbol-by-symbol references, algebraic and physical conventions, and nineteen worked guides.
 
 ### 3.1 Getting Started
 

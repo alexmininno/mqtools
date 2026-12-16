@@ -1,6 +1,6 @@
 # 2. Quiver Topology, Balance & Automorphisms
 
-Before evaluating a monopole sum or constructing a Hasse diagram, one can read off basic physical properties of a $3\text{d}\ \mathcal{N}=4$ gauge theory from the combinatorics of its magnetic [`Quiver`](../reference/quiver.md#mqtools.Quiver) $Q$. Local hypermultiplet counts around each vertex fix the excess vector $\vec{e}$ and decide whether monopole operators hit or violate the unitarity bound. Those conformal dimensions separate theories into the Gaiotto--Witten balance classes (good, ugly, or bad). At the same time, Cartan ranks and gauge--matter dimensions determine the quaternionic dimensions $\dim_{\mathbb{H}}\mathcal{M}_C(Q)$ and $\dim_{\mathbb{H}}\mathcal{M}_H(Q)$ once decoupled $\mathrm{U}(1)$ factors are accounted for. Graph topology tells us more. When $Q$ forms a tree glued around a central hub, its linear legs encode partitions $\rho^{(a)}$ of $T_{\rho^{(a)}}[G]$ duality walls, while vertex permutations preserving all ranks and bond charges form the discrete diagram automorphism group $\mathrm{Aut}(Q)$. Let us examine each invariant in turn.
+Before evaluating a monopole sum or constructing a Hasse diagram, one can read off physical invariants of a $3\text{d}\ \mathcal{N}=4$ gauge theory from the combinatorics of its magnetic [`Quiver`](../reference/quiver.md#mqtools.Quiver) $Q$. Local hypermultiplet counts around each vertex fix the excess vector $\vec{e}$ and decide whether monopole operators hit or violate the unitarity bound. Those conformal dimensions separate theories into the Gaiotto--Witten balance classes (good, ugly, or bad). At the same time, Cartan ranks and gauge--matter dimensions determine the quaternionic dimensions $\dim_{\mathbb{H}}\mathcal{M}_C(Q)$ and $\dim_{\mathbb{H}}\mathcal{M}_H(Q)$ once decoupled $\mathrm{U}(1)$ factors are accounted for. Graph topology tells us more. When $Q$ forms a tree glued around a central hub, its linear legs encode partitions $\rho^{(a)}$ of $T_{\rho^{(a)}}[G]$ duality walls, while vertex permutations preserving all ranks and bond charges form the automorphism group $\mathrm{Aut}(Q)$ of the diagram. Let us examine each invariant in turn.
 
 In this guide, we compute balance classes and graph symmetries in `mqtools`. We also test graph isomorphism via Weisfeiler--Lehman hashes.
 
@@ -8,7 +8,7 @@ In this guide, we compute balance classes and graph symmetries in `mqtools`. We 
 
 ## 1. Node Excess & Balance for Classical and Exceptional Algebras
 
-Let us start with the local excess number $e_v$ of each gauge vertex $v \in V_{\text{gauge}}(Q)$. We compute this dictionary with `compute_excess(q)` (which is also cached on the quiver in `q.excess` and `q.balances`). Every incident bifundamental bond adds to the effective fundamental hypermultiplet count $N_{f,v}^{\text{eff}}$, as do rank-2 self-loops and multi-node hyperedges attached to $v$. In terms of $N_{f,v}^{\text{eff}}$ and the vertex rank, the local excess reads
+Let us start with the excess $e_v$ of each gauge vertex $v \in V_{\text{gauge}}(Q)$. We compute this dictionary with `compute_excess(q)` (which is also cached on the quiver in `q.excess` and `q.balances`). Every incident bond adds to the effective flavor count $N_{f,v}^{\text{eff}}$, as do rank-$2$ self-loops and multi-node hyperedges attached to $v$. In terms of $N_{f,v}^{\text{eff}}$ and the vertex rank, the excess reads
 
 $$
 e_v = \begin{cases}
@@ -20,7 +20,7 @@ N_{f,v}^{\text{eff}} - s(\mathfrak{g}_v) & \text{if } \mathfrak{g}_v \in \{\math
 \end{cases} \tag{1}
 $$
 
-where the exceptional thresholds satisfy $s(\mathfrak{g}_2) = s(\mathfrak{e}_6) = 4$ and $s(\mathfrak{f}_4) = s(\mathfrak{e}_7) = 3$, while $s(\mathfrak{e}_8) = 2$. Whenever the defining representation is self-conjugate (as occurs for $\mathfrak{so}$ and $\mathfrak{usp}$ algebras as well as $\mathfrak{g}_2$, $\mathfrak{f}_4$, $\mathfrak{e}_7$, and $\mathfrak{e}_8$), bifundamental matter enters through half-hypermultiplets so that $N_{f,v}^{\text{eff}} = \frac{1}{2}N_{\text{half},v}^{\text{eff}}$. Self-loops shift this count further. On a unitary vertex $\mathfrak{u}(N)$ with $N \ge 2$, an adjoint hypermultiplet adds $2N$ to $N_{f,v}^{\text{eff}}$, whereas an antisymmetric $\Lambda^2$ loop adds $N - 1$ and a symmetric $\mathrm{Sym}^2$ loop adds $N + 1$. Determinant matter contributes $1$ instead. The sole exception is a neutral adjoint loop on an abelian $\mathfrak{u}(1)$ node, which carries zero gauge charge and therefore contributes $0$ to $N_{f,v}^{\text{eff}}$.
+where the exceptional thresholds satisfy $s(\mathfrak{g}_2) = s(\mathfrak{e}_6) = 4$ and $s(\mathfrak{f}_4) = s(\mathfrak{e}_7) = 3$, while $s(\mathfrak{e}_8) = 2$. Whenever the defining representation is self-conjugate (as occurs for $\mathfrak{so}$ and $\mathfrak{usp}$ algebras as well as $\mathfrak{g}_2$, $\mathfrak{f}_4$, $\mathfrak{e}_7$, and $\mathfrak{e}_8$), the bifundamentals enter through half-hypermultiplets so that $N_{f,v}^{\text{eff}} = \frac{1}{2}N_{\text{half},v}^{\text{eff}}$. Self-loops shift this count further. On a unitary vertex $\mathfrak{u}(N)$ with $N \ge 2$, an adjoint hypermultiplet adds $2N$ to $N_{f,v}^{\text{eff}}$, whereas an antisymmetric $\Lambda^2$ loop adds $N - 1$ and a symmetric $\mathrm{Sym}^2$ loop adds $N + 1$. Determinant matter contributes $1$ instead. The sole exception is an adjoint loop on an abelian $\mathfrak{u}(1)$ node, which carries zero gauge charge and therefore contributes $0$ to $N_{f,v}^{\text{eff}}$.
 
 ![Node Excess and Balance](../assets/images/node_excess_balance.png)
 
@@ -48,7 +48,7 @@ U(2)@ - [2]  -> excess = {0: 2}, status = 'Good'
 
 ### 1.2 Orthosymplectic and Exceptional Node Excess
 
-On orthosymplectic and self-conjugate exceptional vertices, each bifundamental half-hypermultiplet contributes $\frac{1}{2}$ per flavor index. Thus $\mathfrak{so}(4)$ coupled to $[\mathfrak{usp}(6)]$ is balanced with $e_0 = 3 - 4 + 1 = 0$. Similarly, $\mathfrak{g}_2$ coupled to four full fundamentals satisfies $e_0 = 4 - s(\mathfrak{g}_2) = 0$, whereas replacing $[\mathfrak{usp}(6)]$ by a dynamical $\mathfrak{usp}(4)$ gauge node drops the $\mathfrak{so}(4)$ excess to $-1$.
+On orthosymplectic and exceptional vertices with self-conjugate fundamentals, each half-hypermultiplet contributes $\frac{1}{2}$ per flavor index. Thus $\mathfrak{so}(4)$ coupled to $[\mathfrak{usp}(6)]$ is balanced with $e_0 = 3 - 4 + 1 = 0$. Similarly, $\mathfrak{g}_2$ coupled to four full fundamentals satisfies $e_0 = 4 - s(\mathfrak{g}_2) = 0$, whereas replacing $[\mathfrak{usp}(6)]$ by a dynamical $\mathfrak{usp}(4)$ gauge node drops the $\mathfrak{so}(4)$ excess to $-1$.
 
 ```python
 import mqtools as mq
@@ -72,7 +72,7 @@ G2-[4]                 -> excess = {0: 0}, status = 'Good'
 
 ## 2. Good, Ugly & Bad Classification (`classify_quiver`)
 
-We determine the Gaiotto--Witten balance class of $Q$ with `classify_quiver(q)`, which also populates `q.status` and boolean properties such as `q.is_good` on [`Quiver`](../reference/quiver.md#mqtools.Quiver). Local excesses from `(1)` do not tell the whole story by themselves. Indeed, the classifier pairs vertex bounds with conformal-dimension checks on collective unitary block monopoles and non-alternating orthosymplectic diagonal monopoles. A quiver is good whenever every gauge vertex satisfies $e_v \ge 0$ (relaxing to $e_v \ge -1/2$ for $\mathrm{Spin}(2)$ or $\mathrm{Pin}^{\pm}(2)$) and every non-trivial monopole operator has $2\Delta(\vec{m}) > 1$. The theory is ugly instead when no monopole violates unitarity ($2\Delta \le 0$) yet at least one operator saturates the free-field bound $2\Delta(\vec{m}) = 1$. That saturation arises either at a single vertex, when a $\mathfrak{u}(N)$ node sits at $e_v = -1$ (or a classical non-unitary node lies in $-1 < e_v < 0$), or on a balanced block whose center-of-mass flux has $\Delta = 1/2$. By contrast, a quiver becomes bad whenever a $\mathfrak{u}(N)$ vertex has $e_v < -1$, another classical vertex has $e_v \le -1$, or an exceptional vertex has $e_v < 0$. Uncharged non-decoupled abelian factors and diagonal orthosymplectic fluxes with $2\Delta(\vec{m}) \le 0$ also place the theory in the bad regime.
+We determine the Gaiotto--Witten balance class of $Q$ with `classify_quiver(q)`, which also populates `q.status` and boolean properties such as `q.is_good` on [`Quiver`](../reference/quiver.md#mqtools.Quiver). Local excesses from `(1)` do not tell the whole story by themselves. Indeed, the classifier pairs vertex bounds with conformal-dimension checks on block monopoles on unitary subgraphs and diagonal monopoles along orthosymplectic chains without alternation. A quiver is good whenever every gauge vertex satisfies $e_v \ge 0$ (relaxing to $e_v \ge -1/2$ for $\mathrm{Spin}(2)$ or $\mathrm{Pin}^{\pm}(2)$) and every non-trivial monopole operator has $2\Delta(\vec{m}) > 1$. The theory is ugly instead when no monopole violates unitarity ($2\Delta \le 0$) yet at least one operator saturates the free-field bound $2\Delta(\vec{m}) = 1$. That saturation arises either at a single vertex, when a $\mathfrak{u}(N)$ node sits at $e_v = -1$ (or an $\mathfrak{su}$, $\mathfrak{so}$, or $\mathfrak{usp}$ node lies in $-1 < e_v < 0$), or on a balanced block whose center-of-mass flux has $\Delta = 1/2$. By contrast, a quiver becomes bad whenever a $\mathfrak{u}(N)$ vertex has $e_v < -1$, another classical vertex has $e_v \le -1$, or an exceptional vertex has $e_v < 0$. Abelian factors without charged matter (when not decoupled) and diagonal fluxes on orthosymplectic nodes with $2\Delta(\vec{m}) \le 0$ also place the theory in the bad regime.
 
 ![Good, Ugly, and Bad Transitions](../assets/images/good_ugly_bad_transition.png)
 
@@ -100,7 +100,7 @@ for spec in ["(2)-[4]", "(2)-[3]", "(2)-[2]"]:
 
 ### 2.2 Collective $\Delta = 1/2$ Block Monopoles on Instanton Quivers
 
-On the unframed $k = 2$ $E_6$ ADHM instanton quiver, every individual gauge node satisfies $e_v \ge 0$. However, the collective two-instanton center-of-mass monopole has conformal dimension $\Delta = 1/2$ ($2\Delta = 1$), so `classify_quiver` classifies the theory as `'Ugly'`.
+On the unframed $k = 2$ instanton quiver of type $E_6$, every gauge node satisfies $e_v \ge 0$. However, the center-of-mass monopole for the two instantons has conformal dimension $\Delta = 1/2$ ($2\Delta = 1$), so `classify_quiver` classifies the theory as `'Ugly'`.
 
 ```python
 import mqtools as mq
@@ -135,7 +135,7 @@ Classification: Ugly | dim_cb = 24 | dim_hb = 2
 
 ### 2.3 Non-Alternating Orthosymplectic Diagonal Monopoles
 
-Adjacent non-abelian $\mathrm{USp}(2r)$ or $\mathrm{SO}(N \ge 3)$ gauge vertices without orthosymplectic alternation are not protected from unitarity-violating monopoles by $e_v \ge 0$ alone (`arXiv:0807.3720`, Section 5.2). Consider the balanced chain with two adjacent $\mathrm{USp}(2)$ nodes linked by a double bond between $\mathrm{SO}(2)$ endpoints. Both symplectic nodes satisfy $e_v = 0$ at the vertex level. Nevertheless, turning on the diagonal magnetic flux $\vec{m} = (1, 1)$ cancels the vector-multiplet root contribution against only two bifundamental half-hypermultiplets and gives $\Delta(1, 1) = 0$, so `classify_quiver` marks the quiver bad. Raising the central bond multiplicity to four restores $\Delta(\vec{m}) > 1/2$ along the diagonal direction. Likewise, an adjacent abelian pair such as `(SO(2))-(SO(2))` lacks non-abelian positive roots and remains good.
+Adjacent non-abelian $\mathrm{USp}(2r)$ or $\mathrm{SO}(N \ge 3)$ gauge vertices without orthosymplectic alternation are not protected from unitarity-violating monopoles by $e_v \ge 0$ alone (`arXiv:0807.3720`, Section 5.2). Consider the balanced chain with two adjacent $\mathrm{USp}(2)$ nodes linked by a double bond between $\mathrm{SO}(2)$ endpoints. Both symplectic nodes satisfy $e_v = 0$ at the vertex level. Nevertheless, turning on the diagonal flux $\vec{m} = (1, 1)$ cancels the root contribution of the vector multiplets against only two bifundamental half-hypermultiplets and gives $\Delta(1, 1) = 0$, so `classify_quiver` marks the quiver bad. Raising the multiplicity of the middle bond to four restores $\Delta(\vec{m}) > 1/2$ along the diagonal direction. Likewise, an adjacent abelian pair such as `(SO(2))-(SO(2))` has no positive roots and remains good.
 
 ```python
 import mqtools as mq
@@ -188,7 +188,7 @@ $$
 \dim_{\mathbb{H}}\mathcal{M}_C(Q) = \sum_{v \in V_{\text{gauge}}} \mathrm{rk}(\mathfrak{g}_v) - n_{\text{decouple}} \, , \tag{2}
 $$
 
-where $n_{\text{decouple}}$ counts the connected gauge components without flavor framing in which every vertex is unitary $\mathfrak{u}(N_v)$ and no charged self-loop appears. On non-simply-laced cycles, decoupling also requires the directed charges to satisfy the consistency condition $r_v / r_u = q_u / q_v$ around each loop. Each component meeting these conditions carries one decoupled diagonal factor $\mathrm{U}(1)_{\text{diag}}$ that reduces $\dim_{\mathbb{H}}\mathcal{M}_C(Q)$ by one.
+where $n_{\text{decouple}}$ counts the connected components of gauge nodes without flavor framing in which every vertex is unitary $\mathfrak{u}(N_v)$ and no charged self-loop appears. On non-simply-laced cycles, decoupling also requires the directed charges to satisfy the consistency condition $r_v / r_u = q_u / q_v$ around each loop. Each component meeting these conditions carries one decoupled subgroup $\mathrm{U}(1)_{\text{diag}}$ that reduces $\dim_{\mathbb{H}}\mathcal{M}_C(Q)$ by one.
 
 ```python
 import mqtools as mq
@@ -217,7 +217,7 @@ $$
 \dim_{\mathbb{H}}\mathcal{M}_H(Q) = \sum_{e \in E} n_{H}(e) + \sum_{h \in H} n_{H}(h) + \sum_{v \in V_{\text{gauge}}} \left(n_{H,\text{self}}(v) - \dim \mathfrak{g}_v\right) + n_{\text{decouple}} + h_{\text{free}} \, . \tag{3}
 $$
 
-Here, $n_H(e)$ and $n_H(h)$ count the full hypermultiplets carried by edges and multi-node hyperedges, while $h_{\text{free}}$ adds any decoupled free hypermultiplets attached to $Q$. Notice that subtracting $\sum_v \dim \mathfrak{g}_v - n_{\text{decouple}}$ assumes that generic vacuum expectation values break the dynamical gauge group in full. That assumption fails in under-flavored quivers. Whenever the net hypermultiplet count drops below $\sum_v \dim \mathfrak{g}_v - n_{\text{decouple}}$, an unbroken gauge subgroup survives at generic points of the Higgs branch, so `(3)` would become negative. Non-simply-laced bonds with charge $\lvert q \rvert \neq 1$ on a non-abelian vertex also lack a Lagrangian hypermultiplet realization. In either situation, `dim_hb` issues an `MqtoolsWarning` (unless silenced with `warn=False`) and returns `None`.
+Here, $n_H(e)$ and $n_H(h)$ count the full hypermultiplets carried by edges and multi-node hyperedges, while $h_{\text{free}}$ adds any decoupled free hypermultiplets attached to $Q$. Notice that subtracting $\sum_v \dim \mathfrak{g}_v - n_{\text{decouple}}$ assumes that generic vacuum expectation values break the dynamical gauge group in full. That assumption fails in under-flavored quivers. Whenever the net hypermultiplet count drops below $\sum_v \dim \mathfrak{g}_v - n_{\text{decouple}}$, an unbroken subgroup of $G$ survives at generic points of the Higgs branch, so `(3)` would become negative. Non-simply-laced bonds with charge $\lvert q \rvert \neq 1$ on a non-abelian vertex also have no Lagrangian realization in terms of hypermultiplets. In either situation, `dim_hb` issues an `MqtoolsWarning` (unless silenced with `warn=False`) and returns `None`.
 
 ```python
 import mqtools as mq
@@ -240,7 +240,7 @@ Incomplete Higgsing     : None
 
 ## 4. Star Topologies & Generating Partitions
 
-Many 3d mirror duals of $4\text{d}\ \mathcal{N}=2$ Class $\mathcal{S}$ theories and 5d SCFTs take the form of star-shaped quivers made of linear $T_\rho[G]$ legs glued at a central node $v_c$.
+Many $3\text{d}$ mirrors of $4\text{d}\ \mathcal{N}=2$ Class $\mathcal{S}$ theories and $5\text{d}$ SCFTs take the form of star-shaped quivers made of linear $T_\rho[G]$ legs glued at a central node $v_c$.
 
 ![Star and Cyclic Topologies](../assets/images/star_and_cyclic_topologies.png)
 
@@ -300,7 +300,7 @@ Physical observables of $Q$ cannot depend on node numbering. Two relabeled graph
 
 ### 5.1 Vertex-Relabeling Invariance (`get_wl_hash` and `are_isomorphic`)
 
-`get_wl_hash(q)` hashes each vertex's Lie algebra, global group form, defining dimension $N_v$, Cartan rank $r_v$, and flavor flag together with incident directed edge charges under Weisfeiler--Lehman color refinement. Equal hashes provide a fast necessary filter. We then confirm graph equivalence under arbitrary vertex permutations with `are_isomorphic(q1, q2)` (or `q1.is_isomorphic(q2)`), which runs a full VF2 matching check. Notice below that index-by-index equality fails when the chain is reversed, whereas both the hash and VF2 check agree.
+`get_wl_hash(q)` hashes each vertex's Lie algebra, global group form, defining dimension $N_v$, Cartan rank $r_v$, and flavor flag together with incident directed edge charges under Weisfeiler--Lehman color refinement. Equal hashes provide a fast filter. We then confirm graph equivalence under permutations of the vertices with `are_isomorphic(q1, q2)` (or `q1.is_isomorphic(q2)`), which runs a full VF2 matching check. Notice below that index-by-index equality fails when the chain is reversed, whereas both the hash and VF2 check agree.
 
 ```python
 import mqtools as mq
@@ -320,7 +320,7 @@ Exact equality: False
 
 ### 5.2 Database Identifiers Ignoring Rebalancing Flags (`get_quiver_id`)
 
-During Fayet--Iliopoulos or Kraft--Procesi quiver subtractions, newly attached $\mathfrak{u}(m)$ rebalancing nodes carry `is_rebalancing=True` for plotting. By default, `get_wl_hash` includes this marker so provenance-distinct subtraction steps stay distinguishable. When deduplicating physical theories in a database, however, `get_quiver_id(q)` strips the rebalancing flag before hashing.
+During Fayet--Iliopoulos or Kraft--Procesi quiver subtractions, newly attached $\mathfrak{u}(m)$ rebalancing nodes carry `is_rebalancing=True` for plotting. By default, `get_wl_hash` includes this marker so subtraction steps of different origin stay distinguishable. When deduplicating physical theories in a database, however, `get_quiver_id(q)` strips the rebalancing flag before hashing.
 
 ```python
 import mqtools as mq
@@ -354,7 +354,7 @@ We now turn to the diagram automorphism group $\mathrm{Aut}(Q)$ of vertex permut
 
 ### 6.1 Full Diagram Automorphism Group (`get_symmetries`)
 
-Let us inspect the full symmetry group first. Using `get_symmetries(q)` (or `q.symmetries`) returns $\mathrm{Aut}(Q)$ as a `SymmetryGroup` instance that identifies the finite isomorphism type (such as $S_4$ of order $24$ on $D_4^{(1)}$) while separating fixed hub vertices from permuted leg orbits. We print those orbits on affine $D_4^{(1)}$ below.
+Let us examine $\mathrm{Aut}(Q)$ first. Using `get_symmetries(q)` (or `q.symmetries`) returns $\mathrm{Aut}(Q)$ as a `SymmetryGroup` instance that identifies the group label (such as $S_4$ of order $24$ on $D_4^{(1)}$) while separating fixed vertices from the permuted legs. We print those orbits on affine $D_4^{(1)}$ below.
 
 ```python
 import mqtools as mq
@@ -372,7 +372,7 @@ Fixed : [2] | permuted legs = [(0, 1, 3, 4)]
 
 ### 6.2 Enumerating Closed Subgroup Lattices (`find_all_subgroups` and `SubgroupList`)
 
-To survey discrete wreathings, `find_all_subgroups(q)` lists all closed subgroups $H \subseteq \mathrm{Aut}(Q)$ in a [`SubgroupList`](../reference/core.md#mqtools.SubgroupList) sorted by $\lvert H \rvert$. Its `.representatives()` method picks one [`SymmetryGroup`](../reference/core.md#mqtools.SymmetryGroup) per isomorphism class.
+For discrete wreathing, `find_all_subgroups(q)` lists all closed subgroups $H \subseteq \mathrm{Aut}(Q)$ in a [`SubgroupList`](../reference/core.md#mqtools.SubgroupList) sorted by $\lvert H \rvert$. Its `.representatives()` method picks one [`SymmetryGroup`](../reference/core.md#mqtools.SymmetryGroup) per isomorphism class.
 
 ```python
 import mqtools as mq
@@ -401,7 +401,7 @@ Total closed subgroups: 30
 
 ### 6.3 Subgroup Normality (`is_normal_in`), Wreathing Aliases, and Generator Closure
 
-Isomorphic subgroups of $\mathrm{Aut}(Q)$ can act on the quiver legs in physically inequivalent ways and produce distinct wreathed Coulomb branches. On affine $D_4^{(1)}$, for instance, $\mathrm{Aut}(Q) \cong S_4$ contains four subgroups isomorphic to the Klein four-group $\mathbb{Z}_2 \times \mathbb{Z}_2$. Only one of them is normal. That normal subgroup $V_4 \trianglelefteq S_4$ consists of the identity together with the three double transpositions pairing all four outer legs at once, whereas the three non-normal copies are generated by independent single-leg swaps. We can select either embedding by string alias (such as `"normal_klein"`) on `q.subgroups`, and we check $g H g^{-1} = H$ inside the ambient group with `is_normal_in`. When a specific permutation action is required by hand, `generate_subgroup` closes any list of disjoint cycle tuples into a symmetry group object. Let us compare these order-four and order-two actions on $D_4^{(1)}$.
+Isomorphic subgroups of $\mathrm{Aut}(Q)$ can act on the quiver legs in physically inequivalent ways and produce inequivalent Coulomb branches after wreathing. On affine $D_4^{(1)}$, for instance, $\mathrm{Aut}(Q) \cong S_4$ contains four subgroups isomorphic to the Klein four-group $\mathbb{Z}_2 \times \mathbb{Z}_2$. Only one of them is normal. That normal subgroup $V_4 \trianglelefteq S_4$ consists of the identity together with the three double transpositions pairing all four outer legs at once, whereas the three non-normal copies are generated by swaps of two legs. We can select either embedding by string alias (such as `"normal_klein"`) on `q.subgroups`, and we check $g H g^{-1} = H$ inside the ambient group with `is_normal_in`. When a permutation action is specified by hand, `generate_subgroup` closes generators given as disjoint cycle tuples into a `SymmetryGroup`. Let us compare these order-four and order-two actions on $D_4^{(1)}$.
 
 ```python
 import mqtools as mq

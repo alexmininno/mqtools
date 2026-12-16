@@ -3,11 +3,11 @@
 # %% [markdown]
 # # Tutorial 07: Wreathing and Discrete Quotients
 #
-# We now study discrete quiver wreathing on 3d $\mathcal{N}=4$ moduli spaces.
-# Whenever a quiver $\mathcal{Q}$ admits a non-trivial graph automorphism group
-# $\operatorname{Aut}(\mathcal{Q})$, gauging a finite subgroup $\Gamma
-# \subseteq \operatorname{Aut}(\mathcal{Q})$ replaces $\prod_v G_v$ by the
-# semidirect product $(\prod_v G_v) \rtimes \Gamma$
+# We now study discrete wreathing of quivers on 3d $\mathcal{N}=4$ moduli
+# spaces. Whenever a quiver $\mathcal{Q}$ admits non-trivial automorphisms in
+# $\operatorname{Aut}(\mathcal{Q})$, gauging a subgroup
+# $\Gamma \subseteq \operatorname{Aut}(\mathcal{Q})$ replaces $\prod_v G_v$ by
+# the semidirect product $(\prod_v G_v) \rtimes \Gamma$
 # ([arXiv:2005.05273](https://arxiv.org/abs/2005.05273);
 # [arXiv:2105.08755](https://arxiv.org/abs/2105.08755)).
 #
@@ -21,7 +21,7 @@
 # \frac{1}{|\Gamma|} \sum_{\gamma \in \Gamma}
 # \mathrm{HS}^{(\gamma)}\!\left[\mathcal{M}(\mathcal{Q})\right](t) \, . \tag{1}
 # $$
-# Let us first inspect the unframed affine $E_6^{(1)}$ star quiver
+# Let us first inspect the star quiver of affine $E_6^{(1)}$,
 # $$
 # \mathcal{Q}_{\hat{E}_6}: \qquad
 # \begin{array}{ccccccccc}
@@ -75,8 +75,8 @@ sym_e6  # noqa: B018
 # %% [markdown]
 # ## 2. Closed Subgroup Lattices and Cycle or Dictionary Generators
 #
-# The method `q_e6.get_subgroups()` enumerates all closed subgroups $\Gamma
-# \subseteq \operatorname{Aut}(\mathcal{Q})$ ordered by group cardinality,
+# The method `q_e6.get_subgroups()` enumerates all subgroups
+# $\Gamma \subseteq \operatorname{Aut}(\mathcal{Q})$ ordered by cardinality,
 # $$
 # \operatorname{Sub}\!\left(S_3\right) =
 # \left\{
@@ -86,8 +86,8 @@ sym_e6  # noqa: B018
 #   S_3
 # \right\} \, , \tag{3}
 # $$
-# while `generate_subgroup` constructs individual subgroups from disjoint cycle
-# tuples or node-permutation dictionaries.
+# while `generate_subgroup` builds a subgroup from disjoint cycles or
+# dictionaries of node permutations.
 
 # %%
 sgs_e6 = q_e6.get_subgroups()
@@ -115,15 +115,14 @@ sgs_e6  # noqa: B018
 #
 # We can compute wreathed Hilbert series through four equivalent entry points.
 # Specifically, `q.wreathed_hs(subgroup, branch=...)` gives the same polynomial
-# expansion as enabling the wreathed flag on the standard Coulomb or Higgs
-# branch methods (or invoking the top-level functional interfaces imported from
-# the package root). Here, the subgroup argument accepts a `SymmetryGroup`
-# object or a group-name string label from the subgroup catalog. One may
-# equally pass disjoint cycle lists or node-permutation dictionaries, and
-# whenever the requested $\mathrm{U}(1)$ decoupling vertex is moved by a
-# non-trivial element of $\Gamma$, the solver shifts decoupling to the central
-# fixed cut-vertex while issuing an `MqtoolsWarning`. We silence that warning
-# when needed with `mute_warnings()`.
+# expansion as enabling the wreathed flag on the Coulomb or Higgs branch
+# methods (or invoking the functions imported from the package root). Here, the
+# subgroup argument accepts a `SymmetryGroup` object or a string label from the
+# subgroup catalog. One may equally pass lists of disjoint cycles or
+# dictionaries of node permutations, and whenever a non-trivial element of
+# $\Gamma$ moves the $\mathrm{U}(1)$ decoupling vertex, the solver shifts
+# decoupling to the fixed cut-vertex at the center while issuing an
+# `MqtoolsWarning`. We silence that warning when needed with `mute_warnings()`.
 
 # %%
 q_a3 = Quiver("1 - 2([2]) - 1")
@@ -169,20 +168,23 @@ hs_1a  # noqa: B018
 # ## 4. Twisted Monopole Sectors on Affine $E_6^{(1)}$
 #
 # On the Coulomb branch, each automorphism $\gamma \in \Gamma$ partitions the
-# gauge vertices $V_G$ into disjoint permutation cycles $c = (v_1, \dots,
-# v_{L_c})$ of length $L_c = |c|$ with representative $u_c = \min(c)$ and
-# cycle-constant flux $\mathbf{m}_{v_1} = \dots = \mathbf{m}_{v_{L_c}} \equiv
-# \mathbf{m}_c$. Writing $\widetilde{P}_{G_u}(\mathbf{m}_u; t)$ for the
-# undecoupled Casimir prefactor of node $u$, each cycle substitutes $t \mapsto
-# t^{L_c}$, while on unframed connected unitary quivers ($\delta_{\text{dec}} =
-# 1$) the $\gamma$-invariant diagonal $\mathrm{U}(1)_{\text{diag}}$ supplies
-# $(1 - t)$ outside the cycle product on the quotient magnetic lattice
+# gauge vertices $V_G$ into disjoint cycles $c = (v_1, \dots, v_{L_c})$ of
+# length $L_c = |c|$ with representative $u_c = \min(c)$. Along each cycle, the
+# magnetic flux is constant,
+# $\mathbf{m}_{v_1} = \dots = \mathbf{m}_{v_{L_c}} \equiv \mathbf{m}_c$.
+# Writing $\widetilde{P}_{G_u}(\mathbf{m}_u; t)$ for the Casimir prefactor of
+# node $u$ before $\mathrm{U}(1)$ decoupling, each cycle substitutes
+# $t \mapsto t^{L_c}$, while on connected unframed quivers of unitary nodes
+# ($\delta_{\text{dec}} = 1$) the $\gamma$-invariant diagonal
+# $\mathrm{U}(1)_{\text{diag}}$ supplies $(1 - t)$ outside the cycle product on
+# the quotient lattice
 # $\Lambda_m = (\bigoplus_u \mathbb{Z}^{r_u})/\mathbb{Z}\mathbf{1}$ (with
 # $\delta_{\text{dec}} = 0$ on framed or non-unitary quivers). Including the
-# unitary cycle-summed monopole parity $\epsilon_\gamma(\mathbf{m}) = \prod_c
-# (-1)^{w_{\text{eff}}(\gamma, c)\sum_a m_{c,a}}$ ($\epsilon_\gamma(\mathbf{m})
-# = 1$ on star quivers without reversed odd edges; see Section 11 for cyclic
-# graphs), the wreathed monopole formula reads
+# monopole parity $\epsilon_\gamma(\mathbf{m}) =$
+# $\prod_c (-1)^{w_{\text{eff}}(\gamma, c)\sum_a m_{c,a}}$ summed over unitary
+# cycles ($\epsilon_\gamma(\mathbf{m}) = 1$ on star quivers without odd edges
+# reversed by $\Gamma$; see Section 11 for cyclic graphs), the wreathed
+# monopole formula reads
 # $$
 # \mathrm{HS}\!\left[\mathcal{C}(\mathcal{Q}) / \Gamma\right]
 # (t, \mathbf{z}_\Gamma) =
@@ -195,7 +197,7 @@ hs_1a  # noqa: B018
 # \widetilde{P}_{G_{u_c}}(\mathbf{m}_c; t^{L_c}) \, . \tag{4}
 # $$
 # Let us compute (4) for the subgroups of $\operatorname{Aut}(E_6^{(1)})$.
-# Quotienting the minimal nilpotent orbit closure
+# Quotienting the closure of the minimal nilpotent orbit
 # $\overline{\mathcal{O}}_{\min}(E_6)$ by a transposition subgroup $S_2$
 # projects the $78$ spin-$1$ moment maps of $\mathfrak{e}_6$ down to
 # $52 = \dim \mathfrak{f}_4$, whereas the cyclic subgroup $\mathbb{Z}_3$ and
@@ -358,7 +360,7 @@ q_e6_os  # noqa: B018
 # ## 8. Cycle-Holonomy Molien--Weyl Integration on Affine $E_6^{(1)}$
 #
 # We now turn to discrete wreathing on the Higgs branch of symmetric quivers.
-# In each $\gamma$-twisted sector, integrating over the diagonal fixed torus
+# In each $\gamma$-twisted sector, integrating over the fixed torus
 # $T_{G^\gamma}$ rescales gauge cycles of length $L_c$ to $t^{L_c}$ and
 # half-hypermultiplet edge orbits $\mathcal{O}$ to $t^{L_{\mathcal{O}}/2}$,
 # giving
@@ -371,10 +373,10 @@ q_e6_os  # noqa: B018
 # {\det_{\mathcal{R}_{\text{hyper}}}\!\left(1 - t^{1/2}\, P(\gamma)\,
 # \rho_{\text{hyper}}(\mathbf{x}, \mathbf{f})\right)} \, . \tag{8}
 # $$
-# The unwreathed Higgs branch of $E_6^{(1)}$ is the binary tetrahedral Kleinian
-# surface $\mathbb{C}^2 / \mathrm{BT}$. Even $\mathbb{Z}_3$ leg permutations
-# leave $\mathbb{C}^2 / \mathrm{BT}$ invariant, whereas $\mathbb{Z}_2$ and
-# $S_3$ quotient it further to $\mathbb{C}^2 / \mathrm{BO}$.
+# The unwreathed Higgs branch of $E_6^{(1)}$ is the Kleinian surface
+# $\mathbb{C}^2 / \mathrm{BT}$ of binary tetrahedral type. Even $\mathbb{Z}_3$
+# leg permutations leave $\mathbb{C}^2 / \mathrm{BT}$ invariant, whereas
+# $\mathbb{Z}_2$ and $S_3$ quotient it further to $\mathbb{C}^2 / \mathrm{BO}$.
 
 # %%
 hs_e6_hb_last = None
@@ -388,9 +390,9 @@ hs_e6_hb_last  # noqa: B018
 # %% [markdown]
 # ## 9. Outer Automorphism Quotients on the Affine $D_4^{(1)}$ Higgs Branch
 #
-# The unwreathed Higgs branch of affine $D_4^{(1)}$ is the quaternion Kleinian
-# singularity $\mathbb{C}^2 / \mathrm{BD}_2$ ($\mathrm{BD}_2 \cong Q_8 \subset
-# \mathrm{SU}(2)$), with
+# The unwreathed Higgs branch of affine $D_4^{(1)}$ is the Kleinian singularity
+# $\mathbb{C}^2 / \mathrm{BD}_2$
+# ($\mathrm{BD}_2 \cong Q_8 \subset \mathrm{SU}(2)$), with
 # $$
 # \mathrm{HS}\!\left[\mathbb{C}^2 / \mathrm{BD}_2\right](t) =
 # \frac{1 - t^6}{(1 - t^2)^2\,(1 - t^3)}
@@ -401,9 +403,9 @@ hs_e6_hb_last  # noqa: B018
 # Since $\operatorname{Out}(Q_8) \cong S_3 \cong S_4 / V_4$, the normal Klein
 # subgroup $V_4$ and its double transpositions act trivially on (9). Single
 # transpositions `"S2"` instead quotient $\mathbb{C}^2 / \mathrm{BD}_2$ to
-# $\mathbb{C}^2 / \mathrm{BD}_4$. Finally, `"Z3"` produces $\mathbb{C}^2 /
-# \mathrm{BT}$, while both `"S3"` and `"S4"` project onto $\mathbb{C}^2 /
-# \mathrm{BO}$.
+# $\mathbb{C}^2 / \mathrm{BD}_4$. Finally, `"Z3"` produces
+# $\mathbb{C}^2 / \mathrm{BT}$, while both `"S3"` and `"S4"` project onto
+# $\mathbb{C}^2 / \mathrm{BO}$.
 
 # %%
 hs_d4_hb_last = None
@@ -425,8 +427,8 @@ hs_d4_hb_last  # noqa: B018
 # %% [markdown]
 # ## 10. Flavor Fugacity Orbit Folding on Symmetric Framed Quivers
 #
-# We can also track flavor fugacities on framed wreathed quivers. On the
-# reflection-symmetric framed quiver
+# We can also track flavor fugacities on framed quivers under wreathing. On the
+# reflection-symmetric quiver
 # $$
 # \mathcal{Q}_{\text{sym}}: \qquad
 # [2]_0 - \mathfrak{u}(1)_1 - \mathfrak{u}(2)_2([2]_5) - \mathfrak{u}(1)_3 -
@@ -461,47 +463,49 @@ hs_sym_z2_ref  # noqa: B018
 # %% [markdown]
 # ## 11. Edge-Cutting Necklaces, Chiral-Ring Lifts, and Wreathing Anomalies
 #
-# On cyclic or multi-edge unitary quivers where $\Gamma$ reverses
-# odd-multiplicity edges, adopting a $\Gamma$-equivariant orientation on
-# non-self-reversing odd orbits isolates the reference-oriented self-reversing
-# odd edges $E_{\text{sr}}$ ($a < b$). In the abelianized
+# On cyclic or multi-edge quivers of unitary nodes where $\Gamma$ reverses
+# edges of odd multiplicity, adopting a $\Gamma$-equivariant orientation on
+# non-self-reversing orbits of odd edges isolates the self-reversing edges
+# $E_{\text{sr}}$ (oriented with $a < b$) of odd multiplicity. In the
+# abelianized
 # Bullimore--Dimofte--Gaiotto chiral ring
 # ([arXiv:1503.04817](https://arxiv.org/abs/1503.04817)), bare monopoles
-# acquire the baseline inversion phase $S_0(\gamma, \mathbf{m}) =
-# \sum_{(a,b) \in E_{\text{sr}},\, \gamma(a) > \gamma(b)} \sum_{p,q}
-# [m_{b,q} - m_{a,p}]_+ \pmod{2}$, whose group coboundary collapses to a linear
-# topological-charge functional defining $[\delta s_0] \in H^2(\Gamma,
-# \operatorname{Hom}(\Lambda_{\text{top}}, \mathbb{F}_2))$. This construction
-# extends to arbitrary $\Gamma$ the $\mathbb{Z}_2$ edge-cutting sign
-# $(-1)^{\sum_i m_i}$
+# acquire the inversion phase $S_0(\gamma, \mathbf{m}) =$
+# $\sum_{(a,b) \in E_{\text{sr}},\, \gamma(a) > \gamma(b)}$
+# $\sum_{p,q} [m_{b,q} - m_{a,p}]_+ \pmod{2}$, whose coboundary collapses to a
+# linear functional of the topological charge defining $[\delta s_0] \in$
+# $H^2(\Gamma, \operatorname{Hom}(\Lambda_{\text{top}}, \mathbb{F}_2))$.
+# This construction extends to arbitrary $\Gamma$ the $\mathbb{Z}_2$
+# edge-cutting sign $(-1)^{\sum_i m_i}$
 # ([arXiv:2609.20917](https://arxiv.org/abs/2609.20917), Section 2.5). When
-# $[\delta s_0] = 0$, solving $\chi_a(\gamma_1\gamma_2) +
-# \chi_{\gamma_2(a)}(\gamma_1) + \chi_a(\gamma_2) \equiv
-# (\delta s_0)_a(\gamma_1, \gamma_2) \pmod{2}$ with
+# $[\delta s_0] = 0$, solving $\chi_a(\gamma_1\gamma_2) +$
+# $\chi_{\gamma_2(a)}(\gamma_1) + \chi_a(\gamma_2) \equiv$
+# $(\delta s_0)_a(\gamma_1, \gamma_2) \pmod{2}$ with
 # $\sum_a r_a \chi_a(\gamma) \equiv 0 \pmod{2}$ over $\mathbb{F}_2$ (an $H^1$
 # torsor) telescopes on $\gamma$-invariant fluxes to
-# $w_{\text{eff}}(\gamma, c) \equiv \sum_{u \in c} \chi_u(\gamma) +
-# N_{\text{intra}}(\gamma, c)(r_c + 1) + \sum_{c' \neq c} K_{cc'}(\gamma)
-# r_{c'} \pmod{2}$, satisfying $\sum_c r_c w_{\text{eff}}(\gamma, c) \equiv 0
-# \pmod{2}$. This cocycle vanishes for every dihedral subgroup on
-# $\widetilde{A}_n$ necklaces: on $\widetilde{A}_3$, node-fixing and
-# edge-cutting $\mathbb{Z}_2$ reflections fold $A_3$ to $B_2$ and $A_1 \oplus
-# A_1$, whereas a half-turn rotation gives $A_1 \oplus A_1 \oplus
-# \mathfrak{u}(1)$. On complete-graph quivers $K_N^{(k)}/\mathrm{U}(1)$
-# ($N \ge 2$, $k \ge 1$), single-spike monopoles $u_a^+ = v_{[\mathbf{e}_a]}$
-# satisfy
+# $w_{\text{eff}}(\gamma, c) \equiv \sum_{u \in c} \chi_u(\gamma) +$
+# $N_{\text{intra}}(\gamma, c)(r_c + 1) +$
+# $\sum_{c' \neq c} K_{cc'}(\gamma) r_{c'} \pmod{2}$, satisfying
+# $\sum_c r_c w_{\text{eff}}(\gamma, c) \equiv 0 \pmod{2}$. This cocycle
+# vanishes for every dihedral subgroup on $\widetilde{A}_n$ necklaces: on
+# $\widetilde{A}_3$, node-fixing and edge-cutting $\mathbb{Z}_2$ reflections
+# fold $A_3$ to $B_2$ and $A_1 \oplus A_1$, whereas a half-turn rotation gives
+# $A_1 \oplus A_1 \oplus \mathfrak{u}(1)$. On complete-graph quivers
+# $K_N^{(k)}/\mathrm{U}(1)$ ($N \ge 2$, $k \ge 1$), single-spike monopoles
+# $u_a^+ = v_{[\mathbf{e}_a]}$ satisfy
 # $$
 # \prod_{a=1}^{N} u_a^+ = \prod_{1 \le a < b \le N} (\varphi_a - \varphi_b)^k
 # \, , \tag{11}
 # $$
 # so $[\delta s_0] = 0$ holds for all $\Gamma \subseteq S_N$ when $k$ is even
 # or $N$ is odd, and for even $N = 2m$ with odd $k$ if and only if
-# $\Gamma \hookrightarrow S_{2m}$ lifts to $(\{\pm 1\}^{2m} \rtimes S_{2m}) \cap
-# \mathrm{SO}(2m)$ (for $N \in \{2, 4, 6\}$, i.e., $\Gamma \subseteq A_{2m}$ or
-# $\Gamma$ has an odd-size vertex orbit; see the forthcoming study of Class
-# $\mathcal{S}$ permutation orbifolds). Wreathing $K_4^{(1)}$ by $\mathbb{Z}_4$
-# therefore raises a `ValueError`. By contrast, `"normal_klein"` on $K_4^{(1)}$
-# and all subgroups on odd-order $K_5^{(1)}$ remain unobstructed.
+# $\Gamma \hookrightarrow S_{2m}$ lifts to
+# $(\{\pm 1\}^{2m} \rtimes S_{2m}) \cap \mathrm{SO}(2m)$ (for
+# $N \in \{2, 4, 6\}$, i.e., $\Gamma \subseteq A_{2m}$ or $\Gamma$ has a vertex
+# orbit of odd size; see the forthcoming study of Class $\mathcal{S}$
+# permutation orbifolds). Wreathing $K_4^{(1)}$ by $\mathbb{Z}_4$ therefore
+# raises a `ValueError`. By contrast, `"normal_klein"` on $K_4^{(1)}$ and all
+# subgroups on odd-order $K_5^{(1)}$ remain unobstructed.
 
 # %%
 q_a2_aff = affine_dynkin_quiver("A2")

@@ -6,22 +6,22 @@
 
 > 📖 **Interactive Documentation & API Reference**: For the complete searchable documentation with interactive navigation, Lie algebra conventions, 19 domain guides, and full API reference, visit the official site at **[amininno.com/mqtools](https://amininno.com/mqtools/)**.
 
-`mqtools` is a Python library for analyzing $3\text{d}$ $\mathcal{N}=4$ quiver gauge theories, magnetic quivers, and their Coulomb and Higgs branch moduli spaces. It computes unrefined, refined, and wreathed Hilbert series, plethystic calculus, Highest Weight Generating (HWG) functions, semisimple Lie algebra representation theory, finite-order Kac automorphisms, global Lie groups and discrete 't Hooft anomaly obstructions, branching rules, nilpotent orbit classifications, $T^\sigma_\rho[G]$ constructions, and Hasse diagram subtraction algorithms.
+`mqtools` is a Python library for analyzing $3\text{d}$ $\mathcal{N}=4$ quiver gauge theories and magnetic quivers, together with their Coulomb and Higgs branch moduli spaces. It computes Hilbert series (unrefined, refined, or wreathed) on both branches. Plethystic operators and Highest Weight Generating (HWG) functions extract chiral-ring generators and syzygies, as well as global flavor symmetries, from those series. For Lie-algebraic calculations, the package provides root systems and representations of semisimple Lie algebras (including subalgebra branching rules) together with Kac automorphisms of finite order and global Lie groups with checks of discrete 't Hooft anomalies. We also implement classifications of nilpotent orbits and $T^\sigma_\rho[G]$ constructions, paired with Hasse diagrams built from quiver subtraction and deformations.
 
-All 240 public symbols (51 classes, 185 functions, and 4 constants) are hoisted to the root namespace [`mqtools/__init__.py`](mqtools/__init__.py) together with `mqtools.__version__`. Step-by-step usage tutorials live in [`tutorials/`](tutorials/), where every topic is provided both as a `# %%` cell-formatted Python script (`.py`) and as an executed Jupyter notebook (`.ipynb`).
+In [`mqtools/__init__.py`](mqtools/__init__.py), the root namespace exports `mqtools.__version__` together with all 240 public symbols (51 classes and 185 functions, plus 4 constants), so scripts can import any routine without submodule paths. Twenty worked tutorials accompany the package in [`tutorials/`](tutorials/). Each topic there is provided both as a `# %%` cell-formatted Python script and as an executed Jupyter notebook.
 
 ---
 
 ## Installation and Virtual Environment Setup
 
-`mqtools` requires Python `3.13+`, declares its dependencies in [`pyproject.toml`](pyproject.toml), and supports both standard Python `venv` + `pip` and [`uv`](https://docs.astral.sh/uv/) setups:
+`mqtools` requires Python `3.13` or newer. Package metadata and dependency groups are declared in [`pyproject.toml`](pyproject.toml), supporting both standard Python `venv` + `pip` setups and [`uv`](https://docs.astral.sh/uv/):
 
 - **Core Package & Notebook Dependencies (`[project].dependencies`)**: `matplotlib`, `networkx`, `numba`, `numpy`, `psutil`, `scipy`, `sympy`, `tqdm`, `ipykernel`, and `ipywidgets`. Installing `mqtools` from PyPI or GitHub provides everything required to import `mqtools` in standalone scripts and Jupyter notebooks.
 - **Optional Extras (`[project.optional-dependencies]`)**: `dataframe` / `pandas` (`pandas` for `QuiverDatabase.to_dataframe()`), `dev` (`pytest`, `pytest-cov`, `ruff`, `debugpy`, `py-spy`), and `docs` (`mkdocs-material`).
 
 ### 1. Installing in Your Own Working Directory (Recommended)
 
-For daily work, create your own project directory outside the `mqtools` source tree, set up a virtual environment, and install `mqtools` as a package from PyPI or from GitHub.
+For daily work, keep your scripts outside the repository. We recommend creating a separate project folder with its own Python 3.13+ virtual environment and installing `mqtools` as a standard package either from PyPI or from GitHub.
 
 #### Option A: Standard `venv` + `pip`
 
@@ -42,7 +42,7 @@ pip install "mqtools[dataframe]"
 pip install /path/to/mqtools
 ```
 
-*(Any existing virtual or Conda environment running Python 3.13+ accepts `pip install mqtools` or `pip install git+https://github.com/alexmininno/mqtools.git` once activated.)*
+*(An existing virtual or Conda environment works as well. Once a Python 3.13+ environment is active, run `pip install mqtools` or `pip install git+https://github.com/alexmininno/mqtools.git` inside it.)*
 
 #### Option B: Using `uv`
 
@@ -68,7 +68,7 @@ python -c "import mqtools as mq; print(mq.t_su(3))"
 
 ### 2. Local Repository Clone (Tutorials and Development)
 
-If you want to run the interactive tutorials in [`tutorials/`](tutorials/), execute the test suite, or modify `mqtools` in editable mode, clone the repository:
+Clone the repository for local development or testing. From a local checkout, you can run the interactive scripts and notebooks in [`tutorials/`](tutorials/), execute the test suite, or modify `mqtools` in editable mode:
 
 ```bash
 git clone https://github.com/alexmininno/mqtools.git
@@ -85,7 +85,7 @@ uv sync
 uv sync --no-dev
 ```
 
-`uv sync` creates a local `.venv/` directory at the repository root. Execute any script or `# %%` tutorial inside `.venv` with `uv run`:
+`uv sync` creates `.venv/` at the repository root. From that directory, `uv run` executes any Python script or `# %%` tutorial inside `.venv` without requiring you to activate the virtual environment in your shell first:
 
 ```bash
 uv run python tutorials/00_configure_mqtools.py
@@ -112,7 +112,7 @@ uv run python tutorials/19_database_io_and_serialization.py
 
 #### Option B: Without `uv` (Standard `venv` + `pip`)
 
-Create and activate a standard `.venv/` virtual environment (Python 3.13+), then install `mqtools` in editable mode with `pip`:
+Without `uv`, create `.venv/` under Python 3.13+. Activate that environment in your shell and install `mqtools` in editable mode with `pip`:
 
 ```bash
 python3 -m venv .venv
@@ -125,7 +125,7 @@ pip install -e .
 pip install -e ".[dev]"
 ```
 
-Once `.venv` is active (or through `.venv/bin/python`), run any script or `# %%` tutorial with `python`:
+Once `.venv` is active, run any tutorial with `python`. Without activating the shell environment, you can invoke `.venv/bin/python` on any script or `# %%` tutorial file:
 
 ```bash
 python tutorials/00_configure_mqtools.py
@@ -137,11 +137,11 @@ python tutorials/00_configure_mqtools.py
 
 ## Running `.ipynb` Notebooks
 
-Whether you created a virtual environment inside your own working folder (`my_project/.venv`, Section 1) or inside a cloned `mqtools/` folder (Section 2), opening an `.ipynb` notebook in Jupyter or an IDE requires binding the notebook kernel to `.venv/bin/python`. Any of the three methods below configures this connection.
+Whether you created a virtual environment inside your own working folder (`my_project/.venv`, Section 1) or inside a cloned `mqtools/` folder (Section 2), opening an `.ipynb` notebook in Jupyter or an IDE requires binding the notebook kernel to `.venv/bin/python`. There are three ways to set up this connection.
 
 ### Method 1: Register `.venv` as a Named Jupyter Kernel (Recommended)
 
-`ipykernel` is installed automatically with `mqtools`. Register `.venv` once as a user-level Jupyter kernel specification:
+`mqtools` installs `ipykernel` by default. Register `.venv` once as a Jupyter kernel for your user account:
 
 ```bash
 # With uv:
@@ -151,7 +151,7 @@ uv run python -m ipykernel install --user --name mqtools --display-name "Python 
 .venv/bin/python -m ipykernel install --user --name mqtools --display-name "Python 3 (mqtools)"
 ```
 
-This command registers the kernel **"Python 3 (mqtools)"** using `.venv/bin/python`. All notebooks in [`tutorials/`](tutorials/) carry `"display_name": "Python 3 (mqtools)"` in their metadata, so JupyterLab, classic Jupyter Notebook, VS Code, Cursor, Antigravity, PyCharm, and Zed will select this kernel when opening any tutorial notebook.
+Here, the installer binds **"Python 3 (mqtools)"** to `.venv/bin/python`. All notebooks in [`tutorials/`](tutorials/) record `"display_name": "Python 3 (mqtools)"` in their metadata, so JupyterLab and classic Jupyter Notebook (as well as VS Code, Cursor, Antigravity, PyCharm, or Zed) select that kernel when opening any tutorial notebook.
 
 ### Method 2: Launch JupyterLab or Jupyter Notebook
 
@@ -210,8 +210,8 @@ The [`tutorials/`](tutorials/) directory contains paired `.py` (`# %%` cell form
 - **`15_global_lie_groups_centers_and_discrete_anomalies`** ([`.py`](tutorials/15_global_lie_groups_centers_and_discrete_anomalies.py) | [`.ipynb`](tutorials/15_global_lie_groups_centers_and_discrete_anomalies.ipynb)): Smith-normal-form universal-cover centers (`center_of`, `LieGroupCenter`), global compact Lie groups (`global_forms`, `lie_group`, `simply_connected_group`, `adjoint_group`, `GlobalLieGroup`, `.is_isomorphic_to()`, `.admits_representation()`, `.torsion_homomorphisms()`), and Stiefel--Whitney degree-2 cohomology obstructions (`lifting_obstruction`, `stiefel_whitney_obstruction`, `LiftingObstruction`) diagnosing discrete 't Hooft anomalies, $\mathrm{SO}(10) \to \mathrm{PSO}(10)$ spinor trivialization, $\mathrm{Ss}(12)/\mathrm{Sc}(12)$ chirality duality, and diagonal composite quotients.
 - **`16_exotic_gauge_groups_global_forms_and_generalized_matter`** ([`.py`](tutorials/16_exotic_gauge_groups_global_forms_and_generalized_matter.py) | [`.ipynb`](tutorials/16_exotic_gauge_groups_global_forms_and_generalized_matter.ipynb)): Simply connected $\mathrm{Spin}(N)$, disconnected $\mathrm{Pin}^\pm(N)$ and $\mathrm{O}^\pm(N)$ (including rank-zero $\mathrm{O}^\pm(1)$), and exceptional ($G_2, F_4, E_{6,7,8}$) gauge and flavor nodes, explicit single-node matter attachments (`q.add_matter`, `add_matter`), rank-$2$ tensor ($\Lambda^2, \mathrm{Sym}^2$), determinant ($\det^q$), and traceless self-loop hypermultiplets (`@asym`, `@sym`, `@det`, `@adj`), parallel signed unitary edges and multi-node hyperedge matter (`q.add_hyperedge`, `q.hyperedges`), fixed-charge $\mathrm{U}(1)$ ungauging, linear magnetic `lattice_constraints`, and outer-automorphism `discrete_gauging`, $3\text{d}$ $\mathbb{Z}_2$ parity-anomaly checks, multi-kernel $\mathrm{U}(1)^k$ and $\mathbb{Z}_2^m$ trifundamental and quadrifundamental point-Higgs quivers (`arXiv:2612.00127`) with $B_2$ symmetry/HWG identification and Padé resummation, and discrete $S_n$ wreathing over $G_2$, $\mathrm{O}^+(2)$, and symplectic hyperedge legs.
 - **`17_quiver_catalogs_star_mergers_and_parallel_pipelines`** ([`.py`](tutorials/17_quiver_catalogs_star_mergers_and_parallel_pipelines.py) | [`.ipynb`](tutorials/17_quiver_catalogs_star_mergers_and_parallel_pipelines.ipynb)): Finite, untwisted affine, and hyper-Kähler $G / \mathrm{U}(1)$ quotient quiver templates (`dynkin_quiver`, `affine_dynkin_quiver`, `quotient_quiver`) from Cartan identifiers, `(series, rank)` tuples, physics group strings, and `k`-scaled dual Coxeter marks, filterable/sliceable/name-indexable template catalogs (`dynkin_quivers`, `affine_dynkin_quivers`, `quotient_quivers`, `DynkinDiagram`, `AffineDynkinQuivers`, `QuotientQuivers`), gluing Gaiotto--Witten $T_{\rho}[G^\vee]$ tails (`star_quiver`, `TRhoSigmaMerger.merge`) and recovering generating partitions (`get_generating_partitions`) on all five central hub families (`"U"`, `"SO_even"`, `"USp"`, `"SO_odd"`, `"USp_prime"`), pure orthosymplectic Chacaltana--Distler star realizations of $\overline{\mathcal{O}}_{\min}(E_{6,7,8})$, exhaustive `"Good"` star-quiver search with Lusztig/Spaltenstein single-leg collapse deduplication (`star_quiver_database`, `e7_quiver_database`, `e8_quiver_database`, `StarQuiverDatabase`, `E7QuiverDatabase`, `E8QuiverDatabase`), connected multigraph enumeration (`connected_quiver_database`, `generate_connected_multigraphs`), self-managed out-of-core `DiskQueue` (`disk_queue`) frontier rotation (`enqueue`, `swap_layers`, `fetch_batch`, `cleanup`), Weisfeiler--Lehman isomorphism hashing modulo rebalancing flags (`get_quiver_id`), atomic JSON `DatabaseGraph` persistence (`database_graph`, `save_database_graph`, `load_database_graph`, `load_visited_ids`), and fixed-$\dim_{\mathbb{H}}\mathcal{M}_H$ seed expansion and parallel BFS deformation scans tunneling through non-star intermediate quivers (`process_hb_seeds`, `expand_batch`, `run_bfs_pipeline`).
-- **`18_parallel_hilbert_series_verification`** ([`.py`](tutorials/18_parallel_hilbert_series_verification.py) | [`.ipynb`](tutorials/18_parallel_hilbert_series_verification.ipynb)): Multi-threaded (`num_cpus > 1`) Numba Dynamic Programming (Phase-1 leaf peeling and Phase-2 contiguous flat-slab frontier elimination) and 3-level parallel Depth-First Search (`force_dfs=True`) monopole summation on full quivers, cut-vertex branches, topological fugacity refinement, root-level $\mathrm{U}(1)$ decoupling, $\Gamma$-conjugacy wreathed sectors, and exotic/star quivers.
-- **`19_database_io_and_serialization`** ([`.py`](tutorials/19_database_io_and_serialization.py) | [`.ipynb`](tutorials/19_database_io_and_serialization.ipynb)): Universal binary `.mqdb` and JSON serialization (`save`, `load`, `read_mqdb`, `read_json`, `read_csv`, `read_pickle`, `to_pickle`, `convert_database`) for all `mqtools` domain classes, universal `hs_kwargs` inheritance on `Quiver` on Coulomb, Higgs, and wreathed branches, multi-branch `QuiverRecord` and `QuiverDatabase` querying/filtering/deduplication, batch generator schema loading, and literature benchmark database inspection (`mqtools_database_v1.mqdb`).
+- **`18_parallel_hilbert_series_verification`** ([`.py`](tutorials/18_parallel_hilbert_series_verification.py) | [`.ipynb`](tutorials/18_parallel_hilbert_series_verification.ipynb)): Multi-threaded (`num_cpus > 1`) Numba Dynamic Programming (Phase-1 leaf stripping and Phase-2 contiguous flat-slab frontier elimination) and 3-level parallel Depth-First Search (`force_dfs=True`) monopole summation on full quivers, cut-vertex branches, topological fugacity refinement, and root-level $\mathrm{U}(1)$ decoupling. For $\Gamma$-wreathed, exotic, and star quivers, both engines match order by order.
+- **`19_database_io_and_serialization`** ([`.py`](tutorials/19_database_io_and_serialization.py) | [`.ipynb`](tutorials/19_database_io_and_serialization.ipynb)): Binary `.mqdb` and JSON serialization (`save`, `load`, `read_mqdb`, `read_json`, `read_csv`, `read_pickle`, `to_pickle`, `convert_database`) for all `mqtools` domain classes, `hs_kwargs` inheritance on `Quiver` for Coulomb, Higgs, and wreathed branches, and multi-branch `QuiverRecord` and `QuiverDatabase` querying, filtering, and deduplication. In addition, it covers external JSON schema loading and inspection of the literature archive `mqtools_database_v1.mqdb`.
 
 ---
 
@@ -237,7 +237,7 @@ uv run pytest --cov=mqtools --cov-branch
 # (or inside an activated .venv: pytest --cov=mqtools --cov-branch)
 ```
 
-Mathematical and physical routines in `mqtools` are tested along three complementary axes, paired with a public-API AST gate in [`tests/test_public_api.py`](tests/test_public_api.py) that checks all `240` exported symbols in `mqtools.__all__` and parses every `tests/**/test_*.py` syntax tree to confirm `240/240` live test coverage:
+Mathematical and physical routines in `mqtools` are tested along three axes. In addition, [`tests/test_public_api.py`](tests/test_public_api.py) checks all `240` exported symbols in `mqtools.__all__` and parses every `tests/**/test_*.py` syntax tree to confirm `240/240` live test coverage:
 
 - **Closed-Form Chiral-Ring Series & Plethystic Identities**: Unrefined, refined, and discrete-wreathed Coulomb and Higgs branch Hilbert series are compared against closed-form analytical expressions and plethystic generators on SQED, SQCD, affine ADE instanton quivers, Kleinian $\mathbb{C}^2 / \Gamma$ singularities, and exceptional $G_2$ and $F_4$ quivers.
 - **Cross-Branch Mirror Dualities & Cross-Engine Differential Checks**: $3\text{d}$ mirror symmetry $\mathrm{HS}_C(T_\rho^\sigma[G]) = \mathrm{HS}_H(T_\sigma^\rho[G^\vee])$ is checked on unitary and Langlands-dual orthosymplectic pairs, compiled Numba leaf-stripping and flat-slab dynamic-programming monopole kernels are compared against parallel depth-first search and Molien--Weyl residue integrals, and Weyl character expansions are inverted round-trip against Highest Weight Generating functions (`to_hwg` $\leftrightarrow$ `to_hs`).

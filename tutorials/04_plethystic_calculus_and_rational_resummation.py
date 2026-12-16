@@ -9,12 +9,12 @@
 # ## 1. Benchmark Quivers and Coulomb-Branch Dimensions
 #
 # Let us first introduce the four unitary quivers studied below. We consider
-# the abelian Kleinian quiver $\mathcal{Q}_{\mathbb{C}^2 / \mathbb{Z}_3} =
-# \mathfrak{u}(1) - [3]$ and the self-mirror linear tail $T[\mathrm{SU}(3)] =
+# the Kleinian quiver $\mathcal{Q}_{\mathbb{C}^2 / \mathbb{Z}_3} =
+# \mathfrak{u}(1) - [3]$ and the self-mirror tail $T[\mathrm{SU}(3)] =
 # \mathfrak{u}(1) - \mathfrak{u}(2) - [3]$, which provide examples of conical
-# moduli spaces with finite syzygy ideals that we contrast against the affine
-# necklace $A_2^{(1)}$ and $T[\mathrm{SU}(2)] = \mathfrak{u}(1) - [2]$. Their
-# quaternionic Coulomb-branch dimensions are given by
+# moduli spaces with finite ideals of syzygies that we contrast against the
+# affine necklace $A_2^{(1)}$ and $T[\mathrm{SU}(2)] = \mathfrak{u}(1) - [2]$.
+# Their quaternionic dimensions on the Coulomb branch are given by
 # $$
 # \dim_{\mathbb{H}} \mathcal{C}\!\left(\mathfrak{u}(1) - [3]\right) = 1 \, ,
 # \qquad
@@ -75,11 +75,11 @@ q_tsu3  # noqa: B018
 # %% [markdown]
 # ## 2. Bosonic Plethystic Exponential and Complete Intersections
 #
-# We start with the bosonic plethystic operators acting on multi-graded power
-# series. From a graded input $f(t; \mathbf{z}) = \sum_{n \ge 1}
-# c_n(\mathbf{z})\, t^n$ with $c_0 = 0$, the Plethystic Exponential
-# $\mathrm{PE}[f]$ builds the symmetric-algebra character
-# $\operatorname{Sym}^\bullet(V)$, while the Plethystic Logarithm
+# We start with the plethystic operators for bosonic generators acting on
+# multi-graded power series. From a graded input
+# $f(t; \mathbf{z}) = \sum_{n \ge 1} c_n(\mathbf{z})\, t^n$ with $c_0 = 0$, the
+# Plethystic Exponential $\mathrm{PE}[f]$ builds the symmetric-algebra
+# character $\operatorname{Sym}^\bullet(V)$, while the Plethystic Logarithm
 # $\mathrm{PL}[g]$ inverts it on $g(t; \mathbf{z}) = 1 + \sum_{n \ge 1}
 # a_n(\mathbf{z})\, t^n$ by Möbius inversion,
 # $$
@@ -90,24 +90,24 @@ q_tsu3  # noqa: B018
 # \sum_{k=1}^{\infty} \frac{\mu(k)}{k} \log g(t^k; \mathbf{z}^k) \, , \tag{2}
 # $$
 # where $\mu(k)$ denotes the Möbius function and $\mathbf{z}^k = (z_1^k, \dots,
-# z_r^k)$ is the $k$-th Adams operation.
+# z_r^k)$ raises each torus variable to its $k$-th power.
 #
 # In the expansion $\mathrm{PL}[\mathrm{HS}(t)] = \sum_{m \ge 1} p_m\, t^m$,
-# positive coefficients $p_m > 0$ count independent chiral-ring generators at
-# degree $m$, whereas negative coefficients $p_m < 0$ count the polynomial
-# relations and higher syzygies satisfied by those generators. This logarithmic
-# series terminates only for complete intersections. On the Kleinian surface
-# $\mathbb{C}^2 / \mathbb{Z}_3 = \{u v = w^3\} \subset \mathbb{C}^3$ (computed
-# with `double_charge=True` so that half-integer monopole dimensions map to
-# integer exponents), the neutral invariant $w$ enters at degree $t^2$ while
-# the charged monopole pair $(u, v)$ enters at degree $t^3$, subject to a
-# single hypersurface equation $u v - w^3 = 0$ at degree $t^6$. A parallel
-# cancellation occurs on $T[\mathrm{SU}(3)]$. There, the $8$ traceless
-# $\mathfrak{sl}_3$ moment-map components at degree $t^1$ generate the full
-# coordinate ring modulo the quadratic and cubic Casimir conditions
+# positive coefficients $p_m > 0$ count independent generators of the chiral
+# ring at degree $m$, whereas negative coefficients $p_m < 0$ count the
+# polynomial relations and higher syzygies satisfied by those generators. This
+# logarithmic series terminates only for complete intersections. On the
+# Kleinian surface $\mathbb{C}^2 / \mathbb{Z}_3 = \{u v = w^3\} \subset
+# \mathbb{C}^3$ (computed with `double_charge=True` so that half-integer
+# dimensions $\Delta(m)$ map to integer exponents), the neutral operator $w$
+# appears at degree $t^2$ while the charged monopole pair $(u, v)$ enters at
+# degree $t^3$, subject to a single hypersurface equation $u v - w^3 = 0$ at
+# degree $t^6$. A parallel cancellation occurs on $T[\mathrm{SU}(3)]$. There,
+# the $8$ traceless $\mathfrak{sl}_3$ moment-map components at degree $t^1$
+# generate the coordinate ring modulo the Casimir relations
 # $\operatorname{Tr}(M^2) = 0$ and $\operatorname{Tr}(M^3) = 0$ at $t^2$ and
-# $t^3$. Applying `pe` to either finite polynomial recovers the original
-# Hilbert series up to the chosen cutoff.
+# $t^3$. Applying `pe` to either polynomial recovers the Hilbert series up to
+# the chosen cutoff.
 
 # %%
 hs_c2z3 = q_u1_nf3.coulomb_hs(order=4, double_charge=True)
@@ -154,7 +154,7 @@ pl_c2z3  # noqa: B018
 # multiplets while keeping only the highest-weight $\mathbf{27}$ component in
 # the coordinate ring at degree $t^2$, one subtracts $8 + 1 = 9$ quadratic
 # constraints, whose matrix identities in $M \cdot M^2 = 0$ force $+16 t^3$
-# first syzygies and an infinite alternating tower. Note that
+# first syzygies and an infinite tower of alternating signs. Note that
 # `hs.pl(as_list=True)` returns coefficients on the half-integer $u = t^{1/2}$
 # grid of length $2\,\text{order} + 1$, whereas `pl(hs.to_list())` acts on the
 # integer $t^k$ list.
@@ -219,8 +219,8 @@ pl_tsu3_ref  # noqa: B018
 #
 # We next consider anticommuting Grassmann generators $\psi_1, \dots, \psi_N$
 # spanning an exterior algebra $\Lambda^\bullet(V)$ of dimension $2^N$.
-# Weighting the $k$-th Adams sum by $(-1)^{k+1}$ defines the fermionic
-# exponential $\mathrm{PEF}[f]$ and its inverse logarithm $\mathrm{PLF}[g]$,
+# Weighting the sum over $k$ by $(-1)^{k+1}$ defines the fermionic exponential
+# $\mathrm{PEF}[f]$ and its inverse logarithm $\mathrm{PLF}[g]$,
 # $$
 # \mathrm{PEF}\!\left[f(t; \mathbf{z})\right] =
 # \exp\!\left(
@@ -260,7 +260,7 @@ ext_func  # noqa: B018
 # %% [markdown]
 # ## 6. Multi-Fugacity Bosonic and Fermionic Round-Trips
 #
-# Both `pe` and `pef` accept multi-fugacity Laurent inputs. For an
+# Both `pe` and `pef` accept Laurent polynomials in several fugacities. For an
 # $\mathrm{SU}(2)_x \times \mathrm{SU}(2)_y$ bifundamental generator
 # $g_{xy}(t; x, y) = (x + x^{-1})(y + y^{-1})\, t$, setting $x = y = 1$ in
 # their expansions gives
@@ -269,8 +269,8 @@ ext_func  # noqa: B018
 # = 1 + 4 t + 10 t^2 + 20 t^3 + 35 t^4 + \mathcal{O}(t^5) \, , \qquad
 # \mathrm{PEF}\!\left[g_{xy}\right]_{x=y=1} = (1 + t)^4 \, , \tag{6}
 # $$
-# whose coefficients count $\dim \operatorname{Sym}^k(\mathbb{C}^4) =
-# \binom{k+3}{3}$ and $\dim \Lambda^k(\mathbb{C}^4) = \binom{4}{k}$.
+# where the coefficients match $\binom{k+3}{3} = \dim S^k(\mathbb{C}^4)$ and
+# $\binom{4}{k} = \dim \Lambda^k(\mathbb{C}^4)$.
 
 # %%
 x, y = symbols("x y")
@@ -294,9 +294,9 @@ ferm_xy  # noqa: B018
 # %% [markdown]
 # ## 7. Palindromic Rational Resummation on Gorenstein Branches
 #
-# Since conical 3d $\mathcal{N}=4$ Coulomb and Higgs branches are Gorenstein
-# symplectic singularities, their unrefined Hilbert series takes the rational
-# Hilbert--Poincaré form
+# Since conical Coulomb and Higgs branches in 3d $\mathcal{N}=4$ theories are
+# Gorenstein symplectic singularities, their unrefined Hilbert series takes the
+# rational Hilbert--Poincaré form
 # $$
 # \mathrm{HS}(t) = \frac{P(t)}{\prod_{i=1}^{s} (1 - t^{d_i})^{a_i}} \, ,
 # \qquad
@@ -304,16 +304,16 @@ ferm_xy  # noqa: B018
 # $$
 # with a palindromic numerator polynomial $P(t)$ of non-negative degree whose
 # coefficients satisfy $p_k = p_{\deg P - k}$ as a consequence of the
-# holomorphic symplectic form on the smooth locus. We reconstruct this closed
-# rational fraction from a finite power-series expansion. In `mqtools`,
-# `resum_hilbert_series` (also available as the method `hs.resum()`) extracts
-# candidate denominator pole degrees $d_i$, in particular, from the positive
-# generator degrees of the plethystic logarithm $\mathrm{PL}[\mathrm{HS}(t)]$
-# before testing integer exponent vectors $(a_1, \dots, a_s)$ bounded by the
-# expected pole order at $t \to 1$. Each trial denominator multiplies the
-# expanded series up to the working degree cutoff. The search stops as soon as
-# the product $\mathrm{HS}(t) \prod_i (1 - t^{d_i})^{a_i}$ vanishes above a
-# stable degree well below the series cutoff and passes the palindrome check.
+# holomorphic symplectic form on the smooth locus. We reconstruct this rational
+# fraction from a truncated power series. In `mqtools`, `resum_hilbert_series`
+# (also available as the method `hs.resum()`) extracts candidate pole degrees
+# $d_i$ for the denominator, in particular, from the positive degrees in
+# $\mathrm{PL}[\mathrm{HS}(t)]$ before testing exponent tuples
+# $(a_1, \dots, a_s) \in \mathbb{Z}_{\ge 0}^s$ bounded by the pole order at
+# $t \to 1$. Each trial denominator multiplies the expanded series up to the
+# truncation order. The search stops as soon as the product
+# $\mathrm{HS}(t) \prod_i (1 - t^{d_i})^{a_i}$ vanishes above a stable degree
+# well below the series cutoff and passes the palindrome check.
 
 # %%
 hs_a1_6 = q_a1.coulomb_hs(order=6)
@@ -375,9 +375,9 @@ rat_u1_half  # noqa: B018
 # %% [markdown]
 # ## 9. Higher-Order Taylor Extrapolation from Closed Rational Forms
 #
-# A resummed `SeriesResult` stores the closed rational function. Therefore,
-# indexing `rat[k]` or `rat.coeff(k)` extracts Taylor coefficients at any
-# degree $k$ above the lattice summation cutoff. For
+# A resummed `SeriesResult` stores the rational expression $P(t)/Q(t)$.
+# Therefore, indexing `rat[k]` or `rat.coeff(k)` extracts Taylor coefficients
+# at any degree $k$ above the truncation order of the lattice sum. For
 # $\overline{\mathcal{O}}_{\min}(\mathfrak{sl}_3)$, expanding
 # $(1 + 4 t + t^2)/(1 - t)^4$ reproduces the Weyl dimensions of the
 # self-conjugate $\mathfrak{su}(3)$ representations $[k, k]$,
@@ -420,7 +420,7 @@ rat_min_a2  # noqa: B018
 # We can also pass string formulas to `pe` without defining symbol variables
 # first. For $\mathbb{C}^2 / \mathbb{Z}_2 \cong
 # \overline{\mathcal{O}}_{\min}(\mathfrak{sl}_2)$, exponentiating the
-# $\mathfrak{su}(2)$ triplet character minus its quadratic Casimir singlet
+# $\mathfrak{su}(2)$ triplet character minus its Casimir singlet at $t^2$
 # gives
 # $$
 # \mathrm{HS}_{\mathbb{C}^2 / \mathbb{Z}_2}(t; z) =

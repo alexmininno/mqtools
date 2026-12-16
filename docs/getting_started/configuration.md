@@ -1,12 +1,12 @@
 # Configuration, Symbolic Variables & Display Protocols
 
-In this guide, we set out the package-wide conventions of `mqtools`. Root-level symbol imports and positive Cartan fugacities (`symbols`) are treated first, followed by terminal or MathJax display methods and `MqtoolsWarning` controls.
+In this guide, we set out the package-wide conventions of `mqtools`. Imports at the package root and positive fugacities (`symbols`) are treated first, followed by terminal or MathJax display methods and `MqtoolsWarning` controls.
 
 ---
 
 ## 1. Root Namespace Hoisting
 
-Every public class and function in `mqtools` is re-exported in `mqtools/__init__.py`, avoiding deep submodule paths when combining Coulomb branch monopole sums with Lie-algebra branching rules or Hasse diagram reductions in a single script. One top-level import provides the full interface.
+Every public class and function in `mqtools` is re-exported in `mqtools/__init__.py`, avoiding imports from nested submodules when combining Coulomb branch monopole sums with Lie-algebra branching rules or Hasse diagram reductions in a single script. One top-level import provides the full interface.
 
 ```python
 import mqtools as mq
@@ -32,7 +32,7 @@ The reference file [`docs/llms.txt`](../llms.txt) indexes all 240 public symbols
 
 ## 2. Symbolic Fugacities & Grading Variables (`symbols` and `var`)
 
-Refined Hilbert series and Weyl characters depend on a conformal grading variable $t$ together with gauge or flavor Cartan fugacities $\vec{z} = (z_1, \dots, z_r)$ and $\vec{x} = (x_1, \dots, x_f)$ parametrizing the maximal torus. In SymPy, plain variables created with `sympy.Symbol("z")` carry no sign assumptions on the complex plane. As a consequence, fractional powers such as $(z^2)^{1/2}$ do not simplify to $z$ on unconstrained complex branches, which obstructs plethystic substitutions $\mathrm{PE}[f(t, \vec{z})]$ whenever monopole operators enter at half-integral conformal dimension $\Delta \in \frac{1}{2}\mathbb{Z}$. We resolve this branch-cut ambiguity by restricting fugacities to the positive real torus $(\mathbb{R}_{>0})^r \subset (\mathbb{C}^*)^r$. `mqtools.symbols` and its alias `mqtools.var`, in particular, construct SymPy variables with `positive=True` unless overridden, allowing square-root fugacities in monopole weights and orthogonal spinor characters to simplify without manual domain declarations in user scripts. Here, whitespace or comma delimiters declare several positive variables. When indexing a rank-$r$ Cartan torus, slice syntax such as `"x0:3"` returns an ordered tuple of positive symbols ready for Laurent polynomial multiplication or Weyl character summation over weight lattices. Let us check both single-symbol declarations and range slices in Python below.
+Refined Hilbert series and Weyl characters depend on a conformal grading variable $t$ together with gauge or flavor Cartan fugacities $\vec{z} = (z_1, \dots, z_r)$ and $\vec{x} = (x_1, \dots, x_f)$ parametrizing the maximal torus. In SymPy, plain variables created with `sympy.Symbol("z")` carry no sign assumptions on the complex plane. As a consequence, fractional powers such as $(z^2)^{1/2}$ do not simplify to $z$ on general branches of the complex plane, which obstructs plethystic substitutions $\mathrm{PE}[f(t, \vec{z})]$ whenever monopole operators enter at half-integral conformal dimension $\Delta \in \frac{1}{2}\mathbb{Z}$. We resolve this branch-cut ambiguity by restricting fugacities to the positive real locus $(\mathbb{R}_{>0})^r \subset (\mathbb{C}^*)^r$. `mqtools.symbols` and its alias `mqtools.var`, in particular, construct SymPy variables with `positive=True` unless overridden, allowing square-root fugacities in monopole weights and spinor characters of orthogonal groups to simplify without manual declarations of the domain in user scripts. Here, whitespace or comma delimiters declare several positive variables. When indexing a rank-$r$ Cartan torus, slice syntax such as `"x0:3"` returns an ordered tuple of positive symbols ready for multiplication of Laurent polynomials or Weyl character summation over weight lattices. Let us check both single-symbol declarations and range slices in Python below.
 
 ```python
 import mqtools as mq
@@ -57,13 +57,13 @@ Range slice: (x0, x1, x2)
 ```
 
 > [!NOTE]
-> Unlike `sympy.var`, `mqtools.var` is a pure function alias for `mqtools.symbols`: it returns the created `sympy.Symbol` (or tuple of symbols) without modifying `globals()`. Pass `positive=False` when unconstrained complex variables are needed.
+> Unlike `sympy.var`, `mqtools.var` is a function alias for `mqtools.symbols`: it returns the created `sympy.Symbol` (or tuple of symbols) without modifying `globals()`. Pass `positive=False` when complex variables without sign restrictions are needed.
 
 ---
 
 ## 3. Terminal & Jupyter Rich Display Protocols
 
-Domain classes implement dual plain-text and notebook display methods. While command-line scripts print compact ASCII quiver chains and unformatted polynomials, Jupyter sessions invoke `_repr_html_()` or `_repr_latex_()` to display HTML tables of node excesses and MathJax series ordered in ascending powers of the grading variable $t$.
+Domain classes provide display methods for both plain text and notebooks. While command-line scripts print ASCII chains for quivers and unformatted polynomials, Jupyter sessions invoke `_repr_html_()` or `_repr_latex_()` to display HTML tables of node excesses and MathJax series ordered in ascending powers of the grading variable $t$.
 
 | Class | `repr(obj)` | `str(obj)` / `print(obj)` | Jupyter Rich Display |
 | :--- | :--- | :--- | :--- |
@@ -131,11 +131,11 @@ Before computing a moduli-space invariant, `mqtools` checks whether the requeste
 - On non-simply-laced quivers carrying non-unit charge on a non-abelian node (such as $G_2^{(1)}$ or $F_4^{(1)}$), `dim_hb(q)` and `hilbert_series_higgs_branch(q)` return `None` and issue `MqtoolsWarning`. Incomplete Higgsing ($n_H - n_V < 0$) behaves in the same way.
 - Evaluating the monopole formula on an `'Ugly'` ($\Delta_{\min} = 1/2$) or `'Bad'` ($\Delta_{\min} \le 0$) quiver raises `MqtoolsWarning` to flag decoupled free hypermultiplets or unitarity-violating monopole operators.
 
-Since `MqtoolsWarning` subclasses Python's built-in `UserWarning`, silencing it never alters function return values (such as `None` or `SeriesResult`) and leaves unrelated warnings raised by external scientific libraries untouched. We can control these warning messages at three scopes. Individual function calls and scoped `with` blocks handle local checks on single quivers, whereas a session-wide toggle suppresses repeated messages when iterating over thousands of candidate multigraphs during breadth-first catalog or deformation scans. Let us examine each of the three warning controls in turn below.
+Since `MqtoolsWarning` subclasses Python's built-in `UserWarning`, silencing it never alters function return values (such as `None` or `SeriesResult`) and leaves unrelated warnings raised by external libraries untouched. We can control these warning messages at three scopes. Per-call keywords and scoped `with` blocks handle local checks on single quivers, whereas a toggle for the session suppresses repeated messages when iterating over thousands of candidate multigraphs during breadth-first catalog or deformation scans. Let us examine each of the three warning controls in turn below.
 
 ### 5.1 Per-Call `warn=False` Keyword
 
-Individual dimension and Hilbert series routines (as well as subtraction helpers) accept `warn=False` for a single call:
+Dimension and Hilbert series functions (as well as subtraction helpers) accept `warn=False` for a single call:
 
 ```python
 import mqtools as mq
@@ -151,7 +151,7 @@ dim_hb with warn=False: None
 
 ### 5.2 Scoped Context Manager `mute_warnings()`
 
-Wrapping a block in `with mq.mute_warnings():` suppresses `MqtoolsWarning` inside the block and restores the prior warning state on exit:
+Wrapping a block in `with mq.mute_warnings():` suppresses `MqtoolsWarning` inside the block and restores the previous state of the filter on exit:
 
 ```python
 import mqtools as mq
@@ -170,7 +170,7 @@ Scoped results: None None
 
 ### 5.3 Session-Wide Toggle `set_warnings(enabled)`
 
-When scanning multigraph catalogs that contain Bad ($\Delta_{\min} \le 0$) or non-simply-laced quivers such as $F_4^{(1)}$, setting `mq.set_warnings(False)` disables `MqtoolsWarning` throughout the active Python session while preserving `None` outputs on ill-defined Higgs or Coulomb branches. Restoring standard warning output afterward requires only `mq.set_warnings(True)`.
+When scanning multigraph catalogs that contain Bad ($\Delta_{\min} \le 0$) or non-simply-laced quivers such as $F_4^{(1)}$, setting `mq.set_warnings(False)` disables `MqtoolsWarning` throughout the Python session while preserving `None` outputs on ill-defined Higgs or Coulomb branches. Restoring standard warning output afterward requires only `mq.set_warnings(True)`.
 
 ```python
 import warnings

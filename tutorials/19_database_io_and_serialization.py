@@ -4,35 +4,36 @@
 # # Tutorial 19: Universal `.mqdb` Serialization and `QuiverDatabase` Catalogs
 #
 # In multi-stage studies of $3\mathrm{d}\ \mathcal{N}=4$ moduli spaces,
-# recomputing refined Hilbert series or Hasse diagrams from raw rank vectors
+# recomputing refined Hilbert series or Hasse diagrams from rank vectors
 # (especially on high-rank or wreathed quivers) wastes hours of symbolic and
 # lattice work. We avoid this recomputation by persisting typed objects in
-# `mqtools`. The binary `.mqdb` format pairs gzip compression with explicit
-# type tags so that `mq.load` reconstructs live quivers and rational
-# `SeriesResult` series together with Lie-algebraic invariants. Plain JSON and
-# flat CSV tables remain available too. Because each quiver can carry default
-# options on the graph itself, saved catalogs preserve fugacity refinement and
-# discrete wreathing groups between sessions.
+# `mqtools`. The binary `.mqdb` format pairs gzip compression with type tags so
+# that `mq.load` reconstructs live quivers and rational `SeriesResult` series
+# together with Lie-algebraic invariants. Plain JSON and CSV tables remain
+# available too. Because each quiver can carry default options on the graph
+# itself, saved catalogs preserve fugacity refinement and wreathing groups
+# between sessions.
 #
-# Let us trace these persistence rules from individual quivers up to
-# multi-branch `QuiverDatabase` collections.
+# Let us trace these persistence rules from single quivers up to multi-branch
+# `QuiverDatabase` collections.
 #
 # ## 1. Default `hs_kwargs` Inheritance on Moduli Space Branches
 #
-# Let us start with per-quiver series defaults. Any `Quiver` instance can keep
+# Let us start with default options on a quiver. Any `Quiver` instance can keep
 # keyword options in `quiver.hs_kwargs`, such as fugacity refinement or
-# discrete wreathing groups (as well as half-integer flux flags), so repeated
+# wreathing groups (as well as flags for half-integer fluxes), so repeated
 # branch queries inherit the same parameters without manual repetition. For
 # $\mathrm{SQED}(2)$ (`U(1)-[U(2)]`), both branches realize the Kleinian
-# orbifold $\mathbb{C}^2 / \mathbb{Z}_2 \cong
-# \overline{\mathcal{O}}_{\min}(A_1)$ with refined Hilbert series
+# orbifold
+# $\mathbb{C}^2 / \mathbb{Z}_2 \cong \overline{\mathcal{O}}_{\min}(A_1)$ with
+# refined Hilbert series
 # $$
 # \mathrm{HS}\!\left(\mathbb{C}^2 / \mathbb{Z}_2;\, t, z\right)
 # = \sum_{k=0}^{\infty} \chi_{[2k]}^{\mathfrak{su}(2)}(z) \, t^k \, , \tag{1}
 # $$
 # where $\chi_{[2k]}^{\mathfrak{su}(2)}(z)$ denotes the spin-$k$ character of
-# $\mathfrak{su}(2)$. Explicit arguments passed to `coulomb_hs` or `higgs_hs`
-# override the saved dictionary whenever a one-off unrefined check is needed.
+# $\mathfrak{su}(2)$. Keyword arguments passed to `coulomb_hs` or `higgs_hs`
+# override the saved dictionary whenever an unrefined check is needed.
 
 # %%
 import gzip
@@ -64,8 +65,8 @@ cb_ref  # noqa: B018
 # ## 2. Binary `.mqdb` Archive Structure and Wreathed `Quiver` Round-Trips
 #
 # At the byte level, every `.mqdb` file begins with the six-byte signature
-# `mq.MQDB_MAGIC` followed by a gzip-compressed UTF-8 JSON payload under format
-# version `"2.0"`, so that its layout reads
+# `mq.MQDB_MAGIC` followed by a UTF-8 payload of JSON compressed with gzip
+# under format version `"2.0"`, so that its layout reads
 # $$
 # \texttt{.mqdb} \;=\;
 # \underbrace{\texttt{MQDB\textbackslash x01\textbackslash n}}_{\text{header}}
@@ -176,13 +177,12 @@ loaded_bundle["hasse_diagram"]  # noqa: B018
 # ## 5. Building a Multi-Branch `QuiverDatabase` with Literature Metadata
 #
 # Let us assemble a three-quiver catalog in `QuiverDatabase`. Each
-# `QuiverRecord` pairs a `Quiver` with its computed branch series and
-# plethystic logarithm, while recording optional `HasseDiagram` objects and
-# arXiv source identifiers. Together with the self-mirror $T[\mathrm{SU}(3)]$
-# tail and the half-integer orthosymplectic theory
-# $\mathrm{SO}(4)-[\mathrm{USp}(4)]$, we include the $S_3$-wreathed affine
-# $D_4^{(1)}$ quiver, whose Coulomb branch realizes the minimal
-# $\mathfrak{g}_2$ nilpotent orbit closure
+# `QuiverRecord` pairs a `Quiver` with its Hilbert series and plethystic
+# logarithm, while recording optional `HasseDiagram` objects and arXiv
+# identifiers. Together with the self-mirror $T[\mathrm{SU}(3)]$ tail and the
+# orthosymplectic theory $\mathrm{SO}(4)-[\mathrm{USp}(4)]$ with half-integer
+# fluxes, we include the $S_3$-wreathed quiver $D_4^{(1)}$, whose Coulomb
+# branch realizes the closure of the minimal nilpotent orbit of $\mathfrak{g}_2$
 # $$
 # \mathcal{M}_C\!\left(D_4^{(1)} / S_3\right)
 # = \overline{\mathcal{O}}_{\min}(\mathfrak{g}_2) \, , \qquad
@@ -248,7 +248,7 @@ db  # noqa: B018
 #
 # A database instance supports integer slices as well as string-ID lookup such
 # as `db["tsu3"]`, while `db.filter(...)` selects matching sub-catalogs.
-# Whenever duplicate quivers share the same graph and default options,
+# Whenever duplicate quivers share the same graph and stored options,
 # `db.unique(by="quiver")` collapses them into one entry and records, in
 # particular, all source IDs inside the metadata dictionary. The method
 # `rec.compute_hs(...)` recomputes any branch series on demand.
@@ -279,19 +279,19 @@ hs_tsu3_hb2  # noqa: B018
 # %% [markdown]
 # ## 7. Format Conversion, Compressed JSON/Pickle, and `to_dataframe()`
 #
-# Let us next compare text and tabular exports. Because flat CSV rows record
-# only scalar columns and plain quiver strings, converting a binary catalog to
-# JSON or `.json.gz` with `mq.convert_database` preserves nested diagrams and
-# rational series that a CSV table omits. Here, `keep_benchmark_info=False`
-# drops timing metadata during `mq.read_json` loads. We can also write
-# compressed Python Pickle snapshots when exchanging pre-built objects inside
-# the same Python environment. Whenever pandas is installed,
-# `db.to_dataframe()` collects the gauge ranks and moduli-space dimensions
-# (together with the identified Lie algebras) into a single summary table,
-# falling back to record dictionaries when pandas is absent. Gzipped JSON stays
-# much smaller on disk than uncompressed JSON. Reloading the binary catalog
-# below confirms that both the $T[\mathrm{SU}(3)]$ Hasse diagram and the $S_3$
-# wreathing option on $D_4^{(1)}$ survive the round-trip intact.
+# Let us next compare text and tabular exports. Because CSV rows record only
+# scalar columns and quiver strings, converting a binary catalog to JSON or
+# `.json.gz` with `mq.convert_database` preserves nested diagrams and rational
+# series that a CSV table omits. Here, `keep_benchmark_info=False` drops timing
+# metadata during `mq.read_json` loads. We can also write Pickle snapshots
+# compressed with gzip when exchanging pre-built objects inside the same Python
+# environment. Whenever pandas is installed, `db.to_dataframe()` collects the
+# gauge ranks and moduli-space dimensions (together with the identified Lie
+# algebras) into a summary table, falling back to record dictionaries when
+# pandas is absent. Gzipped JSON is much smaller on disk than uncompressed
+# JSON. Reloading the binary catalog below confirms that both the
+# $T[\mathrm{SU}(3)]$ Hasse diagram and the $S_3$ wreathing option on
+# $D_4^{(1)}$ survive the round-trip intact.
 
 # %%
 db_mqdb = db.save("catalog.mqdb")
@@ -332,24 +332,25 @@ db_reloaded  # noqa: B018
 # %% [markdown]
 # ## 8. Recipe 1: Generating Custom Connected-Quiver Databases
 #
-# We now build a custom connected-quiver catalog from scratch. The generator
-# `mq.connected_quiver_database` enumerates non-isomorphic good connected
-# unitary quivers satisfying the node-balance relation
+# We now build a connected-quiver catalog from scratch. With
+# `mq.connected_quiver_database`, we enumerate good quivers on connected graphs
+# of unitary nodes up to isomorphism, satisfying the node-balance relation
 # $$
 # e_i = \sum_{j \neq i} A_{ij} N_j + F_i - 2 N_i \ge 0 \, , \qquad
 # \mathrm{HWG}\!\left(\overline{\mathcal{O}}_{\min}(A_2);\, t, m_1, m_2\right)
 # = \frac{1}{1 - m_1 m_2 t} \, , \tag{5}
 # $$
-# where $A_{ij}$ is the multigraph adjacency matrix and $F_i$ is the flavor
-# rank attached to gauge node $i$. Equation (5) also displays the minimal $A_2$
-# highest-weight generating function. For each four-vertex framed quiver with
-# $\dim_{\mathbb{H}}\mathcal{M}_{C,H} \le 2$, we compute both branch Hilbert
-# series and the Coulomb plethystic logarithm before extracting rational
-# `.to_hwg` characters. Saving the resulting `QuiverDatabase` to disk preserves
-# both the refined series and the identified symmetry algebras.
+# where $A_{ij}$ is the adjacency matrix of the multigraph and $F_i$ is the
+# flavor rank attached to gauge node $i$. Equation (5) also displays the
+# highest-weight generating function of $\overline{\mathcal{O}}_{\min}(A_2)$.
+# For each framed quiver on four vertices with
+# $\dim_{\mathbb{H}}\mathcal{M}_{C,H} \le 2$, we compute the Coulomb and Higgs
+# Hilbert series and the plethystic logarithm before extracting rational
+# `.to_hwg` characters. Saving this `QuiverDatabase` to disk preserves both the
+# refined series and the Lie algebras identified from their characters.
 #
-# One can likewise parse raw JSON lists of rank pairs and adjacency matrices
-# through `QuiverDatabase.from_dict`.
+# Lists of rank pairs and adjacency matrices in JSON format can likewise be
+# loaded through `QuiverDatabase.from_dict`.
 
 # %%
 conn_src = mq.connected_quiver_database(
@@ -401,9 +402,9 @@ conn_reloaded  # noqa: B018
 #
 # Star-shaped catalogs combine Class-$\mathcal{S}$ puncture mergers from
 # `mq.star_quiver_database` (or framed stars from `mq.Quiver.star`) with
-# leg-permutation quotients over subgroups $\Gamma \subseteq
-# \operatorname{Aut}(Q)$ returned by `q.get_subgroups()`, whose Pólya average
-# reads
+# leg-permutation quotients over subgroups
+# $\Gamma \subseteq \operatorname{Aut}(Q)$ returned by `q.get_subgroups()`,
+# whose Pólya average reads
 # $$
 # \mathrm{HS}_{\mathcal{C}}^{\Gamma}(Q;\, t)
 # = \frac{1}{|\Gamma|} \sum_{\gamma \in \Gamma}
@@ -414,9 +415,10 @@ conn_reloaded  # noqa: B018
 # Note that the $\mathbb{Z}_2$ folding of $E_6^{(1)}$ reproduces
 # $\dim(\mathfrak{f}_4) = 52$.
 #
-# From external JSON records containing leg partitions and permutation cycles,
-# `QuiverDatabase.from_dict` reconstructs the star quiver and populates
-# `hs_kwargs["group"]`.
+# External JSON tables work the same way. Given dictionaries of leg partitions
+# and permutation cycles, `QuiverDatabase.from_dict` reconstructs each star
+# quiver and attaches its wreathing subgroup to `hs_kwargs["group"]` while
+# parsing any stored Hilbert series or plethystic logarithm.
 
 # %%
 star_db = mq.QuiverDatabase(metadata={"title": "Custom Star Catalog"})
@@ -467,12 +469,15 @@ star_reloaded  # noqa: B018
 # %% [markdown]
 # ## 10. Exploring the Included Literature Archive (`mqtools_database_v1.mqdb`)
 #
-# Finally, the included file `mqtools_database_v1.mqdb` collects $1{,}639$
-# magnetic quiver records from the $3\text{d}\;\mathcal{N}=4$ literature
-# (`arXiv:2610.37766`). Relative to the installed package path, `mq.load`
-# reads all $1{,}639$ entries, in particular, independent of the working
-# directory. We plot four representative quivers from our custom recipes and
-# the literature database below with `mq.plot_quivers`.
+# Finally, the archive `mqtools_database_v1.mqdb` included with the package
+# collects $1{,}639$ magnetic quivers from the $3\text{d}\;\mathcal{N}=4$
+# literature (`arXiv:2610.37766`), storing each graph together with its branch
+# series and Lie-algebraic metadata. Resolving the file path from `mq.__file__`
+# keeps `mq.load` directory-independent.
+#
+# We plot four examples below with `mq.plot_quivers`, comparing the connected
+# and star quivers built in Sections 8 and 9 (including the $S_3$ wreathing of
+# $E_6^{(1)}$) against an entry drawn from the archive.
 
 # %%
 prod_db_path = (

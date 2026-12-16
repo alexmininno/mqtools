@@ -9,23 +9,25 @@
 # group flow, representations of the parent Lie algebra $\mathfrak{g}$
 # (introduced in Tutorial 08) split into irreducible representations of a
 # subalgebra $\mathfrak{h} \subset \mathfrak{g}$. Both maximal embeddings and
-# multi-step breaking chains, i.e., compositions of several restrictions, act
-# through integer projection matrices on the weight lattice of $\mathfrak{g}$.
+# multi-step chains, i.e., compositions of several restrictions, act through
+# projection matrices with integer entries on the weight lattice of
+# $\mathfrak{g}$.
 #
 # ## 1. Dynkin's Classification of Maximal Subalgebras
 #
-# Dynkin's theorem divides maximal subalgebras $\mathfrak{h} \subset
-# \mathfrak{g}$ into two classes. Regular subalgebras (`type="R"`) correspond
-# to closed root subsystems of $\mathfrak{g}$, obtained either by Borel--de
-# Siebenthal deletion of a node with prime Kac mark from the extended diagram
-# $\mathfrak{g}^{(1)}$ or by deleting a finite node while keeping its
-# orthogonal $\mathfrak{u}(1)$ Cartan generator. Special $S$-subalgebras
-# (`type="S"`), on the other hand, have simple roots formed from linear
-# combinations of simple roots of $\mathfrak{g}$ that do not close into a root
-# subsystem, including sporadic exceptional embeddings and classical tensor
-# families. In either class, an $r_{\mathfrak{h}} \times r_{\mathfrak{g}}$
-# integer projection matrix $P$ maps every weight vector $\mu_{\mathfrak{g}}$
-# of $\mathfrak{g}$ onto the weight space of $\mathfrak{h}$ according to
+# Dynkin's theorem divides maximal subalgebras
+# $\mathfrak{h} \subset \mathfrak{g}$ into two classes. Regular subalgebras
+# (`type="R"`) correspond to closed root subsystems of $\mathfrak{g}$, obtained
+# either by Borel--de Siebenthal deletion of a node with prime Kac mark from
+# the extended diagram $\mathfrak{g}^{(1)}$ or by deleting a finite node while
+# keeping its orthogonal $\mathfrak{u}(1)$ generator in the Cartan subalgebra.
+# Special $S$-subalgebras (`type="S"`), on the other hand, have simple roots
+# formed from linear combinations of simple roots of $\mathfrak{g}$ that do not
+# close into a root subsystem, including sporadic embeddings into exceptional
+# algebras and classical tensor families. In either class, an
+# $r_{\mathfrak{h}} \times r_{\mathfrak{g}}$ matrix $P$ with integer entries
+# maps every weight vector $\mu_{\mathfrak{g}}$ of $\mathfrak{g}$ onto the
+# weight space of $\mathfrak{h}$ according to
 # $$
 # \mu_{\mathfrak{h}} = P\,\mu_{\mathfrak{g}} \, , \qquad
 # \left. R_\Lambda \right|_{\mathfrak{h}} = \bigoplus_{\lambda}
@@ -36,7 +38,8 @@
 # $R_\lambda^{(\mathfrak{h})}$ inside $R_\Lambda$.
 #
 # Let us query `get_subalgebras` on $\mathfrak{e}_6$ to separate its semisimple
-# regular and special subalgebras from non-semisimple Levi factors.
+# regular and special subalgebras from Levi factors containing
+# $\mathfrak{u}(1)$ summands.
 
 # %%
 import mqtools
@@ -61,13 +64,14 @@ rep_27  # noqa: B018
 # %% [markdown]
 # ## 2. Borel--de Siebenthal Regular vs. Special Embeddings in $\mathfrak{e}_6$
 #
-# Deleting the trivalent central node $\alpha_4$ (which carries prime Kac mark
-# $a_4 = 3$) from $\mathfrak{e}_6^{(1)}$ leaves the equal-rank regular
-# trinification subalgebra $\mathfrak{a}_2 \oplus \mathfrak{a}_2 \oplus
-# \mathfrak{a}_2$. Diagram folding and non-regular root combinations instead
-# produce the special maximal embeddings $\mathfrak{a}_2 \oplus \mathfrak{g}_2
-# \subset \mathfrak{e}_6$ and $\mathfrak{f}_4 \subset \mathfrak{e}_6$, under
-# which the fundamental representation $\mathbf{27}$ branches as
+# Deleting the central node $\alpha_4$ (which carries prime Kac mark $a_4 = 3$)
+# from $\mathfrak{e}_6^{(1)}$ leaves the regular trinification subalgebra
+# $\mathfrak{a}_2 \oplus \mathfrak{a}_2 \oplus \mathfrak{a}_2$ of equal rank.
+# Diagram folding and root combinations outside closed subsystems instead
+# produce the special embeddings
+# $\mathfrak{a}_2 \oplus \mathfrak{g}_2 \subset \mathfrak{e}_6$ and
+# $\mathfrak{f}_4 \subset \mathfrak{e}_6$, under which the fundamental
+# representation $\mathbf{27}$ branches as
 # $$
 # \begin{aligned}
 # \mathbf{27}\big|_{\mathfrak{a}_2^{\oplus 3}} &=
@@ -82,8 +86,8 @@ rep_27  # noqa: B018
 # $$
 # This preserves total dimension $27$ in all three decompositions.
 #
-# We compute the associated integer weight maps with `projection_matrix` and
-# verify each branching of $\mathbf{27}$ using `.branch_to(...)`.
+# We compute these weight maps with `projection_matrix` and verify each
+# branching of $\mathbf{27}$ using `.branch_to(...)`.
 
 # %%
 p_e6_trin_reg = mqtools.projection_matrix(
@@ -158,13 +162,13 @@ b_d4_spinor  # noqa: B018
 # \tag{3}
 # $$
 # which is independent of the non-trivial representation $R_\Lambda$ chosen to
-# compute the ratio. $\mathfrak{e}_7$, for instance, admits two maximal special
-# $\mathfrak{a}_1$ subalgebras. In the simpler case of $\mathfrak{su}(3)
-# \supset \mathfrak{su}(2)$, the regular root embedding has index $I = 1$ with
-# $\mathbf{3} \to \mathbf{2} \oplus \mathbf{1}$, whereas the principal
-# symmetric-square embedding carries index $I = 4$ and maps $\mathbf{3} \to
-# \mathbf{3}$. This principal $\mathfrak{su}(2)$ splits the adjoint
-# $\mathbf{8}$ into $\mathbf{3} \oplus \mathbf{5}$.
+# compute the ratio. $\mathfrak{e}_7$, for instance, admits two maximal
+# $\mathfrak{a}_1$ subalgebras of type $S$. In the simpler case of
+# $\mathfrak{su}(3) \supset \mathfrak{su}(2)$, the regular root embedding has
+# index $I = 1$ with $\mathbf{3} \to \mathbf{2} \oplus \mathbf{1}$, whereas the
+# principal symmetric-square embedding carries index $I = 4$ and maps
+# $\mathbf{3} \to \mathbf{3}$. This principal $\mathfrak{su}(2)$ splits the
+# adjoint $\mathbf{8}$ into $\mathbf{3} \oplus \mathbf{5}$.
 
 # %%
 e7_56 = mqtools.irrep("E7", "56")
@@ -194,8 +198,9 @@ ba  # noqa: B018
 # ## 5. Classical Tensor-Product Special Families
 #
 # Classical Lie algebras also admit infinite series of maximal $S$-subalgebras
-# induced by tensor-product factorizations $\mathbb{C}^{mn} \cong \mathbb{C}^m
-# \otimes \mathbb{C}^n$ of the defining module. Under the special embedding
+# induced by tensor-product factorizations
+# $\mathbb{C}^{mn} \cong \mathbb{C}^m \otimes \mathbb{C}^n$ of the defining
+# module. Under the special embedding
 # $\mathfrak{su}(mn) \supset \mathfrak{su}(m) \oplus \mathfrak{su}(n)$, the
 # fundamental and adjoint representations decompose according to
 # $$
@@ -208,11 +213,11 @@ ba  # noqa: B018
 #  \operatorname{adj}_{\mathfrak{su}_n}) \, .
 # \tag{4}
 # $$
-# Note that the mixed bifundamental summand has dimension
-# $(m^2 - 1)(n^2 - 1)$.
+# Note that the last summand has dimension $(m^2 - 1)(n^2 - 1)$.
 #
-# Let us check `(4)` on $\mathfrak{su}(15) \supset \mathfrak{su}(5) \oplus
-# \mathfrak{su}(3)$ for both $\mathbf{15}$ and $\mathbf{224}$.
+# Let us check `(4)` on
+# $\mathfrak{su}(15) \supset \mathfrak{su}(5) \oplus \mathfrak{su}(3)$ for both
+# $\mathbf{15}$ and $\mathbf{224}$.
 
 # %%
 su15_fund = mqtools.irrep("A14", (1,) + (0,) * 13)
@@ -233,21 +238,22 @@ b_15_adj  # noqa: B018
 # %% [markdown]
 # ## 6. Dynamic High-Rank Classical Special Projections
 #
-# Static branching tables truncate classical series at moderate rank, which
-# restricts tests of large-$N$ dualities and long quiver tails.
+# Pre-computed tables truncate classical series at moderate rank, which
+# restricts tests of large-$N$ dualities and long tails in linear quivers.
 # `BranchingEngine`, however, removes that rank cutoff in `mqtools`. Since the
 # classical tensor-product and bilinear-form embeddings follow closed algebraic
-# rules on the weight lattice, the engine constructs their integer projection
-# matrices at arbitrary rank above the pre-computed rank-$30$ table. Let us
-# test $\mathfrak{a}_{34} = \mathfrak{su}(35)$ at rank $34$. Under the special
-# embedding $\mathfrak{su}(35) \supset \mathfrak{su}(7) \oplus
-# \mathfrak{su}(5)$, `projection_matrix` builds the $10 \times 34$ weight map
-# in integer arithmetic without falling back to cached files. We then branch
-# the rank-$2$ antisymmetric representation $\Lambda^2(\mathbf{35}) =
-# \mathbf{595}$ of $\mathfrak{su}(35)$ under the same projection. Its
-# restriction splits into two irreducible summands (of dimensions $315$ and
-# $280$) under $\mathfrak{su}(7) \oplus \mathfrak{su}(5)$ whose dimensions sum
-# back to $595$.
+# rules on the weight lattice, the engine constructs their projection matrices
+# at arbitrary rank above the pre-computed rank-$30$ table. Let us test
+# $\mathfrak{a}_{34} = \mathfrak{su}(35)$ at rank $34$. Under the special
+# embedding
+# $\mathfrak{su}(35) \supset \mathfrak{su}(7) \oplus \mathfrak{su}(5)$,
+# `projection_matrix` builds the $10 \times 34$ weight map in integer
+# arithmetic without falling back to cached files. We then branch the
+# antisymmetric square $\Lambda^2(\mathbf{35}) = \mathbf{595}$ of
+# $\mathfrak{su}(35)$ under the same projection. Its restriction splits into
+# two irreducible summands (of dimensions $315$ and $280$) under
+# $\mathfrak{su}(7) \oplus \mathfrak{su}(5)$ whose dimensions sum back to
+# $595$.
 
 # %%
 p_a34 = mqtools.projection_matrix("A34", "A6 + A4", embedding_type="S")
@@ -269,8 +275,7 @@ b_a34_asym  # noqa: B018
 #
 # We now turn to multi-stage symmetry breaking along a subalgebra sequence. For
 # a chain $\mathfrak{g} \to \mathfrak{h}_1 \to \dots \to \mathfrak{h}_k$,
-# successive weight restrictions compose the individual projection matrices in
-# reverse order as
+# successive restrictions compose the projection matrices in reverse order as
 # $$
 # P_{\mathfrak{g} \to \mathfrak{h}_k} =
 # P_{\mathfrak{h}_{k-1} \to \mathfrak{h}_k} \cdots
@@ -280,12 +285,13 @@ b_a34_asym  # noqa: B018
 # $$
 # where each matrix maps integer Dynkin coordinates from one stage to the next.
 # Chaining `.branch_to(...)` on intermediate `RepSum` objects applies `(5)`
-# step by step. The rank-$6$ Levi sequence $\mathfrak{e}_6 \to
-# \mathfrak{so}(10) \oplus \mathfrak{u}(1) \to \mathfrak{su}(5) \oplus
-# \mathfrak{u}(1)^2 \to \mathfrak{su}(3) \oplus \mathfrak{su}(2) \oplus
-# \mathfrak{u}(1)^3$ preserves the full Cartan rank at every step, so no
-# orthogonal $\mathfrak{u}(1)$ generator is dropped. This tracks all three
-# abelian charges on every multiplet inside $\mathbf{27}$.
+# step by step. Along the rank-$6$ Levi chain from $\mathfrak{e}_6$ through
+# $\mathfrak{so}(10) \oplus \mathfrak{u}(1)$ and
+# $\mathfrak{su}(5) \oplus \mathfrak{u}(1)^2$ down to
+# $\mathfrak{su}(3) \oplus \mathfrak{su}(2) \oplus \mathfrak{u}(1)^3$, the
+# Cartan rank stays equal to $6$ at every step, so no orthogonal
+# $\mathfrak{u}(1)$ generator is dropped. This tracks all three abelian charges
+# on every multiplet inside $\mathbf{27}$.
 #
 # Let us run all three Levi steps on $\mathbf{27}$ and confirm that the final
 # `RepSum` totals dimension $27$.
@@ -309,16 +315,16 @@ chain_step3  # noqa: B018
 # When `target_algebra` is not maximal inside `source_algebra`, `branch_to`
 # traverses the maximal-subalgebra graph by breadth-first search and drops any
 # omitted $\mathfrak{u}(1)$ factors. This handles direct reductions such as
-# $\mathfrak{e}_6 \to \mathfrak{so}(10)$ or $\mathfrak{e}_6 \to
-# \mathfrak{su}(5)$. Distinct multi-step chains, however, can connect the same
-# endpoints and produce inequivalent physical embeddings. On
+# $\mathfrak{e}_6 \to \mathfrak{so}(10)$ or
+# $\mathfrak{e}_6 \to \mathfrak{su}(5)$. Distinct chains, however, can connect
+# the same endpoints and produce inequivalent embeddings. On
 # $\mathfrak{e}_6 \to \mathfrak{su}(3) \oplus \mathfrak{su}(2)$,
 # `rep_27.branch_to("SU(3) + SU(2)")` selects a two-step path through
-# $\mathfrak{su}(6) \oplus \mathfrak{su}(2)$, producing $(\mathbf{6},
-# \mathbf{2})$ doublets rather than Standard Model quark doublets. Routing
-# first through $\mathfrak{su}(5)$ (along the Georgi--Glashow chain) instead
-# recovers the usual $(\mathbf{3}, \mathbf{2})$ and $(\overline{\mathbf{3}},
-# \mathbf{1})$ multiplets.
+# $\mathfrak{su}(6) \oplus \mathfrak{su}(2)$, producing
+# $(\mathbf{6}, \mathbf{2})$ doublets rather than quark doublets of the
+# Standard Model. Routing first through $\mathfrak{su}(5)$ (along the
+# Georgi--Glashow chain) instead recovers the usual $(\mathbf{3}, \mathbf{2})$
+# and $(\overline{\mathbf{3}}, \mathbf{1})$ multiplets.
 
 # %%
 e6_to_so10 = rep_27.branch_to("SO(10)")
@@ -335,16 +341,16 @@ e6_to_su5  # noqa: B018
 # %% [markdown]
 # ## 9. Visualizing Multi-Stage Symmetry-Breaking Genealogy Trees
 #
-# We can specify the intermediate breaking stages by hand. Passing an ordered
-# list of intermediate subalgebras to `Representation.plot_branching` (or
+# We can specify the intermediate stages by hand. Passing an ordered list of
+# intermediate subalgebras to `Representation.plot_branching` (or
 # `mqtools.plot_branching`) draws a layered directed graph that tracks how each
 # multiplet splits from one symmetry-breaking step to the next while checking
 # dimension conservation at every level. Each node in the graph records the
-# intermediate multiplet label and its dimension.
+# multiplet label and its dimension.
 #
 # Let us plot the Georgi--Glashow genealogy tree of $\mathbf{27}$ along
-# $\mathfrak{e}_6 \to \mathfrak{so}(10) \to \mathfrak{su}(5) \to
-# \mathfrak{su}(3) \oplus \mathfrak{su}(2)$.
+# $\mathfrak{e}_6 \to \mathfrak{so}(10) \to \mathfrak{su}(5)$ down to
+# $\mathfrak{su}(3) \oplus \mathfrak{su}(2)$.
 
 # %%
 gut_chain = ["SO(10)", "SU(5)", "SU(3) + SU(2)"]
@@ -362,12 +368,13 @@ e6_to_so10  # noqa: B018
 # %% [markdown]
 # ## 10. Diagonal Contractions of Composite Algebras
 #
-# Finally, gauging a common subgroup shared by $k$ identical flavor factors
-# embeds the diagonal subalgebra $\mathfrak{h}_{\text{diag}} \hookrightarrow
-# \mathfrak{h}^{\oplus k}$ (`embedding_type="D"`). Since this diagonal map adds
-# the weight vectors of the contracted summands, restricting an external
-# representation onto $\mathfrak{h}_{\text{diag}}$ reduces to taking a tensor
-# product on $\mathfrak{h}$, namely
+# Finally, gauging a common subgroup shared by $k$ copies of the same flavor
+# algebra embeds the diagonal subalgebra
+# $\mathfrak{h}_{\text{diag}} \hookrightarrow \mathfrak{h}^{\oplus k}$
+# (`embedding_type="D"`). Since this diagonal map adds the weight vectors of
+# the contracted summands, restricting an external representation onto
+# $\mathfrak{h}_{\text{diag}}$ reduces to taking a tensor product on
+# $\mathfrak{h}$, namely
 # $$
 # \mu_{\mathfrak{h}_{\text{diag}}} = \mu^{(a)} + \mu^{(b)} \, , \qquad
 # (\mathbf{2}, \mathbf{2}, \mathbf{2})\big|_{\mathfrak{su}(2)_{\text{diag}}}
@@ -378,9 +385,9 @@ e6_to_so10  # noqa: B018
 # Here, all three pairwise contractions of $\mathfrak{a}_1^{\oplus 3}$ have
 # rank $2$.
 #
-# We list those three pairwise projection matrices below before contracting the
-# trifundamental $(\mathbf{2}, \mathbf{2}, \mathbf{2})$ down to
-# $\mathfrak{su}(2)_{\text{diag}}$.
+# We list the three projection matrices for those pairwise contractions below
+# before contracting the trifundamental $(\mathbf{2}, \mathbf{2}, \mathbf{2})$
+# down to $\mathfrak{su}(2)_{\text{diag}}$.
 
 # %%
 su2_triple = "A1 + A1 + A1"

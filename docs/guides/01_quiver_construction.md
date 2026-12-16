@@ -1,6 +1,6 @@
 # 1. Quiver Construction & Manipulation
 
-In $3\text{d}\ \mathcal{N}=4$ gauge theories, the matter spectrum and gauge couplings are specified by a finite quiver graph $Q = (V_{\text{gauge}} \sqcup V_{\text{flavor}}, E, H)$, whose combinatorics determine the geometry of both branches of the vacuum moduli space. Dynamical vertices $v \in V_{\text{gauge}}$ carry vector multiplets for compact Lie groups $G_v$, whereas background vertices $f \in V_{\text{flavor}}$ keep track of ungauged flavor groups $F_f$ acting on the hypermultiplets. Here, each edge $e \in E$ is a bifundamental hypermultiplet. Self-loops on a single vertex, by contrast, describe rank-2 tensor representations (such as adjoint or antisymmetric matter), while multi-node hyperedges $h \in H$ couple three or more groups in a tensor product $\bigotimes_{a=1}^k R_a(G_{v_a})$ as in $4\text{d}\ \mathcal{N}=2$ Class $\mathcal{S}$ fixtures. Because adding framing or subtracting subquivers shifts both local balance numbers and overall $\mathrm{U}(1)$ decoupling counts, our data structures keep the Lie algebra and global group topology attached to every vertex together with directed edge charges and multi-node representation labels. We can build these quivers from compact string chains. Alternatively, for branched or cyclic topologies, we pass explicit vertex and bond lists to the constructor. Let us inspect each representation in detail.
+In $3\text{d}\ \mathcal{N}=4$ gauge theories, the matter spectrum and gauge couplings are specified by a quiver $Q = (V_{\text{gauge}} \sqcup V_{\text{flavor}}, E, H)$, whose combinatorics determine the geometry of both branches of the vacuum moduli space. Dynamical vertices $v \in V_{\text{gauge}}$ carry vector multiplets for compact Lie groups $G_v$, whereas background vertices $f \in V_{\text{flavor}}$ keep track of ungauged flavor groups $F_f$ acting on the hypermultiplets. Here, each edge $e \in E$ is a bifundamental hypermultiplet. Self-loops on a single vertex, by contrast, describe rank-$2$ tensors (such as adjoint or antisymmetric matter), while multi-node hyperedges $h \in H$ couple three or more groups in a tensor product $\bigotimes_{a=1}^k R_a(G_{v_a})$ as in $4\text{d}\ \mathcal{N}=2$ Class $\mathcal{S}$ fixtures. Because adding framing or subtracting subquivers shifts both the balance numbers and overall $\mathrm{U}(1)$ decoupling counts, our data structures keep the Lie algebra and global group topology attached to every vertex together with the edge charges and representation labels on multi-node couplings. We can build these quivers from string chains. Alternatively, for branched or cyclic topologies, we pass vertex and bond lists to the constructor. Let us examine each representation in detail.
 
 In this guide, we use [`QuiverNode`](../reference/core.md) and [`Quiver`](../reference/quiver.md#mqtools.Quiver) in `mqtools`. Both classes support plotting and export.
 
@@ -26,7 +26,7 @@ Note that $N_v$ vanishes whenever the Cartan rank satisfies $r_v = 0$ on a deple
 
 ### 1.1 Gauge and Flavor Nodes from String Tokens
 
-We parse string tokens into typed node instances with `QuiverNode.from_str`. Bare integers denote unitary algebras $\mathfrak{u}(N)$. Unbracketed names such as `"U(3)"` define dynamical gauge vertices where `is_flavor` is false, whereas square-bracketed tokens such as `"[SO(6)]"` denote background flavor vertices whose symmetry remains ungauged on both branches. Let us print the parsed attributes below.
+We parse string tokens into `QuiverNode` instances with `QuiverNode.from_str`. Bare integers denote unitary algebras $\mathfrak{u}(N)$. Unbracketed names such as `"U(3)"` define dynamical gauge vertices where `is_flavor` is false, whereas square-bracketed tokens such as `"[SO(6)]"` denote background flavor vertices whose symmetry remains ungauged on both branches. Let us print the parsed attributes below.
 
 ```python
 import mqtools as mq
@@ -51,7 +51,7 @@ G2       -> label=G2       algebra=G2   rank=2  N=7  is_flavor=False
 
 ### 1.2 Global Group Forms and Keyword Construction
 
-Orthogonal and spinor tokens such as `"O-(4)"` or `"Spin(7)"` share the Lie algebra $\mathfrak{so}(N_v)$, yet they differ in their global group topology and discrete theta angle. `QuiverNode` keeps those discrete labels in `global_form` and `discrete_theta` so that downstream monopole sums pick the right Weyl chamber and magnetic weight coset. One can also instantiate a node from keyword arguments by passing its rank and algebra name.
+Orthogonal and spinor tokens such as `"O-(4)"` or `"Spin(7)"` share the Lie algebra $\mathfrak{so}(N_v)$, yet they differ in their global group topology and theta angle. `QuiverNode` keeps those discrete labels in `global_form` and `discrete_theta` so that downstream monopole sums pick the Weyl chamber and weight coset matching that global form. One can also instantiate a node from keyword arguments by passing its rank and algebra name.
 
 ```python
 import mqtools as mq
@@ -92,7 +92,7 @@ When a quiver forms a single linear chain with optional framing or self-loops, [
 
 ### 2.1 Framed Linear Chains and Adjacency Matrices
 
-Let us consider the self-mirror $T[\mathrm{SU}(4)]$ chain specified by `"(1)-(2)-(3)-[4]"`. Every gauge vertex along this tail has zero excess. In the resulting object, `q.edges` stores `(u, v, weight)` tuples, whereas `q.adjacency_matrix()` returns the $n \times n$ NumPy matrix whose off-diagonal entries are symmetric on simply-laced bonds and equal $m\,\lvert q_u\rvert$ whenever a directed non-simply-laced charge is present. We print both representations below.
+Let us consider the self-mirror $T[\mathrm{SU}(4)]$ chain specified by `"(1)-(2)-(3)-[4]"`. Every gauge vertex along this tail has zero excess. In `q.edges`, the quiver stores `(u, v, weight)` tuples, whereas `q.adjacency_matrix()` returns the $n \times n$ NumPy matrix whose off-diagonal entries are symmetric on simply-laced bonds and equal $m\,\lvert q_u\rvert$ whenever a non-simply-laced charge is present. We print both representations below.
 
 ```python
 import mqtools as mq
@@ -116,9 +116,9 @@ Adjacency matrix:
 
 ### 2.2 Non-Simply-Laced Bonds, Inline Flavors, and Self-Loops
 
-Directed bonds and rank-2 matter loops can appear along the same linear string specification without switching to explicit edge tuples.
+Directed bonds and rank-$2$ self-loops can appear in the same string without switching to edge tuples.
 
-In particular, non-simply-laced tokens such as `~2~` store directed charge pairs `(q_u, q_v)` pointing from the long root toward the short root in `q.edges`, while parenthesized flavor suffixes attach framing to an interior gauge vertex without interrupting the main chain. Appending `@asym` to that vertex adds a rank-2 antisymmetric hypermultiplet and shifts its local balance excess.
+In particular, non-simply-laced tokens such as `~2~` store directed charge pairs `(q_u, q_v)` pointing from the long root toward the short root in `q.edges`, while flavor suffixes in parentheses attach framing to an interior gauge vertex without interrupting the main chain. Appending `@asym` to that vertex adds an antisymmetric hypermultiplet and shifts its balance excess.
 
 ```python
 import mqtools as mq
@@ -142,7 +142,7 @@ We now turn to non-linear graphs (such as star-shaped or cyclic diagrams) that b
 
 ### 3.1 Non-Linear Graphs from Node and Edge Lists
 
-To construct an arbitrary graph, we pass a vertex list and a bond list to `Quiver(nodes, edges)`. Integer entries $N$ in the vertex list become $\mathfrak{u}(N)$ gauge nodes, whereas bracketed strings such as `"[3]"` define background flavor nodes and existing `QuiverNode` objects are kept as given. Each bond is written either as a pair `(u, v)` of unit multiplicity or as a triple of indices and weight $w \ge 1$. When an edge links roots of unequal length, the weight entry instead carries a three-component charge tuple specifying the multiplicity together with both directed charges. Let us build the flavorless affine $D_4^{(1)}$ star quiver in this way. Here, four unit-rank legs meet at a central $\mathfrak{u}(2)$ node. Every vertex is balanced, and decoupling the overall $\mathrm{U}(1)$ leaves a five-dimensional Coulomb branch. We inspect the resulting object below.
+To construct an arbitrary graph, we pass a vertex list and a bond list to `Quiver(nodes, edges)`. Integer entries $N$ in the vertex list become $\mathfrak{u}(N)$ gauge nodes, whereas bracketed strings such as `"[3]"` define background flavor nodes and existing `QuiverNode` objects are kept as given. Each bond is written either as a pair `(u, v)` of unit multiplicity or as a triple of indices and weight $w \ge 1$. When an edge links roots of unequal length, the weight entry instead carries a charge triple specifying the multiplicity together with both directed charges. Let us build the unframed $D_4^{(1)}$ star quiver in this way. Here, four unit-rank legs meet at a central $\mathfrak{u}(2)$ node. Every vertex is balanced, and decoupling the overall $\mathrm{U}(1)$ leaves a five-dimensional Coulomb branch. We print this quiver below.
 
 ```python
 import mqtools as mq
@@ -181,7 +181,7 @@ Matrix shape: (5, 5) | Isomorphic: True
 
 ## 4. Parametric Quiver Factories ($T_\rho^\sigma[G]$, Dynkin & Star Mergers)
 
-Recurring families of $3\text{d}\ \mathcal{N}=4$ magnetic quivers do not need to be wired node by node. Instead, this package provides parametric constructors at the top level and as classmethods on [`Quiver`](../reference/quiver.md#mqtools.Quiver). For linear duality walls, `t_rho_sigma` (along with classical-algebra wrappers such as `t_su`, see [Guide 11](11_nilpotent_orbits.md)) constructs Gaiotto--Witten $T_\rho^\sigma[G]$ quivers from partition pairs $(\rho, \sigma)$ that label nilpotent boundary conditions on half-BPS interfaces. A second family, namely Cartan diagrams, covers both finite and extended root systems. Both `dynkin_quiver` and its affine counterpart build diagrams without flavor nodes for any classical or exceptional Lie algebra $\mathfrak{g}$, setting each gauge rank equal to the dual Kac comark $k\, a_i^\vee$ at integer scale $k \ge 1$. We can also glue several linear tails onto a common hub. Using `star_quiver`, one forms all partition legs $T_{\rho_a}[G]$ and gauges their shared central flavor symmetry to obtain $3\text{d}$ mirrors of punctured Class $\mathcal{S}$ spheres. Let us compare these three families on concrete examples.
+Recurring families of $3\text{d}\ \mathcal{N}=4$ magnetic quivers do not need to be wired node by node. Instead, this package provides parametric constructors at the top level and as classmethods on [`Quiver`](../reference/quiver.md#mqtools.Quiver). For Gaiotto--Witten duality walls, `t_rho_sigma` (along with classical-algebra wrappers such as `t_su`, see [Guide 11](11_nilpotent_orbits.md)) constructs $T_\rho^\sigma[G]$ quivers from partition pairs $(\rho, \sigma)$ indexing boundary conditions of nilpotent type on half-BPS interfaces. A second family, namely Cartan diagrams, covers both finite and extended root systems. Both `dynkin_quiver` and its affine counterpart build diagrams without flavor nodes for any classical or exceptional Lie algebra $\mathfrak{g}$, setting each gauge rank equal to the dual comark $k\, a_i^\vee$ at integer scale $k \ge 1$. We can also glue several linear tails onto a common hub. Using `star_quiver`, one forms all partition legs $T_{\rho_a}[G]$ and gauges their common flavor symmetry at the center to obtain $3\text{d}$ mirrors of punctured Class $\mathcal{S}$ spheres. Let us compare these three families on concrete examples.
 
 ![Parametric Factories Gallery](../assets/images/parametric_factories_gallery.png)
 
@@ -205,7 +205,7 @@ T_{[2,1^2]}[SU(4)]: Quiver(nodes=[0:U(1), 1:U(2), 2:[U(4)]], edges=[0-1, 1-2], d
 
 ### 4.2 Finite and Affine Dynkin Quivers
 
-For any Lie algebra label, `dynkin_quiver` and `affine_dynkin_quiver` weight each unframed vertex by its dual Kac comark $k\, a_i^\vee$ (unless `unit_ranks=True` is requested on a finite diagram).
+For any Lie algebra label, `dynkin_quiver` and `affine_dynkin_quiver` weight each unframed vertex by its dual comark $k\, a_i^\vee$ (unless `unit_ranks=True` is requested on a finite diagram).
 
 ```python
 import mqtools as mq
@@ -244,7 +244,7 @@ Star U(4) merger: Quiver(nodes=[0:U(4), 1:U(1), 2:U(2), 3:U(1), 4:U(2), 5:U(1), 
 
 ### 5.1 Rank-2 Tensor and Fundamental Matter (`add_matter`)
 
-Beyond bifundamental edges, `Quiver.add_matter` attaches hypermultiplets in rank-2 tensor, determinant, or fundamental representations to an existing gauge vertex. It modifies the quiver in place. At the same time, it updates the effective flavor count and local balance excess of that vertex, as shown below for $\mathrm{U}(2)$ coupled to one adjoint and two fundamental hypermultiplets.
+Beyond bifundamental edges, `Quiver.add_matter` attaches hypermultiplets in rank-2 tensor, determinant, or fundamental representations to an existing gauge vertex. It modifies the quiver in place. At the same time, it updates the effective flavor count and balance excess of that vertex, as shown below for $\mathrm{U}(2)$ coupled to one adjoint and two fundamental hypermultiplets.
 
 ```python
 import mqtools as mq
@@ -280,13 +280,13 @@ Trifundamental hyperedges: [{'nodes': (0, 1, 2), 'multiplicity': 1, 'charges': (
 
 ## 6. Framing, Unframing & Zero-Rank Pruning
 
-By the Crawley--Boevey construction (*Compositio Math.* **126**, 2001), the hyperkähler quotient of a framed unitary quiver $Q$ with gauge group $\prod_i \mathrm{U}(k_i)$ and flavor group $\prod_i \mathrm{U}(f_i)$ coincides with that of a quiver $Q_{\text{unframed}}$ without flavor nodes. To form $Q_{\text{unframed}}$, one replaces all unitary flavor boxes by a single gauge vertex $\mathrm{U}(1)_{\text{CB}}$ linked to each $\mathrm{U}(k_i)$ through $w_i f_i$ bifundamental edges. Both quivers share the same matter invariants. Indeed, the diagonal subgroup $\mathrm{U}(1)_{\text{diag}} \subset \mathrm{U}(1)_{\text{CB}} \times \prod_i \mathrm{U}(k_i)$ acts trivially on every bifundamental hypermultiplet, so $\mathcal{M}_H(Q) = \mathcal{M}_H(Q_{\text{unframed}})$ holds without extra constraints. On the Coulomb branch, however, ungauging $\mathrm{U}(1)_{\text{diag}}$ at the auxiliary $\mathrm{U}(1)_{\text{CB}}$ node gives $\mathcal{M}_C(Q) = \mathcal{M}_C(Q_{\text{unframed}} / \mathrm{U}(1)_{\text{diag}})$, which allows us to treat framed and unframed unitary quivers on equal footing in both monopole sums and Kraft--Procesi quiver subtraction. Let us check this map in code.
+By the Crawley--Boevey construction (*Compositio Math.* **126**, 2001), the hyperkähler quotient of a framed quiver $Q$ of unitary nodes with gauge group $\prod_i \mathrm{U}(k_i)$ and flavor group $\prod_i \mathrm{U}(f_i)$ coincides with that of a quiver $Q_{\text{unframed}}$ without flavor nodes. To form $Q_{\text{unframed}}$, one replaces all flavor boxes by a single gauge vertex $\mathrm{U}(1)_{\text{CB}}$ linked to each $\mathrm{U}(k_i)$ through $w_i f_i$ bifundamental edges. Both quivers share the same matter invariants. Indeed, the diagonal subgroup $\mathrm{U}(1)_{\text{diag}} \subset \mathrm{U}(1)_{\text{CB}} \times \prod_i \mathrm{U}(k_i)$ acts trivially on every bifundamental hypermultiplet, so $\mathcal{M}_H(Q) = \mathcal{M}_H(Q_{\text{unframed}})$ holds without extra constraints. On the Coulomb branch, however, ungauging $\mathrm{U}(1)_{\text{diag}}$ at the auxiliary $\mathrm{U}(1)_{\text{CB}}$ node gives $\mathcal{M}_C(Q) = \mathcal{M}_C(Q_{\text{unframed}} / \mathrm{U}(1)_{\text{diag}})$, which allows us to treat framed and unframed quivers of unitary nodes on equal footing in both monopole sums and Kraft--Procesi quiver subtraction. Let us check this map in code.
 
 ![Framing, Unframing, and Pruning](../assets/images/framing_unframing_pruning.png)
 
 ### 6.1 Unframing and Reframing Unitary Quivers
 
-With `q.unframe()`, unitary flavor boxes collapse into one $\mathfrak{u}(1)$ gauge node. Conversely, `q.frame` turns chosen gauge vertices back into flavor nodes.
+With `q.unframe()` on a quiver of unitary nodes, all flavor boxes collapse into one $\mathfrak{u}(1)$ gauge node. Conversely, `q.frame` turns chosen gauge vertices back into flavor nodes.
 
 ```python
 import mqtools as mq
@@ -329,7 +329,7 @@ Before pruning: 5 nodes | After drop_zeros: Quiver(nodes=[0:U(1), 1:U(2), 2:[U(3
 
 We draw single quiver diagrams with `mq.plot_quiver` and arrange side-by-side comparisons in a multi-panel figure with `mq.plot_quivers`.
 
-Both plotting functions configure vertex text through the `label` argument, switching from the default defining dimension $N_v$ to Cartan ranks, Lie algebra symbols, or two-line local excess tags $e_v$. Vertex positions are governed by `layout`. By default, linear chains lie along a horizontal axis while single-hub stars spread out around the center and general graphs relax under a Kamada--Kawai layout, although custom planar coordinates can also be passed by node index. Custom fills are assigned through `node_color` from LaTeX color mixes (such as `"orange!65"`), named palette entries, or HTML hex codes. Dictionary keys can match specific vertex indices, Lie algebras, or rebalancing nodes. In multi-panel grids, passing one color dictionary per subplot styles each panel on its own. Let us test both single-panel and two-panel layouts below.
+Both plotting functions set the vertex text through the `label` argument, switching from the default defining dimension $N_v$ to Cartan ranks, Lie algebra symbols, or two-line tags showing the node excess $e_v$. Vertex positions are governed by `layout`. By default, linear chains lie along a horizontal axis while single-hub stars spread out around the center and general multigraphs are placed under a Kamada--Kawai layout, although planar coordinates can also be passed by node index. Node fills are assigned through `node_color` from LaTeX mixes (such as `"orange!65"`), palette names, or hex codes. Dictionary keys can match vertex indices, Lie algebras, or rebalancing nodes. In multi-panel grids, passing one color dictionary per subplot styles each panel on its own. Let us test both single-panel and two-panel layouts below.
 
 ```python
 import matplotlib.pyplot as plt
@@ -370,7 +370,7 @@ Single plot axes: 1 | Grid subplot axes: 2
 
 ### 7.2 Standalone LaTeX TikZ Diagrams (`to_tikz` and `tikz_preamble`)
 
-For figures in LaTeX manuscripts, `q.to_tikz` writes a standalone TikZ picture whose required package imports and node styles are returned by `mq.tikz_preamble()`. Its `node_color` dictionary accepts the same index, Lie algebra, and rebalancing keys used in Matplotlib plots, turning percentage color mixes into `fill=` options while generating local `\definecolor` lines for named palette colors or hex codes.
+For figures in LaTeX manuscripts, `q.to_tikz` writes a TikZ picture whose package imports and node styles are returned by `mq.tikz_preamble()`. Its `node_color` dictionary accepts the same index, Lie algebra, and rebalancing keys used in Matplotlib plots, turning percentage mixes into `fill=` options while generating local `\definecolor` lines for palette names or hex codes.
 
 ```python
 import mqtools as mq
@@ -397,7 +397,7 @@ print(
 
 ### 7.3 Wolfram Mathematica Export (`to_mathematica`)
 
-In order to transfer quiver graphs into Wolfram Mathematica notebooks, `q.to_mathematica()` formats the node labels, adjacency matrix, unpacked edge channels, hyperedges, and free-hypermultiplet count as one `Association` string.
+In order to transfer quiver graphs into Wolfram Mathematica notebooks, `q.to_mathematica()` formats the node labels, adjacency matrix, edge channels, hyperedges, and free-hypermultiplet count as one `Association` string.
 
 ```python
 import mqtools as mq

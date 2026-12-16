@@ -19,20 +19,20 @@
 # where the diagonal entries obey $A_{ii} = 2$ and the off-diagonal entries lie
 # in $A_{ij} \in \{0, -1, -2, -3\}$ for $i \neq j$, while short roots are
 # normalized by $(\alpha_{\text{short}}, \alpha_{\text{short}}) = 2$. This
-# fixes every inner product on weight space. We rely on the resulting
-# Cartan--Weyl basis throughout the next four tutorials whenever we compute
-# Weyl characters and subalgebra branchings, or classify nilpotent orbits from
-# weighted Dynkin diagrams.
+# fixes every inner product on weight space. We rely on this Cartan--Weyl basis
+# throughout the next four tutorials whenever we compute Weyl characters and
+# subalgebra branchings, or classify nilpotent orbits from weighted Dynkin
+# diagrams.
 #
 # ## 1. Cartan--Killing Notation and Dimension Queries
 #
-# Gauge theory papers switch between compact group names such as
+# Gauge theory papers switch between names of compact groups such as
 # $\mathrm{SU}(5)$ or $\mathrm{USp}(6)$ and Cartan--Killing symbols like $A_4$
 # or $C_3$, often paired with abelian $\mathfrak{u}(1)$ summands. We convert
 # all such input strings to standard Cartan labels with `canonicalize_algebra`.
 # The functions `rank_of` and `dim_of` then return the rank and adjoint
 # dimension, while `find_lie_algebras_by_dimension` lists all simple or
-# reductive algebras matching a spin-$1$ Hilbert-series coefficient.
+# reductive algebras matching the spin-$1$ coefficient of a Hilbert series.
 #
 # Let us test these dimension queries on the exceptional series and on the
 # Standard Model gauge algebra.
@@ -68,14 +68,14 @@ sm_space  # noqa: B018
 #
 # `mqtools.parse_algebra` constructs a `RootSpace` instance storing the Cartan
 # matrix $A$ and the positive root system $\Delta^+$, together with orthonormal
-# Euclidean root coordinates and the fundamental-weight metric $G$. Two
-# node-numbering conventions are widespread in physics tables. Bourbaki
-# ordering is the default convention in `mqtools`. It coincides with Slansky
-# ordering on all four classical series and on the exceptional algebra
+# coordinates for the roots in $\mathbb{R}^r$ and the fundamental-weight metric
+# $G$. Two node-numbering conventions are widespread in physics tables.
+# Bourbaki ordering is the default convention in `mqtools`. It coincides with
+# Slansky ordering on all four classical series and on the exceptional algebra
 # $\mathfrak{f}_4$. On $\mathfrak{e}_{6,7,8}$ and $\mathfrak{g}_2$, however, a
 # non-trivial permutation $P$ of the simple-root labels relates the two sets of
-# integer Dynkin coordinates when translating highest weights from grand
-# unified literature tables, namely
+# integer Dynkin coordinates when translating highest weights from tables in
+# the grand-unification literature, namely
 # $$
 # \lambda^{\text{Slansky}}_a = \lambda^{\text{Bourbaki}}_{P(a)} \, , \qquad
 # \omega_2^{\text{Bourbaki}}(\mathfrak{e}_6) = (0, 1, 0, 0, 0, 0)
@@ -90,8 +90,8 @@ sm_space  # noqa: B018
 # factors.
 #
 # Let us verify this round-trip permutation on $\mathfrak{e}_6$ and on the
-# composite algebra $\mathfrak{e}_6 \oplus \mathfrak{a}_1 \oplus
-# \mathfrak{u}(1)$.
+# composite algebra
+# $\mathfrak{e}_6 \oplus \mathfrak{a}_1 \oplus \mathfrak{u}(1)$.
 
 # %%
 e6 = mqtools.parse_algebra("E6")
@@ -118,8 +118,9 @@ e6  # noqa: B018
 # ## 3. Finite Simple Dynkin Diagrams and Lacing Conventions
 #
 # Each simple root $\alpha_i$ ($i = 1, \dots, r$) defines a node of the finite
-# Dynkin diagram of $\mathfrak{g}$, with $n_{ij} = A_{ij} A_{ji} \in
-# \{0, 1, 2, 3\}$ edges connecting distinct nodes $i \neq j$. When
+# Dynkin diagram of $\mathfrak{g}$, with
+# $n_{ij} = A_{ij} A_{ji} \in \{0, 1, 2, 3\}$ edges connecting distinct nodes
+# $i \neq j$. When
 # $\lvert A_{ij} \rvert = \lvert A_{ji} \rvert$, the bond is unoriented.
 # Whenever $\lvert A_{ji} \rvert > \lvert A_{ij} \rvert$, we instead have
 # $(\alpha_i, \alpha_i) < (\alpha_j, \alpha_j)$, so an arrow points from the
@@ -150,8 +151,8 @@ mqtools.plot_dynkins(
 # ## 4. Extended Affine Diagrams, Kac Marks, and Coxeter Numbers
 #
 # The highest root $\theta \in \Delta^+$ expands in the simple-root basis with
-# positive integer Kac marks $(a_1, \dots, a_r)$. Adding the affine root
-# $\alpha_0 = \delta - \theta$ (with imaginary null root $\delta$ and
+# positive Kac marks $(a_1, \dots, a_r) \in \mathbb{Z}_{>0}^r$. Adding the
+# affine root $\alpha_0 = \delta - \theta$ (with null root $\delta$ and
 # $a_0 = a_0^\vee = 1$) gives the $(r + 1) \times (r + 1)$ untwisted affine
 # Cartan matrix $\tilde{A}$ of $\mathfrak{g}^{(1)}$, whose Kac marks $a_i$ and
 # dual comarks $a_i^\vee$ satisfy
@@ -164,8 +165,8 @@ mqtools.plot_dynkins(
 # \tag{3}
 # $$
 # where $h$ and $h^\vee$ denote the Coxeter and dual Coxeter numbers of
-# $\mathfrak{g}$. Note that $(a_0, \dots, a_r)$ forms a left null vector of
-# $\tilde{A}$.
+# $\mathfrak{g}$. Note that $(a_0, \dots, a_r)$ is a null vector of $\tilde{A}$
+# on the left.
 
 # %%
 for alg in all_simple_families:
@@ -202,16 +203,17 @@ mqtools.plot_dynkins(
 # %% [markdown]
 # ## 5. Slansky Affine Relabelings and Non-Simply-Laced Dual Comarks
 #
-# Since all roots of a simply-laced ADE algebra have equal length, $\tilde{A}$
-# is symmetric and the Kac marks satisfy $a_i = a_i^\vee$. Therefore, $h$ and
-# $h^\vee$ coincide for ADE algebras. Non-simply-laced algebras
+# Since all roots of a simply-laced algebra have equal length, $\tilde{A}$ is
+# symmetric and the Kac marks satisfy $a_i = a_i^\vee$. Therefore, $h$ and
+# $h^\vee$ coincide for $ADE$ algebras. Non-simply-laced algebras
 # ($\mathfrak{b}_n$ and $\mathfrak{c}_n$, together with $\mathfrak{f}_4$ and
 # $\mathfrak{g}_2$), however, have short-root marks larger than their dual
-# comarks by the squared root-length ratio, leading to $h > h^\vee$. We compare
-# Bourbaki and Slansky affine node indices on $\mathfrak{e}_{6,7,8}^{(1)}$ and
-# $\mathfrak{g}_2^{(1)}$ by passing `slansky=[...]` to `plot_dynkins`. Setting
-# `marks="comarks"` on the same plotting function displays the dual comarks
-# $a_i^\vee$ that fix the gauge ranks of minimal nilpotent orbit quivers.
+# comarks by the squared ratio of root lengths, leading to $h > h^\vee$. We
+# compare Bourbaki and Slansky affine node indices on
+# $\mathfrak{e}_{6,7,8}^{(1)}$ and $\mathfrak{g}_2^{(1)}$ by passing
+# `slansky=[...]` to `plot_dynkins`. Setting `marks="comarks"` on the same
+# plotting function displays the dual comarks $a_i^\vee$ that fix the gauge
+# ranks of quivers for minimal nilpotent orbits.
 
 # %%
 diff_families = ["E6", "E7", "E8", "G2"]
@@ -249,14 +251,14 @@ mqtools.plot_dynkins(
 # ## 6. Euclidean Root Systems and Coxeter-Plane Projections
 #
 # $\mathfrak{g}_2$ has twelve roots divided into two length shells. Their
-# squared norms satisfy $\lvert \alpha_{\text{long}} \rvert^2 / \lvert
-# \alpha_{\text{short}} \rvert^2 = 3$, so the complete rank-$2$ root system can
-# be drawn in the Euclidean plane $\mathbb{R}^2$ together with its fundamental
-# weights $\omega_1, \omega_2$ and positive Weyl chamber. Higher-rank root
-# systems require a two-dimensional projection. For an algebra such as
-# $\mathfrak{e}_8$, whose $240$ roots live in $\mathbb{R}^8$, `plot_roots`
-# projects $\Delta$ onto the invariant Coxeter plane spanned by the conjugate
-# $e^{\pm 2\pi i / h}$ eigenvectors of a Coxeter element
+# squared norms satisfy $\lvert \alpha_{\text{long}} \rvert^2 /$
+# $\lvert \alpha_{\text{short}} \rvert^2 = 3$, so the complete rank-$2$ root
+# system can be drawn in the Euclidean plane $\mathbb{R}^2$ together with its
+# fundamental weights $\omega_1, \omega_2$ and positive Weyl chamber.
+# Higher-rank root systems require a two-dimensional projection. For an algebra
+# such as $\mathfrak{e}_8$, whose $240$ roots live in $\mathbb{R}^8$,
+# `plot_roots` projects $\Delta$ onto the Coxeter plane spanned by the
+# conjugate $e^{\pm 2\pi i / h}$ eigenvectors of a Coxeter element
 # $w_C \in W(\mathfrak{e}_8)$, where $h = 30$ is the Coxeter number. This
 # projection arranges all $240$ roots into concentric $30$-fold rings.
 
@@ -287,10 +289,10 @@ mqtools.plot_roots(
 # Every finite-dimensional irreducible representation $R_\Lambda$ of
 # $\mathfrak{g}$ carries a highest weight
 # $\Lambda = (\lambda_1, \dots, \lambda_r) \in \mathbb{Z}_{\ge 0}^r$ in the
-# positive Weyl chamber. With the Weyl vector $\rho = \sum_{i=1}^r \omega_i =
-# (1, \dots, 1)$, the dimension $\dim R_\Lambda$ and the quadratic Casimir
-# eigenvalue $C_2(\Lambda)$, together with the Dynkin index $l(\Lambda)$, are
-# given by
+# dominant chamber. With the Weyl vector
+# $\rho = \sum_{i=1}^r \omega_i = (1, \dots, 1)$, the dimension
+# $\dim R_\Lambda$ and the quadratic Casimir eigenvalue $C_2(\Lambda)$,
+# together with the Dynkin index $l(\Lambda)$, are given by
 # $$
 # \dim R_\Lambda = \prod_{\alpha \in \Delta^+}
 # \frac{(\Lambda + \rho, \alpha)}{(\rho, \alpha)} \, , \qquad
@@ -337,9 +339,10 @@ rep_27  # noqa: B018
 # Complex representations satisfy $\Lambda^* \neq \Lambda$ and carry
 # Frobenius--Schur indicator $\iota(\Lambda) = 0$. When a representation is
 # self-conjugate ($\Lambda^* = \Lambda$), the indicator $\iota(\Lambda)$
-# separates real orthogonal representations with $\iota = +1$ from pseudo-real
-# symplectic representations with $\iota = -1$, which admit half-hypermultiplet
-# couplings whenever they are gauged by orthogonal or symplectic groups. We can
+# separates real (orthogonal) representations with $\iota = +1$ from
+# pseudo-real (symplectic) representations with $\iota = -1$, which admit
+# half-hypermultiplet couplings whenever they are gauged by orthogonal or
+# symplectic groups. We can
 # also invert the dimension map for any simple Lie algebra. Given an integer
 # target dimension, `find_highest_weights_by_dimension` returns a
 # `RepresentationList` containing every matching `HighestWeight`, such as the
@@ -374,17 +377,19 @@ reps_d4_8  # noqa: B018
 # ## 9. Weyl Orbits and Minimal Orbit Cardinalities
 #
 # Let us next turn to Weyl orbits in weight space. Since the Weyl group
-# $W(\mathfrak{g})$ acts through simple root reflections
-# $s_i(\mu) = \mu - \langle \mu, \alpha_i^\vee \rangle \alpha_i$, every weight
-# set $\Pi(\Lambda)$ breaks up into finite orbits $W \cdot \mu$ indexed by
-# their chamber representative. We list or count the elements of $W \cdot \mu$
-# with `orbit` and `dim_orbit`. The helper `lowest_orbit`, in particular,
-# extracts the smallest non-zero Weyl orbit of $\mathfrak{g}$, namely the $6$
-# short roots of $\mathfrak{g}_2$ or the $56$ fundamental weights of $\omega_7$
-# in $\mathfrak{e}_7$.
+# $W(\mathfrak{g})$ acts through reflections
+# $s_i(\mu) = \mu - \langle \mu, \alpha_i^\vee \rangle \alpha_i$ in the simple
+# roots, every weight set $\Pi(\Lambda)$ breaks up into finite orbits
+# $W \cdot \mu$ indexed by their chamber representative. We list or count the
+# elements of $W \cdot \mu$ with `orbit` and `dim_orbit`. The helper
+# `lowest_orbit`, in particular, extracts the non-zero orbit of
+# $W(\mathfrak{g})$ of minimal size, namely the $6$ short roots of
+# $\mathfrak{g}_2$ or the $56$ fundamental weights of $\omega_7$ in
+# $\mathfrak{e}_7$.
 #
-# For $\mathfrak{e}_8$, no minuscule representation exists, so the minimal
-# non-zero Weyl orbit consists of all $240$ roots.
+# For $\mathfrak{e}_8$, no minuscule representation exists, so every non-zero
+# orbit of $W(\mathfrak{e}_8)$ has at least $240$ weights, achieved on the
+# roots themselves.
 
 # %%
 g2 = mqtools.parse_algebra("G2")
@@ -409,7 +414,7 @@ g2_adj  # noqa: B018
 # %% [markdown]
 # ## 10. Freudenthal's Multiplicity Recursion and Weight Diagrams
 #
-# Inside the positive Weyl chamber, the multiplicity $m_\Lambda(\mu)$ of an
+# Inside the dominant chamber, the multiplicity $m_\Lambda(\mu)$ of an
 # interior weight $\mu \prec \Lambda$ follows by recursion from
 # $m_\Lambda(\Lambda) = 1$ through Freudenthal's formula
 # $$
@@ -422,9 +427,10 @@ g2_adj  # noqa: B018
 # Summing $m_\Lambda(\mu)\,\lvert W \cdot \mu \rvert$ over all chamber weights
 # $\mu$ reproduces $\dim R_\Lambda$. The $14$-dimensional adjoint $(0, 1)$ of
 # $\mathfrak{g}_2$ contains $6$ long roots and $6$ short roots, leaving the
-# zero weight at the origin with Cartan multiplicity $m_{(0,1)}(0, 0) =
-# \operatorname{rank}(\mathfrak{g}_2) = 2$. We plot these two concentric
-# hexagrams around the double origin ring with `plot_weights`.
+# zero weight at the origin with Cartan multiplicity
+# $m_{(0,1)}(0, 0) = \operatorname{rank}(\mathfrak{g}_2) = 2$. We plot these
+# two concentric hexagrams around the double ring at the origin with
+# `plot_weights`.
 
 # %%
 for dom_w in g2_adj.dominant_weights:
@@ -460,8 +466,8 @@ g2_adj.plot_weights(
 # wall vanish because $\det(w) = -1$ under the wall reflection. Here, only the
 # weight multiplicities $m_\Lambda(\mu)$ of one factor are required. We compute
 # `(6)` on $\mathfrak{su}(3)$ and $\mathfrak{e}_6$ below, where
-# $\mathbf{27} \otimes \mathbf{27}$ splits into $\overline{\mathbf{27}} \oplus
-# \overline{\mathbf{351}} \oplus \overline{\mathbf{351}}'$.
+# $\mathbf{27} \otimes \mathbf{27}$ splits into $\overline{\mathbf{27}} \oplus$
+# $\overline{\mathbf{351}} \oplus \overline{\mathbf{351}}'$.
 #
 # In `mqtools`, both `decompose_product` and `*` return `RepSum` objects,
 # including on reductive direct sums that carry additive $\mathfrak{u}(1)$
