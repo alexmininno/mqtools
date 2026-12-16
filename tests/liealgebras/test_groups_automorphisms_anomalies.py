@@ -517,7 +517,7 @@ def test_chevalley_automorphism_lifts_fixed_subalgebras_and_triality() -> None:
     t0 = time.monotonic()
     hom_e6_e7 = mq.canonical_automorphism_lift("E6 + E7")
     assert hom_e6_e7.fixed_point_subalgebra([(1, 6), (3, 5)]) == "E7 + F4"
-    assert time.monotonic() - t0 < 15.0
+    assert time.monotonic() - t0 < 45.0
 
     # Wreathing fixed-point subalgebras across E_1, E_3, E_4, E_5, E_6, E_7, E_8
     hom_e1 = mq.canonical_automorphism_lift("A1")

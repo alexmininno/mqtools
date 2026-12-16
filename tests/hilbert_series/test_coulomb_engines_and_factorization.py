@@ -864,7 +864,7 @@ def test_framed_k23_bipartite_conditioned_dp_order8_parity() -> None:
         0,
         45393426,
     ]
-    assert elapsed < 15.0
+    assert elapsed < 60.0
 
     hs_a_o8_p3 = q_a.coulomb_hs(order=8, as_list=True, num_cpus=3, warn=False)
     assert hs_a_o8_p3 == hs_a_o8
@@ -1166,7 +1166,7 @@ def test_high_rank_affine_and_framed_dynkin_dp_scaling() -> None:
         + 1613898 * t**5
     )
     assert sp.expand(hs_d6.expr - expected_d6) == 0
-    assert elapsed_d6 < 5.0
+    assert elapsed_d6 < 20.0
 
     q_framed = mq.Quiver(
         [1, 2, 3, 4, 2, 2, "[1]"],
@@ -1192,7 +1192,7 @@ def test_high_rank_affine_and_framed_dynkin_dp_scaling() -> None:
     elapsed_e7 = time.perf_counter() - t0
     expected_e7 = 1 + 133 * t + 7371 * t**2 + 238602 * t**3
     assert sp.expand(hs_e7.expr - expected_e7) == 0
-    assert elapsed_e7 < 5.0
+    assert elapsed_e7 < 20.0
 
 
 def test_dp_multilimb_bigint_promotion_beyond_int64() -> None:

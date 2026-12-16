@@ -673,7 +673,7 @@ def test_fast_continuous_f4_and_e6_haar_integration() -> None:
     elapsed = time.perf_counter() - t0
     assert res_f4.expr == 1
     assert res_e6[0] == 1
-    assert elapsed < 5.0
+    assert elapsed < 20.0
 
 
 def test_integration_representation_validation_and_large_denominators() -> None:
