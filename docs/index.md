@@ -1,8 +1,9 @@
 # MQTools: Magnetic Quiver Tools
 
 <div style="display: flex; justify-content: center; gap: 2rem; margin: 1.5rem 0;">
-  <span class="fancy-link" style="cursor: default;">arXiv: Upcoming [hep-th]</span>
+  <a href="https://arxiv.org/abs/2612.27352" class="fancy-link">arXiv: 2612.27352 [hep-th]</a>
   <a href="https://github.com/alexmininno/mqtools" class="fancy-link">GitHub: MQTools</a>
+  <a href="https://pypi.org/project/mqtools/" class="fancy-link">PyPI: mqtools</a>
 </div>
 
 `mqtools` analyzes $3\text{d}\ \mathcal{N}=4$ quiver gauge theories and magnetic quivers in Python, focusing on their vacuum moduli spaces. Since the Higgs branch of a strongly coupled theory $\mathcal{T}$ in $d \geq 3$ often coincides with the Coulomb branch $\mathcal{M}_C(Q)$ of a magnetic quiver $Q$, Lagrangian monopole sums determine non-Lagrangian chiral rings. We treat the Higgs branch $\mathcal{M}_H(Q)$ of $Q$ on the same footing. For any quiver $Q$, the package computes refined and unrefined Hilbert series through the monopole formula on $\mathcal{M}_C(Q)$ or Molien--Weyl residues on $\mathcal{M}_H(Q)$, including discrete wreathing under subgroups $\Gamma \subseteq \mathrm{Aut}(Q)$ of the automorphism group. Here, plethystic logarithms isolate the chiral-ring generators and syzygies. Character decompositions, in particular, identify the global symmetry algebra $\mathfrak{g}_F$ and form Highest Weight Generating Functions (HWGs), while Padé rational reconstruction recovers closed-form palindromic fractions from finite truncations. Symplectic singularities further stratify each cone into partially ordered leaves. Using Kraft--Procesi quiver subtraction and Fayet--Iliopoulos deformations, one constructs the Hasse diagram of phase transitions and matches each slice against classical partitions or Bala--Carter nilpotent orbits.
@@ -151,3 +152,29 @@ The documentation comprises four parts covering environment setup, the symbol-by
 - [17. Catalogs, Star Mergers & Parallel Generation](guides/17_catalogs_and_star_mergers.md): Star-shaped $T_\rho[\mathrm{SU}(N)]$ mergers and Class $\mathcal{S}$ catalogs. Out-of-core disk queues support parallel breadth-first deformation searches over connected multigraphs.
 - [18. Parallel Hilbert Series Computations & Checks](guides/18_parallel_hilbert_series.md): Multi-threaded (`num_cpus > 1`) monopole evaluation. When `num_cpus` exceeds unity, dynamic-programming transfer matrices and depth-first branch sums parallelize both topological refinement and discrete wreathing.
 - [19. Universal `.mqdb` Serialization & `QuiverDatabase`](guides/19_database_io_and_serialization.md): Compressed binary `.mqdb` archives preserving `hs_kwargs` on Coulomb, Higgs, and wreathed series, with `QuiverDatabase` conversions to `.json`, `.csv`, `.pkl`, or `pandas.DataFrame`.
+
+---
+
+## 4. Citing MQTools
+
+If you use `mqtools` in your work, please cite the companion paper (`arXiv:2612.27352`) together with the software repository using the BibTeX records below.
+
+```bibtex
+@article{Mininno:2026lnc,
+    author = "Mininno, Alessandro",
+    title = "{MQTools: A Python module for 3d $\mathcal{N}=4$ Superconformal Field Theories}",
+    eprint = "2612.27352",
+    archivePrefix = "arXiv",
+    primaryClass = "hep-th",
+    month = "12",
+    year = "2026"
+}
+
+@misc{Mininno:2026mqtools,
+    author       = "Mininno, Alessandro",
+    title        = "{MQTools: Magnetic Quiver Tools}",
+    year         = "2026",
+    howpublished = "\url{https://github.com/alexmininno/mqtools}",
+    note         = "Version 0.8.0, documentation at \url{https://www.amininno.com/mqtools/}"
+}
+```

@@ -1,5 +1,5 @@
 cff-version: 1.2.0
-message: "If you use mqtools in your research, please cite it using the metadata below."
+message: "If you use mqtools in your research, please cite the companion paper and software using the metadata below."
 title: "MQTools: Magnetic Quiver Tools"
 type: software
 version: "0.8.0"
@@ -17,5 +17,22 @@ keywords:
 authors:
   - family-names: Mininno
     given-names: Alessandro
+    orcid: "https://orcid.org/0000-0002-9593-0440"
     affiliation: "Department of Physics, University of Wisconsin-Madison"
     email: mininno@physics.wisc.edu
+preferred-citation:
+  type: article
+  title: "MQTools: A Python module for 3d N=4 Superconformal Field Theories"
+  authors:
+    - family-names: Mininno
+      given-names: Alessandro
+      orcid: "https://orcid.org/0000-0002-9593-0440"
+      affiliation: "Department of Physics, University of Wisconsin-Madison"
+      email: mininno@physics.wisc.edu
+  year: 2026
+  month: 12
+  url: "https://arxiv.org/abs/2612.27352"
+  identifiers:
+    - type: other
+      value: "arXiv:2612.27352"
+      description: "arXiv preprint (hep-th)"

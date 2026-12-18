@@ -1,5 +1,6 @@
 # mqtools
 
+[![arXiv](https://img.shields.io/badge/arXiv-2612.27352-b31b1b.svg)](https://arxiv.org/abs/2612.27352)
 [![PyPI version](https://img.shields.io/pypi/v/mqtools.svg)](https://pypi.org/project/mqtools/)
 [![Documentation](https://img.shields.io/badge/docs-www.amininno.com%2Fmqtools-indigo?style=flat&logo=materialformkdocs)](https://www.amininno.com/mqtools/)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
@@ -356,9 +357,19 @@ mqtools/
 
 ## Citing `mqtools`
 
-If you use `mqtools` in a publication, please cite the software package using the BibTeX record below (compatible with both standard BibTeX/`JHEP.bst` and `biblatex`; machine-readable metadata is also provided in [`CITATION.cff`](https://github.com/alexmininno/mqtools/blob/main/CITATION.cff)):
+If you use `mqtools` in a publication, please cite the companion paper ([`arXiv:2612.27352`](https://arxiv.org/abs/2612.27352)) together with the software package using the BibTeX records below (machine-readable citation metadata is also provided in [`CITATION.cff`](https://github.com/alexmininno/mqtools/blob/main/CITATION.cff)):
 
 ```bibtex
+@article{Mininno:2026lnc,
+    author = "Mininno, Alessandro",
+    title = "{MQTools: A Python module for 3d $\mathcal{N}=4$ Superconformal Field Theories}",
+    eprint = "2612.27352",
+    archivePrefix = "arXiv",
+    primaryClass = "hep-th",
+    month = "12",
+    year = "2026"
+}
+
 @misc{Mininno:2026mqtools,
     author       = "Mininno, Alessandro",
     title        = "{MQTools: Magnetic Quiver Tools}",
