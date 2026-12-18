@@ -1,35 +1,39 @@
-"""Tutorial 04: Plethystic calculus and rational resummation."""
+"""Tutorial 04: Plethystic functions and rational resummation."""
 
 # %% [markdown]
-# # Tutorial 04: Plethystic Calculus and Palindromic Rational Resummation
+# # Tutorial 04: Plethystic Functions and Rational Resummation
 #
-# In this tutorial, we extract chiral-ring generators and syzygy relations from
-# 3d $\mathcal{N}=4$ Hilbert series by Möbius inversion and rational search.
+# Multi-trace Hilbert series of 3d $\mathcal{N}=4$ moduli spaces are related to
+# their chiral-ring generators and relations through the Plethystic Exponential
+# and Plethystic Logarithm (`arXiv:hep-th/0608050`, `arXiv:hep-th/0701063`),
+# while any unrefined series admits a rational form with palindromic numerator.
 #
-# ## 1. Benchmark Quivers and Coulomb-Branch Dimensions
+# ## 1. Example Quivers and Coulomb Branch Dimensions
 #
-# Let us first introduce the four unitary quivers studied below. We consider
-# the Kleinian quiver $\mathcal{Q}_{\mathbb{C}^2 / \mathbb{Z}_3} =
-# \mathfrak{u}(1) - [3]$ and the self-mirror tail $T[\mathrm{SU}(3)] =
-# \mathfrak{u}(1) - \mathfrak{u}(2) - [3]$, which provide examples of conical
-# moduli spaces with finite ideals of syzygies that we contrast against the
-# affine necklace $A_2^{(1)}$ and $T[\mathrm{SU}(2)] = \mathfrak{u}(1) - [2]$.
-# Their quaternionic dimensions on the Coulomb branch are given by
+# We illustrate these operations on four quivers of unitary nodes:
+# $\mathrm{U}(1) - [\mathrm{U}(3)]$, $T[\mathrm{SU}(2)] = \mathrm{U}(1) -
+# [\mathrm{U}(2)]$, $T[\mathrm{SU}(3)] = \mathrm{U}(1) - \mathrm{U}(2) -
+# [\mathrm{U}(3)]$, and the affine necklace $A_2^{(1)}$. Their Coulomb branch
+# quaternionic dimensions are
 # $$
-# \dim_{\mathbb{H}} \mathcal{C}\!\left(\mathfrak{u}(1) - [3]\right) = 1 \, ,
+# \dim_{\mathbb{H}} \mathcal{M}_{\mathcal{C}}\!\left(\mathrm{U}(1) -
+# [\mathrm{U}(3)]\right) = 1 \, ,
 # \qquad
-# \dim_{\mathbb{H}} \mathcal{C}\!\left(T[\mathrm{SU}(3)]\right) = 3 \, ,
+# \dim_{\mathbb{H}} \mathcal{M}_{\mathcal{C}}\!\left(T[\mathrm{SU}(3)]\right)
+# = 3 \, ,
 # \qquad
-# \dim_{\mathbb{H}} \mathcal{C}\!\left(A_2^{(1)}\right) = 2 \, . \tag{1}
+# \dim_{\mathbb{H}} \mathcal{M}_{\mathcal{C}}\!\left(A_2^{(1)}\right) = 2 \, .
+# \tag{1}
 # $$
-# Here, both $\mathcal{C}(\mathfrak{u}(1) - [3]) \cong \mathbb{C}^2 /
-# \mathbb{Z}_3$ and the regular orbit closure $\mathcal{C}(T[\mathrm{SU}(3)])
-# \cong \overline{\mathcal{O}}_{[3]}(\mathfrak{sl}_3)$ are complete
-# intersections in their ambient spaces, whereas the minimal nilpotent orbit
-# closure $\mathcal{C}(A_2^{(1)}) \cong
-# \overline{\mathcal{O}}_{\min}(\mathfrak{sl}_3)$ fails to be a complete
-# intersection. The first code cell below checks their dimensions and balance
-# classes.
+# Both $\mathcal{M}_{\mathcal{C}}(\mathrm{U}(1) - [\mathrm{U}(3)]) \cong
+# \mathbb{C}^2 / \mathbb{Z}_3$ and the regular nilpotent orbit closure
+# $\mathcal{M}_{\mathcal{C}}(T[\mathrm{SU}(3)]) \cong
+# \overline{\mathcal{O}}_{[3]}(\mathfrak{sl}_3)$ are complete intersections
+# (as is $\mathcal{M}_{\mathcal{C}}(T[\mathrm{SU}(2)]) \cong \mathbb{C}^2 /
+# \mathbb{Z}_2$). By contrast, the minimal orbit closure
+# $\mathcal{M}_{\mathcal{C}}(A_2^{(1)}) \cong
+# \overline{\mathcal{O}}_{\min}(\mathfrak{sl}_3)$ is not a complete
+# intersection.
 
 # %%
 from mqtools import (
@@ -73,15 +77,11 @@ plot_quivers(
 q_tsu3  # noqa: B018
 
 # %% [markdown]
-# ## 2. Bosonic Plethystic Exponential and Complete Intersections
+# ## 2. Plethystic Exponential, Logarithm, and Complete Intersections
 #
-# We start with the plethystic operators for bosonic generators acting on
-# multi-graded power series. From a graded input
-# $f(t; \mathbf{z}) = \sum_{n \ge 1} c_n(\mathbf{z})\, t^n$ with $c_0 = 0$, the
-# Plethystic Exponential $\mathrm{PE}[f]$ builds the symmetric-algebra
-# character $\operatorname{Sym}^\bullet(V)$, while the Plethystic Logarithm
-# $\mathrm{PL}[g]$ inverts it on $g(t; \mathbf{z}) = 1 + \sum_{n \ge 1}
-# a_n(\mathbf{z})\, t^n$ by Möbius inversion,
+# For formal power series satisfying $f(0; \mathbf{z}) = 0$ and
+# $g(0; \mathbf{z}) = 1$, the Plethystic Exponential `pe` and Plethystic
+# Logarithm `pl` (also available as `.pe()` and `.pl()`) are defined as
 # $$
 # \mathrm{PE}\!\left[f(t; \mathbf{z})\right] =
 # \exp\!\left(\sum_{k=1}^{\infty} \frac{f(t^k; \mathbf{z}^k)}{k}\right) \, ,
@@ -89,25 +89,19 @@ q_tsu3  # noqa: B018
 # \mathrm{PL}\!\left[g(t; \mathbf{z})\right] =
 # \sum_{k=1}^{\infty} \frac{\mu(k)}{k} \log g(t^k; \mathbf{z}^k) \, , \tag{2}
 # $$
-# where $\mu(k)$ denotes the Möbius function and $\mathbf{z}^k = (z_1^k, \dots,
-# z_r^k)$ raises each torus variable to its $k$-th power.
-#
-# In the expansion $\mathrm{PL}[\mathrm{HS}(t)] = \sum_{m \ge 1} p_m\, t^m$,
-# positive coefficients $p_m > 0$ count independent generators of the chiral
-# ring at degree $m$, whereas negative coefficients $p_m < 0$ count the
-# polynomial relations and higher syzygies satisfied by those generators. This
-# logarithmic series terminates only for complete intersections. On the
-# Kleinian surface $\mathbb{C}^2 / \mathbb{Z}_3 = \{u v = w^3\} \subset
-# \mathbb{C}^3$ (computed with `double_charge=True` so that half-integer
-# dimensions $\Delta(m)$ map to integer exponents), the neutral operator $w$
-# appears at degree $t^2$ while the charged monopole pair $(u, v)$ enters at
-# degree $t^3$, subject to a single hypersurface equation $u v - w^3 = 0$ at
-# degree $t^6$. A parallel cancellation occurs on $T[\mathrm{SU}(3)]$. There,
-# the $8$ traceless $\mathfrak{sl}_3$ moment-map components at degree $t^1$
-# generate the coordinate ring modulo the Casimir relations
-# $\operatorname{Tr}(M^2) = 0$ and $\operatorname{Tr}(M^3) = 0$ at $t^2$ and
-# $t^3$. Applying `pe` to either polynomial recovers the Hilbert series up to
-# the chosen cutoff.
+# where $\mathbf{z}^k = (z_1^k, \dots, z_r^k)$ and $\mu(k)$ denotes the Möbius
+# function. Positive coefficients in $\mathrm{PL}[\mathrm{HS}(t)]$ count
+# chiral-ring generators, whereas negative coefficients count first-order
+# relations. This logarithmic expansion terminates as a finite polynomial if
+# and only if the moduli space is a complete intersection. On
+# $\mathbb{C}^2 / \mathbb{Z}_3 = \{u v = w^3\} \subset \mathbb{C}^3$ (with
+# `double_charge=True`), the Cartan scalar $w$ at $t^2$ and the monopole pair
+# $(u, v)$ at $t^3$ obey one hypersurface relation $u v - w^3 = 0$ at $t^6$, so
+# $\mathrm{PL}[\mathrm{HS}] = t^2 + 2 t^3 - t^6$. The same termination occurs
+# on $T[\mathrm{SU}(3)]$. Here, the eight components of the $\mathfrak{sl}_3$
+# moment map $M$ at $t$ satisfy the Casimir relations $\operatorname{Tr}(M^2) =
+# \operatorname{Tr}(M^3) = 0$ at $t^2$ and $t^3$, and the exponential map
+# recovers the truncated Hilbert series.
 
 # %%
 hs_c2z3 = q_u1_nf3.coulomb_hs(order=4, double_charge=True)
@@ -132,12 +126,12 @@ print(
 pl_c2z3  # noqa: B018
 
 # %% [markdown]
-# ## 3. Non-Complete Intersections and Syzygy Towers on Affine $A_2^{(1)}$
+# ## 3. Non-Complete Intersections and Higher Syzygies on $A_2^{(1)}$
 #
 # Unlike $\overline{\mathcal{O}}_{[3]}(\mathfrak{sl}_3)$, the minimal nilpotent
-# orbit closure $\overline{\mathcal{O}}_{\min}(\mathfrak{sl}_3) =
-# \mathcal{C}(A_2^{(1)})$ has complex dimension $4$ and is cut out inside
-# $\mathfrak{sl}_3$ by dependent rank-$1$ matrix equations,
+# orbit closure $\overline{\mathcal{O}}_{\min}(\mathfrak{sl}_3) \cong
+# \mathcal{M}_{\mathcal{C}}(A_2^{(1)})$ has complex dimension $4$ and is cut
+# out inside $\mathfrak{sl}_3$ by dependent rank-$1$ matrix equations,
 # $$
 # \overline{\mathcal{O}}_{\min}(\mathfrak{sl}_3) =
 # \left\{
@@ -149,15 +143,14 @@ pl_c2z3  # noqa: B018
 # 8 t - 9 t^2 + 16 t^3 - 45 t^4 + 144 t^5 - 456 t^6 + \mathcal{O}(t^7) \, .
 # \tag{3}
 # $$
-# Here, the plethystic logarithm never terminates. Since the symmetric square
-# of the adjoint representation decomposes into irreducible $\mathfrak{sl}_3$
-# multiplets while keeping only the highest-weight $\mathbf{27}$ component in
-# the coordinate ring at degree $t^2$, one subtracts $8 + 1 = 9$ quadratic
-# constraints, whose matrix identities in $M \cdot M^2 = 0$ force $+16 t^3$
-# first syzygies and an infinite tower of alternating signs. Note that
-# `hs.pl(as_list=True)` returns coefficients on the half-integer $u = t^{1/2}$
-# grid of length $2\,\text{order} + 1$, whereas `pl(hs.to_list())` acts on the
-# integer $t^k$ list.
+# Here, the plethystic logarithm does not terminate. Since
+# $\operatorname{Sym}^2(\mathbf{8}) = \mathbf{27} \oplus \mathbf{8} \oplus
+# \mathbf{1}$ while only the highest-weight $\mathbf{27}$ multiplet survives in
+# the chiral ring at $t^2$, one subtracts $8 + 1 = 9$ quadratic relations whose
+# dependencies in $M \cdot M^2 = 0$ induce $+16 t^3$ first syzygies and an
+# alternating series of higher syzygies. Note that `hs.pl(as_list=True)`
+# returns all $2\,\text{order} + 1$ entries on the $t^{1/2}$ grid, whereas
+# `pl(hs.to_list())` acts on the integer-power list.
 
 # %%
 hs_min_a2 = q_a2_aff.coulomb_hs(order=6)
@@ -179,21 +172,22 @@ print(
 pl_min_meth  # noqa: B018
 
 # %% [markdown]
-# ## 4. Fugacity-Refined Plethystics and Constant-Term Normalization
+# ## 4. Refined Plethystic Logarithms and Constant-Term Normalization
 #
-# Let us now include global symmetry fugacities $(z_0, z_1)$. The Adams map
-# $(z_0, z_1) \mapsto (z_0^k, z_1^k)$ in (2) turns each coefficient $p_m(z_0,
-# z_1)$ into a virtual character of the flavor algebra, so the refined
-# plethystic logarithm of $T[\mathrm{SU}(3)]$ reads
+# Let us now include global symmetry fugacities $(z_0, z_1)$. Under the Adams
+# substitution $(z_0, z_1) \mapsto (z_0^k, z_1^k)$ in (2), each coefficient of
+# $\mathrm{PL}[\mathrm{HS}]$ becomes a virtual character of the flavor symmetry,
+# so for $T[\mathrm{SU}(3)]$ we obtain
 # $$
 # \mathrm{PL}\!\left[\mathrm{HS}_{T[\mathrm{SU}(3)]}(t; z_0, z_1)\right] =
 # \chi_{[1,1]}^{\mathfrak{su}(3)}(z_0, z_1)\, t - t^2 - t^3 \, . \tag{4}
 # $$
-# The linear coefficient reproduces the $\mathfrak{su}(3)$ adjoint character,
-# while $-t^2 - t^3$ records the two singlet Casimirs.
+# The linear term reproduces the $\mathfrak{su}(3)$ adjoint character, while
+# $-t^2 - t^3$ subtracts the two singlet Casimirs.
 #
 # Whenever a series starts with constant term $c_0 \neq 1$, `pl` divides by
-# $c_0$ and issues an `MqtoolsWarning` (unless silenced with `mute_warnings()`).
+# $c_0$ and issues an `MqtoolsWarning` unless silenced with `warn=False` or
+# `mute_warnings()`.
 
 # %%
 hs_c2 = q_tsu3.coulomb_hs(order=2, refined=True)
@@ -215,12 +209,12 @@ print(
 pl_tsu3_ref  # noqa: B018
 
 # %% [markdown]
-# ## 5. Fermionic Plethystic Calculus and Exterior Algebras
+# ## 5. Fermionic Plethystic Functions and Exterior Algebras
 #
-# We next consider anticommuting Grassmann generators $\psi_1, \dots, \psi_N$
-# spanning an exterior algebra $\Lambda^\bullet(V)$ of dimension $2^N$.
-# Weighting the sum over $k$ by $(-1)^{k+1}$ defines the fermionic exponential
-# $\mathrm{PEF}[f]$ and its inverse logarithm $\mathrm{PLF}[g]$,
+# We next consider anticommuting generators $\psi_1, \dots, \psi_N$, which span
+# an exterior algebra $\Lambda^\bullet(V)$ of dimension $2^N$. The fermionic
+# exponential `pef` and its inverse `plf` weight the sum over $k$ by
+# $(-1)^{k+1}$,
 # $$
 # \mathrm{PEF}\!\left[f(t; \mathbf{z})\right] =
 # \exp\!\left(
@@ -230,7 +224,7 @@ pl_tsu3_ref  # noqa: B018
 # \sum_{k=1}^{\infty} \frac{h(k)}{k} \log g(t^k; \mathbf{z}^k) \, , \tag{5}
 # $$
 # where $h(m) = \mu(m)$ for odd $m$ and $h(2^a m) = 2^{a-1} \mu(m)$ for $a \ge
-# 1$. $\mathrm{PEF}$ applied to an $\mathrm{SU}(3)$ triplet character
+# 1$. Applying `pef` to an $\mathrm{SU}(3)$ triplet character
 # $(y_1 + y_2 / y_1 + y_2^{-1})\, t$ gives $\mathbf{1} + \mathbf{3}\, t +
 # \bar{\mathbf{3}}\, t^2 + \mathbf{1}\, t^3$ and vanishes above $t^3$.
 
@@ -258,7 +252,7 @@ print(
 ext_func  # noqa: B018
 
 # %% [markdown]
-# ## 6. Multi-Fugacity Bosonic and Fermionic Round-Trips
+# ## 6. Symmetric and Exterior Powers of a Bifundamental
 #
 # Both `pe` and `pef` accept Laurent polynomials in several fugacities. For an
 # $\mathrm{SU}(2)_x \times \mathrm{SU}(2)_y$ bifundamental generator
@@ -269,7 +263,7 @@ ext_func  # noqa: B018
 # = 1 + 4 t + 10 t^2 + 20 t^3 + 35 t^4 + \mathcal{O}(t^5) \, , \qquad
 # \mathrm{PEF}\!\left[g_{xy}\right]_{x=y=1} = (1 + t)^4 \, , \tag{6}
 # $$
-# where the coefficients match $\binom{k+3}{3} = \dim S^k(\mathbb{C}^4)$ and
+# whose coefficients match $\binom{k+3}{3} = \dim S^k(\mathbb{C}^4)$ and
 # $\binom{4}{k} = \dim \Lambda^k(\mathbb{C}^4)$.
 
 # %%
@@ -292,28 +286,22 @@ print(
 ferm_xy  # noqa: B018
 
 # %% [markdown]
-# ## 7. Palindromic Rational Resummation on Gorenstein Branches
+# ## 7. Rational Resummation and Palindromic Numerators
 #
-# Since conical Coulomb and Higgs branches in 3d $\mathcal{N}=4$ theories are
-# Gorenstein symplectic singularities, their unrefined Hilbert series takes the
-# rational Hilbert--Poincaré form
+# Since 3d $\mathcal{N}=4$ Coulomb and Higgs branches are symplectic
+# singularities and hence Gorenstein cones, any unrefined Hilbert series takes
+# the rational form
 # $$
 # \mathrm{HS}(t) = \frac{P(t)}{\prod_{i=1}^{s} (1 - t^{d_i})^{a_i}} \, ,
 # \qquad
 # P(t) = t^{\deg P}\, P(t^{-1}) \, , \tag{7}
 # $$
-# with a palindromic numerator polynomial $P(t)$ of non-negative degree whose
-# coefficients satisfy $p_k = p_{\deg P - k}$ as a consequence of the
-# holomorphic symplectic form on the smooth locus. We reconstruct this rational
-# fraction from a truncated power series. In `mqtools`, `resum_hilbert_series`
-# (also available as the method `hs.resum()`) extracts candidate pole degrees
-# $d_i$ for the denominator, in particular, from the positive degrees in
-# $\mathrm{PL}[\mathrm{HS}(t)]$ before testing exponent tuples
-# $(a_1, \dots, a_s) \in \mathbb{Z}_{\ge 0}^s$ bounded by the pole order at
-# $t \to 1$. Each trial denominator multiplies the expanded series up to the
-# truncation order. The search stops as soon as the product
-# $\mathrm{HS}(t) \prod_i (1 - t^{d_i})^{a_i}$ vanishes above a stable degree
-# well below the series cutoff and passes the palindrome check.
+# with a palindromic numerator $P(t)$ whose coefficients satisfy
+# $p_k = p_{\deg P - k}$. Once the truncation order exceeds both numerator and
+# denominator degrees, `hs.resum()` (or `resum_hilbert_series`) reconstructs
+# this rational expression from denominator weights in
+# $\mathrm{PL}[\mathrm{HS}(t)]$ and verifies the palindromic symmetry of
+# $P(t)$.
 
 # %%
 hs_a1_6 = q_a1.coulomb_hs(order=6)
@@ -340,22 +328,24 @@ for label, hs_tr, rat_fn, ord_k in [
 rat_tsu3  # noqa: B018
 
 # %% [markdown]
-# ## 8. Half-Integer Monopole Grading and Export Formats
+# ## 8. Half-Integer Grading and Export Formats
 #
 # Monopole conformal dimensions $\Delta(\mathbf{m})$ often take half-integer
-# values. On $\mathfrak{u}(1) - [3]$ (where $\Delta(m) = \frac{3}{2}|m|$),
-# keeping `double_charge=False` preserves odd powers of $t^{1/2}$, whereas
-# rescaling $t^{1/2} \mapsto t$ gives the rational forms
+# values. On $\mathrm{U}(1) - [\mathrm{U}(3)]$ (where
+# $\Delta(m) = \tfrac{3}{2}|m|$), `double_charge=False` keeps odd powers of
+# $t^{1/2}$, whereas substituting $t \mapsto t^2$ under `double_charge=True`
+# gives
 # $$
 # \mathrm{HS}_{\mathbb{C}^2 / \mathbb{Z}_3}(t) =
 # \frac{1 - t^3}{(1 - t)\,(1 - t^{3/2})^2}
 # = \frac{1 + t^{3/2}}{(1 - t)\,(1 - t^{3/2})} \, , \qquad
 # \mathrm{HS}_{\mathbb{C}^2 / \mathbb{Z}_3}^{\text{double}}(t) =
-# \frac{1 - t^3 + t^6}{(1 - t)^2\,(1 + t + t^2)} \, . \tag{8}
+# \frac{1 + t^3}{(1 - t^2)\,(1 - t^3)} \, . \tag{8}
 # $$
 #
-# The rational solver substitutes $u = t^{1/2}$ on half-integer grids, and
-# `.to_latex()` or `.to_mathematica()` formats the closed fraction.
+# We can export this rational fraction, which `.resum()` reconstructs in
+# $u = t^{1/2}$ on half-integer grids, through `.to_latex()` or
+# `.to_mathematica()`.
 
 # %%
 hs_u1_half = q_u1_nf3.coulomb_hs(order=6, double_charge=False)
@@ -373,14 +363,15 @@ print(f"T[SU(3)] Mathematica export      : {rat_tsu3.to_mathematica()}")
 rat_u1_half  # noqa: B018
 
 # %% [markdown]
-# ## 9. Higher-Order Taylor Extrapolation from Closed Rational Forms
+# ## 9. Higher-Order Coefficients from Resummed Rational Forms
 #
 # A resummed `SeriesResult` stores the rational expression $P(t)/Q(t)$.
-# Therefore, indexing `rat[k]` or `rat.coeff(k)` extracts Taylor coefficients
-# at any degree $k$ above the truncation order of the lattice sum. For
-# $\overline{\mathcal{O}}_{\min}(\mathfrak{sl}_3)$, expanding
-# $(1 + 4 t + t^2)/(1 - t)^4$ reproduces the Weyl dimensions of the
-# self-conjugate $\mathfrak{su}(3)$ representations $[k, k]$,
+# Indexing `rat[k]` or `rat.coeff(k)` therefore extracts Taylor coefficients at
+# any degree $k$ beyond the cutoff of the lattice sum. The series
+# $(1 + 4 t + t^2)/(1 - t)^4$ of
+# $\overline{\mathcal{O}}_{\min}(\mathfrak{sl}_3)$, in particular, expands into
+# the Weyl dimensions of the self-conjugate $\mathfrak{su}(3)$ representations
+# $[k, k]$,
 # $$
 # \left[t^k\right] \frac{1 + 4 t + t^2}{(1 - t)^4}
 # = \dim [k, k]_{\mathfrak{su}(3)} = (k + 1)^3 \, , \qquad
@@ -388,9 +379,9 @@ rat_u1_half  # noqa: B018
 # \mathrm{HS}_{\overline{\mathcal{O}}_{\min}(\mathfrak{sl}_3)}
 # = 11^3 = 1331 \, , \tag{9}
 # $$
-# while on $T[\mathrm{SU}(3)]$ the same closed expression gives
-# $\left[t^{10}\right]\mathrm{HS} = 10373$ without summing monopoles to degree
-# $10$.
+# while on $T[\mathrm{SU}(3)]$ the resummed fraction gives
+# $\left[t^{10}\right]\mathrm{HS} = 10373$ without summing monopoles up to
+# degree $10$.
 
 # %%
 extrap_tsu3_10 = rat_tsu3[10]
@@ -415,13 +406,12 @@ print(
 rat_min_a2  # noqa: B018
 
 # %% [markdown]
-# ## 10. String-Input Plethystic Exponentials on $\mathbb{C}^2 / \mathbb{Z}_2$
+# ## 10. String Expressions in `pe` on $\mathbb{C}^2 / \mathbb{Z}_2$
 #
 # We can also pass string formulas to `pe` without defining symbol variables
 # first. For $\mathbb{C}^2 / \mathbb{Z}_2 \cong
 # \overline{\mathcal{O}}_{\min}(\mathfrak{sl}_2)$, exponentiating the
-# $\mathfrak{su}(2)$ triplet character minus its Casimir singlet at $t^2$
-# gives
+# $\mathfrak{su}(2)$ triplet character minus its Casimir singlet at $t^2$ gives
 # $$
 # \mathrm{HS}_{\mathbb{C}^2 / \mathbb{Z}_2}(t; z) =
 # \mathrm{PE}\!\left[\left(z + 1 + z^{-1}\right) t - t^2\right]
@@ -429,8 +419,7 @@ rat_min_a2  # noqa: B018
 # \mathrm{HS}_{\mathbb{C}^2 / \mathbb{Z}_2}(t; 1) = \frac{1 + t}{(1 - t)^2} \, ,
 # \tag{10}
 # $$
-# which matches the Coulomb branch of `Quiver("1 - [2]")` after setting
-# $z = 1$.
+# which agrees with the Coulomb branch of `Quiver("1 - [2]")` at $z = 1$.
 
 # %%
 ref_c2z2 = pe("(1 + z + 1/z)*t - t^2", order=4)

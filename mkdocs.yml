@@ -60,15 +60,15 @@ nav:
       - Installation: getting_started/installation.md
       - Configuration & Display: getting_started/configuration.md
   - References:
-      - Quiver Facade: reference/quiver.md
-      - SeriesResult Facade: reference/series_result.md
+      - Quiver Class: reference/quiver.md
+      - SeriesResult Class: reference/series_result.md
       - Core Quivers, Topology & Export: reference/core.md
       - Hilbert Series, Plethystics & Integration: reference/hilbert_series.md
       - Lie Algebras, Representations & Global Groups: reference/lie_algebras.md
       - Nilpotent Orbits & $T_\rho^\sigma[G]$: reference/nilpotent_orbits.md
       - Quiver Subtractions, Deformations & Quotients: reference/deformations.md
       - Hasse & Deformation Diagrams: reference/diagrams.md
-      - Catalogs, Star Mergers & Parallel Pipelines: reference/generation.md
+      - Catalogs, Star Mergers & RG-Flow Scans: reference/generation.md
       - LLM API Cheatsheet: llms.txt
   - Explanations:
       - Lie Algebra & Grading Conventions: explanations/conventions.md
@@ -76,7 +76,7 @@ nav:
   - Guides:
       - 1. Quiver Construction & Manipulation: guides/01_quiver_construction.md
       - 2. Topology, Balance & Automorphisms: guides/02_topology_and_symmetries.md
-      - 3. Hilbert Series & SeriesResult Workflows: guides/03_hilbert_series.md
+      - 3. Hilbert Series & SeriesResult: guides/03_hilbert_series.md
       - 4. Plethystic Calculus & Rational Resummation: guides/04_plethystics.md
       - 5. Monopole Building Blocks & Cut-Vertices: guides/05_monopole_building_blocks.md
       - 6. Gauging, Haar Measures & Weyl Integration: guides/06_gauging_and_integration.md
@@ -90,6 +90,6 @@ nav:
       - 14. Twisted Affine Algebras & Kac Automorphisms: guides/14_twisted_affine_algebras.md
       - 15. Global Lie Groups, Centers & Discrete Anomalies: guides/15_global_lie_groups.md
       - 16. Exotic Gauge Groups & Generalized Matter: guides/16_exotic_gauge_groups.md
-      - 17. Catalogs, Star Mergers & Parallel Pipelines: guides/17_catalogs_and_star_mergers.md
-      - 18. Parallel Hilbert Series Verification: guides/18_parallel_hilbert_series.md
-      - 19. Universal .mqdb Serialization & Databases: guides/19_database_io_and_serialization.md
+      - 17. Catalogs, Star Mergers & RG-Flow Scans: guides/17_catalogs_and_star_mergers.md
+      - 18. Parallel Hilbert Series: guides/18_parallel_hilbert_series.md
+      - 19. .mqdb Archives & QuiverDatabase: guides/19_database_io_and_serialization.md

@@ -1,39 +1,44 @@
 """Tutorial 14: Twisted affine algebras, Kac automorphisms, Chevalley lifts."""
 
 # %% [markdown]
-# # Tutorial 14: Twisted Affine Algebras, Kac Automorphisms & Chevalley Lifts
+# # Tutorial 14: Twisted Affine Algebras, Kac Automorphisms, and Chevalley Lifts
 #
-# While a semisimple Lie algebra $\mathfrak{g}$ fixes the local bracket of
-# symmetry currents, outer diagram automorphisms (together with Kac coordinates
-# and Chevalley lifts) govern the twisted affine Kac--Moody algebras
-# $\mathfrak{g}^{(\ell)}$. We construct these automorphisms with `mqtools` in
-# the sections below. In particular, we match their fixed-point subalgebras to
-# wreathed $3\mathrm{d}\ \mathcal{N}=4$ magnetic quivers before turning to
-# global Lie groups in Tutorial 15.
+# A simple Lie algebra $\mathfrak{g}$ equipped with a diagram automorphism
+# $\vartheta \in \mathrm{Out}(\mathfrak{g})$ of order $\ell \in \{1, 2, 3\}$
+# defines an affine Kac--Moody algebra $\mathfrak{g}^{(\ell)}$ that encodes
+# both outer foldings of $\mathfrak{g}$ and finite-order conjugacy classes in
+# $\mathrm{Aut}(\mathfrak{g})$. In this tutorial, we compute generalized Cartan
+# matrices together with Kac marks and comarks for all untwisted and twisted
+# series, before classifying finite-order Kac automorphisms and Chevalley lifts
+# of diagram symmetries. We then match the invariant subalgebras
+# $\mathfrak{g}^{\widehat{\rho}(H)}$ against the spin-$1$ Coulomb-branch
+# symmetry of wreathed $3\text{d}\ \mathcal{N}=4$ quivers, leaving global Lie
+# groups and Stiefel--Whitney obstructions to Tutorial 15.
 #
-# ## 1. Twisted Affine Kac--Moody Algebras and Generalized Cartan Nullspaces
+# ## 1. Affine Kac--Moody Algebras and Kac Marks
 #
-# Let us start with an automorphism $\vartheta \in \mathrm{Out}(\mathfrak{g})$
-# of the Dynkin diagram with order $\ell \in \{1, 2, 3\}$, which folds a simple
-# Lie algebra $\mathfrak{g}$ into $\mathfrak{g}^{(\ell)}$ of affine rank
-# $m + 1$. Its $(m + 1) \times (m + 1)$ generalized Cartan matrix
-# $\widetilde{A}^{(\ell)}$ always has corank $1$. In the Bourbaki pairing
-# $A_{ij} = \langle \alpha_i, \alpha_j^\vee \rangle$, the left and right
-# nullspaces of $\widetilde{A}^{(\ell)}$ are spanned by positive Kac marks
-# $\mathbf{a} = (a_0, \dots, a_m)$ and dual comarks
-# $\mathbf{a}^\vee = (a_0^\vee, \dots, a_m^\vee)$, each with coprime entries
-# satisfying
+# Let us start with a diagram automorphism
+# $\vartheta \in \mathrm{Out}(\mathfrak{g})$ of order $\ell \in \{1, 2, 3\}$
+# (`valid_affine_twists`). The Kac--Moody algebra $\mathfrak{g}^{(\ell)}$
+# (untwisted for $\ell = 1$ and twisted for $\ell > 1$) has a generalized
+# Cartan matrix $A^{(\ell)}$ of size $(p + 1) \times (p + 1)$
+# (`RootSpace.affine_cartan_matrix`). Every such matrix has corank $1$. The
+# function `kac_marks` computes the Kac marks $\mathbf{a} = (a_0, \dots, a_p)$
+# (or the comarks $\mathbf{a}^\vee$ when `dual=True`). Normalizing these
+# coprime left and right null vectors by $a_0 = 1$ so that deleting node $0$
+# recovers $\mathfrak{g}^\vartheta$, we have
 # $$
-# \sum_{i=0}^m a_i\,\widetilde{A}_{ij}^{(\ell)} = 0 \, , \qquad
-# \sum_{j=0}^m \widetilde{A}_{ij}^{(\ell)}\,a_j^\vee = 0 \, , \qquad
+# \sum_{i=0}^p a_i\,A_{ij}^{(\ell)} = 0 \, , \qquad
+# \sum_{j=0}^p A_{ij}^{(\ell)}\,a_j^\vee = 0 \, , \qquad
 # a_0 = 1 \, , \tag{1}
 # $$
-# where $a_0^\vee = 1$ holds for every family except $A_{2k}^{(2)}$ ($k \ge 1$)
-# with $\mathbf{a}^\vee = (2, \dots, 2, 1)$. The extension node $0$ controls
-# the fixed-point subalgebra $\mathfrak{g}^\vartheta$. Upon removing node $0$
-# from $\mathfrak{g}^{(\ell)}$, we recover $B_k$ from $A_{2k}^{(2)}$ or
-# $D_{k+1}^{(2)}$ and $C_k$ from $A_{2k-1}^{(2)}$, while the exceptional folds
-# $E_6^{(2)}$ and $D_4^{(3)}$ give $F_4$ and $G_2$.
+# where $a_0^\vee = 1$ holds for every series except $A_{2k}^{(2)}$ ($k \ge 1$).
+# On $A_{2k}^{(2)}$, setting $a_0 = 1$ gives $\mathbf{a} = (1, 2, \dots, 2)$
+# and $\mathbf{a}^\vee = (2, \dots, 2, 1)$ with
+# $\mathfrak{g}^\vartheta = \mathfrak{so}(2k+1)$, reversing nodes
+# $0 \leftrightarrow k$ relative to Kac's Table Aff 2. Deleting node $0$
+# likewise recovers $B_k$ from $D_{k+1}^{(2)}$ and $C_k$ from $A_{2k-1}^{(2)}$,
+# while $E_6^{(2)}$ and $D_4^{(3)}$ restrict to $F_4$ and $G_2$.
 
 # %%
 import mqtools as mq
@@ -80,20 +85,21 @@ mq.plot_dynkins(
 )
 
 # %% [markdown]
-# ## 2. Coxeter Numbers, Physics Aliases, and Bourbaki Versus Slansky Indexing
+# ## 2. Coxeter Numbers and Bourbaki Versus Slansky Indexing
 #
-# The untwisted Kac marks and dual comarks sum to the Coxeter number
-# $h(\mathfrak{g})$ and dual Coxeter number $h^\vee(\mathfrak{g})$ according to
+# The untwisted algebra $\mathfrak{g}^{(1)}$ ($p = r$, $a_0 = a_0^\vee = 1$)
+# has Coxeter number $h(\mathfrak{g})$ and dual Coxeter number
+# $h^\vee(\mathfrak{g})$ (`coxeter_number` and `dual_coxeter_number`) given by
 # $$
 # h(\mathfrak{g}) = \sum_{i=0}^r a_i \, , \qquad
 # h^\vee(\mathfrak{g}) = \sum_{i=0}^r a_i^\vee \, , \tag{2}
 # $$
-# which coincide on simply-laced $ADE$ algebras. These two integers differ on
-# all four non-simply-laced root systems ($B_r$ and $C_r$ together with $F_4$
-# and $G_2$).
+# which coincide on simply-laced $ADE$ algebras and differ on $B_r$ and $C_r$
+# as well as $F_4$ and $G_2$ (recall that a unitary quiver $\mathfrak{g}^{(1)}$
+# with $\gcd_i N_i = 1$ is balanced if and only if $N_i = a_i^\vee$).
 #
-# In code, both `kac_marks` and `affine_marks` accept physics aliases such as
-# `"SU(5)^(2)"` while toggling finite-node ordering through `slansky`.
+# Both `kac_marks` and `affine_marks` accept group names such as `"SU(5)^(2)"`
+# and switch between Bourbaki and Slansky node numbering through `slansky`.
 
 # %%
 for alg in ("B4", "C4", "F4", "G2", "E6"):
@@ -124,20 +130,20 @@ mq.plot_dynkins(
 )
 
 # %% [markdown]
-# ## 3. Semidirect Factorization of Affine Diagram Automorphism Groups
+# ## 3. Semidirect Factorization of Affine Diagram Automorphisms
 #
-# For the Dynkin diagram $\widetilde{D}(\mathfrak{g})$ of $\mathfrak{g}^{(1)}$,
-# its automorphism group decomposes as the semidirect product
+# The extended Dynkin diagram $\widetilde{D}(\mathfrak{g})$ of
+# $\mathfrak{g}^{(1)}$ has an automorphism group
+# (`affine_diagram_automorphisms`) that splits as the semidirect product
 # $$
 # \mathrm{Aut}\bigl(\widetilde{D}(\mathfrak{g})\bigr)
 # \cong \Omega(\mathfrak{g}) \rtimes \mathrm{Out}(\mathfrak{g}) \, , \qquad
 # \Omega(\mathfrak{g}) \cong Z(\widetilde{G}) \, , \tag{3}
 # $$
-# where the normal inner subgroup $\Omega(\mathfrak{g})$ acts transitively on
-# the minuscule vertices $\{i : a_i = 1\}$ of $\widetilde{D}(\mathfrak{g})$.
-# Every point stabilizer of $\Omega(\mathfrak{g})$ is trivial. The
-# complementary factor $\mathrm{Out}(\mathfrak{g})$, on the other hand, is the
-# stabilizer subgroup fixing node $0$.
+# where the normal inner subgroup $\Omega(\mathfrak{g})$ (`inner_only=True`)
+# acts transitively on the minuscule vertices $\{i \mid a_i = 1\}$ with trivial
+# point stabilizers, while $\mathrm{Out}(\mathfrak{g})$
+# (`outer_automorphism_group`) is the stabilizer fixing node $0$.
 
 # %%
 for alg in ("A3", "D4", "D5", "E6", "E7", "E8"):
@@ -198,25 +204,23 @@ sym_a5_tw2  # noqa: B018
 # %% [markdown]
 # ## 5. Kac Classification of Order-2 Involutions of $E_6$
 #
-# We now turn to Kac's theorem. Every automorphism
-# $\sigma \in \mathrm{Aut}(\mathfrak{g})$ of finite order $N$ is conjugate in
-# $\mathrm{Aut}(\mathfrak{g})$ to a standard morphism on
-# $\mathfrak{g}^{(\ell)}$ ($\ell \in \{1, 2, 3\}$) labeled by non-negative
-# integer Kac coordinates $\mathbf{s} = (s_0, \dots, s_m)$ with
+# By Kac's theorem, every conjugacy class of automorphisms
+# $\sigma \in \mathrm{Aut}(\mathfrak{g})$ of finite order $m$ is parameterized
+# on $\mathfrak{g}^{(\ell)}$ ($\ell \in \{1, 2, 3\}$) by non-negative integers
+# $\mathbf{s} = (s_0, \dots, s_p)$ (`kac_automorphisms`) satisfying
 # $$
-# N = \ell \sum_{i=0}^m a_i s_i \, , \qquad
-# N_{\text{eff}} = \frac{N}{\gcd(s_0, s_1, \dots, s_m)} \, . \tag{5}
+# m = \ell \sum_{i=0}^p a_i s_i \, , \qquad
+# m_{\text{eff}} = \frac{m}{\gcd(s_0, s_1, \dots, s_p)} \, , \tag{5}
 # $$
-# Under $\sigma$, $\mathfrak{g}$ splits into $N$ Fourier eigenspaces
-# $\mathfrak{g}_k$. The inactive subdiagram
-# $\{i : s_i = 0\} \subset \mathfrak{g}^{(\ell)}$ determines the derived
-# subalgebra of the invariant slice $\mathfrak{g}^\sigma = \mathfrak{g}_0$,
-# i.e., its semisimple part, while the active vertices contribute
-# $|\{i : s_i > 0\}| - 1$ abelian $\mathfrak{u}(1)$ generators. Let us test
-# order-$2$ involutions on $E_6$. We recover all four involutions of compact
-# symmetric spaces for $E_6$ (two inner classes on $E_6^{(1)}$ and two outer
-# classes on $E_6^{(2)}$), whose eigenspace dimensions sum to $78$. The flag
-# `faithful_only=False` adds the trivial morphism
+# with $m_{\text{eff}} = m$ whenever the labels are coprime. Deleting positive
+# labels isolates $\mathfrak{g}^\sigma$. More precisely, the subdiagram
+# $\{i \mid s_i = 0\}$ generates the semisimple part of $\mathfrak{g}^\sigma$
+# (`.fixed_subalgebra`), accompanied by $\mathfrak{u}(1)^k$ of rank
+# $k = |\{i \mid s_i > 0\}| - 1$, while `.grading_dimensions` records the
+# dimensions of the $m$ eigenspaces of $\sigma$ on $\mathfrak{g}$. For
+# $\mathfrak{e}_6$ at order $m = 2$, we obtain four classes (two inner on
+# $E_6^{(1)}$ and two outer on $E_6^{(2)}$, each summing to $\dim \mathfrak{e}_6
+# = 78$). Passing `faithful_only=False` adds the trivial morphism
 # $\mathbf{s} = (2, 0, 0, 0, 0, 0, 0)$ of effective order $1$.
 
 # %%
@@ -247,15 +251,15 @@ mq.plot_dynkins(
 e6_inv[0]  # noqa: B018
 
 # %% [markdown]
-# ## 6. Direct Kac Coordinates, Abelian Centers, and Basis Conversions
+# ## 6. Constructing a Kac Automorphism and Basis Conversions
 #
-# From any Kac vector $\mathbf{s}$, `mq.kac_automorphism` builds a
-# `KacAutomorphism` object storing the derived subalgebra of
-# $\mathfrak{g}^\sigma$ in `.fixed_semisimple_part` together with the abelian
-# $\mathfrak{u}(1)$ rank. It also partitions the vertices into active and zero
-# sets. For inner automorphisms on $\mathfrak{g}^{(1)}$, the object provides
-# the coweight in the Bourbaki basis of $P^\vee(\mathfrak{g})$ and converts
-# node orderings through `.in_slansky()`.
+# The function `mq.kac_automorphism` constructs a `KacAutomorphism` from any
+# Kac vector $\mathbf{s}$, recording the semisimple part of
+# $\mathfrak{g}^\sigma$ in `.fixed_semisimple_part` together with the
+# $\mathfrak{u}(1)$ rank and the active or zero node sets. For inner
+# automorphisms on $\mathfrak{g}^{(1)}$, `.coweight` returns the rational
+# coweight $\mu_\sigma^\vee \in P^\vee(\mathfrak{g}) \otimes \mathbb{Q}$ in the
+# Bourbaki basis, while `.in_slansky()` converts the node ordering.
 
 # %%
 kac_d5_u1 = mq.kac_automorphism("E6", (0, 1, 0, 0, 0, 0, 1), slansky=False)
@@ -278,16 +282,13 @@ kac_d5_sl  # noqa: B018
 # ## 7. Inner Versus Outer Conjugacy on $\mathfrak{so}(8)$ and Triality
 #
 # Two Kac vectors $\mathbf{s}$ and $\mathbf{s}'$ on $\mathfrak{g}^{(1)}$ are
-# conjugate in $\mathrm{Inn}(\mathfrak{g}) = G_{\text{ad}}$ (the connected
-# group of inner automorphisms) if and only if
-# $\mathbf{s}' = \omega(\mathbf{s})$ for some alcove symmetry
-# $\omega \in \Omega(\mathfrak{g})$, whereas
-# $\mathrm{Aut}(\mathfrak{g})$-conjugacy quotients by diagram permutations in
-# $\mathrm{Out}(\mathfrak{g})$ as well. Triality makes this distinction sharp
-# on $\mathfrak{so}(8)$. Under the outer $S_3$ action on $D_4^{(1)}$, four
-# $\mathrm{Inn}(D_4)$ involution classes (`conjugacy="inn"`) merge into two
-# $\mathrm{Aut}(D_4)$ classes (`conjugacy="aut"`). On $D_4^{(3)}$, order-$3$
-# triality gives fixed subalgebras $G_2$ and $A_2$.
+# conjugate in $\mathrm{Inn}(\mathfrak{g})$ (`conjugacy="inn"`) if and only if
+# $\mathbf{s}' = \omega(\mathbf{s})$ for some $\omega \in \Omega(\mathfrak{g})$,
+# whereas $\mathrm{Aut}(\mathfrak{g})$-conjugacy (`conjugacy="aut"`) quotients
+# by $\mathrm{Out}(\mathfrak{g})$ as well. On $\mathfrak{so}(8)$, the outer
+# $S_3$ triality action merges four $\mathrm{Inn}(D_4)$ involution classes on
+# $D_4^{(1)}$ into two $\mathrm{Aut}(D_4)$ classes, while order-$3$ triality on
+# $D_4^{(3)}$ fixes either $G_2$ or $A_2$.
 
 # %%
 d4_aut = mq.kac_automorphisms("SO(8)", order=2, twist=1, conjugacy="aut")
@@ -348,24 +349,22 @@ print(f"Total E8 order-6 faithful classes: {len(e8_ord6)}")
 e8_ord3[1]  # noqa: B018
 
 # %% [markdown]
-# ## 9. Carter's Chevalley Lift $\widehat{\rho}$ and Reynolds Projectors
+# ## 9. Chevalley Lifts and Reynolds Projectors
 #
-# Let us next lift a symmetry $\omega \in \Omega(\mathfrak{g})$ of
-# $\widetilde{D}(\mathfrak{g})$ into $\mathrm{Aut}(\mathfrak{g})$ without order
-# doubling, using Carter's sign rules on a Chevalley basis (of Cartan and root
-# generators). The routine `canonical_automorphism_lift` constructs this
-# faithful representation on the adjoint space $\mathfrak{g}$. It provides both
-# the injective lift and the Reynolds projector
+# When $\widetilde{D}(\mathfrak{g})$ carries a diagram subgroup
+# $H \le \mathrm{Aut}(\widetilde{D}(\mathfrak{g}))$, the function
+# `canonical_automorphism_lift` constructs an integer representation
+# $\widehat{\rho} : \mathrm{Aut}(\widetilde{D}(\mathfrak{g})) \to
+# \mathrm{GL}(\mathfrak{g})$ on the Chevalley basis of $\mathfrak{g}$ without
+# order doubling. Its Reynolds projector reads
 # $$
-# \widehat{\rho} : \mathrm{Aut}\bigl(\widetilde{D}(\mathfrak{g})\bigr)
-# \hookrightarrow \mathrm{Aut}(\mathfrak{g}) \, , \qquad
-# P_H = \frac{1}{|H|} \sum_{h \in H} \widehat{\rho}(h) \, , \qquad
-# \mathrm{Im}(P_H) = \mathfrak{g}^{\widehat{\rho}(H)} \, , \tag{6}
+# P_H = \frac{1}{|H|} \sum_{\gamma \in H} \widehat{\rho}(\gamma) \, , \qquad
+# \mathfrak{g}^{\widehat{\rho}(H)} = \mathrm{im}(P_H) \, , \tag{6}
 # $$
-# where the trace of $P_H$ matches $\dim \mathfrak{g}^{\widehat{\rho}(H)}$ for
-# every diagram subgroup $H$.
+# where $\mathrm{tr}(P_H) = \dim \mathfrak{g}^{\widehat{\rho}(H)}$ for every
+# subgroup $H$.
 #
-# We also map each permutation of $\widetilde{D}(\mathfrak{g})$ back to Kac
+# Each permutation of $\widetilde{D}(\mathfrak{g})$ also maps back to Kac
 # coordinates through `.to_kac_automorphism(...)`.
 
 # %%
@@ -401,26 +400,26 @@ print(
 hom_e6  # noqa: B018
 
 # %% [markdown]
-# ## 10. Wreathed $3\mathrm{d}\ \mathcal{N}=4$ Coulomb Branches at Degree $t^1$
+# ## 10. Wreathed $3\text{d}\ \mathcal{N}=4$ Coulomb Branches at Order $t^1$
 #
-# Finally, for simply-laced $\mathfrak{g}$, wreathing the magnetic quiver
-# $\mathsf{Q}(\mathfrak{g}^{(1)})$ by a subgroup
-# $H \le \mathrm{Aut}(\widetilde{D}(\mathfrak{g}))$ projects the $t^1$
-# Noether-current multiplet onto the Chevalley-invariant subalgebra,
+# For simply-laced $\mathfrak{g}$, wreathing the quiver $Q(\mathfrak{g}^{(1)})$
+# by a diagram subgroup $H \le \mathrm{Aut}(\widetilde{D}(\mathfrak{g}))$
+# projects the $t^1$ spin-$1$ Noether-current multiplet on the Coulomb branch
+# onto the invariant subalgebra (6) (`arXiv:2005.05273`, `arXiv:2609.20917`),
+# so that
 # $$
-# \bigl[t^1\bigr]\,\mathrm{HS}_{\mathcal{C}}\!\left(
-# \mathsf{Q}(\mathfrak{g}^{(1)}) \wr H;\, t, \mathbf{z}\right)
+# \bigl[t^1\bigr]\,\mathrm{HS}_{\mathcal{M}_C}\!\left(
+# Q(\mathfrak{g}^{(1)}) \wr H;\, t, \mathbf{z}\right)
 # = \chi_{\mathrm{adj}}\!\left(\mathfrak{g}^{\widehat{\rho}(H)}\right) \, .
 # \tag{7}
 # $$
-# Before computing the monopole sum, quiver vertex labels must align with the
-# extended Cartan numbering. Once `hom.align_quiver(q_aff)` identifies the two
-# node orderings, the wreathed Hilbert series (computed at order $t^1$ over all
-# subgroup conjugacy classes) agrees with `(6)` for both $E_6^{(1)}$ and
-# $D_5^{(1)}$. The loop below checks every conjugacy class in turn.
+# We align the quiver vertices with the extended Cartan numbering through
+# `hom.align_quiver(q_aff)` and confirm (7) for every subgroup class of
+# $E_6^{(1)}$ and $D_5^{(1)}$ using `q_aff.wreathed_hs(..., order=1)`.
 #
-# Note that unframed $A_n^{(1)}$ cycles require decoupling the overall
-# $\mathrm{U}(1)$ at an $H$-fixed vertex.
+# On unframed $A_n^{(1)}$ cycles, any explicit decoupling node must lie in
+# `sg.fixed_nodes` when $H$ fixes a vertex, while free shifts factor $(1 - t)$
+# outside the cycle product.
 
 # %%
 last_match = None

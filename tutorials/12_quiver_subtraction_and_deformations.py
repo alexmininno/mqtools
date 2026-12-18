@@ -3,43 +3,42 @@
 # %% [markdown]
 # # Tutorial 12: Quiver Subtraction, Quotients, and FI Deformations
 #
-# In this tutorial, we study rank subtractions on a $3\text{d}\ \mathcal{N}=4$
-# magnetic quiver $Q$. These subtractions, despite sharing similar rank
-# arithmetic, fall into two classes of different physical meaning. In Sections
-# 2--6, we keep the theory fixed and decompose its Coulomb branch
-# $\mathcal{M}_C(Q)$ through Kraft--Procesi subtractions together with
-# quotients $\mathcal{M}_C(Q) \mathbin{///} G_F$ along external legs. In
-# Sections 7--10, by contrast, we turn on magnetic Fayet--Iliopoulos (FI)
-# deformations $Q \to Q_{\text{IR}}$ with `QuiverDeformer`, which trigger
-# renormalization-group flows between theories while preserving the dimension
-# of the Higgs branch.
+# Rank-decreasing operations on a $3\text{d}\ \mathcal{N}=4$ quiver $Q$ split
+# into two classes depending on whether the couplings remain fixed or vary.
+# Suppose first that all mass and Fayet--Iliopoulos (FI) couplings vanish. In
+# this regime (Sections 2--6), $Q$ defines a fixed SCFT whose Coulomb branch
+# $\mathcal{M}_C(Q)$ we probe with two operations. Kraft--Procesi quiver
+# subtraction isolates the symplectic leaves of $\mathcal{M}_C(Q)$, whereas
+# hyperkähler quotients gauge a flavor subgroup $G_F$ along legs to form
+# $\mathcal{M}_C(Q) \mathbin{///} G_F$. Neither operation preserves
+# $\dim_{\mathbb{H}}\mathcal{M}_H(Q)$ in general. Turning on FI parameters on
+# unitary gauge nodes (Sections 7--10) instead shifts the moment-map equations
+# on $\mathcal{M}_H(Q)$ and drives a renormalization-group (RG) flow
+# $Q \to Q_{\text{IR}}$ with `QuiverDeformer`. Along every step of that flow,
+# $\dim_{\mathbb{H}}\mathcal{M}_H(Q)$ remains constant.
 #
-# ## 1. Induced Subquivers and Lazy Subgraph Iteration
+# ## 1. Induced Subquivers
 #
-# Let us start with the induced subgraphs $Q_{\text{sub}} \subseteq Q$ formed
-# by restricting $Q = (V, E)$ to a non-empty subset
-# $V_{\text{sub}} \subseteq V$ of vertices together with all internal edges and
-# hyperedges. Here, `q.subquivers(...)` returns connected or disconnected
-# subgraphs as `SubQuiver` objects, whereas `SubQuiverIterator` generates
-# connected subgraphs lazily by increasing vertex count so that large quivers
-# never materialize all subsets in memory at once. Every induced subgraph
-# carries its own Coulomb-branch dimension and node excesses
+# An induced subquiver $Q_{\text{sub}} \subseteq Q$ restricts $Q = (V, E)$ to a
+# non-empty subset $V_{\text{sub}} \subseteq V$ together with all edges inside
+# $V_{\text{sub}}$. The method `q.subquivers(...)` returns connected or
+# disconnected subquivers as `SubQuiver` objects, while `SubQuiverIterator`
+# enumerates connected subquivers by increasing vertex count without storing
+# all subsets in memory, and `.get_quiver(ranks=1)` detaches a unit-rank
+# quiver. Every induced subquiver has Coulomb-branch dimension and node
+# excesses given by
 # $$
 # \dim_{\mathbb{H}}\mathcal{M}_C(Q_{\text{sub}})
 # = \sum_{v \in V_{\text{sub}}^{\text{gauge}}} r_v - n_{\text{decouple}} \, ,
 # \qquad
 # e_v(Q_{\text{sub}}) = N_{f,v}(Q_{\text{sub}}) - 2 N_v \, , \tag{1}
 # $$
-# where $n_{\text{decouple}} \in \mathbb{Z}_{\ge 0}$ counts decoupled
-# $\mathfrak{u}(1)$ gauge factors. Proper subquivers without flavor framing
-# (such as internal junctions) often satisfy $n_H < n_V$. Since the naive
-# dimension $n_H - n_V + n_{\text{decouple}}$ becomes negative whenever
-# unbroken gauge generators remain, querying `.higgs_dim` on an underbalanced
-# subgraph without framing issues an `MqtoolsWarning` unless warnings are muted
-# inside a context block.
+# where $r_v$ is the gauge rank at vertex $v$ and
+# $n_{\text{decouple}} \in \mathbb{Z}_{\ge 0}$ counts decoupled
+# $\mathfrak{u}(1)$ factors.
 #
-# In the cell below, passing vertex-tuple keys to `node_color` highlights the
-# matched subset inside $E_6^{(1)}$.
+# Underbalanced subquivers without framing have $n_H < n_V$, so `.higgs_dim`
+# issues an `MqtoolsWarning` unless muted with `mq.mute_warnings()`.
 
 # %%
 import mqtools as mq
@@ -84,33 +83,36 @@ mq.plot_quivers(
 sample_sq  # noqa: B018
 
 # %% [markdown]
-# ## 2. Kraft--Procesi Affine Subtractions and Chiral-Ring Checks
+# ## 2. Kraft--Procesi Quiver Subtraction and Chiral-Ring Checks
 #
-# We now keep the theory fixed and stratify $\mathcal{M}_C(Q)$
-# (`arXiv:1803.11205`, `arXiv:1908.04245`). Whenever an affine Dynkin
-# subquiver $\mathfrak{g}^{(1)} \subseteq Q$ satisfies $N_i \ge a_i^\vee$,
-# subtracting the dual comarks $a_i^\vee$ and attaching a $\mathfrak{u}(1)$
-# rebalancing node preserves the remaining gauge excesses according to
+# Let us now stratify $\mathcal{M}_C(Q)$ at vanishing couplings
+# (`arXiv:1803.11205`, `arXiv:1908.04245`). A subquiver
+# $\mathfrak{g}^{(1)} \subseteq Q$ whose Kac comarks satisfy $N_i \ge a_i^\vee$
+# can be subtracted with `subtract_quiver` or `available_subtractions`, which
+# updates the ranks and attaches a $\mathfrak{u}(1)$ rebalancing node without
+# self-loops according to
 # $$
 # N_i' = N_i - a_i^\vee \, , \qquad
 # w_{i,\text{reb}} = e_i(Q) - e_i(Q \setminus \mathfrak{g}^{(1)}) \ge 0 \, ,
 # \qquad
-# \Delta\dim_{\mathbb{H}}\mathcal{M}_C = h^\vee(\mathfrak{g}) - 1 \, . \tag{2}
+# \Delta\dim_{\mathbb{H}}\mathcal{M}_C = -\bigl(h^\vee(\mathfrak{g}) - 1\bigr)
+# \, . \tag{2}
 # $$
 #
-# On the $\mathrm{SU}(8) \times \mathrm{SU}(2)$ star quiver
-# ($\dim_{\mathbb{H}}\mathcal{M}_C = 18$), subtracting $E_7^{(1)}$ leaves an
-# $A_1^{(1)}$ remnant of Coulomb dimension $1$, while a second $A_1^{(1)}$ step
-# reaches the empty leaf $\varnothing$ at the top. Here, `match.color_maps()`
-# assigns colors by vertex role. The subtracted slice, in particular, appears
-# in red and its junction neighbors appear in green, whereas newly attached
-# rebalancing nodes appear in orange along the plotted cascade. From the
-# monopole formula, the resummed Hilbert series of the Coulomb branch computed
-# by `.coulomb_hs(order=4)` confirms that `leaf_a1` reproduces the Kleinian
-# surface $\mathbb{C}^2 / \mathbb{Z}_2$ at leading orders, since
+# This restores the excess `(1)` on every remaining gauge node.
+#
+# The $\mathrm{SU}(8) \times \mathrm{SU}(2)$ star quiver with partitions
+# $([1^4], [1^4], [2, 1^2])$ starts at $\dim_{\mathbb{H}}\mathcal{M}_C = 18$.
+# Subtracting $E_7^{(1)}$ removes eight gauge nodes and leaves a two-node
+# $A_1^{(1)}$ quiver (`leaf_a1`, $\dim_{\mathbb{H}}\mathcal{M}_C = 1$), while a
+# second $A_1^{(1)}$ step reaches $\varnothing$; `match.color_maps()` colors
+# subtracted vertices red and rebalancing nodes orange (with positive-deficit
+# neighbors in green). We confirm the $\mathbb{C}^2 / \mathbb{Z}_2$ chiral ring
+# of `leaf_a1` by computing `.coulomb_hs(order=4)` and resumming the series,
+# namely
 # $$
-# \mathrm{HS}_{\mathcal{C}}\bigl(\texttt{leaf\_a1};\, t\bigr)
-# = \mathrm{HS}_{\mathcal{C}}\bigl(A_1^{(1)};\, t\bigr)
+# \mathrm{HS}_{\mathcal{M}_C}\bigl(\texttt{leaf\_a1};\, t\bigr)
+# = \mathrm{HS}_{\mathcal{M}_C}\bigl(A_1^{(1)};\, t\bigr)
 # = \frac{1 + t}{(1 - t)^2}
 # = 1 + 3 t + 5 t^2 + 7 t^3 + 9 t^4 + \mathcal{O}(t^5) \, . \tag{3}
 # $$
@@ -156,27 +158,23 @@ mq.plot_quivers(
 rat_leaf_a1  # noqa: B018
 
 # %% [markdown]
-# ## 3. Crawley--Boevey Unframing, Kleinian $A_{k-1}$, and NSL Subtractions
+# ## 3. Crawley--Boevey Unframing, Kleinian Slices, and Non-Simply-Laced Bonds
 #
-# Each slice subtracted by `QuiverSubtraction` is a good magnetic quiver. Its
-# Coulomb branch, by construction, forms a conical symplectic slice. By
-# default, the template list contains affine
-# Dynkin quivers $\mathfrak{g}^{(1)}$ of untwisted type with vanishing node
-# excesses, while setting `include_kleinian=True` adds two-node Kleinian slices
-# $\mathfrak{u}(1) \stackrel{k}{=} \mathfrak{u}(1)$ ($k \ge 3$) with $k$ edges,
-# associated with the surface singularities $\mathbb{C}^2 / \mathbb{Z}_k$.
+# Unitary quivers with flavor framing are converted to unframed form by
+# Crawley--Boevey unframing (*Compositio Math.* **126**, 2001), absorbing all
+# flavor boxes into a single $\mathrm{U}(1)$ vertex before matching subquivers.
+# By default, `available_subtractions` scans slices $\mathfrak{g}^{(1)}$
+# ($e_i = 0$) of untwisted affine type, including non-simply-laced slices such
+# as $F_4^{(1)}$ and $G_2^{(1)}$ (`arXiv:1908.04245`, `arXiv:2002.05716`) that
+# subtract $a_i^\vee$ along oriented bonds.
 #
-# Framed quivers of unitary nodes require one preliminary step. Before matching
-# any subquiver, all flavor nodes are absorbed into a single $\mathrm{U}(1)$
-# vertex by the Crawley--Boevey trick (*Compositio Math.* **126**, 2001), and
-# `SubtractionMatch.plot()` then draws the parent beside its rebalanced
-# daughter. Let us check non-simply-laced templates as well. Slices such as
-# $F_4^{(1)}$ and $G_2^{(1)}$ (`arXiv:1408.6835`, `arXiv:2002.05716`) subtract
-# dual comarks $a_i^\vee$ along oriented bonds of multiplicity two or three.
-#
-# Here, rebalancing uses a single undecorated node (`arXiv:1803.11205`,
-# `arXiv:1908.04245`, `arXiv:2010.05889`), in contrast to the decorated rules
-# of `arXiv:2010.05889` and `arXiv:2202.01218`.
+# Unframing or multi-edges can also produce Kleinian slices
+# $A_{k-1} = \mathfrak{u}(1) \stackrel{k}{=} \mathfrak{u}(1)$ ($k \ge 3$,
+# $\Delta\dim_{\mathbb{H}}\mathcal{M}_C = -1$) representing
+# $\mathbb{C}^2 / \mathbb{Z}_k$, which we enable with `include_kleinian=True`.
+# Here, `QuiverSubtraction` uses single-node rebalancing without decorations,
+# in contrast to the decorated prescriptions of `arXiv:2010.05889` and
+# `arXiv:2202.01218`.
 
 # %%
 framed_a2 = mq.Quiver("(1)-(2)([1])-(2)([1])-(1)")
@@ -219,27 +217,25 @@ kp_framed_a2  # noqa: B018
 # %% [markdown]
 # ## 4. Unitary Hyperkähler Quotients and the Multi-Cone Union Rule
 #
-# A flavor subgroup $G \subseteq G_F$ acting on $\mathcal{M}_C(Q)$ defines the
-# hyperkähler quotient $\mathcal{M}_C(Q) \mathbin{///} G$ of quaternionic
-# dimension $\dim_{\mathbb{H}}\mathcal{M}_C(Q) - \dim G$ (`arXiv:2308.05853`),
-# provided that $G$ acts freely on the generic locus of the Coulomb branch.
-# Let us take $G = \mathrm{SU}(n)$ first. We subtract the $(2n - 1)$-node chain
-# $(1 - 2 - \dots - n - \dots - 2 - 1)$ from an external leg subject to the
-# following rules:
+# The quotient $\mathcal{M}_C(Q) \mathbin{///} G_F$ gauges a flavor subgroup
+# $G_F$ on $\mathcal{M}_C(Q)$ and lowers $\dim_{\mathbb{H}}\mathcal{M}_C$ by
+# $\dim G_F$. For $G_F = \mathrm{SU}(n)$ (`arXiv:2308.05853`),
+# `quotient_subtract` and `available_quotients` subtract the $(2n - 1)$-node
+# chain $(1)-(2)-\dots-(n)-\dots-(2)-(1)$ from a leg and rebalance with a
+# $\mathfrak{u}(1)$ node subject to the External Leg and Junction rules
+# (together with the Union rule), which read
 # $$
-# \begin{aligned}
-# &\text{1. External Leg:} &&\text{template leaf maps to a parent gauge leaf }
-# (\deg_{\text{gauge}} = 1) \, , \\
-# &\text{2. Junction:} &&\deg_{\text{gauge}}(v) > 2 \implies t(v) \le 2 \, , \\
-# &\text{3. Union:} &&\mathcal{M}_C(Q) \mathbin{///} \mathrm{SU}(n)
-# = \bigcup_{\alpha} \mathcal{M}_C(Q_\alpha) \, .
-# \end{aligned}
-# \tag{4}
+# \deg_{\text{gauge}}(v_{\text{leaf}}) = 1 \, , \qquad
+# \deg_{\text{gauge}}(v) > 2 \implies r(t_v) \le 2 \, , \qquad
+# \mathcal{M}_C(Q) \mathbin{///} \mathrm{SU}(n)
+# = \bigcup_{\alpha} \mathcal{M}_C(Q_\alpha) \, , \tag{4}
 # $$
+# where $v_{\text{leaf}}$ is the gauge leaf of degree $1$ anchoring the leg,
+# $r(t_v)$ is the rank of the chain vertex aligned with any multivalent
+# junction $v$, and $\{Q_\alpha\}$ labels inequivalent continuations past $v$.
 #
-# Multivalent junctions split the quotient into several cones. Here, `.apply()`
-# collects all branches into a disconnected `Quiver`, whereas `return_all=True`
-# returns one quiver per cone (and `keep_connected=True` omits split matches).
+# Setting `return_all=True` returns one quiver per cone instead of a
+# disconnected union, while `keep_connected=True` keeps single-cone quotients.
 
 # %%
 d4_aff = mq.affine_dynkin_quiver("D4")
@@ -281,25 +277,31 @@ e8_quots  # noqa: B018
 # ## 5. Classical $\mathrm{USp}(2n)$ Splitting and $\mathrm{SO}(m)$ Folding
 #
 # Let us next consider quotients by symplectic and orthogonal flavor groups
-# (`arXiv:2603.08774`). Unlike the unitary case, these leg quotients attach no
-# $\mathfrak{u}(1)$ rebalancing node, and instead modify the junction vertex
-# $v_J$ of rank $j$ according to
+# (`arXiv:2603.08774`). Neither family attaches a $\mathfrak{u}(1)$ rebalancing
+# node. Instead, removing the leg modifies the junction vertex $v_J$ of rank
+# $j$ according to
 # $$
 # Q \mathbin{///} \mathrm{USp}(2n) : \;
 # \mathfrak{u}(j) \longmapsto
 # \mathfrak{u}(\lceil j/2 \rceil) \oplus \mathfrak{u}(\lfloor j/2 \rfloor) \, ,
 # \qquad
 # Q \mathbin{///} \mathrm{SO}(m) : \;
-# \text{doubles incident root-length lace factors at } v_J \, . \tag{5}
+# \ell_{e, v_J} \longmapsto 2\,\ell_{e, v_J} \, , \tag{5}
 # $$
-# On $E_8^{(1)}$, the $\mathrm{USp}(4)$ quotient ($\dim \mathrm{USp}(4) = 10$)
-# reduces $\dim_{\mathbb{H}}\mathcal{M}_C$ from $29$ to $19$ by splitting the
-# $\mathfrak{u}(5)$ hub into $\mathfrak{u}(3) \oplus \mathfrak{u}(2)$
-# (`graph_type == "D"`). Orthogonal quotients, by contrast, fold the hub onto
-# oriented bonds of multiplicity two. In particular,
-# $E_8^{(1)} \mathbin{///} \mathrm{SO}(6)$ and
-# $E_6^{(1)} \mathbin{///} \mathrm{SO}(3)$ produce `"C"`-type quivers of
-# Coulomb dimensions $14$ and $8$, which we compare below with $F_4^{(1)}$.
+# where $\ell_{e, v_J}$ denotes the lace factor at $v_J$ on each remaining edge
+# $e$ incident to the junction. The quotient
+# $E_8^{(1)} \mathbin{///} \mathrm{USp}(4)$ ($\dim \mathrm{USp}(4) = 10$)
+# removes a four-node leg from $E_8^{(1)}$
+# ($\dim_{\mathbb{H}}\mathcal{M}_C = 29$) and splits
+# $\mathfrak{u}(5) \to \mathfrak{u}(3) \oplus \mathfrak{u}(2)$ at
+# $\dim_{\mathbb{H}}\mathcal{M}_C = 19$ (`graph_type == "D"`). On the other
+# hand, $E_6^{(1)}$ has legs of length two and admits $\mathrm{SO}(2)$ and
+# $\mathrm{SO}(3)$ quotients. In particular,
+# $E_6^{(1)} \mathbin{///} \mathrm{SO}(3)$ folds the two remaining arms at the
+# $\mathfrak{u}(3)$ hub into `"C"`-type bonds of Coulomb dimension $8$
+# (distinct from the single oriented bond of $F_4^{(1)}$), while larger
+# orthogonal groups such as $E_8^{(1)} \mathbin{///} \mathrm{SO}(6)$ require a
+# longer tail and reach $\dim_{\mathbb{H}}\mathcal{M}_C = 14$.
 
 # %%
 usp4_m = mq.available_quotients(e8_aff, algebra="USp", rank_limit=2)[-1]
@@ -349,26 +351,27 @@ mixed_cat  # noqa: B018
 # ## 6. Orthosymplectic Subtractions and $\mathfrak{usp}(2)$ Quotients
 #
 # Orthosymplectic quivers (`graph_type == "OS"`) alternate $\mathfrak{so}(N)$
-# and $\mathfrak{usp}(2r)$ gauge nodes while keeping orthogonal and symplectic
-# flavor framing separate. Both Kraft--Procesi subtractions and leg quotients
-# (`arXiv:2409.15419`) restore the gauge excesses with a $\mathfrak{usp}(2)$
-# rebalancing node according to
+# and $\mathfrak{usp}(2r)$ gauge nodes while keeping $[\mathrm{SO}(N)]$ and
+# $[\mathrm{USp}(2r)]$ flavor boxes unabsorbed. Both Kraft--Procesi
+# subtractions (`arXiv:2107.00754`) and leg quotients (`arXiv:2409.15419`)
+# restore the node excesses with a $\mathfrak{usp}(2)$ rebalancing node, since
 # $$
 # e_{\mathfrak{so}(N)} = N_f - N + 1 \, , \qquad
 # e_{\mathfrak{usp}(2r)} = N_f - 2r - 1 \, , \qquad
 # \mathfrak{g}_{\text{reb}}^{\text{OS}} = \mathfrak{usp}(2) \, . \tag{6}
 # $$
-# On orthosymplectic quivers with flavor framing, `arXiv:2503.19954` instead
-# rebalances the remaining nodes with flavor nodes rather than a
-# $\mathfrak{usp}(2)$ gauge node. Templates such as $\mathrm{SU}(2)$ and $G_2$
-# in `available_quotients`, in turn, preserve the alternation of
-# $\mathfrak{so}$ and $\mathfrak{usp}$ algebras along the external leg being
-# subtracted (keeping the flavor framing on
-# $T[\mathrm{SO}(8)] \mathbin{///} \mathrm{SU}(2)$ intact), while multivalent
-# $G_2$ quotients separate into two disconnected components.
+# Leg quivers for $G_F \in \{\mathrm{SU}(2), \mathrm{SU}(3), G_2,
+# \mathrm{SO}(7)\}$ match the algebra parity along the subtracted leg. On
+# framed tails such as $T[\mathrm{SO}(8)] \mathbin{///} \mathrm{SU}(2)$, we
+# preserve the flavor boxes and subtract the leg from the gauge subquiver,
+# whereas `arXiv:2503.19954` subtracts framed chains of total rank $\dim G_F$
+# and rebalances with flavor nodes.
 #
-# Below, we also test a custom $d_4$ Kraft--Procesi subtraction on an eight-leg
-# $\mathfrak{usp}(4)$ star quiver.
+# We compute $\mathrm{SU}(2)$ and $\mathrm{SU}(3)$ quotients as well as the
+# two-cone $G_2$ quotient on the orthosymplectic $E_8$ star quiver below,
+# together with a minimal-$D_4$ subtraction $\mathrm{USp}(2)-\mathrm{SO}(2)^4$
+# (`arXiv:1711.02378`) on $\mathrm{USp}(4)-\mathrm{SO}(2)^8$ passed through
+# `templates`.
 
 # %%
 e8_os = mq.star_quiver([[1] * 8, [1] * 8, [5, 3]], "SO_even")
@@ -424,25 +427,28 @@ os_quots  # noqa: B018
 # %% [markdown]
 # ## 7. Two-Node FI Flows, Kac--Tits Loops, and Free Hypermultiplets
 #
-# We now switch on magnetic FI parameters $\xi_i$ (`arXiv:2110.02872`). For a
-# subset $\mathcal{A} \subset V^{\text{gauge}}$ of unitary gauge nodes
-# (`arXiv:2302.03698`, `arXiv:2411.03425`), the deformation triggers an RG flow
-# $Q \to Q_{\text{IR}}$ preserving the dimension of the Higgs branch and
-# satisfying
+# We now activate FI parameters $\zeta_i$ on a subset
+# $\mathcal{A} \subset V^{\text{gauge}}$ of unitary gauge nodes
+# (`arXiv:2110.02872`, `arXiv:2302.03698`, `arXiv:2411.03425`). Summing the
+# moment-map equations on an unframed quiver of $\mathrm{U}(N_i)$ nodes shows
+# that supersymmetric vacua satisfy
 # $$
-# \sum_{i \in \mathcal{A}} N_i\, \xi_i = 0 \, , \qquad
-# \ell_c(\mathbf{s}) = 1 - \mathcal{S}(\mathbf{s}) \, , \qquad
+# \sum_{i \in \mathcal{A}} \zeta_i N_i = 0 \, , \qquad
+# \ell_c(\mathbf{t}) = 1 - \sum_{i \in V_T} (1 - \ell_i)\, t_i^2
+# + \sum_{\{i,j\} \subset V_T} m_{ij}\, t_i t_j \, , \qquad
 # \Delta\dim_{\mathbb{H}}\mathcal{M}_H(Q) = 0 \, , \tag{7}
 # $$
-# where $\mathcal{S}(\mathbf{s})$ denotes the Kac--Tits quadratic form
-# (Kac, *Invent. Math.* **56**, 1980) of the vector $\mathbf{s}$ of subtracted
-# ranks. The loop count $\ell_c(\mathbf{s})$, in turn, depends on the
-# multiplicity $m$. When $m \ge 2$, $\ell_c(\mathbf{s})$ attaches adjoint
-# hypermultiplet loops to $\mathfrak{u}(m)$, whereas at $m = 1$ neutral
-# singlets decouple into `.free_hypers` (`arXiv:2507.13434`). Coprime rank
-# pairs follow the same rule. We verify both the $(1, 2)$ flow
-# $E_7^{(1)} \to D_6^{(1)}$ and the coprime $(2, 3)$ flow
-# $E_8^{(1)} \to A_7^{(1)}$ below, exporting custom xcolor palettes to TikZ.
+# where $\ell_c(\mathbf{t})$ is the Kac--Tits loop number (Kac, *Invent. Math.*
+# **56**, 1980) of the rank vector $\mathbf{t}$ subtracted with multiplicity
+# $m \ge 1$.
+#
+# For $m \ge 2$, the $\ell_c(\mathbf{t})$ neutral meson blocks attach as
+# adjoint loops (`@adj`) on the $\mathfrak{u}(m)$ rebalancing node, whereas at
+# $m = 1$ they decouple as gauge singlets into `q.free_hypers`
+# (`arXiv:2507.13434`).
+#
+# Let us check $m \cdot [(1) \stackrel{3}{=} (1)]$ and $T[\mathrm{SU}(4)]$
+# together with $E_7^{(1)} \to D_6^{(1)}$ and $E_8^{(1)} \to A_7^{(1)}$.
 
 # %%
 klein_ab = mq.Quiver("(1)=3=(1)").deform(fi_nodes=[0, 1])
@@ -496,13 +502,11 @@ tsu4_fi  # noqa: B018
 # %% [markdown]
 # ## 8. Multi-Node FI Cascades with Frozen Rebalancing
 #
-# When $|\mathcal{A}| \ge 3$ unitary gauge nodes participate in `(7)`, the RG
-# flow factors into a chain of intermediate subtractions that pass through bad
-# or ugly quivers (`arXiv:2411.03425`, Section 3.2). Rebalancing nodes created
-# at intermediate steps, however, must stay frozen. Otherwise, later steps
-# attach spurious edges to earlier $\mathfrak{u}(m_k)$ vertices; setting
-# `freeze_rebalancing=True` prevents those couplings so that the 3-node and
-# 4-node cascades take the form
+# When $|\mathcal{A}| \ge 3$ gauge nodes carry non-zero FI parameters in `(7)`,
+# the RG flow factors into successive subtractions in which intermediate
+# rebalancing nodes are held frozen (`freeze_rebalancing=True`) so that later
+# steps do not attach spurious edges to earlier $\mathfrak{u}(m_k)$ vertices
+# (`arXiv:2411.03425`, Sections 3.2 and 3.4), taking the following form:
 # $$
 # \begin{aligned}
 # (k,\, n,\, n+k)\ &: \quad -n\, A_{\ell_1}
@@ -515,13 +519,13 @@ tsu4_fi  # noqa: B018
 # \end{aligned}
 # \tag{8}
 # $$
-# Two frozen 3-node steps send $E_8^{(1)} \to E_7^{(1)} \to E_6^{(1)}$ at
-# $\dim_{\mathbb{H}}\mathcal{M}_H = 1$, while a 4-node flow at a trivalent
-# junction (Section 3.4) reaches the $\mathrm{SO}(16) \times \mathrm{SU}(2)$
-# star quiver.
-#
-# In the next cell, `QuiverDeformer` verifies both endpoints up to graph
-# isomorphism.
+# The intermediate quiver $Q_{\text{mid}}$ after subtracting $2 A_6$ from
+# $E_8^{(1)}$ temporarily changes $\dim_{\mathbb{H}}\mathcal{M}_H$, so running
+# that manual half-step requires `check_hb=False`, whereas `deform_fi` executes
+# the full multi-node flow at once. Two three-node flows send
+# $E_8^{(1)} \to E_7^{(1)} \to E_6^{(1)}$ at
+# $\dim_{\mathbb{H}}\mathcal{M}_H = 1$, and a four-node flow at a trivalent
+# junction reaches the $\mathrm{SO}(16) \times \mathrm{SU}(2)$ star quiver.
 
 # %%
 a6_ug, a3_ug = mq.Quiver("(1)-(1)-(1)-(1)-(1)-(1)"), mq.Quiver("(1)-(1)-(1)")
@@ -577,18 +581,19 @@ fig4_res  # noqa: B018
 # %% [markdown]
 # ## 9. Orbi-Instanton RG Cascades to Class-$\mathcal{S}$ Star Quivers
 #
-# Iterated FI deformations organize $6\text{d}$ $E_8$ orbi-instanton magnetic
-# quivers into multi-step webs of RG flows (`arXiv:2411.03425`, Section 4). At
-# $N = 4$ ($\dim_{\mathbb{H}}\mathcal{M}_H = 4$), two-node flows connect
-# $Q_{E_8} \to Q_{E_7} \to Q_{E_6}$ while lowering
-# $\dim_{\mathbb{H}}\mathcal{M}_C$ from $68$ to $48$ and then $28$. At $N = 3$
-# ($\dim_{\mathbb{H}}\mathcal{M}_H = 3$), sequential 3-node and 2-node
-# deformations carry the parent quiver $Q_{E_8}$
-# ($\dim_{\mathbb{H}}\mathcal{M}_C = 57$) through $Q_{E_7}$ down to the
-# Sicilian star quiver $\mathrm{MQ}(T_4)$ of Coulomb dimension $21$ without
-# altering its three-dimensional Higgs branch. Two pair-of-pants steps (passing
-# through non-star quivers) then complete the flow to a 5-punctured star
-# quiver.
+# Iterated FI deformations connect magnetic quivers of $6\text{d}$ $E_8$
+# orbi-instantons to Class $\mathcal{S}$ star quivers (`arXiv:2411.03425`,
+# Section 4). Let us start at $N = 4$, where $\dim_{\mathbb{H}}\mathcal{M}_H$
+# equals $4$. Two-node flows send $Q_{E_8} \to Q_{E_7} \to Q_{E_6}$ with
+# $\dim_{\mathbb{H}}\mathcal{M}_C : 68 \to 48 \to 28$. The rank-$3$ case
+# ($\dim_{\mathbb{H}}\mathcal{M}_H = 3$) requires multi-node steps as well.
+# Starting from $Q_{E_8}$ ($\dim_{\mathbb{H}}\mathcal{M}_C = 57$), two
+# three-node FI deformations descend through $Q_{E_7}$ ($d = 33$) to the
+# Sicilian trinion mirror $\mathrm{MQ}(T_4)$ ($d = 21$), after which two
+# two-node steps pass through non-star quivers at $d = 15$ and $d = 11$. A
+# final two-node step reaches an $A_2$ Class $\mathcal{S}$ star quiver with
+# five punctures ($d = 9$), formed by one full puncture $[1^3]$ and four
+# minimal punctures $[2, 1]$.
 
 # %%
 q_e8_n4 = mq.star_quiver([[1] * 10, [4, 3, 3], [5, 5]])
@@ -644,26 +649,23 @@ mq.plot_quivers(
 q_class_s_5p  # noqa: B018
 
 # %% [markdown]
-# ## 10. Combinatorial Scaled-Template Search (`available_deformations`)
+# ## 10. Scaled-Dynkin Search (`available_deformations`)
 #
-# Finally, `available_deformations` scans connected subquivers for single-step
-# templates $T$ of finite or untwisted affine type whenever the FI nodes are
-# not fixed in advance. A template $T$ scaled by an integer multiplicity
-# $m \ge 1$ and rebalanced with $\mathfrak{u}(m)$ changes the remaining ranks
-# and edge weights according to
+# Whenever the FI nodes are not fixed in advance, `available_deformations`
+# scans connected subquivers $T$ of finite or untwisted affine type rescaled by
+# an integer multiplicity $m \ge 1$. Rebalancing the remaining nodes with
+# $\mathfrak{u}(m)$ updates the gauge ranks and bond weights via
 # $$
 # N_i' = N_i - m\, t_i \, , \qquad
 # w_{i,\mathfrak{u}(m)} = \frac{e_i(Q) - e_i(Q \setminus m T)}{m}
 # \in \mathbb{Z}_{\ge 0} \, , \qquad
 # \Delta\dim_{\mathbb{H}}\mathcal{M}_H(Q) = 0 \, . \tag{9}
 # $$
-# The option `unit_ranks=True` adds unit-rank finite $D_\ell$ and $E_\ell$
-# templates. On cyclic quivers such as $2 A_4^{(1)}$ (where inequivalent paths
-# around the cycle close the FI sum), setting `return_all=True` recovers every
-# non-isomorphic vacuum at the endpoint of the flow.
-#
-# We inspect `.summary()` and `.plot()` on $2 E_6^{(1)}$ together with the
-# $2 A_4^{(1)}$ vacua below.
+# Passing `unit_ranks=True` includes unit-rank $D_\ell$ and $E_\ell$ quivers
+# such as $D_4^{(1)} \to A_2^{(1)}$. On quivers with cycles such as
+# $2 \cdot A_4^{(1)}$, chordless paths between the FI nodes $[0, 2]$ subtract
+# $-2 A_3$ along the short arc and $-2 A_4$ along the long arc, and setting
+# `return_all=True` collects both vacua up to isomorphism.
 
 # %%
 e6_k2 = mq.affine_dynkin_quiver("E6", k=2)

@@ -1,20 +1,22 @@
 # 10. Global Symmetries, Characters & Highest Weight Generating Functions
 
-We study Weyl character polynomials and global symmetry identification on Coulomb and Higgs branch [`SeriesResult`](../reference/series_result.md#mqtools.SeriesResult) expansions of a [`Quiver`](../reference/quiver.md#mqtools.Quiver) in `mqtools`. Following the examples in [`tutorials/10_global_symmetry_identification_and_characters.py`](https://github.com/alexmininno/mqtools/blob/main/tutorials/10_global_symmetry_identification_and_characters.py), once the spin-$1$ current multiplet fixes the monomial change of fugacities between topological charges and fundamental-weight variables, we decompose refined Hilbert series into irreducible characters and resum them into Highest Weight Generating Functions (HWGs). Let us begin with formal Weyl characters.
+The UV Lagrangian of a $3\mathrm{d}\ \mathcal{N}=4$ quiver of unitary nodes makes only the topological torus $\mathrm{U}(1)^r$ manifest on the Coulomb branch, whereas monopole operators of conformal dimension $\Delta = 1$ often enhance this symmetry to a non-abelian flavor algebra $\mathfrak{g}_F$ at strong coupling. We follow [`tutorials/10_global_symmetry_identification_and_characters.py`](https://github.com/alexmininno/mqtools/blob/main/tutorials/10_global_symmetry_identification_and_characters.py) to match the spin-$1$ current multiplet on Coulomb- and Higgs-branch [`SeriesResult`](../reference/series_result.md#mqtools.SeriesResult) expansions of a [`Quiver`](../reference/quiver.md#mqtools.Quiver), rewrite topological or flavor fugacities into fundamental-weight variables, and resum Weyl characters into highest weight generating functions (HWGs).
 
 ---
 
-## 1. Weyl Character Polynomials & the Star Product
+## 1. Weyl Characters & Character Decomposition
 
-Consider an irreducible representation $V(\Lambda)$ of a Lie algebra $\mathfrak{g}$ of rank $r$. Introducing fugacities $\mathbf{x} = (x_1, \dots, x_r)$ on the maximal torus in the fundamental-weight basis, its formal character is the Laurent polynomial summed over the weight system $\Pi(\Lambda)$ with multiplicities $m_\Lambda(\mu)$, namely
+An irreducible representation $V(\Lambda)$ of a rank-$r$ Lie algebra $\mathfrak{g}$ has Weyl character
 
 $$
-\chi_\Lambda(\mathbf{x}) = \sum_{\mu \in \Pi(\Lambda)} m_\Lambda(\mu) \prod_{i=1}^r x_i^{\mu_i} \, . \tag{1}
+\chi_\Lambda(\mathbf{x}) = \sum_{\mu \in \Pi(\Lambda)} m_\Lambda(\mu) \prod_{i=1}^r x_i^{\mu_i} \, , \tag{1}
 $$
 
-### 1.1 Irreducible & Adjoint Weyl Characters (`irrep_character` & `adjoint_character`)
+where $\mathbf{x} = (x_1, \dots, x_r)$ are fugacities on the maximal torus in the fundamental-weight basis.
 
-The function [`irrep_character`](../reference/lie_algebras.md#mqtools.irrep_character) computes $\chi_\Lambda(\mathbf{x})$ from `(1)`. Here, every weight multiplicity is non-negative. We obtain the adjoint character in the same variables from [`adjoint_character`](../reference/lie_algebras.md#mqtools.adjoint_character), which sums the monomials of all positive and negative roots of $\mathfrak{g}$ together with $r$ unit terms from the Cartan subalgebra.
+### 1.1 Irreducible and Adjoint Weyl Characters (`irrep_character` & `adjoint_character`)
+
+[`irrep_character`](../reference/lie_algebras.md#mqtools.irrep_character) computes $\chi_\Lambda(\mathbf{x})$ from (1), while [`adjoint_character`](../reference/lie_algebras.md#mqtools.adjoint_character) sums the root monomials of $\mathfrak{g}$ together with $r$ unit terms from the Cartan subalgebra.
 
 ```python
 import sympy as sp
@@ -32,25 +34,22 @@ chi_[1,0]^A2 = x1 + 1/x2 + x2/x1
 chi_[1,1]^A2 = x1**2/x2 + x1*x2 + x1/x2**2 + 2 + x2**2/x1 + 1/(x1*x2) + x2/x1**2
 ```
 
-### 1.2 Torus Monomial Maps (`star_product`) & Highest-Weight Extraction
+### 1.2 Highest-Weight Extraction & Character Decomposition
 
-Each integer weight or root vector $\mathbf{m}^{(a)} \in \mathbb{Z}^r$ defines a Laurent monomial on the maximal torus. Given a $d \times r$ integer matrix $M = \{\mathbf{m}^{(a)}\}_{a=1}^d$, [`star_product`](../reference/lie_algebras.md#mqtools.star_product) converts its rows into torus monomials according to
+Conversely, any reducible Weyl character polynomial $\chi(\mathbf{y})$ in fundamental-weight fugacities decomposes into irreducible summands as
 
 $$
-(M \star \mathbf{y})_a = \prod_{i=1}^r y_i^{m_i^{(a)}} \, , \qquad a = 1, \dots, d \, . \tag{2}
+\chi(\mathbf{y}) = \sum_{\Lambda} c_\Lambda\, \chi_\Lambda(\mathbf{y}) \, , \qquad c_\Lambda \in \mathbb{Z}_{\ge 0} \, . \tag{2}
 $$
 
-Conversely, we often start from a reducible Laurent polynomial and need its irreducible summands. The helper [`highest_weights_from`](../reference/lie_algebras.md#mqtools.highest_weights_from) strips dominant highest weights from such a polynomial in descending partial order (using the Weyl denominator), and [`character_decomposition`](../reference/lie_algebras.md#mqtools.character_decomposition) collects those weights with their integer multiplicities. Let us check both operations on $\mathfrak{a}_2$ and on $\mathbf{78} \oplus 2 \cdot \mathbf{27}$ of $\mathfrak{e}_6$.
+Starting from $\chi(\mathbf{y})$, [`highest_weights_from`](../reference/lie_algebras.md#mqtools.highest_weights_from) strips dominant highest weights in descending partial order, while [`character_decomposition`](../reference/lie_algebras.md#mqtools.character_decomposition) collects those summands with their multiplicities $c_\Lambda$ into a [`RepSum`](../reference/lie_algebras.md#mqtools.RepSum), as we check on $\mathbf{78} \oplus 2\,\mathbf{27}$ of $\mathfrak{e}_6$ below.
 
 ```python
 import mqtools as mq
 
-pos_roots = mq.parse_algebra("A2").get_positive_roots_dynkin()
-monomials = mq.star_product(pos_roots, "y")
 poly_e6 = mq.irrep_character("E6", "78", "y") + 2 * mq.irrep_character(
     "E6", "27", "y"
 )
-print("A2 positive-root monomials:  ", monomials)
 print(
     "Extracted E6 highest weights:", mq.highest_weights_from(poly_e6, "y", "E6")
 )
@@ -61,37 +60,34 @@ print(
 ```
 
 ```text
-A2 positive-root monomials:   [y1**2/y2, y1*y2, y2**2/y1]
 Extracted E6 highest weights: [78: (0, 1, 0, 0, 0, 0), 27: (1, 0, 0, 0, 0, 0)]
 Character decomposition:      1*(0, 1, 0, 0, 0, 0) + 2*(1, 0, 0, 0, 0, 0)
 ```
 
 ---
 
-## 2. The Four-Depth Global Symmetry Identification Procedure
+## 2. Identifying Flavor Symmetries
 
-The global symmetry algebra $\mathfrak{g}_{\text{global}}$ of a $3\mathrm{d}\ \mathcal{N}=4$ Coulomb or Higgs branch sits in the spin-$1$ coefficient of its Hilbert series ($\mathcal{O}(t^1)$, or $\mathcal{O}(t^2)$ under `double_charge=True`), because conserved flavor currents belong to the $\mathrm{SU}(2)_R$ triplet of conformal dimension $\Delta = 1$. In order to identify $\mathfrak{g}_{\text{global}}$ from topological fugacities $\mathbf{z}$, [`identify_algebra`](../reference/lie_algebras.md#mqtools.identify_algebra) and [`find_fugacity_mapping`](../reference/lie_algebras.md#mqtools.find_fugacity_mapping) solve for a rational monomial map satisfying
+The $\Delta = 1$ moment-map operators of a $3\mathrm{d}\ \mathcal{N}=4$ SCFT without free fields sit in the spin-$1$ coefficient of the Hilbert series (at $t^1$, or at $t^2$ when `double_charge=True`) and transform in the adjoint representation of $\mathfrak{g}_{\text{global}}$. For a refined series in fugacities $\mathbf{z}$, [`identify_algebra`](../reference/lie_algebras.md#mqtools.identify_algebra) and [`find_fugacity_mapping`](../reference/lie_algebras.md#mqtools.find_fugacity_mapping) solve
 
 $$
 \left.\mathrm{HS}(t; \mathbf{z})\right|_{\text{spin } 1} = \chi_{\text{adj}}^{\mathfrak{g}_{\text{global}}}\!\big(\mathbf{y}(\mathbf{z})\big) \, , \qquad y_i(\mathbf{z}) = \prod_{j=1}^r z_j^{M_{ij}} \, , \qquad M \in \mathrm{GL}(r, \mathbb{Q}) \, , \tag{3}
 $$
 
-in four stages of increasing depth:
+through four levels selected by `depth` ($3$ by default):
 
-| Depth | Candidate Search Strategy | Rigor & Scope |
+| Level | Regime & Algebra Class | Checks Performed |
 | :--- | :--- | :--- |
-| **`depth=1`** | Tests single simple Lie algebras $\mathfrak{g}$ matching the spin-$1$ dimension $d_1$ and source Cartan rank $k$. | **Full torus match**: Solves the unimodular root bijection at $t^1$ and checks non-negative Weyl character decompositions at all higher orders $t^k$. |
-| **`depth=2`** | Tests semisimple and reductive direct sums $\bigoplus_a \mathfrak{g}_a \oplus \mathfrak{u}(1)^m$ matching dimension $d_1$ and rank $k$ (from disconnected balanced subgraphs plus overbalanced $\mathfrak{u}(1)$ nodes, with `nodes` providing topological rank bounds). | **Full torus match**: Solves the root bijection at $t^1$ and checks higher-order $t^k$ character decompositions. |
-| **`depth=3`** | Searches maximal regular (`"R"`), special (`"S"`), and diagonal (`"D"`) subalgebra branching chains of candidate parent algebras (using `max_rank = max(k + 4, 8)` and `max_u1 = 4` when `nodes=None`, and skipping direct-sum parents whose semisimple factors are pairwise distinct). | **Bounded BFS**: Explores up to $64$ subalgebra states (`len(path) <= 5`), allowing non-diagonal (`"R"`/`"S"`) steps only on the first $2$ steps when the node has $\le 2$ semisimple factors, whereas steps $3$--$4$ (or nodes with $> 2$ semisimple factors) apply only diagonal `"D"` contractions on repeated simple factors; filters by $n_{\text{terms}}(\chi_{\text{in}}) \le n_{\text{terms}}(\chi_{\mathfrak{h}})$ and checks higher-order $t^k$ characters on the manifest subalgebra. |
-| **`depth=4`** | Tests partial fugacity specializations (`unrefinement=True`) mapping candidate parent characters and Depth-$3$ nodes within $2$ branching steps onto $k < \mathrm{rk}(\mathfrak{g})$ active fugacities whenever $\lvert \text{pool} \rvert^{r_{\text{active}}} \le 2 \times 10^6$ (or listing dimension-$d_1$ reductive candidates when $k = 0$). | **Heuristic on partial unrefinements**: Filters specializations at prime points, checks $t^1$ without higher-order $t^k$ character checks, and issues an `MqtoolsWarning`. |
+| **`depth=1`** | Full-rank simple algebras ($k = \mathrm{rank}(\mathfrak{g}_{\text{global}})$) matching the spin-$1$ dimension $d_1$. | Solves (3) for $M$ at spin $1$ and checks non-negative Weyl character multiplicities at all higher orders. |
+| **`depth=2`** | Full-rank semisimple and reductive sums $\bigoplus_a \mathfrak{g}_a \oplus \mathfrak{u}(1)^m$ of dimension $d_1$ (bounded in rank by `nodes` when given). | Solves (3) at spin $1$, orthogonalizes $\mathfrak{u}(1)$ fugacities against charged states, and checks higher-order characters. |
+| **`depth=3`** | Reduced rank $k < \mathrm{rank}(\mathfrak{g}_{\text{global}})$, where the $k$ fugacities span a subalgebra $\mathfrak{h}_{\text{manifest}} \subset \mathfrak{g}_{\text{global}}$ along regular, special, or diagonal embeddings. | Matches the restricted adjoint character on $\mathfrak{h}_{\text{manifest}}$ at spin $1$ and checks non-negative character decompositions at higher orders. |
+| **`depth=4`** | Unrefined series ($k = 0$) or partial specializations (e.g., via `unrefine_nodes`) below $\mathrm{rank}(\mathfrak{h}_{\text{manifest}})$. | Tests spin-$1$ specializations or dimension-$d_1$ algebras and issues an `MqtoolsWarning` since $\mathbf{y} \mapsto \mathbf{z}$ is not invertible. |
 
 ![Global Symmetry Identification Benchmark Quivers](../assets/images/global_symmetry_depth_quivers.png)
 
-### 2.1 Depth 1 & Depth 2 Identification on Balanced and Composite Quivers
+### 2.1 Depth 1 and Depth 2 Matching on Unitary Chains
 
-Connected subsets of balanced nodes ($e_i = 0$) in a unitary quiver generate the non-abelian simple factors of the Coulomb branch symmetry. The self-mirror $T[\mathrm{SU}(3)]$ quiver `(1)-(2)-[3]` has two balanced gauge nodes, so monopoles of topological charge $\pm 1$ combine with the two Cartan operators into the eight currents of $\mathfrak{a}_2 = \mathfrak{su}(3)$. Passing `nodes` to `.identify_algebra()` bounds the candidate rank by the quiver topology. That first-depth check identifies $\mathfrak{a}_2$ at spin $1$. It also solves `(3)` for both the forward substitution $\mathbf{z}(\mathbf{y})$ and the inverse map $\mathbf{y}(\mathbf{z})$, confirming non-negative multiplicities for every Weyl character at order $t^2$. What changes, however, when an overbalanced node ($e_i > 0$) attaches to a balanced tail? The composite quiver `1 - 2 - 3([6])` still contains a balanced $A_2$ subdiagram on its $\mathfrak{u}(1)$ and $\mathfrak{u}(2)$ nodes, whereas the $\mathfrak{u}(3)$ node has excess $e = 6 - 5 = 1$ and contributes only one $\mathfrak{u}(1)$ Cartan generator from its topological symmetry without extra $\Delta = 1$ monopoles. Second-depth search therefore identifies the reductive direct sum $\mathfrak{a}_2 \oplus \mathfrak{u}(1)$.
-
-We compare the balanced and composite identifications up to order $t^2$ below.
+Connected subgraphs of balanced nodes ($e_i = 0$) in a quiver of unitary nodes generate the non-abelian factors of the Coulomb-branch flavor symmetry. Both gauge nodes of $T[\mathrm{SU}(3)]$, `(1)-(2)-[3]`, are balanced. Monopoles of charge $\pm 1$ therefore combine with the two Cartan currents into the eight generators of $\mathfrak{a}_2 = \mathfrak{su}(3)$, which `.identify_algebra(nodes=q_tsu3)` matches at `depth=1` together with $\mathbf{z}(\mathbf{y})$ and $\mathbf{y}(\mathbf{z})$. We next attach an overbalanced node in the chain `1 - 2 - 3([6])`. Its balanced subchain $\mathrm{U}(1) - \mathrm{U}(2)$ couples to a $\mathrm{U}(3)$ node of excess $e_2 = 8 - 6 = 2$, which contributes a topological $\mathfrak{u}(1)$ factor without extra $\Delta = 1$ monopoles, so `depth=2` identifies $\mathfrak{a}_2 \oplus \mathfrak{u}(1)$.
 
 ```python
 import mqtools as mq
@@ -116,15 +112,15 @@ T[SU(3)] algebra: A2 | depth: 1 | z->y: {z0: 1/(y1*y2), z1: y2**2/y1}
 1-2-3([6]) alg:   A2 + U1 | depth: 2
 ```
 
-### 2.2 Free-Hypermultiplet Factorization on Ugly Quivers
+### 2.2 Stripping Free Hypermultiplets on Ugly Quivers
 
-An ugly [`Quiver`](../reference/quiver.md#mqtools.Quiver) in the Gaiotto--Witten sense supports monopole operators of conformal dimension $\Delta = 1/2$. Since $\Delta = 1/2$ saturates the 3d unitarity bound, those monopoles decouple as $N_{\text{free}}$ free half-hypermultiplets and factorize the Coulomb branch [`SeriesResult`](../reference/series_result.md#mqtools.SeriesResult) into
+On an `Ugly` [`Quiver`](../reference/quiver.md#mqtools.Quiver), monopole operators of conformal dimension $\Delta = 1/2$ saturate the $3\mathrm{d}$ unitarity bound and decouple as $N_{\text{free}}$ free half-hypermultiplets ($N_{\text{free}}/2$ free hypermultiplets), whose symmetric bilinears contaminate the spin-$1$ character unless factored out as
 
 $$
 \mathrm{HS}_{\text{ugly}}(t; \mathbf{z}) = \mathrm{PE}\!\left[\chi_{\text{free}}(\mathbf{z})\, t^{1/2}\right] \cdot \mathrm{HS}_{\text{int}}(t; \mathbf{z}) \, , \qquad \mathrm{HWG}_{\text{ugly}}(t; \mathbf{m}) = \mathrm{PE}\!\left[N_{\text{free}}\, t^{1/2}\right] \cdot \mathrm{HWG}_{\text{int}}(t; \mathbf{m}) \, . \tag{4}
 $$
 
-When given an ugly series, `.identify_algebra()` divides out $\mathrm{PE}[\chi_{\text{free}}(\mathbf{z})\, t^{1/2}]$ before solving `(3)` on the interacting factor $\mathrm{HS}_{\text{int}}$, while `.to_hwg()` reattaches the $N_{\text{free}}$ decoupled $t^{1/2}$ generators.
+We strip $\mathrm{PE}[\chi_{\text{free}}(\mathbf{z})\, t^{1/2}]$ automatically in `.identify_algebra()` before matching (3) on $\mathrm{HS}_{\text{int}}$, and `.to_hwg()` restores the $N_{\text{free}}$ decoupled $t^{1/2}$ generators afterward.
 
 ```python
 import mqtools as mq
@@ -150,9 +146,9 @@ PL of Ugly HWG:     2*t**(1/2) + (m1_1**2 + 1)*t + (m1_1**2 + 1)*t**(3/2) + t**2
 
 ---
 
-## 3. Fugacity Rewriting, Character Decomposition & HWGs
+## 3. Weyl Character Expansions & Highest Weight Generating Functions
 
-After [`AlgebraMatch`](../reference/lie_algebras.md#mqtools.AlgebraMatch) fixes the monomial substitution $\mathbf{z} \mapsto \mathbf{y}$, every $t^k$ coefficient of the Hilbert series becomes a sum of Weyl characters $\chi_\Lambda(\mathbf{y})$ with non-negative integer multiplicities. Introducing Dynkin-label fugacities $\mathbf{m} = (m_1, \dots, m_r)$ that track the highest-weight coordinates $\Lambda = (\lambda_1, \dots, \lambda_r)$, we encode all orders compactly in the Highest Weight Generating Function
+Once [`AlgebraMatch`](../reference/lie_algebras.md#mqtools.AlgebraMatch) fixes an invertible map $\mathbf{z} \mapsto \mathbf{y}$, each $t^k$ coefficient decomposes into Weyl characters $\chi_\Lambda(\mathbf{y})$ with non-negative multiplicities $c_{k,\Lambda}$. Introducing Dynkin-label fugacities $\mathbf{m} = (m_1, \dots, m_r)$ for $\Lambda = (\lambda_1, \dots, \lambda_r)$ collects these multiplicities into an HWG according to
 
 $$
 \mathrm{HS}(t; \mathbf{y}) = \sum_{k \ge 0} \left(\sum_{\Lambda} c_{k,\Lambda}\, \chi_\Lambda(\mathbf{y})\right) t^k \quad \Longleftrightarrow \quad \mathrm{HWG}(t; \mathbf{m}) = \sum_{k \ge 0} \left(\sum_{\Lambda} c_{k,\Lambda} \prod_{i=1}^r m_i^{\lambda_i}\right) t^k \, . \tag{5}
@@ -160,7 +156,7 @@ $$
 
 ### 3.1 Fugacity Rewriting, Character Series & HWG Extraction (`AlgebraMatch`)
 
-Let us unpack the representation content stored in [`AlgebraMatch`](../reference/lie_algebras.md#mqtools.AlgebraMatch). Its `.rewrite()` method substitutes $\mathbf{z}(\mathbf{y})$ into the topological series so that the expansion is written in fundamental-weight fugacities, while `.decompose()` expresses each order either as a symbolic sum of Weyl characters or as a spin-graded list of representations. Finally, `.to_hwg()` maps each highest weight to its Dynkin monomial in `(5)`. For $T[\mathrm{SU}(3)]$, in particular, taking the plethystic logarithm of the HWG isolates the $m_1 m_2 t$ generator of $\overline{\mathcal{O}}_{\text{reg}}(\mathfrak{sl}_3)$ together with its truncation remainder at $t^2$.
+The method `.rewrite()` on [`AlgebraMatch`](../reference/lie_algebras.md#mqtools.AlgebraMatch) substitutes $\mathbf{z}(\mathbf{y})$ into the series, while `.decompose()` expands each order into symbolic Weyl characters or a list of [`RepSum`](../reference/lie_algebras.md#mqtools.RepSum) objects. In turn, `.to_hwg()` builds (5). Taking its plethystic logarithm on $T[\mathrm{SU}(3)]$ up to $t^2$ isolates the spin-$1$ and spin-$2$ adjoint generators $m_{1,1} m_{1,2} t + m_{1,1} m_{1,2} t^2$ of $\overline{\mathcal{O}}_{[3]}(\mathfrak{sl}_3)$.
 
 ```python
 import mqtools as mq
@@ -181,9 +177,9 @@ HWG(t, m) =                1 + m1_1*m1_2*t + (m1_1**2*m1_2**2 + m1_1*m1_2)*t**2
 PL[HWG]   =                m1_1*m1_2*t + m1_1*m1_2*t**2
 ```
 
-### 3.2 Inverting HWGs Back to Refined Hilbert Series (`SeriesResult.to_hs` & `hwg_to_hs`)
+### 3.2 Expanding HWGs Back into Refined Hilbert Series (`SeriesResult.to_hs` & `hwg_to_hs`)
 
-We can invert `(5)` in the opposite direction as well. Both [`hwg_to_hs`](../reference/hilbert_series.md#mqtools.hwg_to_hs) and `hwg.to_hs(...)` on [`SeriesResult`](../reference/series_result.md#mqtools.SeriesResult) replace every Dynkin monomial $\prod_i m_i^{\lambda_i}$ by its Weyl character $\chi_\Lambda(\mathbf{y})$ up to the truncation order. On the closure $\overline{\mathcal{O}}_{\text{min}}(D_4)$ of the minimal nilpotent orbit, expanding the rational HWG $(1 - m_{1,2} t)^{-1} = \mathrm{PE}[m_{1,2} t]$ reproduces, term by term, the refined series on the Coulomb branch of $D_4^{(1)}$.
+We invert (5) with [`hwg_to_hs`](../reference/hilbert_series.md#mqtools.hwg_to_hs) or `hwg.to_hs(...)`, which replace each monomial $\prod_i m_i^{\lambda_i}$ by $\chi_\Lambda(\mathbf{y})$ up to the requested order in $t$. On the minimal nilpotent orbit closure $\overline{\mathcal{O}}_{\text{min}}(D_4)$, realized as the Coulomb branch of $D_4^{(1)}$ from [`affine_dynkin_quiver`](../reference/core.md#mqtools.affine_dynkin_quiver), expanding $(1 - m_{1,2} t)^{-1} = \mathrm{PE}[m_{1,2} t]$ reproduces the refined series term by term.
 
 ```python
 import mqtools as mq
@@ -215,13 +211,11 @@ Closed 1/(1-m1_2*t) == hs_y: True
 
 ---
 
-## 4. Symmetry Reduction Under Wreathing & Orthosymplectic Enhancement
+## 4. Quiver Wreathing & Orthosymplectic Flavor Enhancement
 
-### 4.1 Symmetry Folding & Manifest Subalgebras on Wreathed $\hat{E}_6$
+### 4.1 Symmetry Folding on Wreathed $E_6^{(1)}$
 
-Discrete gauging (wreathing) of a quiver $Q$ by a permutation group $\Gamma \subset \mathrm{Aut}(Q)$ folds equivalent gauge nodes into $k$ orbits, leaving fewer independent topological fugacities than the rank of the $\Gamma$-invariant symmetry $\mathfrak{g}^\Gamma$. This rank mismatch requires `depth=3`. At `depth=3`, the solver searches chains of subalgebra branchings to determine both the invariant algebra `m.algebra` and the rank-$k$ subalgebra `m.manifest_algebra` refined by the remaining fugacities on the torus. We can see this mechanism on the affine quiver $\hat{E}_6$ with its three symmetric legs of length two. All six independent topological fugacities remain active at $\Gamma = 1$ and refine the $\mathfrak{e}_6$ symmetry of dimension $78$. Wreathing two legs by $S_2$ folds the symmetry to $\mathfrak{f}_4$ ($\dim = 52$) with four active fugacities, so the manifest and full algebras still coincide. Permuting all three legs by $S_3$, however, leaves only two independent fugacities on the legs, refining a manifest $\mathfrak{a}_2$ subalgebra inside the invariant algebra $\mathfrak{d}_4$ of dimension $28$.
-
-The loop below verifies all three wreathing groups on $\hat{E}_6$ at spin $1$.
+Wreathing a quiver $Q$ by a diagram subgroup $\Gamma \subseteq \mathrm{Aut}(Q)$ folds the gauge nodes into $k$ orbits, often leaving fewer fugacities than the rank of the preserved symmetry $\mathfrak{g}^\Gamma$. Depth 3 resolves this rank reduction. By restricting candidate adjoint characters along subalgebra embeddings, `.identify_algebra(depth=3)` determines both the full symmetry `m.algebra` and the rank-$k$ subalgebra `m.manifest_algebra` refined by the orbit fugacities. Let us check $E_6^{(1)}$, whose three legs of length two carry $\mathrm{Aut}(E_6^{(1)}) \cong S_3$. At $\Gamma = 1$, all $k = 6$ fugacities refine $\mathfrak{e}_6$ ($\dim = 78$), while folding two legs by $S_2$ gives $\mathfrak{f}_4$ ($\dim = 52$) at full rank $k = 4$; permuting all three legs by $S_3$, however, leaves only $k = 2$ orbit fugacities spanning $\mathfrak{h}_{\text{manifest}} = \mathfrak{a}_2$ inside $\mathfrak{d}_4$ ($\dim = 28$).
 
 ```python
 import mqtools as mq
@@ -242,15 +236,15 @@ E6^(1) / S2 -> algebra = F4 (manifest = F4, dim = 52)
 E6^(1) / S3 -> algebra = D4 (manifest = A2, dim = 28)
 ```
 
-### 4.2 Orthosymplectic Discrete $\mathbb{Z}_2$ Fugacity Enhancement
+### 4.2 Discrete $\mathbb{Z}_2$ Grading on Orthosymplectic Quivers
 
-Orthosymplectic quivers without framing have no continuous $\mathrm{U}(1)_J$ topological symmetries, yet orthogonal gauge nodes carry a magnetic $\mathbb{Z}_2$ fugacity $w$ satisfying $w^2 = 1$. Under this involution $\theta \in \mathrm{Aut}(\mathfrak{g}_{\text{global}})$, the global symmetry algebra splits into even and odd eigenspaces as
+Orthosymplectic quivers without unitary nodes or framing lack continuous topological fugacities, yet gauging the diagonal one-form symmetry $\mathbb{Z}_2^{\text{diag}}$ introduces a discrete fugacity $w$ with $w^2 = 1$. This fugacity induces an involution $\theta \in \mathrm{Aut}(\mathfrak{g}_{\text{global}})$ that splits the flavor algebra into $\mathbb{Z}_2$-even and $\mathbb{Z}_2$-odd subspaces as
 
 $$
 \mathfrak{g}_{\text{global}} = \mathfrak{g}_+ \oplus \mathfrak{g}_- \, , \qquad \left.\mathrm{HS}(t; w)\right|_{\text{spin } 1} = d_+ + d_-\, w \, , \tag{6}
 $$
 
-where $d_+ = \dim \mathfrak{g}_+$ and $d_- = \dim \mathfrak{g}_-$. On the $11$-node star quiver with orthosymplectic nodes realizing $\overline{\mathcal{O}}_{\text{min}}(E_7)$, setting `orthosymplectic=True` matches $69 + 64 w$ to the decomposition $\mathbf{133} \to (\mathbf{3}, \mathbf{1})_+ \oplus (\mathbf{1}, \mathbf{66})_+ \oplus (\mathbf{2}, \overline{\mathbf{32}})_-$ of $\mathfrak{e}_7$ over its $\mathbb{Z}_2$-even subalgebra $A_1 + D_6$.
+where $d_\pm = \dim \mathfrak{g}_\pm$. We test (6) on the orthosymplectic star quiver for $\overline{\mathcal{O}}_{\text{min}}(E_7)$, where a central $\mathrm{SO}(6)$ node couples to two $T_{[1^6]}[\mathrm{SO}(6)]$ legs and one $T_{[3,1^3]}[\mathrm{SO}(6)]$ leg. Passing `orthosymplectic=True` matches the spin-$1$ coefficient $69 + 64 w$ against $\mathbf{133} \to (\mathbf{3}, \mathbf{1})_+ \oplus (\mathbf{1}, \mathbf{66})_+ \oplus (\mathbf{2}, \overline{\mathbf{32}})_-$ to identify $\mathfrak{e}_7$ over its $\mathbb{Z}_2$-even subalgebra $\mathfrak{g}_+ = \mathfrak{a}_1 \oplus \mathfrak{d}_6$.
 
 ```python
 import mqtools as mq

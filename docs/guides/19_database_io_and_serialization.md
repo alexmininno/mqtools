@@ -1,24 +1,18 @@
-# 19. Universal `.mqdb` Serialization & `QuiverDatabase` Catalogs
+# 19. `.mqdb` Archives & `QuiverDatabase` Catalogs
 
-In this guide, we show how `mqtools` saves and reloads [`Quiver`](../reference/quiver.md#mqtools.Quiver) theories (together with [`SeriesResult`](../reference/series_result.md#mqtools.SeriesResult) expansions and Lie-algebraic data) in binary or plain-text files, as illustrated in [Tutorial 19](https://github.com/alexmininno/mqtools/blob/main/tutorials/19_database_io_and_serialization.py). We also examine multi-branch catalogs carrying bibliographic references. [`QuiverDatabase`](../reference/core.md#mqtools.QuiverDatabase) pairs each stored graph with its moduli-space invariants and arXiv citations.
+In this guide, we show how `mqtools.io` writes and reads [`Quiver`](../reference/quiver.md#mqtools.Quiver) theories together with their [`SeriesResult`](../reference/series_result.md#mqtools.SeriesResult) expansions and Lie-algebraic data in `.mqdb` archives (see [Tutorial 19](https://github.com/alexmininno/mqtools/blob/main/tutorials/19_database_io_and_serialization.py)). We then build [`QuiverDatabase`](../reference/core.md#mqtools.QuiverDatabase) catalogs pairing magnetic quivers with moduli-space invariants and arXiv references.
 
 ---
 
-## 1. Universal `hs_kwargs` & the `.mqdb` Archive Format
+## 1. Stored `hs_kwargs` Options & the `.mqdb` Archive Format
 
-A native `.mqdb` file begins with the six-byte header [`mq.MQDB_MAGIC`](../reference/core.md#mqtools.MQDB_MAGIC) and stores a JSON payload in UTF-8 compressed with gzip, tagged with [`mq.MQDB_FORMAT_VERSION`](../reference/core.md#mqtools.MQDB_FORMAT_VERSION) and [`mq.MQDB_SCHEMA`](../reference/core.md#mqtools.MQDB_SCHEMA), shrinking indented JSON by roughly an order of magnitude. Reading a compressed archive, unlike loading a pickle stream in Python, executes no arbitrary code during object reconstruction.
+Let us first describe how quivers are stored on disk. In `mqtools.io`, each `.mqdb` file stores gzip-compressed JSON that reconstructs every quiver $Q$ (including edge multiplicities, gauge or flavor groups, and `hs_kwargs`) from its algebraic data without running Python code. Rational coefficients stay symbolic without numerical rounding. Half-integer powers of $t$, moreover, remain independent of the Python version.
 
-Every [`Quiver`](../reference/quiver.md#mqtools.Quiver) and [`CoreQuiver`](../reference/core.md#mqtools.CoreQuiver) also carries a persistent `hs_kwargs` dictionary of Hilbert-series options (such as refinement flags or wreathing subgroups), which merges with keyword arguments passed at the call site via
+Every [`Quiver`](../reference/quiver.md#mqtools.Quiver) (and [`CoreQuiver`](../reference/core.md#mqtools.CoreQuiver)) also carries an `hs_kwargs` dictionary of default options for Hilbert series, where one can fix refinement settings, `half_integer` fluxes, or wreathing subgroups once so that any keyword passed when computing a series overrides the stored entry of the same name without modifying $Q$.
 
-$$
-\text{effective\_kwargs} = \texttt{quiver.hs\_kwargs} \cup \texttt{call\_kwargs} \, , \tag{1}
-$$
+### 1.1 Default `hs_kwargs` Options & Keyword Overrides
 
-where any option passed at the call site overrides the stored entry of the same name. Note that stored options remain unchanged on the quiver instance itself.
-
-### 1.1 Multi-Branch `hs_kwargs` Inheritance & Call-Time Overrides
-
-Attaching `hs_kwargs={"refined": True}` to a [`Quiver`](../reference/quiver.md#mqtools.Quiver) turns on topological and flavor fugacities in [`hilbert_series`](../reference/hilbert_series.md#mqtools.hilbert_series) as well as both single-branch and wreathed branch methods whenever no conflicting keyword is given. Passing `refined=False` overrides relation (1) for that single computation.
+On $\mathrm{SQED}(2) = \mathrm{U}(1) - [\mathrm{U}(2)]$, setting `hs_kwargs={"refined": True}` activates topological and flavor fugacities in [`hilbert_series`](../reference/hilbert_series.md#mqtools.hilbert_series) on both the Coulomb and Higgs branches. Passing `refined=False` overrides that stored option for a single call.
 
 ```python
 import mqtools as mq
@@ -37,9 +31,9 @@ Refined Higgs HS  : 1 + (yf1_1**2 + 1 + yf1_1**(-2))*t + (yf1_1**4 + yf1_1**2 + 
 Unrefined override: 1 + 3*t + 5*t**2
 ```
 
-### 1.2 Persisting Wreathed `hs_kwargs` with `.mqdb` Save & Load
+### 1.2 Saving & Reloading Wreathed `hs_kwargs` in `.mqdb` Archives
 
-When a wreathed quiver is written to disk with `q.save(...)` and read back with [`load`](../reference/core.md#mqtools.load), the [`mq.MQDB_MAGIC`](../reference/core.md#mqtools.MQDB_MAGIC) file preserves `hs_kwargs` between runs. Later wreathed calculations therefore inherit the stored subgroup without repeating it.
+Writing a quiver to disk with `q.save(...)` and reading it back with [`load`](../reference/core.md#mqtools.load) preserves `hs_kwargs` inside the `.mqdb` file. Wreathed computations on the reloaded quiver therefore inherit the subgroup `"S2"` without repeating it.
 
 ```python
 import mqtools as mq
@@ -49,34 +43,31 @@ q_wr = mq.Quiver(
     [(0, 1, 1), (0, 2, 1)],
     hs_kwargs={"group": "S2"},
 )
-out_p = q_wr.save("q_wreathed.mqdb")
-magic = out_p.read_bytes()[: len(mq.MQDB_MAGIC)]
+q_wr.save("q_wreathed.mqdb")
 q_loaded = mq.load("q_wreathed.mqdb")
-print("Magic matches   :", magic == mq.MQDB_MAGIC, "| hs_kwargs:", q_loaded.hs_kwargs)
-print("Wreathed Higgs  :", q_loaded.wreathed_hs(branch="higgs", order=3))
+print("Restored hs_kwargs:", q_loaded.hs_kwargs)
+print("Wreathed Higgs HS :", q_loaded.wreathed_hs(branch="higgs", order=3))
 ```
 
 ```text
-Magic matches   : True | hs_kwargs: {'group': 'S2'}
-Wreathed Higgs  : 1 + t + 3*t**2 + 3*t**3
+Restored hs_kwargs: {'group': 'S2'}
+Wreathed Higgs HS : 1 + t + 3*t**2 + 3*t**3
 ```
 
 ---
 
-## 2. Exporting and Importing Arbitrary `mqtools` Objects
+## 2. Saving and Loading `mqtools` Objects
 
-[`save`](../reference/core.md#mqtools.save) and [`load`](../reference/core.md#mqtools.load) (together with [`read_mqdb`](../reference/core.md#mqtools.read_mqdb)) serialize all $37$ persistable classes in the package by recording a `__mqtools_type__` tag inside each JSON envelope. SymPy matrices and NumPy arrays also round-trip without losing types, as summarized below.
+[`save`](../reference/core.md#mqtools.save) and [`load`](../reference/core.md#mqtools.load) (together with [`read_mqdb`](../reference/core.md#mqtools.read_mqdb)) write and restore all $37$ data and catalog classes in the package (listed in the table below), including Bala--Carter nilpotent-orbit tables, Kac automorphisms with Stiefel--Whitney lifting obstructions, and Hasse or RG-flow diagrams, as well as SymPy matrices and NumPy arrays.
 
-| Subsystem | Serializable `mqtools` Classes |
+| Module Family | Supported `mqtools` Classes |
 | :--- | :--- |
 | Quivers & Series | `Quiver`, `CoreQuiver`, `SubQuiver`, `QuiverNode`, `EdgeList`, `SeriesResult`, `PolySeries`, `ResPoly` |
 | Diagrams & Subtractions | `HasseDiagram`, `DeformerDiagram`, `DatabaseGraph`, `SubtractionMatch`, `SubtractionMatchList`, `SymmetryGroup`, `SubgroupList` |
 | Lie Algebras & Groups | `RootSpace`, `HighestWeight`, `Representation`, `RepresentationList`, `RepSum`, `AlgebraMatch`, `NilpotentOrbit`, `NilpotentOrbitList`, `LieGroupCenter`, `GlobalLieGroup`, `KacAutomorphism`, `AffineDiagramHomomorphism`, `LiftingObstruction` |
 | Catalogs & Databases | `DynkinDiagram`, `AffineDynkinQuivers`, `QuotientQuivers`, `ConnectedQuiverDatabase`, `StarQuiverDatabase`, `E7QuiverDatabase`, `E8QuiverDatabase`, `QuiverRecord`, `QuiverDatabase` |
 
-### 2.1 Serializing Quivers, Decomposed `SeriesResult` & `HasseDiagram` Bundles
-
-Let us test a composite calculation bundle next. In a Python dictionary, one can group a [`Quiver`](../reference/quiver.md#mqtools.Quiver) and its character-decomposed [`SeriesResult`](../reference/series_result.md#mqtools.SeriesResult) with the symmetry output of [`identify_algebra`](../reference/lie_algebras.md#mqtools.identify_algebra) and the Coulomb-branch [`HasseDiagram`](../reference/diagrams.md#mqtools.HasseDiagram) in one file. Reloading that bundle keeps all cached decompositions into representations intact.
+In a single `.mqdb` file, a Python dictionary can group a [`Quiver`](../reference/quiver.md#mqtools.Quiver) and its character-decomposed [`SeriesResult`](../reference/series_result.md#mqtools.SeriesResult) together with the [`identify_algebra`](../reference/lie_algebras.md#mqtools.identify_algebra) result and the [`HasseDiagram`](../reference/diagrams.md#mqtools.HasseDiagram) of the Coulomb branch. Cached decompositions into highest-weight representations survive on reload.
 
 ```python
 import mqtools as mq
@@ -91,58 +82,31 @@ bundle = {
 }
 mq.save(bundle, "tsu3_bundle.mqdb")
 loaded = mq.load("tsu3_bundle.mqdb")
-print({k: type(v).__name__ for k, v in loaded.items()})
 print(
-    "Decompositions preserved:",
-    loaded["hs_decomposed"].decompositions is not None,
+    "Quiver & algebra :",
+    str(loaded["quiver"]).splitlines()[0],
+    "|",
+    loaded["algebra_match"].algebra,
 )
+print("Hasse leaves     :", len(loaded["hasse_diagram"].nodes))
+print("A2 decomposition :", loaded["hs_decomposed"].decompositions)
 ```
 
 ```text
-{'quiver': 'Quiver', 'hs_decomposed': 'SeriesResult', 'algebra_match': 'AlgebraMatch', 'hasse_diagram': 'HasseDiagram'}
-Decompositions preserved: True
-```
-
-### 2.2 Restoring Lie Algebras, Global Groups, Obstructions & Matrices
-
-Through the same type-tagged envelope, [`read_mqdb`](../reference/core.md#mqtools.read_mqdb) restores Bala--Carter tables of nilpotent orbits and Stiefel--Whitney [`LiftingObstruction`](../reference/lie_algebras.md#mqtools.LiftingObstruction) results, together with lazy [`ConnectedQuiverDatabase`](../reference/generation.md#mqtools.ConnectedQuiverDatabase) descriptors and symbolic Cartan matrices. Here, every restored entry recovers its original Python or SymPy class.
-
-```python
-import numpy as np
-import sympy as sp
-import mqtools as mq
-
-rep_f = mq.Representation("A2", [1, 0])
-kac = mq.kac_automorphism("A2", [1, 1, 1])
-obst = mq.lifting_obstruction(kac, mq.lie_group("PSU(3)"))
-conn_db = mq.connected_quiver_database(4, 2, 1, with_flavors=True)
-cartan = sp.Matrix(mq.RootSpace("A2").cartan_matrix.tolist())
-alg_bundle = {
-    "rep": rep_f * rep_f.conjugate,
-    "orbits": mq.nilpotent_orbits("A2"),
-    "obst": obst,
-    "db": conn_db,
-    "cartan": cartan,
-    "w": np.array([[1, 0]]),
-}
-mq.save(alg_bundle, "algebra_bundle.mqdb")
-restored = mq.read_mqdb("algebra_bundle.mqdb")
-print({k: type(v).__name__ for k, v in restored.items()})
-```
-
-```text
-{'rep': 'RepSum', 'orbits': 'NilpotentOrbitList', 'obst': 'LiftingObstruction', 'db': 'ConnectedQuiverDatabase', 'cartan': 'MutableDenseMatrix', 'w': 'ndarray'}
+Quiver & algebra : (1) - (2) - [U(3)] | A2
+Hasse leaves     : 3
+A2 decomposition : {0: 1*(0, 0), 1: 1*(1, 1), 2: 1*(2, 2) + 1*(1, 1)}
 ```
 
 ---
 
-## 3. Multi-Branch `QuiverRecord` & `QuiverDatabase` Catalogs
+## 3. `QuiverRecord` & `QuiverDatabase` Catalogs
 
-[`QuiverRecord`](../reference/core.md#mqtools.QuiverRecord) and [`QuiverDatabase`](../reference/core.md#mqtools.QuiverDatabase) pair each [`Quiver`](../reference/quiver.md#mqtools.Quiver) with its branch invariants (such as Hilbert series or Hasse diagrams) and its arXiv references.
+Inside a [`QuiverDatabase`](../reference/core.md#mqtools.QuiverDatabase), each [`QuiverRecord`](../reference/core.md#mqtools.QuiverRecord) pairs a [`Quiver`](../reference/quiver.md#mqtools.Quiver) with its Hilbert series or Hasse diagram, while also storing plethystic logarithms and HWG expansions together with symmetry labels and arXiv references.
 
-### 3.1 Assembling a Multi-Branch `QuiverDatabase` & `.summary()`
+### 3.1 Building a `QuiverDatabase` & `.summary()`
 
-We populate a multi-branch catalog with `QuiverDatabase.add`, attaching unitary entries as well as wreathed affine or orthosymplectic theories with half-integer fluxes together with their truncation orders and arXiv identifiers. Printing `db.summary()` formats those records into an indexed status table.
+We populate a catalog with `QuiverDatabase.add`, combining $T[\mathrm{SU}(3)]$ with $D_4^{(1)}$ wreathed by $S_3$ and $\mathrm{SO}(4) - [\mathrm{USp}(4)]$ carrying `half_integer=True` magnetic fluxes. Printing `db.summary()` displays an indexed table of record identifiers and truncation orders.
 
 ```python
 import mqtools as mq
@@ -176,11 +140,11 @@ QuiverDatabase (3 records)
    2  so4_usp4                          SO(4)-[USp(4)]                  2  OK
 ```
 
-### 3.2 Filtering, Deduplicating (`occurrences`) & Benchmark Metadata Controls
+### 3.2 Indexing, Vertex-Algebra Filtering & Removing Isomorphic Duplicates
 
-Let us examine how duplicate theories arise in literature scans. Since two distinct brane or Class-$\mathcal{S}$ constructions often lead to isomorphic magnetic quivers, [`QuiverDatabase`](../reference/core.md#mqtools.QuiverDatabase) distinguishes entries not only by their Weisfeiler--Lehman graph class, but also by the branch options stored in `hs_kwargs` (for example, integer versus half-integer fluxes on orthosymplectic nodes). Here, inequivalent prescriptions for spinor fluxes remain separate records. Whenever two entries share both an isomorphic graph and the same series options, `db.unique(by="quiver")` merges them into one representative while collecting every original identifier and arXiv tag inside the `"occurrences"` list. We can still compute missing branch series on demand after deduplication. String-key lookup, in particular, retrieves any stored entry so one can compute its Higgs or Coulomb expansion to higher order without rebuilding the catalog. Metadata queries filter the surviving records by algebra or category. Finally, loading a file from disk strips internal timing and regression fields unless requested, keeping physics catalogs free of test-suite clutter.
+Two distinct brane or Class $\mathcal{S}$ constructions often lead to isomorphic magnetic quivers. Since `db.unique(by="quiver")` compares both the Weisfeiler--Lehman graph class and the options stored in `hs_kwargs`, integer and half-integer flux prescriptions on $\mathrm{SO}(4) - [\mathrm{USp}(4)]$ remain separate records, whereas entries sharing both an isomorphic graph and identical series options merge into one representative whose `metadata["occurrences"]` list collects all original identifiers and arXiv references. Records can be retrieved either by integer position or by string identifier, after which `compute_hs` recomputes missing or higher-order branch series on demand. In addition, `db.filter(algebra=...)` selects entries by the gauge or flavor algebra on their vertices.
 
-In timing comparisons, passing `keep_benchmark_info=True` to [`load`](../reference/core.md#mqtools.load) preserves all stored timing records. Omitting that flag drops them during deserialization.
+Passing `keep_benchmark_info=True` to [`load`](../reference/core.md#mqtools.load) preserves internal timing records that are otherwise omitted when reading a catalog from disk.
 
 ```python
 import mqtools as mq
@@ -204,9 +168,9 @@ Unique by quiver+kw   : ['tsu3', 'so4_int', 'so4_spin']
 Collapsed occurrences : [{'id': 'tsu3', 'arxiv': '1106.4030', 'paper': {'arxiv': '1106.4030'}}, {'id': 'tsu3_dup', 'arxiv': '1309.2657', 'paper': {'arxiv': '1309.2657'}}]
 ```
 
-### 3.3 Lossless Format Conversion, `.json.gz` / `.pkl.gz` & `to_dataframe()`
+### 3.3 Format Conversion, `.json.gz` Archives & `to_dataframe()`
 
-We also need plain-text exports when inspecting catalogs outside Python. [`convert_database`](../reference/core.md#mqtools.convert_database) translates a database between compressed JSON and CSV tables without losing cached Hilbert series, while [`read_json`](../reference/core.md#mqtools.read_json) and [`read_csv`](../reference/core.md#mqtools.read_csv) reconstruct the typed records on reload. If pandas is installed, [`db.to_dataframe()`](../reference/core.md#mqtools.QuiverDatabase.to_dataframe) produces a summary table.
+For inspection outside Python, [`convert_database`](../reference/core.md#mqtools.convert_database) converts catalogs between compressed JSON and CSV tables while preserving cached Hilbert series. [`read_json`](../reference/core.md#mqtools.read_json) and [`read_csv`](../reference/core.md#mqtools.read_csv) restore the `QuiverRecord` entries on reload. When Pandas is installed, [`db.to_dataframe()`](../reference/core.md#mqtools.QuiverDatabase.to_dataframe) formats the catalog as a DataFrame.
 
 ```python
 import importlib.util
@@ -215,30 +179,32 @@ import mqtools as mq
 db = mq.QuiverDatabase()
 q_tsu3 = mq.t_su(3)
 db.add(q_tsu3, id="tsu3", coulomb_hs=q_tsu3.coulomb_hs(3), order=3)
-db.save("catalog.mqdb")
-p_jgz = mq.save(db, "catalog.json.gz")
+mq.save(db, "catalog.json.gz")
 mq.convert_database("catalog.json.gz", "catalog.csv")
 db_csv = mq.read_csv("catalog.csv")
-gz_ok = p_jgz.read_bytes()[:2] == b"\x1f\x8b"
-row_cnt = len(db.to_dataframe()) if importlib.util.find_spec("pandas") else len(db.to_records())
-print("Gzip JSON + CSV round-trip:", gz_ok, "| IDs:", db_csv.ids(), "| rows:", row_cnt)
-print("Hydrated Coulomb HS       :", db_csv["tsu3"].coulomb_hs)
+row_cnt = (
+    len(db.to_dataframe())
+    if importlib.util.find_spec("pandas")
+    else len(db.to_records())
+)
+print("CSV IDs & rows     :", db_csv.ids(), "| rows:", row_cnt)
+print("Restored Coulomb HS:", db_csv["tsu3"].coulomb_hs)
 ```
 
 ```text
-Gzip JSON + CSV round-trip: True | IDs: ['tsu3'] | rows: 1
-Hydrated Coulomb HS       : 1 + 8*t + 35*t**2 + 111*t**3
+CSV IDs & rows     : ['tsu3'] | rows: 1
+Restored Coulomb HS: 1 + 8*t + 35*t**2 + 111*t**3
 ```
 
 ---
 
-## 4. Custom Database Generation & External JSON Loading
+## 4. Building Custom Catalogs & Importing External JSON
 
-One can build custom `.mqdb` catalogs from [`connected_quiver_database`](../reference/generation.md#mqtools.connected_quiver_database) or [`star_quiver_database`](../reference/generation.md#mqtools.star_quiver_database) in a few lines. JSON dictionaries from external tools also parse into typed records.
+Catalogs from [`connected_quiver_database`](../reference/generation.md#mqtools.connected_quiver_database) or [`star_quiver_database`](../reference/generation.md#mqtools.star_quiver_database), as well as external JSON dictionaries, can be assembled into `.mqdb` archives in a few lines.
 
-### 4.1 Connected Multigraph & Framed Quiver Databases
+### 4.1 Connected Multigraph & Framed Unitary Catalogs
 
-Let us first construct a four-vertex catalog from [`connected_quiver_database`](../reference/generation.md#mqtools.connected_quiver_database) with unique flavor framing and upper bounds on the quaternionic dimensions of both branches. Only good graphs in the Gaiotto--Witten sense pass this filter. For each generated quiver, we compute both the Higgs expansion and the refined series on the Coulomb branch at order $t^2$, from which [`identify_algebra`](../reference/lie_algebras.md#mqtools.identify_algebra) determines the global symmetry algebra and `.to_hwg(...)` forms the highest-weight generating function. Each record stores the plethystic logarithm together with those series. Saving the populated database to disk and reloading it confirms that every series representation survives the round-trip.
+Let us first build a catalog of `Good` four-node quivers of unitary nodes from [`connected_quiver_database`](../reference/generation.md#mqtools.connected_quiver_database) with flavor framing under $\dim_{\mathbb{H}}\mathcal{M}_C \le 2$ and $\dim_{\mathbb{H}}\mathcal{M}_H \le 2$. For each quiver, we compute the series on the Higgs branch together with the refined series on the Coulomb branch up to $t^2$, extract the global symmetry algebra from the $\Delta = 1$ character with [`identify_algebra`](../reference/lie_algebras.md#mqtools.identify_algebra), and form the highest-weight generating function through `.to_hwg(...)`. Reloading `connected.mqdb` restores every stored series and HWG.
 
 ```python
 import mqtools as mq
@@ -279,9 +245,9 @@ conn4_0: alg=A2 | CB=1 + 8*t + 27*t**2 | HWG=1 + m1_1*m1_2*t + m1_1**2*m1_2**2*t
 conn4_1: alg=A1 + U1 | CB=1 + 4*t + 4*t**(3/2) + 9*t**2 | HWG=1 + (m1_1**2 + 1)*t + (m1_1*q1 + m1_1/q1)*t**(3/2) + (m1_1**4 + m1_1**2 + 1)*t**2
 ```
 
-### 4.2 Class-S, General Star & Wreathed Star Databases
+### 4.2 Class $\mathcal{S}$, Framed & Wreathed Star Catalogs
 
-Similarly, star-shaped catalogs combine puncture mergers without framing from [`star_quiver_database`](../reference/generation.md#mqtools.star_quiver_database) with framed stars built through [`Quiver.star`](../reference/quiver.md#mqtools.Quiver.star). Iterating over non-trivial diagram automorphisms $\Gamma \subseteq \operatorname{Aut}(Q)$ returned by [`q.get_subgroups()`](../reference/quiver.md#mqtools.Quiver.get_subgroups) allows us to compute the orbifolded series and store each subgroup name inside `hs_kwargs` on a copied quiver. This keeps every wreathed variant self-contained upon reload.
+We next combine Class $\mathcal{S}$ stars without framing from [`star_quiver_database`](../reference/generation.md#mqtools.star_quiver_database) and a framed star built with [`Quiver.star`](../reference/quiver.md#mqtools.Quiver.star) in one catalog. Iterating over non-trivial diagram automorphisms $\Gamma \subseteq \mathrm{Aut}(Q)$ from [`q.get_subgroups()`](../reference/quiver.md#mqtools.Quiver.get_subgroups) computes each wreathed series and stores `{"group": sg.name}` in `hs_kwargs` on a copy of the quiver. Every wreathed entry then reloads with its subgroup attached.
 
 ```python
 import mqtools as mq
@@ -315,9 +281,9 @@ e6_wr_S3    : hs=1 + 28*t + 576*t**2 | hs_kwargs={'group': 'S3'}
 star_framed : hs=1 + 28*t + 335*t**2 | hs_kwargs={}
 ```
 
-### 4.3 Loading External Adjacency & Partition JSON Schemas
+### 4.3 Importing External Adjacency & Partition JSON Dictionaries
 
-`QuiverDatabase.from_dict` converts JSON dictionaries into [`QuiverRecord`](../reference/core.md#mqtools.QuiverRecord) instances without building the graph node by node. Dictionaries that provide a rank list together with an adjacency matrix rebuild the graph from its incidence entries, while any stored Hilbert series or HWG strings become [`SeriesResult`](../reference/series_result.md#mqtools.SeriesResult) objects together with symmetry labels for the Higgs branch. Puncture-partition dictionaries, however, follow a second schema. When an entry specifies leg partitions and permutation generators for a wreathing subgroup, the loader glues the Class-$\mathcal{S}$ star quiver and records both the subgroup and doubled-charge convention on the quiver. Node-link dictionaries (carrying node and link arrays) reconstruct a [`DatabaseGraph`](../reference/generation.md#mqtools.DatabaseGraph) transition network instead of a flat record list. Therefore, all three JSON schemas can be combined in analysis scripts. We test the adjacency and partition schemas in the listing below.
+`QuiverDatabase.from_dict` also parses JSON dictionaries from external tools into [`QuiverRecord`](../reference/core.md#mqtools.QuiverRecord) entries. Dictionaries providing a rank list and an adjacency matrix reconstruct the graph from its incidence matrix and convert stored coefficient lists or HWG strings into [`SeriesResult`](../reference/series_result.md#mqtools.SeriesResult) objects. Puncture-partition dictionaries, however, follow a second format. Whenever an entry specifies leg partitions together with permutation generators for a wreathing subgroup, the loader glues the Class $\mathcal{S}$ star quiver and records both the subgroup and the doubled-charge convention inside `hs_kwargs`, whereas node-link dictionaries rebuild a [`DatabaseGraph`](../reference/generation.md#mqtools.DatabaseGraph) of subtraction flows.
 
 ```python
 import mqtools as mq

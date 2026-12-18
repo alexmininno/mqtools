@@ -3,39 +3,32 @@
 # %% [markdown]
 # # Tutorial 16: Exotic Gauge Groups, Global Forms, and Generalized Matter
 #
-# In $3\mathrm{d}\ \mathcal{N}=4$ gauge theories, gauge groups with the same
-# Lie algebra $\mathfrak{g}$ can still differ by central quotients or
-# outer-automorphism cosets, modifying both magnetic coweights and the
-# Higgs-branch Haar measure. Let us examine how `mqtools` handles both
-# extensions. Beyond unitary and classical nodes, quivers can include simply
-# connected $\mathrm{Spin}(N)$ covers and disconnected
-# $\mathrm{O}^\pm(N)$ or $\mathrm{Pin}^\pm(N)$ forms together with the
-# exceptional algebras $\mathfrak{g}_2$ through $\mathfrak{e}_8$. Since
-# $3\mathrm{d}$ gauge couplings carry mass dimension in the UV, rank-two
-# tensors on a single node and $k$-leg hyperedges also remain consistent
-# without a $4\mathrm{d}$ conformal parent whenever monopole unitarity and
-# $\mathbb{Z}_2$ parity-anomaly cancellation hold.
-#
-# We also test linear constraints on the coweight lattice and discrete
-# $\mathbb{Z}_2$ projections on both moduli-space branches.
+# In $3\mathrm{d}\ \mathcal{N}=4$ theories, gauge groups sharing a Lie algebra
+# $\mathfrak{g}$ can differ by central quotients or disconnected components,
+# modifying both magnetic cocharacters and the Higgs-branch Haar measure. The
+# `Quiver` class supports simply connected $\mathrm{Spin}(N)$ covers and
+# disconnected $\mathrm{O}^\pm(N)$ or $\mathrm{Pin}^\pm(N)$ forms together with
+# the exceptional algebras $\mathfrak{g}_2$ through $\mathfrak{e}_8$. Since
+# $3\mathrm{d}$ gauge couplings have positive mass dimension in the UV,
+# rank-two tensor loops and $k$-leg hyperedges also define consistent IR moduli
+# spaces whenever monopole unitarity and $\mathbb{Z}_2$ parity-anomaly
+# cancellation hold.
 #
 # ## 1. Simply Connected `Spin(N)` and Disconnected Orthogonal/Pin Nodes
 #
-# Let us start with orthogonal global forms. An orthogonal node declared with
-# `"Spin(N)"` (or `global_form="Spin"`) sums over magnetic coweights in the
-# spinor sublattice
+# An orthogonal node `"Spin(N)"` (`global_form="Spin"`) of rank
+# $r = \lfloor N / 2 \rfloor$ restricts integer magnetic fluxes to the coroot
+# sublattice (adding a half-integer coset at even $N = 2r$ when
+# `half_integer=True`) given by
 # $$
 # \Gamma_{\mathrm{Spin}(N)} = \left\{ m \in \mathbb{Z}^r \;\middle|\;
 # \sum_{a=1}^{r} m_a \in 2\mathbb{Z} \right\} \sqcup
-# \left( \mathbb{Z} + \tfrac{1}{2} \right)^r \, , \tag{1}
+# \left( \mathbb{Z} + \tfrac{1}{2} \right)^r \, . \tag{1}
 # $$
-# where $r = \lfloor N / 2 \rfloor$ is the Cartan rank, while the half-integer
-# coset contributes whenever $N = 2r$ is even or spinor matter is absent.
-# Disconnected orthogonal groups carry an extra $\mathbb{Z}_2$ label. The
-# string parser, in particular, accepts $\mathrm{O}(N)$ as well as
-# $\mathrm{O}^\pm(N)$ and $\mathrm{Pin}^\pm(N)$ nodes with `discrete_theta` in
-# `{"+", "-"}`, including rank-zero $\mathrm{O}^\pm(1) \cong \mathbb{Z}_2$
-# charge-conjugation nodes at $(r, N) = (0, 1)$.
+# Disconnected forms $\mathrm{O}(N)$ as well as $\mathrm{O}^\pm(N)$ and
+# $\mathrm{Pin}^\pm(N)$ carry `discrete_theta` in `{"+", "-"}` from gauging
+# $\mathbb{Z}_2^{\mathcal{C}}$, including rank-zero
+# $\mathrm{O}^\pm(1) \cong \mathbb{Z}_2$ nodes at $(r, N) = (0, 1)$.
 
 # %%
 import warnings
@@ -61,30 +54,25 @@ q_pin4_plus  # noqa: B018
 # %% [markdown]
 # ## 2. Exceptional Simple Gauge Algebras ($G_2, F_4, E_6, E_7, E_8$)
 #
-# All five exceptional Lie algebras appear as gauge or flavor nodes with
-# Cartan ranks $r \in \{2, 4, 6, 7, 8\}$ and minimal dimensions
-# $N \in \{7, 26, 27, 56, 248\}$, together with zero-weight multiplicities
-# $\epsilon \in \{1, 2, 0, 0, 8\}$. For a gauge node $u$ of dual Coxeter number
-# $h^\vee(\mathfrak{g}_u)$ coupled to $N_f$ fundamental multiplets with Dynkin
-# index $T(\mathcal{R}_{\text{fund}})$, the balance excess satisfies
+# All five exceptional Lie algebras enter `Quiver` with Cartan ranks
+# $r \in \{2, 4, 6, 7, 8\}$ and minimal dimensions
+# $N \in \{7, 26, 27, 56, 248\}$, together with zero-weight counts
+# $\epsilon \in \{1, 2, 0, 0, 8\}$. A gauge node $u$ of dual Coxeter number
+# $h^\vee(\mathfrak{g}_u)$ coupled to $N_f$ fundamentals of Dynkin index
+# $T(\mathcal{R}_{\text{fund}})$ has balance excess
 # $$
 # e_u = N_f T(\mathcal{R}_{\text{fund}}) - 2 h^\vee(\mathfrak{g}_u) \ge 0 \, ,
 # \tag{2}
 # $$
-# which fixes the good-theory thresholds $N_f^{\text{good}} = \{4, 3, 4, 3,
-# 2\}$ from $\mathfrak{g}_2$ to $\mathfrak{e}_8$. Here, pseudoreal
-# $\mathbf{56}$ edges of $\mathfrak{e}_7$ count as half-hypermultiplets.
-# Symplectic framings of $\mathfrak{g}_2$ follow the same half-hypermultiplet
-# rule. For $\mathfrak{e}_8$, the minimal representation $\mathbf{248}$ is the
-# adjoint of Dynkin index $T(\mathbf{248}) = 30$, so $N_f = 2$ flavors already
-# balance the node at $e_u = 0$. In the case of $\mathfrak{e}_6$ and
-# $\mathfrak{e}_7$, the adjoint forms `"E6_Ad"` and `"E7_Ad"` (with
-# `global_form="Ad"`) sum over the coweight lattice $P^\vee(\mathfrak{g})$.
-# Dirac quantization then forbids center-charged $\mathbf{27}$ or $\mathbf{56}$
-# fundamentals while admitting center-neutral `@adj` hypermultiplets.
-#
-# We inspect these node invariants below and plot representative orthogonal and
-# exceptional quivers in a single grid.
+# which fixes the good thresholds $N_f^{\text{good}} = \{4, 3, 4, 3, 2\}$ from
+# $\mathfrak{g}_2$ to $\mathfrak{e}_8$. Pseudoreal $\mathbf{56}$ edges of
+# $\mathfrak{e}_7$ and symplectic framings of $\mathfrak{g}_2$ count here as
+# half-hypermultiplets. For $\mathfrak{e}_8$, by contrast, the minimal
+# representation $\mathbf{248}$ has $T(\mathbf{248}) = 30$ and balances at
+# $N_f = 2$. Adjoint global forms `"E6_Ad"` and `"E7_Ad"` (`global_form="Ad"`)
+# instead sum over the coweight lattice $P^\vee(\mathfrak{g})$, where Dirac
+# quantization forbids $\mathbf{27}$ or $\mathbf{56}$ fundamentals while
+# admitting adjoint hypermultiplets.
 
 # %%
 exc_quivers = {
@@ -125,24 +113,24 @@ mq.plot_quivers(
 exc_quivers["E6-[U(4)]"]  # noqa: B018
 
 # %% [markdown]
-# ## 3. Generalized Single-Node Matter with `add_matter` and `@` Tokens
+# ## 3. Single-Node Tensor Matter and `add_matter`
 #
-# Let us now consider single-node hypermultiplets in representations
-# $\mathcal{R} \in \{\text{adjoint}, \Lambda^2, \mathrm{Sym}^2, \det\}$ paired
-# with fundamental flavors. One can attach them using `q.add_matter(...)` or
-# `@adj/@asym/@sym/@det` tokens. On a $\mathrm{U}(N)$ gauge node carrying
-# $n_{\text{fund}}$ fundamentals and $n_{\text{asym}}$ rank-two antisymmetric
-# multiplets (plus $n_{\det}$ charge-$q$ determinant multiplets), the balance
-# excess is given by
+# We attach single-node hypermultiplets in
+# $\mathcal{R} \in \{\text{adjoint}, \Lambda^2, \mathrm{Sym}^2, \det\}$ using
+# `q.add_matter(...)` or `@adj/@asym/@sym/@det` suffixes in
+# `Quiver.from_string`. A $\mathrm{U}(N)$ node coupled to $n_{\text{fund}}$
+# fundamentals and $n_{\text{asym}}$ antisymmetric hypermultiplets (plus
+# $n_{\det}$ determinant hypermultiplets) has balance excess
 # $$
 # e_{\mathrm{U}(N)} = n_{\text{fund}} + n_{\text{asym}}(N - 2) - 2N \, , \tag{3}
 # $$
-# which is independent of $n_{\det}$ since $\det$ has vanishing
-# $\mathfrak{su}(N)$ Dynkin index. The flag `traceless=True` removes the
-# trace singlet from symmetric tensors on $\mathrm{SO}(N)$ and
-# antisymmetric tensors on $\mathrm{USp}(2n)$ (as well as $\mathrm{U}(N)$
-# adjoints), whereas $\mathrm{Sym}^2(\mathbf{N})$ on $\mathrm{SU}(N)$ is
-# already irreducible.
+# independent of $n_{\det}$ because $\det$ has zero $\mathfrak{su}(N)$ Dynkin
+# index.
+#
+# Setting `traceless=True` removes the trace singlet from symmetric tensors on
+# $\mathrm{SO}(N)$ and antisymmetric tensors on $\mathrm{USp}(2n)$ (as well as
+# $\mathrm{U}(N)$ adjoints), whereas $\mathrm{Sym}^2(\mathbf{N})$ on
+# $\mathrm{SU}(N)$ is already irreducible.
 
 # %%
 q_matter = mq.Quiver("(2)")
@@ -173,22 +161,17 @@ print(
 q_matter  # noqa: B018
 
 # %% [markdown]
-# ## 4. Parallel Signed Unitary Edges and Multi-Node Hyperedges
+# ## 4. Signed Unitary Edges and Multi-Node Hyperedges
 #
-# Distinct triples $(m, q_u, q_v)$ of charges between two unitary nodes
-# $(u, v)$ combine into a multi-channel bond with signed charges on the same
-# edge pair. Tensor-product multiplets on three or more nodes generalize these
-# two-node bonds. For $k$-leg matter $\bigotimes_{a=1}^k \mathcal{R}_a^{(q_a)}$
-# added through `q.add_hyperedge(...)` (trifundamental case $k = 3$:
-# `arXiv:2610.37766`, Sections 4 and 8), each participating gauge node $u$
-# acquires the excess shift
+# Signed charge triples $(m, q_u, q_v)$ between two unitary nodes merge into a
+# multi-channel bond, while `q.add_hyperedge(...)` couples $k$-leg matter
+# $\bigotimes_{a=1}^k \mathcal{R}_a^{(q_a)}$ (`arXiv:2610.37766`, Sections 4
+# and 8) with excess shift
 # $$
 # \Delta e_u = m_{\text{eff}} \, T(\mathcal{R}_u)
 # \prod_{b \neq u} \dim(\mathcal{R}_b) \, , \tag{4}
 # $$
-# where $m_{\text{eff}} = m$ for hypermultiplets (`matter="full"`) and
-# $m_{\text{eff}} = m / 2$ for pseudoreal half-hypermultiplets
-# (`matter="half"`).
+# where $m_{\text{eff}} = m$ (`"full"`) or $m / 2$ (`"half"`).
 
 # %%
 q_par_signed = mq.Quiver(
@@ -221,12 +204,12 @@ q_half_trifund  # noqa: B018
 # %% [markdown]
 # ## 5. `Spin(3)` Isomorphisms and Signed-Unitary vs. `SO(2)` Dualities
 #
-# Let us test these global forms against low-rank isomorphisms. Under
-# $\mathrm{Spin}(3) \cong \mathrm{SU}(2)$, six vector half-hypermultiplets of
-# $\mathrm{Spin}(3)$ rearrange into three fundamental hypermultiplets of
-# $\mathrm{SU}(2)$ (`SU(2)-[SO(6)]`). Since the $\mathbb{Z}_2$ center acts
-# trivially on the vector representation, the Higgs branch instead matches that
-# of `SO(3)-[USp(6)]`, so that the two branch Hilbert series satisfy
+# We can check these global forms against low-rank Lie group isomorphisms.
+# Under $\mathrm{Spin}(3) \cong \mathrm{SU}(2)$, six vector
+# half-hypermultiplets of $\mathrm{Spin}(3)$ rearrange into three fundamental
+# hypermultiplets of $\mathrm{SU}(2)$ (`SU(2)-[SO(6)]`), whereas on the Higgs
+# branch the center $\mathbb{Z}_2 \subset \mathrm{Spin}(3)$ leaves the vector
+# representation invariant and reproduces `SO(3)-[USp(6)]`, giving
 # $$
 # \mathrm{HS}_{\mathcal{C}}(\mathrm{Spin}(3)-[\mathrm{USp}(6)])
 # = \mathrm{HS}_{\mathcal{C}}(\mathrm{SU}(2)-[\mathrm{SO}(6)]) \, , \quad
@@ -234,9 +217,9 @@ q_half_trifund  # noqa: B018
 # = \mathrm{HS}_{\mathcal{H}}(\mathrm{SO}(3)-[\mathrm{USp}(6)]) \, .
 # \tag{5}
 # $$
-# Likewise, an opposite-charge pair $(1, 1) \oplus (1, -1)$ on
-# $\mathrm{U}(1)-\mathrm{U}(1)$ reproduces the integer-flux
-# $\mathrm{SO}(2)-\mathrm{SO}(2)$ bifundamental theory on both branches.
+# An opposite-charge pair $(1, 1) \oplus (1, -1)$ on
+# $\mathrm{U}(1)-\mathrm{U}(1)$ matches the integer-flux
+# $\mathrm{SO}(2)-\mathrm{SO}(2)$ bifundamental theory as well.
 
 # %%
 q_spin3 = mq.Quiver("Spin(3)-[USp(6)]")
@@ -270,20 +253,23 @@ hs_cb_spin3  # noqa: B018
 # %% [markdown]
 # ## 6. Disconnected Orthogonal/Pin Global Forms and Discrete Theta Angles
 #
-# Charge-conjugation gauging $\mathbb{Z}_2^C$ on an orthogonal node
-# (`arXiv:2505.03875`) folds the Coulomb-branch Casimir factor over connected
-# and improper components of the root system while weighting each monopole
-# sector by
+# Charge-conjugation gauging $\mathbb{Z}_2^{\mathcal{C}}$ on an orthogonal node
+# (`arXiv:2505.03875`) projects the Coulomb-branch Casimir ring onto definite
+# parity while weighting each monopole sector by
 # $$
 # \varepsilon_{\eta}(m) = (-1)^{\eta_{\text{eff}} \sum_{a=1}^{r} m_a} \, ,
 # \qquad \eta_{\text{eff}} \in \{0, 1\} \, . \tag{6}
 # $$
-# The Higgs-branch integral, on the other hand, averages the Molien--Weyl
-# integrand over the identity component $\mathrm{SO}(N)$ and the improper
-# $\det = -1$ coset $\mathrm{O}_-(N)$.
-#
-# We compare all six rank-one orthogonal and Pin forms of $\mathfrak{so}(3)$
-# coupled to $[\mathrm{USp}(6)]$ below.
+# The Molien--Weyl integral on $\mathcal{M}_H$ instead averages over
+# $\mathrm{SO}(N)$ and the $\det = -1$ coset, distinguishing `O(2)-[USp(4)]`
+# from `SO(2)-[USp(4)]`. For odd $N = 2r + 1$,
+# $-\mathbb{1}_N \in \mathrm{O}(N) \setminus \mathrm{SO}(N)$ acts as the
+# identity on $\mathfrak{so}(N)$. Odd-$m$ Casimir invariants therefore vanish
+# at $\eta_{\text{eff}} = 1$, so $\mathrm{O}^-(3)$ agrees with
+# $\mathrm{Spin}(3)$ and $\mathrm{Pin}^\pm(3)$ on $\mathcal{M}_C$ while
+# $\mathrm{O}^+(3)$ matches $\mathrm{SO}(3)$. At rank zero, coupling
+# $\mathrm{O}^-(1)$ to $\mathrm{USp}(2)-[\mathrm{SO}(6)]$ weights odd-flux
+# $\mathrm{USp}(2)$ monopoles by $-1$ relative to $\mathrm{O}^+(1)$.
 
 # %%
 ortho3_forms = ("SO(3)", "Spin(3)", "O+(3)", "O-(3)", "Pin+(3)", "Pin-(3)")
@@ -308,18 +294,13 @@ hs_hb_o2_usp4  # noqa: B018
 # %% [markdown]
 # ## 7. Exceptional Gauge Groups on the Coulomb and Higgs Branches
 #
-# We now turn to Hilbert series of exceptional gauge theories. For an
-# exceptional gauge algebra $\mathfrak{g}$ from $\mathfrak{g}_2$ to
-# $\mathfrak{e}_8$, the Coulomb-branch monopole sum over dominant coweights
-# $m \in P^\vee_+(\mathfrak{g})$ reads (`arXiv:1309.2657`, Sections 2 and 5.5)
+# For an exceptional node $\mathfrak{g}$, `coulomb_hs` sums over
+# $m \in P^\vee_+(\mathfrak{g})$ (`arXiv:1309.2657`, Section 5.5) as
 # $$
 # \mathrm{HS}_{\mathcal{C}}(t) = \sum_{m \in P^\vee_+(\mathfrak{g})}
 # P_{\mathfrak{g}}(t; m) \, t^{\Delta(m)} \, , \tag{7}
 # $$
-# where $P_{\mathfrak{g}}(t; m)$ denotes the Casimir factor of the unbroken
-# Levi subgroup. The routine `higgs_hs`, by contrast, integrates the
-# weight-space plethystic exponential against the positive-root Haar measure of
-# $\mathfrak{g}$ on the Higgs branch.
+# whereas `higgs_hs` integrates against the Haar kernel of $\mathfrak{g}$.
 
 # %%
 exc_cb_benchmarks = [
@@ -344,15 +325,12 @@ hs_hb_g2_ref  # noqa: B018
 # %% [markdown]
 # ## 8. Fixed-Charge $\mathrm{U}(1)$ Ungauging and Linear Lattice Constraints
 #
-# Overall $\mathrm{U}(1)$ factors admit a fixed-charge slice. While
-# `ungauge_mode="fixed-charge"` fixes $0 \in m_{u_0}$ in the Weyl chamber and
-# strips $(1 - t)^{-1}$, choosing a cocharacter sublattice $X_*(G)$
-# (`arXiv:2610.37766`, Section 4) defined by linear relations among
-# determinants restricts the magnetic fluxes to the hyperplane
+# Setting `ungauge_mode="fixed-charge"` pins $0 \in m_{u_0}$ and removes
+# $(1 - t)^{-1}$, while `lattice_constraints` restricts $X_*(G)$
+# (`arXiv:2610.37766`, Section 4) to
 # $$
-# \sum_{k} c_k \sum_{a=1}^{r_{u_k}} m_{u_k, a} = 0 \, , \tag{8}
+# \sum_{k} c_k \sum_{a=1}^{r_{u_k}} m_{u_k, a} = 0 \, . \tag{8}
 # $$
-# which one imposes through `lattice_constraints`.
 
 # %%
 q_fc = mq.Quiver(["U(2)", "U(2)"], [(0, 1, 3)])
@@ -380,18 +358,17 @@ cb_fc_unr  # noqa: B018
 # %% [markdown]
 # ## 9. Discrete Wreathing of Exceptional and Disconnected Orthogonal Quivers
 #
-# Whenever a finite permutation group $\Gamma \subseteq \mathrm{Aut}(Q)$
-# exchanges identical legs carrying exceptional or $\mathrm{O}^\pm(N)$ groups,
-# `q.wreathed_hs(Gamma)` averages the Pólya-weighted monopole sum on the
-# Coulomb branch and the cycle-index Molien--Weyl integral on the Higgs branch,
-# giving
+# A permutation group $\Gamma \subseteq \mathrm{Aut}(Q)$ exchanging identical
+# legs with exceptional or $\mathrm{O}^\pm(N)$ nodes averages the
+# Pólya-weighted monopole sum on $\mathcal{M}_C$ and the cycle-index
+# Molien--Weyl integral on $\mathcal{M}_H$ via `q.wreathed_hs(Gamma)` as
 # $$
 # \mathrm{HS}_{\mathcal{M}}^{\Gamma}(t) = \frac{1}{|\Gamma|}
 # \sum_{\gamma \in \Gamma} \mathcal{Z}_{\mathcal{M}}^{(\gamma)}(t) \, . \tag{9}
 # $$
 #
-# Let us compute the $\mathbb{Z}_2$-wreathed series for symmetric two-leg $G_2$
-# and $\mathrm{O}^+(2)$ quivers.
+# We compute $\mathbb{Z}_2$-wreathed series below for two-leg $G_2$ and
+# $\mathrm{O}^+(2)$ quivers.
 
 # %%
 q_g2_sym = mq.Quiver("G2 - [USp(10)] - G2")
@@ -411,21 +388,22 @@ hb_g2_z2  # noqa: B018
 # %% [markdown]
 # ## 10. Outer-Automorphism `discrete_gauging` and Wreathed Hyperedges
 #
-# Simultaneous outer automorphisms can also be gauged, extending the
+# Discrete outer automorphisms can also be gauged inside nodes without
+# permuting vertices, extending the
 # $\mathrm{SU}(N) \rtimes \mathbb{Z}_2^{\mathcal{C}}$ construction
-# (`arXiv:1804.01108`, `arXiv:1903.06662`, `arXiv:2105.08755`).
-#
-# In `coulomb_hs`, the `discrete_gauging` option projects onto invariants of a
-# $\mathbb{Z}_2$ acting either by charge conjugation $m_u \mapsto -m_u$ on
-# unitary or $\mathrm{SO}(2)$ nodes, or by flavor reflection on
-# $2k_{\text{half}}$ half-hypermultiplets (`arXiv:2505.03875`), so that
+# (`arXiv:1804.01108, 1903.06662, 2105.08755`). The `discrete_gauging` option
+# in `coulomb_hs` projects onto invariants of a $\mathbb{Z}_2$ acting either by
+# charge conjugation $m_u \mapsto -m_u$ on unitary or $\mathrm{SO}(2)$ nodes,
+# or by flavor reflection on $2k_{\text{half}}$ half-hypermultiplets
+# (`arXiv:2505.03875`), giving
 # $$
 # \mathrm{HS}_{\mathcal{C}}^{\mathbb{Z}_2}(t) = \frac{1}{2} \Bigl(
 # \mathrm{HS}_{\mathcal{C}}^{(e)}(t)
 # + \mathrm{HS}_{\mathcal{C}}^{(\sigma)}(t) \Bigr) \, . \tag{10}
 # $$
-# Note that multi-node hyperedges compose with discrete $\Gamma$-wreathing on
-# both the Coulomb and Higgs branches without altering the decoupling rules.
+#
+# Multi-node hyperedges compose with discrete $\Gamma$-wreathing on both the
+# Coulomb and Higgs branches under the same decoupling rules.
 
 # %%
 q_diag_c = mq.Quiver("(SO(2)) - (USp(2))([SO(2)]) - (SO(2))")
@@ -458,23 +436,21 @@ cb_tso6_spin  # noqa: B018
 # %% [markdown]
 # ## 11. 3d Matter Content and Parity-Anomaly Checks
 #
-# In $4\mathrm{d}\ \mathcal{N}=2$ gauge theories (`arXiv:1309.5160`),
-# marginality of the gauge coupling bounds
-# $\sum_{\text{full}} T_v(R_i) +$
-# $\tfrac{1}{2}\sum_{\text{half}} T_v(\tilde{R}_j)$
-# from above by $2h^\vee(G_v)$ and rules out charged $\mathrm{U}(1)$ factors.
-# Three-dimensional $\mathcal{N}=4$ dynamics is less restrictive. Since
-# $[g_{3\text{d}}^2] = 1$, every Lagrangian theory is asymptotically free in
-# the UV; in the IR, however, good quivers require the monopole unitarity bound
-# $\Delta(\vec{m}) > 1/2$. At zero bare Chern--Simons level,
-# half-hypermultiplets cancel the $3\mathrm{d}$ $\mathbb{Z}_2$ parity anomaly
-# if and only if
-# $I_{\text{half}}(v) = \sum_{j \in \text{half}}$
-# $I_{\text{long}}(G_v, \mathcal{R}_j|_{G_v}) \in 2\mathbb{Z}$.
-# Both `coulomb_hs` and `higgs_hs` therefore issue an `MqtoolsWarning` whenever
-# $I_{\text{half}}(v)$ is odd. The exceptional index
-# $I_{\text{long}}(E_7, \mathbf{56}) = 12$ is instead even, leaving
-# `E7-[SO(6)]` free of parity warnings.
+# In $4\mathrm{d}\ \mathcal{N}=2$ theories (`arXiv:1309.5160`), UV marginality
+# bounds $\sum_{\text{full}} T_v(R_i)$ plus
+# $\tfrac{1}{2}\sum_{\text{half}} T_v(\tilde{R}_j)$ by $2h^\vee(G_v)$ and rules
+# out charged $\mathrm{U}(1)$ nodes. The $3\mathrm{d}\ \mathcal{N}=4$ regime is
+# less restrictive. Since $[g_{3\text{d}}^2] = 1$, every Lagrangian quiver is
+# UV free and requires instead the IR monopole bound $\Delta(\vec{m}) > 1/2$ on
+# all gauge fluxes. At zero Chern--Simons level, half-hypermultiplets cancel
+# the $3\mathrm{d}$ $\mathbb{Z}_2$ parity anomaly on $G_v$ if and only if the
+# Dynkin index sum $I_{\text{half}}(v)$ over half-hypermultiplets
+# $I_{\text{long}}(G_v, \mathcal{R}_j|_{G_v})$ is even. Odd sums trigger an
+# `MqtoolsWarning` on both branches. Thus `USp(2)-[SO(7)]`
+# ($I_{\text{half}} = 7$) warns, whereas adding a rank-zero $\mathrm{O}^+(1)$
+# node in `O+(1)-USp(2)-[SO(5)]` shifts the index sum to $1 + 5 = 6$ and
+# restores parity invariance together with `E7-[SO(6)]`
+# ($I_{\text{long}}(E_7, \mathbf{56}) = 12$).
 
 # %%
 q_par_anom = mq.Quiver("USp(2)-[SO(7)]")
@@ -508,41 +484,40 @@ hs_o1_so5  # noqa: B018
 # %% [markdown]
 # ## 12. Trifundamental Quivers With Trivial Higgs Branches and Beyond
 #
-# Let us now consider $3\mathrm{d}\ \mathcal{N}=4$ quivers whose
-# hypermultiplets transform in a representation
-# $\rho: G \to \mathrm{USp}(2n_H)$ with a nontrivial matter kernel
+# Let us consider $3\mathrm{d}\ \mathcal{N}=4$ quivers whose matter
+# representation $\rho: G \to \mathrm{USp}(2n_H)$ has a non-trivial kernel
 # $K = \ker\rho \cong \mathrm{U}(1)^k \times \mathbb{Z}_2^m$
-# (`arXiv:2612.00127`, Sections 2 and 4--5). Here, $K$ acts trivially on all
-# matter fields. Whenever a unitary quiver with hyperedges (with or without
-# framing) preserves a continuous subgroup $K_0 \cong \mathrm{U}(1)^k$ of the
-# center, `mqtools` solves the neutrality equations over $\mathbb{Q}$ and
-# decouples $k$ unimodular pivots automatically, lowering
-# $\dim_{\mathbb{H}}\mathcal{M}_C$ by $k$ while restoring complete Higgsing at
-# $\dim_{\mathbb{H}}\mathcal{M}_H = 0$ by quotienting out the cocharacter
-# lattice $\Lambda_{K_0} \cong \mathbb{Z}^k$. On orthosymplectic hyperedges,
-# the solver likewise determines the component group
-# $\pi_0(K) = K / K_0 \cong \mathbb{Z}_2^m$ of half-integer shifts compatible
-# with Dirac quantization, so that the faithful gauge group $G_f = G / K$ has
-# the Coulomb-branch series
+# (`arXiv:2612.00127`, Sections 2 and 4--5). Here, $K$ leaves all
+# hypermultiplets invariant. Even when one unitary node is framed, opposite
+# central phases such as
+# $(e^{i\theta}\mathbb{1}_2, \mathbb{1}_3, e^{-i\theta}\mathbb{1}_3)$ on the
+# $(\mathbf{2}, \mathbf{3}, \mathbf{3})$ hypermultiplet of $\mathrm{Tri}_{233}$
+# can still preserve a continuous kernel $K_0 \cong \mathrm{U}(1)^k$.
+# Decoupling $k$ unimodular pivots over $\mathbb{Q}$ lowers
+# $\dim_{\mathbb{H}}\mathcal{M}_C$ by $k$ (leaving
+# $\dim_{\mathbb{H}}\mathcal{M}_C = 7$ on $\mathrm{Tri}_{233}$) and quotients
+# out the cocharacter lattice $\Lambda_{K_0} \cong \mathbb{Z}^k$, so that
+# complete Higgsing gives $\dim_{\mathbb{H}}\mathcal{M}_H = 0$ and
+# $\mathrm{HS}_{\mathcal{H}}(t) = 1$.
+# Orthosymplectic hyperedges such as $\mathrm{OOC}_{134}$ (matching its
+# four-leg $\mathrm{USp}(2)^3 \times \mathrm{SO}(3)$ presentation on
+# $\mathcal{M}_C$, together with the networks $K$ and $Q_{12}$) can also carry
+# a component group $\pi_0(K) = K / K_0 \cong \mathbb{Z}_2^m$ of half-integer
+# shifts compatible with Dirac quantization. Summing over these $2^m$ cosets
+# for the faithful group $G_f = G / K$ gives
 # $$
 # \mathrm{HS}_{\mathcal{C}}^{G_f}(t) = (1 - t)^k \sum_{\boldsymbol{\delta} \in
 # \pi_0(K)} \sum_{m \in \bigl((\Lambda_w^\vee + \frac{1}{2}\boldsymbol{\delta})
 # / \Lambda_{K_0}\bigr) / \mathcal{W}_G} P_G(t; m) \, t^{\Delta(m)} \, ,
 # \tag{11}
 # $$
-# where `double_charge=True` substitutes $t \mapsto t^2$ to match the integer
-# $t^{2\Delta}$ grading. Notice that on unitary loops with $\mathrm{Sym}^2$ or
-# $\Lambda^2$ matter, leaving `half_integer=None` keeps the unquotiented group
-# $G$, whereas setting `half_integer=True` sums the $\mathbb{Z}_2$-shifted
-# coset of $G_f = G / \mathbb{Z}_2$.
+# where `double_charge=True` selects the integer $t^{2\Delta}$ grading. Note
+# that unitary loops with $\mathrm{Sym}^2$ or $\Lambda^2$ matter keep $G$ by
+# default and include the $\mathbb{Z}_2$-shifted coset of $G / \mathbb{Z}_2$
+# when `half_integer=True`.
 #
-# Below we test theories with a pointlike Higgs branch
-# ($\mathrm{HS}_{\mathcal{H}} = 1$). We start with the symmetric loop $S_2$ and
-# the unitary trifundamentals $\mathrm{Tri}_{222}$ and $\mathrm{Tri}_{233}$
-# ($K \cong \mathrm{U}(1)$), together with the $\mathrm{Tri}_{223}$ tail
-# ($K \cong \mathrm{U}(1)^2$), before matching the orthosymplectic
-# half-trifundamental $\mathrm{OOC}_{134}$ against its four-leg presentation
-# and the symplectic networks $K$ and $Q_{12}$.
+# Below we check these pointlike Higgs-branch theories from the symmetric loop
+# $S_2$ and unitary trifundamentals to orthosymplectic hyperedges.
 
 # %%
 t = mq.symbols("t", positive=True)
@@ -601,29 +576,30 @@ print(
 hs_ooc  # noqa: B018
 
 # %% [markdown]
-# We can push the analysis of $\mathrm{Tri}_{233}$ and $\mathrm{OOC}_{134}$ past
-# the unrefined expansions in (`arXiv:2612.00127`, Sections 4.2 and 5.1).
-# On $\mathrm{Tri}_{233}$, the six-dimensional Coulomb cone of the interacting
-# sector remained unidentified after stripping $(1 - t)^2$ from the unrefined
-# series. Refining topological fugacities and running `.identify_algebra()`
-# finds $\mathfrak{g}_{\text{IR}} = B_2 \oplus \mathfrak{usp}(2)_{\text{free}}$
-# ($\mathfrak{so}_5$ plus one free hypermultiplet), so removing the free doublet
-# isolates the interacting series
+# Refining topological fugacities extends $\mathrm{Tri}_{233}$ and
+# $\mathrm{OOC}_{134}$ past the unrefined series of (`arXiv:2612.00127`,
+# Sections 4.2 and 5.1). While (`arXiv:2612.00127`) left the six-dimensional
+# interacting cone of $\mathrm{Tri}_{233}$ unidentified, running
+# `.identify_algebra()` on the refined series finds
+# $\mathfrak{g}_{\text{IR}} = B_2 \oplus \mathfrak{usp}(2)_{\text{free}}$
+# ($\mathfrak{so}(5)$ plus one free hypermultiplet) and factors out the free
+# doublet through
 # $$
 # \mathrm{HS}_{\mathcal{C}}^{\text{int}}(t, \mathbf{z})
 # = \mathrm{PE}\!\bigl[-t\,\chi_{\text{free}}(\mathbf{z})\bigr] \,
 # \mathrm{HS}_{\mathcal{C}}(t, \mathbf{z}) \, , \tag{12}
 # $$
-# whose $B_2$ highest-weight generating function starts with $\mu_2^2 t^2 +
-# \mu_2^3 t^3 + (1 + \mu_1 + \mu_1^2 + \mu_1^3 + \mu_2^4)t^4$.
+# whose $B_2$ HWG begins with
+# $\mu_2^2 t^2 + \mu_2^3 t^3 + (1 + \mu_1 + \mu_1^2 + \mu_1^3 + \mu_2^4)t^4$.
+# Here, $\mu_2^2 t^2$ represents the $10$-dimensional $\mathfrak{b}_2$ adjoint
+# $[0, 2]$ and $\mu_2^3 t^3$ is the $20$-dimensional representation $[0, 3]$.
 #
-# Let us examine $\mathrm{OOC}_{134}$ and its four-leg presentation next.
-# Expanding $\mathrm{OOC}_{134}$ to $t^{28}$ (`order=14`) allows `.resum()` to
-# recover the palindromic rational function of degree $24$ in
+# On $\mathrm{OOC}_{134}$, expanding to $t^{28}$ (`order=14`) allows `.resum()`
+# to recover the palindromic rational function of degree $24$ in
 # (`arXiv:2612.00127`, (5.2)), while replacing $\mathrm{SO}(4)$ by
-# $\mathrm{Spin}(4)$ or $\mathrm{O}^\pm(4)$ computes the global forms deferred
-# in (`arXiv:2612.00127`, Section 1.1). We also fold the three
-# $\mathrm{USp}(2)$ legs under $S_3$ wreathing on the unquotiented cover
+# $\mathrm{Spin}(4)$ or $\mathrm{O}^\pm(4)$ gives the global forms left open in
+# (`arXiv:2612.00127`, Section 1.1). We also wreathe the three
+# $\mathrm{USp}(2)$ legs of the four-leg presentation by $S_3$ on
 # $G_s = \mathrm{USp}(2)^3 \times \mathrm{SO}(3)$ (`half_integer=False`).
 
 # %%

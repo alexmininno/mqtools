@@ -3,31 +3,30 @@
 # %% [markdown]
 # # Tutorial 15: Global Lie Groups, Centers, and Discrete 't Hooft Anomalies
 #
-# In this tutorial, we study the global topology of compact connected Lie
-# groups $G = \widetilde{G} / Z_{\text{quot}}$ (continuing from the Kac
-# automorphisms and Chevalley lifts of Tutorial 14) together with discrete
-# lifting obstructions. The Cartan matrix of $\mathfrak{g}$ already fixes all
-# of these invariants. Using the Smith normal form over $\mathbb{Z}$ in
-# `mqtools`, we compute universal-cover centers
-# $Z(\widetilde{G}) \cong P^\vee / Q^\vee$ and classify global forms before
-# determining second Stiefel--Whitney classes in $H^2(BH, \pi_1(G))$.
+# Every compact connected semisimple Lie group with Lie algebra $\mathfrak{g}$
+# is a central quotient $G = \widetilde{G} / Z_{\text{quot}}$ (with
+# $\widetilde{G}$ its simply connected universal cover) by a subgroup
+# $Z_{\text{quot}} \subset Z(\widetilde{G})$. All of these topological
+# invariants follow from the Cartan matrix $A$. We continue from Tutorial 14
+# using the Smith normal form over $\mathbb{Z}$ in `mqtools` to compute
+# universal-cover centers and global forms $G$, together with Stiefel--Whitney
+# lifting obstructions in $H^2(BH, \pi_1(G))$.
 #
-# ## 1. Universal-Cover Centers from the Integer Smith Normal Form
+# ## 1. Universal-Cover Centers from the Smith Normal Form
 #
-# Let us first consider a compact, simply connected semisimple group
-# $\widetilde{G}$ of rank $r$. Its center $Z(\widetilde{G})$ is the quotient of
-# the coweight lattice
+# The center $Z(\widetilde{G})$ of a simply connected group $\widetilde{G}$ of
+# rank $r$ is the quotient of the coweight lattice
 # $P^\vee = \bigoplus_{i=1}^r \mathbb{Z}\omega_i^\vee$ by the coroot sublattice
-# $Q^\vee$, with $\alpha_j^\vee = \sum_{i=1}^r A_{ij}\omega_i^\vee$ in the
-# Bourbaki pairing $A_{ij} = \langle \alpha_i, \alpha_j^\vee \rangle$.
-# Computing the Smith normal form $U A V = S = \mathrm{diag}(d_1, \dots, d_r)$
-# over $\mathbb{Z}$ gives
+# $Q^\vee$, where $\alpha_j^\vee = \sum_{i=1}^r A_{ij}\omega_i^\vee$ in the
+# Bourbaki pairing $A_{ij} = \langle \alpha_i, \alpha_j^\vee \rangle$. From the
+# Smith normal form $U A V = S = \mathrm{diag}(d_1, \dots, d_r)$ over
+# $\mathbb{Z}$, `center_of` computes
 # $$
 # Z(\widetilde{G}) \cong P^\vee / Q^\vee \cong \mathbb{Z}^r / A\mathbb{Z}^r
-# \cong \bigoplus_{d_q > 1} \mathbb{Z}_{d_q} \, , \tag{1}
+# \cong \bigoplus_{d_q > 1} \mathbb{Z}_{d_q} \, . \tag{1}
 # $$
-# where the non-trivial elements match the minuscule nodes
-# $\{i \in \{1, \dots, r\} : a_i = 1\}$ of $\widetilde{D}(\mathfrak{g})$.
+# Its non-trivial elements match the minuscule nodes $a_i = 1$ of
+# $\widetilde{D}(\mathfrak{g})$.
 
 # %%
 import warnings
@@ -53,23 +52,23 @@ mq.plot_dynkins(
 mq.center_of("Spin(12)")  # noqa: B018
 
 # %% [markdown]
-# ## 2. Center Group Arithmetic, Coweight Projections, and Central Phases
+# ## 2. Center Arithmetic, Coweight Projections, and Central Phases
 #
-# Each `LieGroupCenter` object provides additive arithmetic in
-# $P^\vee / Q^\vee$ together with subgroup enumeration and coweight lifting or
-# projection. More precisely, for any coweight representative $c_z \in P^\vee$
-# of $z \in Z(\widetilde{G})$, the central phase on an irreducible
-# representation $V(\Lambda)$ reads
+# The `LieGroupCenter` returned by `center_of` provides group addition and
+# subgroup enumeration in $P^\vee / Q^\vee$, together with maps between
+# central elements and coweights (`coweight_representative` and
+# `project_coweight`). Given a coweight representative $c_z \in P^\vee$ of
+# $z \in Z(\widetilde{G})$, `.character_phase` computes the phase acting on an
+# irreducible representation $V(\Lambda)$ as
 # $$
 # \chi_\Lambda(z) = \exp\!\bigl(2\pi i\,\langle \Lambda, c_z \rangle\bigr) \, ,
 # \qquad
 # \langle \Lambda, c_z \rangle \equiv
 # (\Lambda^{\mathsf{T}} V)\, S^{-1} (U c_z) \pmod{1} \, , \tag{2}
 # $$
-# where the unimodular matrices $U$ and $V$ diagonalize $A$ into $S$. Let us
-# check $E_6$ as an illustration. The fundamental representation $\mathbf{27}$
-# carries a non-trivial $\mathbb{Z}_3$ phase under triality, whereas the
-# adjoint representation $\mathbf{78}$ has vanishing central charge.
+# where the unimodular matrices $U$ and $V$ diagonalize $A$, so that on $E_6$
+# the fundamental $\mathbf{27}$ carries a $\mathbb{Z}_3$ phase while the
+# adjoint $\mathbf{78}$ remains neutral.
 
 # %%
 z_d6 = mq.center_of("D6")
@@ -97,24 +96,28 @@ z_e6  # noqa: B018
 # %% [markdown]
 # ## 3. Global Forms of $\mathfrak{so}(8)$, Triality, and Selection Rules
 #
-# Every central subgroup $Z_{\text{quot}} \le Z(\widetilde{G})$ defines a
-# connected Lie group $G = \widetilde{G} / Z_{\text{quot}}$ whose fundamental
-# group and center are given by
+# Quotients by subgroups $Z_{\text{quot}} \subset Z(\widetilde{G})$ classify
+# all connected global forms $G = \widetilde{G} / Z_{\text{quot}}$
+# (`global_forms`), whose homotopy and center groups satisfy
 # $$
 # \pi_1(G) \cong Z_{\text{quot}} \, , \qquad
-# Z(G) \cong Z(\widetilde{G}) / Z_{\text{quot}} \, , \tag{3}
+# Z(G) \cong Z(\widetilde{G}) / Z_{\text{quot}} \, . \tag{3}
 # $$
-# and which admits only representations $V(\Lambda)$ with trivial phase on
-# $Z_{\text{quot}}$. Outer automorphisms of the Dynkin diagram can identify
-# central subgroups inside $Z(\widetilde{G})$. In the case of
+# A representation $V(\Lambda)$ of $\mathfrak{g}$ descends to $G$
+# (`.admits_representation`) if and only if
+# $\langle \Lambda, z \rangle \in \mathbb{Z}$ for all $z \in Z_{\text{quot}}$,
+# since $Z_{\text{quot}}$ acts projectively on $V(\Lambda)$ otherwise. Outer
+# automorphisms of $\mathfrak{g}$, however, can identify distinct central
+# quotients as abstract Lie groups (`up_to_isomorphism=True`). In the case of
 # $\mathfrak{so}(8)$, $S_3$ triality permutes the vector quotient
-# $\mathrm{SO}(8)$ with the two semispinor groups, leaving $3$ isomorphism
-# classes out of $5$ quotients. Higher-rank even orthogonal algebras behave
-# quite differently. For $\mathfrak{so}(12)$, on the other hand, conjugation by
-# $\mathrm{Out}(D_6)$ exchanges only $\mathrm{Ss}(12)$ with $\mathrm{Sc}(12)$
-# and keeps $4$ distinct isomorphism classes since
-# $\mathrm{SO}(12) \not\cong \mathrm{Ss}(12)$. We tabulate both quotient counts
-# and low-rank coincidences among classical groups with `global_forms` below.
+# $\mathrm{SO}(8)$ with the two semispinor groups $\mathrm{Ss}(8)$ and
+# $\mathrm{Sc}(8)$, leaving $3$ isomorphism classes out of $5$ quotients. On
+# $\mathfrak{so}(12)$, by contrast, conjugation by
+# $\mathrm{Out}(D_6) \cong \mathbb{Z}_2$ exchanges only $\mathrm{Ss}(12)$ with
+# $\mathrm{Sc}(12)$ while keeping $\mathrm{SO}(12)$ distinct, so $4$
+# non-isomorphic global forms survive. We also check the classical low-rank
+# isomorphisms $\mathrm{SO}(6) \cong \mathrm{SU}(4)/\mathbb{Z}_2$ and
+# $\mathrm{Spin}(5) \cong \mathrm{USp}(4)$ through `lie_group`.
 
 # %%
 forms_d4 = mq.global_forms("SO(8)")
@@ -140,19 +143,16 @@ print(
 forms_d4[1]  # noqa: B018
 
 # %% [markdown]
-# ## 4. Tensor-Product Descent and Diagonal Semisimple Quotients
+# ## 4. Tensor Products and Diagonal Semisimple Quotients
 #
-# We now test tensor products of representations together with diagonal
-# quotients on semisimple products. Both `.admits_representation(...)` and
-# `.allows_representation(...)` accept `RepSum` decompositions on any
-# semisimple Lie algebra, confirming that the tensor square
-# $\mathbf{8}_s \otimes \mathbf{8}_s$ descends to the vector quotient
-# $\mathrm{SO}(8)$ even though an isolated $\mathbf{8}_s$ spinor is odd under
-# the center.
+# Both `.admits_representation` and `.allows_representation` (for weight
+# tuples) extend to `RepSum` tensor products on semisimple Lie groups. Thus
+# $\mathbf{8}_s \otimes \mathbf{8}_s$ descends to $\mathrm{SO}(8)$ even though
+# an isolated $\mathbf{8}_s$ spinor is odd under the center.
 #
-# A diagonal quotient such as
-# $(\mathrm{SU}(6) \times \mathrm{SU}(4)) / \mathbb{Z}_2$ likewise correlates
-# the central charges of both simple factors.
+# Diagonal quotients such as
+# $(\mathrm{SU}(6) \times \mathrm{SU}(4)) / \mathbb{Z}_2$ keep
+# $(\mathbf{6}, \mathbf{4})$ while projecting out $(\mathbf{6}, \mathbf{1})$.
 
 # %%
 s8 = mq.irrep("SO(8)", "8_s")
@@ -179,14 +179,15 @@ print(
 diag_grp  # noqa: B018
 
 # %% [markdown]
-# ## 5. Adjoint Conjugacy Classes of Torsion Homomorphisms
+# ## 5. Torsion Homomorphisms and Adjoint Conjugacy Classes
 #
-# Let us next turn to inner homomorphisms $\varphi : \mathbb{Z}_N \to G$ up to
-# $G$-conjugacy. These classes correspond to Kac vectors
-# $\mathbf{s} = (s_0, s_1, \dots, s_r)$ on $\mathfrak{g}^{(1)}$ whose coweight
+# Inner homomorphisms $\varphi : \mathbb{Z}_N \to G$ up to $G$-conjugacy
+# (`.torsion_homomorphisms`, or `kac_automorphisms` with `conjugacy=G`) are
+# parameterized by Kac vectors $\mathbf{s} = (s_0, \dots, s_r)$ on
+# $\mathfrak{g}^{(1)}$ whose coweight
 # $c(\mathbf{s}) = \sum_{i=1}^r s_i \omega_i^\vee$ projects into
-# $Z_{\text{quot}} \le P^\vee / Q^\vee$, modulo the alcove subgroup $\Omega_G$
-# according to
+# $Z_{\text{quot}} \subset P^\vee / Q^\vee$. Modulo the alcove subgroup
+# $\Omega_G$, this bijection reads
 # $$
 # \frac{\mathrm{Hom}(\mathbb{Z}_N, G)}{\mathrm{Ad}_G}
 # \;\longleftrightarrow\;
@@ -196,11 +197,10 @@ diag_grp  # noqa: B018
 # \Omega_G = \bigl\{\omega \in \Omega(\mathfrak{g}) :
 # z_\omega \in Z_{\text{quot}}\bigr\} \, . \tag{4}
 # $$
-# Taking central quotients on $D_4$ trades central elements for
-# adjoint-faithful involutions while preserving the class count. Whereas
-# $\mathrm{Spin}(8)$ and $\mathrm{SO}(8)$ share $4$ order-$2$ classes with
-# $\mathrm{PSO}(8)$, setting `adjoint_faithful=True` isolates $1$ faithful
-# class in $\mathrm{Spin}(8)$ versus $3$ in $\mathrm{SO}(8)$ and $4$ in
+# On $D_4$ at $N = 2$, $\mathrm{Spin}(8)$ and $\mathrm{SO}(8)$ share the same
+# class count ($4$) as $\mathrm{PSO}(8)$, whereas `adjoint_faithful=True` keeps
+# $1$ class of order $2$ in $\mathrm{Ad}(\mathfrak{so}(8))$ for
+# $\mathrm{Spin}(8)$ compared with $3$ for $\mathrm{SO}(8)$ and $4$ for
 # $\mathrm{PSO}(8)$.
 
 # %%
@@ -226,34 +226,35 @@ mq.plot_dynkins(
 mq.lie_group("PSO(8)")  # noqa: B018
 
 # %% [markdown]
-# ## 6. Central Extensions and Second Stiefel--Whitney Pullbacks
+# ## 6. Central Extensions and Second Stiefel--Whitney Classes
 #
-# Every global Lie group $G = \widetilde{G} / Z_{\text{quot}}$ sits inside the
-# central extension
+# Each quotient $G = \widetilde{G} / Z_{\text{quot}}$ defines a central
+# extension
 # $$
 # 1 \longrightarrow Z_{\text{quot}} \longrightarrow \widetilde{G}
 # \stackrel{\pi}{\longrightarrow} G \longrightarrow 1 \, , \qquad
 # Z_{\text{quot}} \cong \pi_1(G) \, , \tag{5}
 # $$
-# which is classified by the universal second Stiefel--Whitney class
-# $\widetilde{w}_2 \in H^2(BG, Z_{\text{quot}})$. Any homomorphism from a
-# finite group pulls this obstruction class back (`arXiv:1712.09542`). When we
-# lift $\varphi : \mathbb{Z}_N \to G$ by
-# $\widetilde{\eta}(1) = \exp(2\pi i c / N) \in \widetilde{G}$, its $N$-th
-# power defines $[c] = \widetilde{\eta}(1)^N \in Z_{\text{quot}}$ (up to $N$-th
-# powers of central shifts) with cohomology class
+# classified by the second Stiefel--Whitney class
+# $\widetilde{w}_2 \in H^2(BG, Z_{\text{quot}})$ (`arXiv:1712.09542`, Section
+# 2.2). Lifting a homomorphism $\varphi : \mathbb{Z}_N \to G$ to
+# $\widetilde{\eta}(1) = \exp(2\pi i c / N) \in \widetilde{G}$ produces a
+# central element $[c] = \widetilde{\eta}(1)^N \in Z_{\text{quot}}$ (up to
+# $N$-th powers of central shifts), and `lifting_obstruction` computes its
+# pullback class
 # $$
 # \varphi^* \widetilde{w}_2 = \bigl[[c]\bigr] \in
 # H^2\bigl(B\mathbb{Z}_N, Z_{\text{quot}}\bigr) \cong
 # Z_{\text{quot}} \big/ \bigl(N \cdot Z_{\text{quot}}\bigr) \, . \tag{6}
 # $$
-# Let us check $\mathrm{PSU}(3)$ at $N = 3$. In $\mathrm{PSU}(3)$, the
-# $3$-cycle $\mathbf{s} = (1, 1, 1)$ lifts to $\mathrm{SU}(3)$ without
-# obstruction. The fractional shifts $(2, 1, 0)$ and $(2, 0, 1)$, however,
-# carry opposite classes of order $3$ in
+# A vanishing class guarantees that $\varphi$ lifts to $\widetilde{G}$. In
+# quantum field theory, $\varphi^*\widetilde{w}_2 \neq 0$ instead signals a
+# projective phase or mixed discrete 't Hooft anomaly under gauging. On
+# $\mathrm{PSU}(3)$ at $N = 3$, for instance, the $3$-cycle
+# $\mathbf{s} = (1, 1, 1)$ lifts to $\mathrm{SU}(3)$, whereas $(2, 1, 0)$ and
+# $(2, 0, 1)$ carry opposite classes of order $3$ in
 # $H^2(B\mathbb{Z}_3, \mathbb{Z}_3) \cong \mathbb{Z}_3$ (`arXiv:2305.08185`;
-# `arXiv:2609.20917`, Section 2.3.1). We compute all three cohomology classes
-# with `mq.lifting_obstruction` in the next cell.
+# `arXiv:2609.20917`, Section 2.3.1).
 
 # %%
 obs_psu3_diag = mq.lifting_obstruction((1, 1, 1), "PSU(3)")
@@ -273,22 +274,24 @@ for lbl, obs in (
 obs_psu3_frac1  # noqa: B018
 
 # %% [markdown]
-# ## 7. Coprime Pullbacks, Closure Defects, and $E_6 / \mathbb{Z}_3$ Wreathing
+# ## 7. Coprime Orders, Order-$N$ Closure, and $E_6 / \mathbb{Z}_3$ Wreathing
 #
-# If $\gcd(N, |Z_{\text{quot}}|) = 1$, the cohomology group
-# $H^2(B\mathbb{Z}_N, Z_{\text{quot}})$ vanishes. In particular, the involution
-# $\mathbf{s} = (1, 1, 0)$ ($N = 2$) on $\mathrm{PSU}(3)$ satisfies
-# $\mathbb{Z}_3 / 2\mathbb{Z}_3 = 1$ and lifts to $\mathrm{SU}(3)$, whereas on
-# $\mathrm{SU}(3)$ itself its unshifted coweight fails to close at order $2$
-# (`lands_in_group=False`) rather than hitting an $H^2$ anomaly. By contrast,
-# the order-$3$ fractional shift $(2, 1, 0, 0, 0, 0, 0)$ closes inside
-# $E_6 / \mathbb{Z}_3$ yet carries `has_cohomological_obstruction=True` in
-# $H^2(B\mathbb{Z}_3, \mathbb{Z}_3)$.
+# Whenever $\gcd(N, |Z_{\text{quot}}|) = 1$, multiplication by $N$ is an
+# automorphism of $Z_{\text{quot}}$ and
+# $H^2(B\mathbb{Z}_N, Z_{\text{quot}}) = 1$. On $\mathrm{PSU}(3)$, the
+# order-$2$ involution $\mathbf{s} = (1, 1, 0)$ therefore has trivial
+# obstruction (`stiefel_whitney_obstruction`) and lifts to $\mathrm{SU}(3)$,
+# whereas on $\mathrm{SU}(3)$ itself the unshifted coweight fails to close at
+# order $2$ (`lands_in_group=False`). The fractional shift
+# $(2, 1, 0, 0, 0, 0, 0)$ of order $3$, by contrast, closes inside
+# $E_6 / \mathbb{Z}_3$ with a non-trivial class in
+# $H^2(B\mathbb{Z}_3, \mathbb{Z}_3)$ (`has_cohomological_obstruction=True`).
 #
-# For a diagram subgroup $H \le \mathrm{Aut}(\widetilde{D}(\mathfrak{g}))$,
-# `mq.lifting_obstruction` restricts to
-# $H_{\text{inn}} = H \cap \Omega(\mathfrak{g})$ and raises an
-# `MqtoolsWarning` whenever $[H : H_{\text{inn}}] > 1$ (`arXiv:2609.20917`).
+# When applied to a diagram subgroup
+# $H \le \mathrm{Aut}(\widetilde{D}(\mathfrak{g}))$, `lifting_obstruction`
+# restricts to the inner subgroup
+# $H_{\text{inn}} = H \cap \Omega(\mathfrak{g})$ and issues an
+# `MqtoolsWarning` if $[H : H_{\text{inn}}] > 1$ (`arXiv:2609.20917`).
 
 # %%
 obs_z2_psu3 = mq.stiefel_whitney_obstruction((1, 1, 0), "PSU(3)")
@@ -321,14 +324,15 @@ obs_e6_frac  # noqa: B018
 # %% [markdown]
 # ## 8. Anomaly Trivialization from $\mathrm{SO}(10)$ to $\mathrm{PSO}(10)$
 #
-# Larger central quotients can trivialize an inner discrete anomaly without
-# removing higher-order cohomology classes. On $D_5^{(1)}$ (where
-# $Z(\mathrm{Spin}(10)) \cong \mathbb{Z}_4$), the inner $\mathbb{Z}_2$
-# involution with $[c] = (2,)$ is obstructed in $\mathrm{SO}(10)$ since
-# $2 \cdot \{0, 2\} = \{0\}$, yet becomes anomaly-free in $\mathrm{PSO}(10)$
-# because $2 \cdot \mathbb{Z}_4 = \{0, 2\}$ absorbs $[c]$. The inner
-# $\mathbb{Z}_4$ generator, by contrast, carries $[c] = (2,) \notin 4 \cdot
-# \mathbb{Z}_4 = \{0\}$ and therefore stays obstructed in both global groups.
+# Quotients by larger central subgroups can trivialize a $\mathbb{Z}_2$ anomaly
+# while leaving higher-order obstructions intact. We test all diagram subgroups
+# of $D_5^{(1)}$ ($Z(\mathrm{Spin}(10)) \cong \mathbb{Z}_4$) with
+# `canonical_automorphism_lift("D5")`. Here the inner $\mathbb{Z}_2$ subgroup
+# with $[c] = (2,)$ is obstructed in $\mathrm{SO}(10)$ since
+# $2 \cdot \{0, 2\} = \{0\}$, but becomes anomaly-free in $\mathrm{PSO}(10)$
+# where $2 \cdot \mathbb{Z}_4 = \{0, 2\}$, whereas the inner $\mathbb{Z}_4$
+# subgroup satisfies $[c] = (2,) \notin 4 \cdot \mathbb{Z}_4 = \{0\}$ and
+# remains obstructed in both groups.
 
 # %%
 hom_d5 = mq.canonical_automorphism_lift("D5")
@@ -349,18 +353,18 @@ for sg in hom_d5.conjugacy_classes_of_subgroups():
 last_d5_obs  # noqa: B018
 
 # %% [markdown]
-# ## 9. Semispinor Chirality Duality on $D_6$ and Diagonal Quotients
+# ## 9. Semispinor Quotients of $\mathrm{Spin}(12)$ and Semisimple Groups
 #
-# Let us also examine even spin groups $D_{2n}$, whose universal cover has
-# center $\mathbb{Z}_2 \times \mathbb{Z}_2$. On $D_6$, the two spinor diagram
-# involutions exchange the semispinor quotients $\mathrm{Ss}(12)$ and
-# $\mathrm{Sc}(12)$ in which they close at order $2$, while the Klein
-# four-group $\Omega(D_6)$ populates three non-trivial entries in
-# `.cyclic_obstructions` on $\mathrm{PSO}(12)$. Diagonal quotients of
-# semisimple groups likewise couple the Kac coweights of their simple factors.
-#
-# We check this coupling below on
-# $(\mathrm{SU}(3) \times \mathrm{SU}(2)) / \mathbb{Z}_6$ inside
+# For $D_{2n}$, the center
+# $Z(\mathrm{Spin}(4n)) \cong \mathbb{Z}_2 \times \mathbb{Z}_2$ admits three
+# index-$2$ quotients. On $D_6$, the two spinor involutions of the diagram
+# close at order $2$ in the semispinor quotients $\mathrm{Ss}(12)$ and
+# $\mathrm{Sc}(12)$, while the inner subgroup
+# $\Omega(D_6) \cong \mathbb{Z}_2 \times \mathbb{Z}_2$ produces three
+# non-trivial pullbacks (`.cyclic_obstructions`) on $\mathrm{PSO}(12)$.
+# Diagonal quotients such as
+# $(\mathrm{SU}(3) \times \mathrm{SU}(2)) / \mathbb{Z}_6$ likewise couple the
+# Kac coweights of each factor inside
 # $H^2(B\mathbb{Z}_6, \mathbb{Z}_6) \cong \mathbb{Z}_6$.
 
 # %%
@@ -398,21 +402,18 @@ obs_comp_anom  # noqa: B018
 # %% [markdown]
 # ## 10. Partial $\mathbb{Z}_2$ Quotients on Magnetic Cocharacter Lattices
 #
-# Finally, discrete quotients shift magnetic fluxes in
-# $3\mathrm{d}\ \mathcal{N}=4$ quivers. A diagonal $\mathbb{Z}_2$ quotient of
-# the center acting on a subset $\mathcal{S} \subset V^{\text{gauge}}$ of gauge
-# nodes adds a half-integer coset of magnetic fluxes (shifted on $\mathcal{S}$)
-# to the cocharacter lattice according to
+# A diagonal $\mathbb{Z}_2$ quotient on a subset
+# $\mathcal{S} \subset V_{\text{gauge}}$ of gauge nodes in a
+# $3\mathrm{d}\ \mathcal{N}=4$ quiver enlarges the magnetic cocharacter lattice
+# to
 # $$
 # \Gamma_m\bigl(G / \mathbb{Z}_2\bigr)
 # = \Gamma_m(G) \;\sqcup\;
 # \left(\Gamma_m(G) + \frac{1}{2} \sum_{v \in \mathcal{S}} \mathbf{1}_v\right)
-# \, , \tag{7}
+# \, . \tag{7}
 # $$
-# where the two disjoint sectors contribute additively to the monopole sum.
-# Each cocharacter coset is computed in a separate pass. We select the shifted
-# sector through `half_integer={...}` in `coulomb_hs` and sum both series
-# below.
+# We select the shifted coset on a non-simply-laced $C_4$ quiver with
+# `half_integer={...}` in `coulomb_hs` and add both sectors.
 
 # %%
 q_c4_cq = mq.Quiver(

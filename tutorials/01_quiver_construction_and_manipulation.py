@@ -1,21 +1,20 @@
-"""Tutorial 01: Quiver construction, topologies, and graph operations."""
+"""Tutorial 01: Defining, unframing, and plotting quivers."""
 
 # %% [markdown]
-# # Tutorial 01: Quiver Construction, Topologies, and Graph Operations
+# # Tutorial 01: Defining, Unframing, and Plotting Quivers
 #
-# In a 3d $\mathcal{N}=4$ quiver gauge theory, each vertex carries a gauge or
-# flavor group, while links and self-loops encode hypermultiplets transforming
-# in bifundamental representations or rank-two tensors, following the usual
-# brane-web dictionary. We construct and modify such quivers here. Environment
-# setup and warning controls were covered beforehand in Tutorial 00, whereas
-# Gaiotto--Witten balance conditions follow in Tutorial 02.
+# In `mqtools`, a 3d $\mathcal{N}=4$ quiver
+# $Q = (V_{\text{gauge}} \sqcup V_{\text{flavor}}, E)$ is represented as a
+# `Quiver` graph whose vertices carry gauge or flavor groups, with circles
+# marking gauge nodes and squares marking flavor nodes. Edges and self-loops
+# encode hypermultiplets in bifundamental representations or rank-two tensors.
 #
-# ## 1. Classical `QuiverNode` Algebras, Cartan Ranks, and Defining Dimensions
+# ## 1. Classical `QuiverNode` Ranks and Defining Dimensions
 #
-# Every vertex in a quiver specifies a classical Lie algebra $\mathfrak{g}_v$
-# paired with a chosen global group form such as $\mathrm{U}(N)$ or
-# $\mathrm{USp}(2r)$. Within `QuiverNode`, the Cartan rank $r$ (`node.rank`)
-# and the defining dimension $N$ (`node.N`) are related by
+# Each classical vertex carries a Lie algebra $\mathfrak{g}_v$ and a global
+# group such as $\mathrm{U}(N)$ or $\mathrm{USp}(2r) \equiv \mathrm{Sp}(r)$,
+# recording both its rank $r$ (`node.rank`) and the dimension $N$ of its
+# defining representation (`node.N`) according to
 # $$
 # N = \begin{cases}
 # r \,, & \mathfrak{g} = \mathfrak{u}(r) \,, \\
@@ -26,14 +25,13 @@
 # \end{cases}
 # \tag{1}
 # $$
-# Here, setting $\varepsilon = 1$ selects the orthogonal Lie algebras of odd
-# dimension, $\mathfrak{so}(2r+1)$. We can instantiate a vertex either from
-# keyword arguments (specifying $r$ or $N$ together with the algebra) or from
-# compact strings passed to `QuiverNode.from_str`, while reassigning `node.N`
-# updates the Cartan rank in place.
+# Here, $\varepsilon = 1$ selects the odd orthogonal algebras
+# $\mathfrak{so}(2r+1)$.
 #
-# Enclosing a label in square brackets, as in `"[SO(8)]"`, marks a flavor
-# vertex with `is_flavor=True`.
+# We can define a vertex with `QuiverNode` either by keyword arguments or from
+# a group label via `QuiverNode.from_str`, whereas square brackets such as
+# `"[SO(8)]"` mark a flavor node. Reassigning `node.N` updates the rank $r$ in
+# place.
 
 # %%
 import mqtools as mq
@@ -80,23 +78,22 @@ print(f"Updated SU node: {node_su3} -> (rank={node_su3.rank}, N={node_su3.N})")
 print(f"Quiver('SO(5)')[0] == node_so5 : {q_so5_node == node_so5}")
 
 # %% [markdown]
-# ## 2. Unitary and Orthosymplectic Star Quivers from Node and Edge Lists
+# ## 2. Star Quivers from Node and Edge Lists
 #
-# Let us first build star quivers from node and edge lists. The constructor
-# `Quiver(node_list, edges_list)` accepts integers, strings, and `QuiverNode`
-# objects in one list, converting bare integers into $\mathfrak{u}(N)$ gauge
-# vertices. Consider the rank-$1$ $E_6$ Minahan--Nemeschansky SCFT in four
-# dimensions, whose 3d mirror admits both the unitary graph $E_6^{(1)}$ on
-# seven nodes and a star quiver on eight orthosymplectic nodes gauged around a
-# central $\mathfrak{usp}(4)$ hub with two
-# $\mathfrak{so}(4) - \mathfrak{usp}(2) - \mathfrak{so}(2)$ legs. This pair
-# shares the same Coulomb branch in the infrared. Passing `graph_type="OS"`
-# confirms that every vertex on the second graph is orthogonal or symplectic.
-# In both realizations, `q.dim_cb` gives quaternionic dimension
-# $\dim_{\mathbb{H}} \mathcal{M}_C = 11$, matching the minimal nilpotent orbit
-# closure $\overline{\mathcal{O}}_{\min}(\mathfrak{e}_6)$ on the two graphs
-# plotted side by side below. Both constructors preserve the input vertex
-# numbering.
+# Let us first build star quivers from lists of vertices and edges. In
+# `Quiver(nodes, edges)`, bare integers denote $\mathrm{U}(N)$ gauge nodes and
+# can be combined with group strings or `QuiverNode` objects. Consider the
+# rank-$1$ $E_6$ Minahan--Nemeschansky theory in four dimensions, whose 3d
+# mirror can be realized either as the unitary affine quiver $E_6^{(1)}$ on
+# seven nodes or as an orthosymplectic star quiver on eight nodes with
+# alternating orthogonal and symplectic groups. In the orthosymplectic mirror,
+# two $\mathrm{SO}(4) - \mathrm{USp}(2) - \mathrm{SO}(2)$ tails and one
+# $\mathrm{SO}(2)$ tail are gauged together at a central $\mathrm{USp}(4)$
+# node. Both quivers describe the same symplectic singularity in the infrared.
+# Passing `graph_type="OS"` checks that every node on the second graph is
+# orthogonal or symplectic. We find $\dim_{\mathbb{H}} \mathcal{M}_C = 11$ from
+# `q.dim_cb` on each graph, matching the minimal nilpotent orbit closure
+# $\overline{\mathcal{O}}_{\min}(\mathfrak{e}_6)$.
 
 # %%
 e6_u_nodes = [
@@ -137,25 +134,22 @@ plot_quivers(
 q_e6_u  # noqa: B018
 
 # %% [markdown]
-# ## 3. Mixed Unitary--Orthosymplectic, Non-Star, and Self-Looped Quivers
+# ## 3. Mixed Quivers and Tensor Self-Loops
 #
-# Edge tuples in `edges_list` also support self-loops `(u, u, w)` for rank-two
-# tensor hypermultiplets together with directed charge pairs
-# `(u, v, (q_u, q_v))` whenever abelian or non-simply-laced couplings enter the
-# theory. Folding the two $\mathfrak{so}(4) - \mathfrak{usp}(2) -
-# \mathfrak{so}(2)$ legs of the mixed $E_6$ star quiver gives the $4$-node
-# looped theory
+# Edge tuples also accept self-loops `(u, u, w)` for rank-two tensor
+# hypermultiplets together with directed charge pairs `(u, v, (q_u, q_v))` for
+# abelian or non-simply-laced bonds. Folding the two
+# $\mathrm{SO}(4) - \mathrm{USp}(2) - \mathrm{SO}(2)$ legs of the mixed $E_6$
+# star quiver gives the four-node quiver
 # $$
-# \mathfrak{so}(2) - \mathfrak{usp}(2) - \mathfrak{usp}(4)\text{@}
-# \stackrel{(2, 1)}{\sim} \mathfrak{u}(1) \,, \tag{2}
+# \mathrm{SO}(2) - \mathrm{USp}(2) - \mathrm{USp}(4)\text{@}
+# \stackrel{(2, 1)}{\sim} \mathrm{U}(1) \,, \tag{2}
 # $$
-# which we compare below against the affine $D_5^{(1)}$ graph and the ADHM
-# quiver for $\mathrm{U}(2)$ instantons. Here, the self-loop on the ADHM vertex
-# carries an adjoint hypermultiplet.
+# which we plot below together with $D_5^{(1)}$ and the ADHM instanton quiver
+# $\mathrm{U}(2)_{\text{adj}} - [\mathrm{U}(4)]$.
 #
-# As in NetworkX, `q.edges` works both as an iterator of triples and as
-# `q.edges(data=True)` (see Tutorial 16 for non-trivial global forms and
-# multi-node hyperedges).
+# As in NetworkX, `q.edges` iterates over triples or accepts `data=True` (see
+# Tutorial 16 for hyperedges).
 
 # %%
 e6_mixed_star = Quiver(e6_os_nodes[:-1] + ["U(1)"], e6_os_edges)
@@ -187,16 +181,15 @@ plot_quivers(
 q_e6_folded_mixed  # noqa: B018
 
 # %% [markdown]
-# ## 4. Adjacency Matrix Construction and Rank Rescaling
+# ## 4. Adjacency Matrices and Rank Rescaling
 #
-# Let us next construct quivers from adjacency matrices. The classmethod
-# `Quiver.from_adjacency(adj_matrix, nodes)` builds a graph from an
+# Let us next build quivers from adjacency matrices. The classmethod
+# `Quiver.from_adjacency(adj_matrix, nodes)` constructs a quiver from an
 # $n \times n$ array whose diagonal entries $A_{uu} > 0$ count self-loops while
-# off-diagonal entries store bond multiplicities or charge pairs. Two inverse
-# routines recover the connectivity matrix: whereas `q.adjacency_matrix()` pads
-# absent bonds with zeros, `q.get_adj_matrix()` marks missing edges by `np.inf`
-# and allows us to rescale all node ranks $N_i \mapsto k N_i$ at fixed
-# topology.
+# off-diagonal entries record bond multiplicities or charge pairs. Conversely,
+# `q.adjacency_matrix()` pads absent bonds with zeros, whereas
+# `q.get_adj_matrix()` marks missing edges by `np.inf` and allows us to rescale
+# all ranks $N_i \mapsto k N_i$ at fixed connectivity.
 
 # %%
 adj_d5 = [
@@ -244,16 +237,15 @@ plot_quivers(
 q_d5_from_adj  # noqa: B018
 
 # %% [markdown]
-# ## 5. String Notation for Multi-Edges, Loop Qualifiers, and Charge Ratios
+# ## 5. String Notation for Multi-Edges and Self-Loops
 #
-# Let us now write linear quivers in string notation. Along a chain passed to
-# `Quiver.from_string`, hyphens and equals signs denote unit or multiple
-# bifundamental hypermultiplets (`=m=` for multiplicity $m$), while `~q~` fixes
-# a charge ratio $(q, 1)$. Here, an at-sign suffix adds a tensor self-loop.
-# Since $\mathfrak{usp}(2r)$ gauge algebras admit two distinct rank-two
-# tensors, `@adj` selects the $\mathrm{Sym}^2(\mathbf{2r})$ adjoint
-# representation whereas `@asym` gives $\Lambda^2(\mathbf{2r})$ antisymmetric
-# matter.
+# Linear quivers can be written in string notation. In strings passed to
+# `Quiver.from_string`, hyphens and equals signs denote single or multiple
+# bifundamental hypermultiplets (`=m=` for multiplicity $m$), while `~q~` sets
+# a charge ratio $(q, 1)$. An at-sign suffix attaches a tensor self-loop: on
+# $\mathrm{USp}(2r)$ nodes, `@adj` selects the adjoint representation
+# $\mathrm{Sym}^2(\mathbf{2r})$ whereas `@asym` selects antisymmetric matter in
+# $\Lambda^2(\mathbf{2r})$.
 
 # %%
 q_str_t_su4 = Quiver("1 - 2 - 3 - [4]")
@@ -289,11 +281,10 @@ plot_quivers(
 q_str_usp_adj  # noqa: B018
 
 # %% [markdown]
-# ## 6. Branched Quivers from Inline Flavor Attachments
+# ## 6. Branched Quivers in String Notation
 #
-# Attaching a flavor tag `node([flavor])` in parentheses to any vertex along a
-# string spine produces a branched framed quiver, as illustrated below for
-# $D_5$ and $E_6$ realizations.
+# Attaching `([flavor])` to any node in a quiver string adds a flavor branch
+# there.
 
 # %%
 q_str_d5_u_framed = Quiver("1 - 2([1]) - 2([1]) - 1")
@@ -328,13 +319,13 @@ plot_quivers(
 q_str_e6_os_framed  # noqa: B018
 
 # %% [markdown]
-# ## 7. Linear, Star, and Partition-Based Star Quiver Constructors
+# ## 7. Linear and Star Quivers from Partitions
 #
-# Let us compare the parametric constructors for multi-leg families. While
-# `Quiver.linear` attaches flavor dictionaries along a single chain and
-# `Quiver.star` joins leg lists to a central hub, `star_quiver` gauges
-# linear $T_{\rho^{(a)}}[G]$ tails defined by integer partitions. Unitary and
-# orthosymplectic hubs then give identical graphs under both star routines.
+# We can also assemble linear and star-shaped quivers from rank lists or
+# partitions. While `Quiver.linear` attaches flavors along a chain and
+# `Quiver.star` joins explicit legs to a central node, `star_quiver` gauges
+# $T_{\rho^{(a)}}[G]$ tails specified by integer partitions $\rho^{(a)}$,
+# reproducing both the unitary and orthosymplectic $E_6$ mirrors above.
 
 # %%
 q_d5_linear_framed = Quiver.linear(
@@ -379,16 +370,15 @@ plot_quivers(
 q_e6_os_part  # noqa: B018
 
 # %% [markdown]
-# ## 8. Dynkin, Affine Dynkin, and $T_\rho^\sigma[G]$ Tail Constructors
+# ## 8. Dynkin Quivers and $T_\rho^\sigma[G]$ Tails
 #
-# Finite and affine Dynkin quivers of untwisted type, weighted by the Kac
-# comarks $k \, a_i^\vee$ ($k \ge 1$), are built by `Quiver.from_dynkin` and
-# `affine_dynkin_quiver`.
-#
-# For Gaiotto--Witten boundary theories $T_\rho^\sigma[G]$ labeled by dual
-# partitions $(\rho, \sigma)$ of $G^\vee$ and $G$, `t_rho_sigma` and the
-# `Quiver.t_*` constructors generate these linear tails. We display six
-# Gaiotto--Witten tails for classical groups below.
+# Finite and untwisted affine Dynkin quivers with unitary ranks
+# $N_i = k \, a_i^\vee$ ($k \ge 1$, set by the dual comarks so that every
+# affine node is balanced) are built by `Quiver.from_dynkin` and
+# `affine_dynkin_quiver`. For Gaiotto--Witten boundary theories
+# $T_\rho^\sigma[G]$ labeled by partitions $(\rho, \sigma)$ of $G^\vee$ and
+# $G$, `t_rho_sigma` and the `Quiver.t_*` classmethods build the linear tails.
+# Below we plot six classical $T_\rho[G]$ tails.
 
 # %%
 q_e6_aff = Quiver.affine("E6")
@@ -429,10 +419,10 @@ plot_quivers(
 q_f4_aff  # noqa: B018
 
 # %% [markdown]
-# ## 9. Indexing, Iteration, and Node Dictionaries
+# ## 9. Vertex Indexing and Rank Dictionaries
 #
-# Every `Quiver` supports vertex indexing and iteration over its nodes, while
-# `q.ranks` and `q.N_dict` distinguish Cartan ranks from defining dimensions.
+# Each `Quiver` supports indexing and iteration, with `q.ranks` and `q.N_dict`
+# recording $r_v$ and $N_v$.
 
 # %%
 print(
@@ -457,20 +447,21 @@ print(f"Labels via iteration  : {[nd.label for nd in q_str_e6_os_framed]}")
 q_str_e6_os_framed  # noqa: B018
 
 # %% [markdown]
-# ## 10. Framing, Unframing, and Zero-Rank Node Pruning
+# ## 10. Framing and Unframing Quivers
 #
-# Let us now switch between framed and unframed quiver descriptions. Whereas
-# `q.frame(ids)` turns selected gauge vertices into flavor nodes,
-# `q.unframe(decouple_node=idx)` promotes one flavor vertex back into a gauge
-# group. When no vertex index is given, `q.unframe()` instead applies the
-# Crawley--Boevey construction by collapsing all unitary flavors $f \in V_F$
-# into one $\mathrm{U}(1)$ gauge node with bond weights
+# Let us now pass between framed and unframed quivers. While `q.frame(ids)`
+# turns selected gauge vertices into flavor nodes,
+# `q.unframe(decouple_node=idx)` gauges a chosen flavor vertex. When a framed
+# quiver of unitary nodes is simply-laced and carries no self-loops charged
+# under the overall $\mathrm{U}(1)$, `q.unframe()` merges all flavor nodes
+# $f \in V_F$ into a single $\mathrm{U}(1)$ gauge vertex with edge weights
 # $$
-# w_{\mathrm{U}(1), g} = \sum_{f \in V_F} w_{f, g} \, N_f \,. \tag{3}
+# w_{\mathrm{U}(1), g} = \sum_{f \in V_F} w_{f, g} \, N_f \,, \tag{3}
 # $$
-# Whenever quiver subtraction depletes a gauge vertex to $N = 0$, running
-# `q.drop_zeros()` removes every empty node from the graph while renumbering
-# the surviving vertices consecutively from $0$ to $n - 1$.
+# preserving $\mathcal{M}_H$ by Crawley--Boevey's theorem as well as
+# $\mathcal{M}_C$. Whenever quiver subtraction reduces a gauge node to $N = 0$,
+# `q.drop_zeros()` removes empty vertices and renumbers the remaining nodes
+# from $0$ to $n - 1$.
 
 # %%
 q_e6_os_unframed = q_str_e6_os_framed.unframe(decouple_node=7)
@@ -502,24 +493,19 @@ plot_quivers(
 q_pruned  # noqa: B018
 
 # %% [markdown]
-# ## 11. Customizing Quiver Plots: Rank Labels and Node Color Selectors
+# ## 11. Plotting Labels and Node Colors
 #
 # On an orthosymplectic chain such as
-# $\mathfrak{so}(8) - \mathfrak{usp}(6) - [\mathfrak{so}(6)]$, fundamental
-# vector dimensions $(8, 6, 6)$ differ by a factor of two from the underlying
-# Cartan ranks $(4, 3, 3)$. We switch between these two labeling conventions by
-# passing `label="rank"`.
+# $\mathrm{SO}(8) - \mathrm{USp}(6) - [\mathrm{SO}(6)]$, the defining
+# dimensions $(8, 6, 6)$ equal twice the ranks $(4, 3, 3)$. We switch to rank
+# labels with `label="rank"` in `plot_quiver`. Vertex fills are controlled by a
+# `node_color` dictionary keyed by indices (or tuples of indices) as well as by
+# algebra names and roles. Because color values accept TeX xcolor shadings such
+# as `"red!65"` together with dvipsnames entries or RGB triples, notebooks and
+# LaTeX figures can share the same color dictionary.
 #
-# The plotting routine `plot_quiver` also takes a `node_color` dictionary keyed
-# by vertex indices (or index tuples) as well as by Lie algebra names and
-# vertex roles. Color entries follow TeX or web notations. Inside that
-# dictionary, shadings from xcolor in TeX such as `"red!65"` can be combined
-# with dvipsnames entries or numerical RGB triples so that figures in notebooks
-# and manuscripts share the same color map without manual conversion. Setting
-# `node_alpha` adjusts fill opacity over the entire plot.
-#
-# The multi-panel helper `plot_quivers` also supports per-panel label and color
-# lists when comparing several graphs side by side.
+# Fill opacity is set by `node_alpha`, while `plot_quivers` accepts per-panel
+# lists of labels and color maps.
 
 # %%
 q_os_chain = Quiver("SO(8) - USp(6) - [SO(6)]")
@@ -560,16 +546,14 @@ plot_quivers(
 q_os_chain  # noqa: B018
 
 # %% [markdown]
-# ## 12. Exporting Quivers to TikZ, LaTeX, and Wolfram Language
+# ## 12. Exporting Quivers to TikZ and Mathematica
 #
-# The functions `q.to_tikz()` and `tikz_preamble()` generate standalone
-# `tikzpicture` code for LaTeX manuscripts following Hanany--Witten brane-web
-# conventions. Vertex colors carry over without extra preamble macros. Whenever
-# a color map specifies dvipsnames entries or hex and RGB values beyond
-# percentage mixes in xcolor, the exporter writes local definitions inside the
-# figure scope so that compilation remains self-contained in any LaTeX
-# document. Finally, `q.to_mathematica()` formats the graph as a Wolfram
-# Language association.
+# The routines `q.to_tikz()` and `tikz_preamble()` generate TikZ code with
+# circles for gauge nodes and squares for flavor nodes. Whenever `node_color`
+# uses dvipsnames entries or RGB values beyond xcolor percentage mixes,
+# `to_tikz` writes local color definitions inside the figure scope so no extra
+# preamble macros are needed. Finally, `q.to_mathematica()` exports the quiver
+# to Mathematica as an association.
 
 # %%
 print("Inline LaTeX (folded mixed E6):", q_e6_folded_mixed.to_latex(tikz=False))

@@ -3,11 +3,11 @@
 # %% [markdown]
 # # Tutorial 05: Monopole Building Blocks and Cut-Vertex Decomposition
 #
-# In this tutorial, we inspect the lattice and graph-decomposition routines
-# behind `q.coulomb_hs` and assemble the monopole sum on the Coulomb branch
-# step by step.
+# We examine here the routines for magnetic lattices, conformal dimensions, and
+# cut-vertex factorization used by `q.coulomb_hs`, assembling the monopole sum
+# on the Coulomb branch step by step.
 #
-# ## 1. Weyl-Ordered GNO Magnetic Weight Lattices
+# ## 1. GNO Magnetic Lattices and Weyl Chambers
 #
 # Let us first consider a unitary gauge group $\mathrm{U}(N)$ of rank $r = N$.
 # Its Goddard--Nuyts--Olive (GNO) coweight lattice
@@ -73,12 +73,11 @@ print(f"USp(4)/SO(5) vs SO(4), M=1  : {fluxes_usp4_m1} | {fluxes_so4_m1}")
 q_tsu3  # noqa: B018
 
 # %% [markdown]
-# ## 2. Additive Node-Local and Edge-Mixing Conformal Dimensions
+# ## 2. Node and Edge Contributions to the Conformal Dimension
 #
-# In the Cremonesi--Hanany--Zaffaroni monopole formula, twice the conformal
-# dimension $2\Delta(\mathbf{m})$ of a flux configuration
-# $\mathbf{m} = \{\mathbf{m}_u\}_{u \in V_G}$ decomposes into node and link
-# terms,
+# In the monopole formula (`arXiv:1309.2657`), twice the conformal dimension
+# $2\Delta(\mathbf{m})$ of a flux configuration
+# $\mathbf{m} = \{\mathbf{m}_u\}_{u \in V_G}$ splits into node and edge terms,
 # $$
 # 2\Delta(\mathbf{m}) =
 # \sum_{u \in V_G} 2\Delta_{\text{local}}(u, \mathbf{m}_u)
@@ -86,20 +85,20 @@ q_tsu3  # noqa: B018
 # \, , \tag{2}
 # $$
 # where `local_monopole_dim_2x` sums the attached flavor or self-loop matter
-# together with the root sum
-# $-2\sum_{\alpha \in \Phi^+_u} |\alpha(\mathbf{m}_u)|$ from the vector
-# multiplet. For a bond between two unitary nodes, `mixing_dim_2x` gives
+# together with the root sum $-2\sum_{\alpha \in \Phi^+_u}
+# |\alpha(\mathbf{m}_u)|$ from the vector multiplet. For an edge between two
+# unitary nodes, `mixing_dim_2x` gives
 # $$
 # 2\Delta_{\text{mix}}(\mathbf{m}_u, \mathbf{m}_v; w) =
 # w \sum_{a=1}^{r_u} \sum_{b=1}^{r_v} \left|q_u m_{u,a} - q_v m_{v,b}\right|
 # \, , \tag{3}
 # $$
-# whenever the edge carries multiplicity $w$ and abelian charges $(q_u, q_v)$
-# (or a plain integer weight $w$ with $q_u = q_v = 1$).
+# where $w$ is the multiplicity of the edge and $(q_u, q_v)$ are the abelian
+# charges (with $q_u = q_v = 1$ for an integer weight $w$).
 #
-# Orthosymplectic half-hypermultiplets and exceptional links take the quiver
-# and endpoint indices in `mixing_dim_2x`, whereas multi-node hyperedges enter
-# through `delta_contribution`.
+# Orthosymplectic half-hypermultiplets and exceptional links pass the quiver
+# and endpoint indices to `mixing_dim_2x`, while hyperedges coupling three or
+# more nodes enter through `delta_contribution`.
 
 # %%
 sample_fluxes = [
@@ -131,17 +130,17 @@ print(
 delta_contribution(q_tsu3, {0: (2,), 1: (2, -1)}, grading_var="t")
 
 # %% [markdown]
-# ## 3. Conformal Dimensions on Half-Integer, ADHM, and OS Nodes
+# ## 3. Conformal Dimensions on ADHM and Orthosymplectic Quivers
 #
-# Passing either a dictionary keyed by node index (with omitted gauge vertices
-# defaulted to zero flux) or a list of fluxes to `delta_contribution` returns
-# $\Delta(\mathbf{m})$ as an integer or rational number, while
-# `as_exponent=True` converts it to a float and `grading_var="t"` wraps
-# $t^{\Delta(\mathbf{m})}$ in a `SeriesResult`. Adjoint matter simplifies this
+# The function `delta_contribution` accepts either a dictionary of node fluxes
+# (defaulting omitted gauge nodes to zero) or a list of fluxes, returning
+# $\Delta(\mathbf{m})$ as an integer or rational number (`as_exponent=True`
+# converts it to a float, and `grading_var="t"` returns $t^{\Delta(\mathbf{m})}$
+# as a `SeriesResult`). Matter in the adjoint representation simplifies this
 # sum on ADHM quivers. For the $2$-instanton quiver `Quiver("2@ - [1]")` on
-# $\mathbb{C}^2$, in particular, the adjoint loop cancels the root sum of the
+# $\mathbb{C}^2$, in particular, the loop cancels the root sum of the
 # $\mathrm{U}(2)$ vector multiplet so that only the fundamental hypermultiplet
-# remains,
+# contributes,
 # $$
 # 2\Delta_{\text{ADHM}}(m_1, m_2) =
 # |m_1| + |m_2| + \underbrace{2|m_1 - m_2|}_{\text{adj hyper}}
@@ -181,29 +180,28 @@ plot_quivers(
 d_mon  # noqa: B018
 
 # %% [markdown]
-# ## 4. Residual Gauge Casimir Prefactors
+# ## 4. Casimir Factors of the Unbroken Gauge Group
 #
-# Turning on a magnetic flux $\mathbf{m}_u$ breaks the gauge group $G_u$ to its
-# Levi subgroup $G_u(\mathbf{m}_u) \subset G_u$ and dresses the bare monopole
-# operator with Weyl-invariant Casimir polynomials of the scalars in the
-# residual vector multiplet, whose generating series takes the form
+# A magnetic flux $\mathbf{m}_u$ breaks $G_u$ to its Levi subgroup
+# $G_u(\mathbf{m}_u) \subseteq G_u$ and dresses the monopole operator with
+# Casimir invariants of the scalars in the unbroken vector multiplet, whose
+# generating factor reads
 # $$
 # P_{G_u}(t; \mathbf{m}_u) =
 # \prod_{k=1}^{\operatorname{rank}(G_u)}
 # \frac{1}{1 - t^{d_k(\mathbf{m}_u)}} \, . \tag{5}
 # $$
-# Here, $d_k(\mathbf{m}_u)$ are the residual Casimir degrees. Whenever
-# $\mathbf{m}_u$ contains repeated entries with multiplicities $(n_1, \dots,
-# n_s)$, $\mathrm{U}(N)$ breaks into factors $\prod_{i=1}^s \mathrm{U}(n_i)$
-# (dropping one degree-$1$ trace factor in the case of $\mathrm{SU}(N)$) and
-# contributes independent towers of degrees $\{1, \dots, n_i\}$ for each block.
-# Zero entries behave quite differently in orthosymplectic gauge groups. When
-# $f_0$ coordinates vanish inside a flux tuple for a symplectic or orthogonal
-# node, the unbroken subgroup attached to the origin contributes even Casimir
-# degrees $\{2, 4, \dots, 2f_0\}$, except that even orthogonal factors
-# $\mathrm{SO}(2f_0)$ replace the top degree $2f_0$ by the Pfaffian invariant
-# of degree $f_0$. We obtain (5) as a rational fraction from `prefactor` and on
-# the $t^{1/2}$ grid from `prefactor_series_2x`.
+# Here, $d_k(\mathbf{m}_u)$ are the Casimir degrees of $G_u(\mathbf{m}_u)$.
+# Whenever $\mathbf{m}_u$ has repeated entries with multiplicities $(n_1,
+# \dots, n_s)$, $\mathrm{U}(N)$ breaks to $\prod_{i=1}^s \mathrm{U}(n_i)$
+# (dropping one trace of degree $1$ for $\mathrm{SU}(N)$) and contributes
+# degrees $\{1, \dots, n_i\}$ per block. Zero entries behave in a distinct way
+# for orthosymplectic groups. When $f_0$ components vanish on a symplectic or
+# orthogonal node, the unbroken subgroup at the origin contributes even degrees
+# $\{2, 4, \dots, 2f_0\}$, except that $\mathrm{SO}(2f_0)$ replaces the top
+# degree $2f_0$ by the Pfaffian of degree $f_0$. For abelian $\mathrm{SO}(2)$,
+# the single Casimir degree is $d_1 = 1$. We compute (5) as a rational fraction
+# with `prefactor` and on the $t^{1/2}$ grid with `prefactor_series_2x`.
 
 # %%
 casimir_cases = [
@@ -227,11 +225,11 @@ for label, m_vec, alg, n_val in casimir_cases:
 p_usp_broken  # noqa: B018
 
 # %% [markdown]
-# ## 5. Manual Monopole Formula Assembly and Balance Warnings
+# ## 5. Assembling the Monopole Sum on $T[\mathrm{SU}(3)]$
 #
-# We can now combine these local dimensions and Casimir prefactors to sum the
+# We can now combine these conformal dimensions and Casimir factors to sum the
 # refined Hilbert series on the Coulomb branch of $T[\mathrm{SU}(3)] =
-# \mathfrak{u}(1)_0 - \mathfrak{u}(2)_1 - [3]_2$,
+# \mathrm{U}(1)_0 - \mathrm{U}(2)_1 - [\mathrm{U}(3)]_2$,
 # $$
 # \mathrm{HS}_{\mathcal{C}}(t; z_0, z_1) =
 # \sum_{m_0 \in \mathbb{Z}}
@@ -241,10 +239,9 @@ p_usp_broken  # noqa: B018
 # P_{\mathrm{U}(1)}(t; m_0)\, P_{\mathrm{U}(2)}(t; \mathbf{m}_1) \, . \tag{6}
 # $$
 #
-# These building-block routines do not check node balance. Because
-# `q.coulomb_hs` issues an `MqtoolsWarning` on ugly or bad quivers, one can
-# silence that message on underbalanced graphs with `warn=False` or
-# `mute_warnings()`.
+# These routines do not check node balance. Since `q.coulomb_hs` issues an
+# `MqtoolsWarning` on ugly or bad quivers, one can silence that warning with
+# `warn=False` or `mute_warnings()`.
 
 # %%
 t, z0, z1 = symbols("t z0 z1")
@@ -286,32 +283,17 @@ print(
 hs_manual_ref  # noqa: B018
 
 # %% [markdown]
-# ## 6. Solver Routing Between Frontier DP and Parallel DFS
+# ## 6. Dynamic Programming vs. Depth-First Search
 #
-# `coulomb_hs` first decomposes any tree or star quiver along its articulation
-# vertices into biconnected subgraphs and then chooses an appropriate lattice
-# summation algorithm for each block before enumerating magnetic coweights.
-# `estimate_hs_complexity` governs this selection. Whenever the user requests
-# `force_dfs=True` or enables topological fugacity refinement (as well as on
-# quivers containing hyperedges that couple three or more gauge nodes at once),
-# the solver selects depth-first search (DFS) in parallel with branch pruning.
-# Otherwise, it contracts degree-$1$ leaves into their parent nodes. It then
-# compares the cutwidth $w_{\text{core}}$ of the remaining cyclic core and the
-# state count $N_{\text{states}}$ (together with the packed boundary bit width
-# $B_{\text{frontier}}$) against the memory bounds of the transfer-matrix
-# engine,
-# $$
-# \text{route}(\mathcal{Q}) =
-# \begin{cases}
-# \text{DFS (}\texttt{True}\text{)} \, , &
-# \text{if } \texttt{force\_dfs} \lor \texttt{refined}
-# \lor (w_{\text{core}} > w_{\max})
-# \lor (N_{\text{states}} > N_{\max}) \lor (B_{\text{frontier}} > 62) \, , \\
-# \text{DP (}\texttt{False}\text{)} \, , & \text{otherwise} \, ,
-# \end{cases} \tag{7}
-# $$
-# where both the dynamic-programming (DP) transfer matrix and DFS run in
-# parallel over CPU threads.
+# The helper `estimate_hs_complexity` determines whether `coulomb_hs` sums over
+# magnetic fluxes by dynamic programming (DP, returning `False`) or by
+# depth-first search (DFS) with branch pruning (returning `True`).
+#
+# Unrefined series without multi-vertex hyperedges contract leaves of degree
+# $1$ into their neighboring gauge nodes and use DP whenever the cutwidth and
+# state count of the cyclic core stay within `dp_width_threshold` and
+# `dp_state_threshold`. Setting `refined=True` or `force_dfs=True` (or
+# exceeding either bound) switches the sum to DFS.
 
 # %%
 q_e6 = affine_dynkin_quiver("E6")
@@ -356,16 +338,16 @@ plot_quivers(
 q_e6  # noqa: B018
 
 # %% [markdown]
-# ## 7. Articulation Nodes, Branch Splitting, and Isomorphism Grouping
+# ## 7. Cut-Vertices and Isomorphic Leg Grouping
 #
-# An articulation gauge node (or cut-vertex) $c \in V_G$ divides a tree or star
-# quiver $\mathcal{Q}$ into $B \ge 2$ branches $\mathcal{B}_1, \dots,
-# \mathcal{B}_B$ meeting only at $c$. We locate all such gauge vertices with
-# `find_cut_vertices`. `get_best_cut_vertex` picks the vertex maximizing $B$
-# (returning `None` on biconnected loops like $A_3^{(1)}$), after which
-# `decompose_branches` isolates each branch $\mathcal{B}_\ell$ together with
-# its attached flavors. Finally, `group_isomorphic_branches` collects identical
-# legs into equivalence classes so each leg class is summed once.
+# A cut-vertex $c \in V_G$ splits a tree-like or star-shaped quiver
+# $\mathcal{Q}$ into $B \ge 2$ branches $\mathcal{B}_1, \dots, \mathcal{B}_B$
+# meeting only at $c$. We find all such gauge nodes with `find_cut_vertices`.
+# `get_best_cut_vertex` picks the vertex maximizing $B$ (returning `None` on
+# necklace quivers such as $A_3^{(1)}$), after which `decompose_branches`
+# separates each branch $\mathcal{B}_\ell$ together with its attached flavors
+# and `group_isomorphic_branches` groups identical legs so that each class is
+# computed only once.
 
 # %%
 q_e7 = affine_dynkin_quiver("E7")
@@ -422,15 +404,17 @@ q_leg_flav  # noqa: B018
 # P_{G_c}(t; \mathbf{m}_c)
 # \prod_{\ell=1}^{B}
 # Z_{\mathcal{B}_\ell}\!\left(t, \mathbf{z}_{\mathcal{B}_\ell} \mid
-# \mathbf{m}_c\right) \, . \tag{8}
+# \mathbf{m}_c\right) \, , \tag{7}
 # $$
+# where $Z_{\mathcal{B}_\ell}$ sums over the fluxes of $\mathcal{B}_\ell
+# \setminus \{c\}$ at fixed $\mathbf{m}_c$.
 #
-# Let us check (8) on $T_{[2,1,1]}[\mathrm{SU}(4)] = \mathfrak{u}(1)_0 -
-# \mathfrak{u}(2)_1([2]_3) - \mathfrak{u}(1)_2$. The two outer legs $\{0, 1\}$
-# and $\{1, 2\}$ fall into one isomorphism class of multiplicity $2$ around the
-# central cut-vertex $c = 1$. Hence, we compute the leg partition function
+# Let us check (7) on $T_{[2,1,1]}[\mathrm{SU}(4)] = \mathrm{U}(1)_0 -
+# \mathrm{U}(2)_1([\mathrm{U}(2)]_3) - \mathrm{U}(1)_2$. The two outer legs
+# $\{0, 1\}$ and $\{1, 2\}$ belong to one isomorphism class of multiplicity $2$
+# around the central junction $c = 1$. Hence, we compute the leg series
 # $Z_{\text{leg}}(t, z_0 \mid \mathbf{m}_1)$ once per central flux
-# $\mathbf{m}_1$ and substitute $z_0 \mapsto z_2$.
+# $\mathbf{m}_1$ and substitute $z_0 \mapsto z_2$ on the second leg.
 
 # %%
 q_star = Quiver("1 - 2([2]) - 1")
@@ -484,20 +468,20 @@ q_star.plot(label="index", figsize=(5.0, 3.0), node_size=440, font_size=8)
 hs_star_factorized  # noqa: B018
 
 # %% [markdown]
-# ## 9. High-Rank Frontier DP Beyond 64 Cumulative Bits
+# ## 9. Leaf Contraction on High-Rank Trees ($D_6^{(1)}$)
 #
-# Tree quivers of high total rank exceed $64$ bits of cumulative flux. Since
-# affine $D_6^{(1)}$ ($\dim_{\mathbb{H}}\mathcal{C} = 16$, with global symmetry
-# $\mathfrak{so}(12)$ of dimension $66$) contracts degree-$1$ leaves bottom-up
-# into the transfer tables of their parent nodes before advancing along the
-# spine, the frontier remains within $62$ bits and reproduces the minimal
-# $\mathfrak{so}(12)$ nilpotent orbit series
+# Contracting leaves of degree $1$ into their neighboring gauge nodes sums one
+# node at a time along the spine of a tree quiver. We verify this on affine
+# $D_6^{(1)}$ ($\dim_{\mathbb{H}}\mathcal{M}_{\mathcal{C}} = 16$, where
+# $\Delta = 1$ monopoles enhance the topological symmetry to
+# $\mathfrak{so}_{12}$ of dimension $66$), whose series on the minimal
+# nilpotent orbit reads
 # $$
 # \mathrm{HS}_{\overline{\mathcal{O}}_{\min}(\mathfrak{so}_{12})}(t) =
 # 1 + 66 t + 1638 t^2 + 23100 t^3 + 222156 t^4 + 1613898 t^5 + \mathcal{O}(t^6)
-# \, , \tag{9}
+# \, , \tag{8}
 # $$
-# without reverting to an exponential DFS scan.
+# without enumerating the full magnetic lattice.
 
 # %%
 q_d6_aff = affine_dynkin_quiver("D6")
@@ -512,22 +496,22 @@ print(f"Coulomb HS coefficients (order=5) : {hs_d6_aff.to_list()}")
 hs_d6_aff  # noqa: B018
 
 # %% [markdown]
-# ## 10. Rank-2 Tensor and Determinant Self-Loop Contributions
+# ## 10. Tensor and Determinant Hypermultiplets
 #
-# Self-loop hypermultiplets are not limited to the adjoint representation. We
-# also use `local_monopole_dim_2x` and `delta_contribution` to include rank-$2$
-# tensor or determinant self-loops, which contribute
+# Self-loop matter is not restricted to the adjoint representation. Both
+# `local_monopole_dim_2x` and `delta_contribution` also support hypermultiplets
+# in rank-$2$ tensor or determinant representations, which contribute
 # $$
 # 2\Delta_{\text{asym}}^{\mathrm{U}(N)}(\mathbf{m}) =
 # \sum_{a < b} |m_a + m_b| \, , \qquad
 # 2\Delta_{\text{sym}}^{\mathrm{U}(N)}(\mathbf{m}) =
 # \sum_{a \le b} |m_a + m_b| \, , \qquad
 # 2\Delta_{\det}^{\mathrm{U}(N)}(\mathbf{m}) =
-# \left|q \sum_{a=1}^N m_a\right| \, , \tag{10}
+# \left|q \sum_{a=1}^N m_a\right| \, , \tag{9}
 # $$
-# for a unitary gauge node of rank $N$. On orthosymplectic nodes, symmetric
-# $\mathrm{SO}(N)$ self-loops keep the diagonal weights $\sum_a |2 m_a|$,
-# whereas antisymmetric $\mathrm{USp}(2r)$ self-loops omit them.
+# on a unitary gauge node of rank $N$. For orthosymplectic nodes, symmetric
+# $\mathrm{SO}(N)$ tensors include the weights $\pm 2 m_a$, whereas
+# antisymmetric $\mathrm{USp}(2r)$ tensors omit them.
 
 # %%
 q_usp4_adj = Quiver.from_string("USp(4)@adj")
