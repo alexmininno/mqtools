@@ -327,10 +327,10 @@ q_gauged_u1  # noqa: B018
 # $\mathrm{SU}(2) \subset \mathrm{U}(2)$,
 # $$
 # \left([2]_0 - 2_1 - [4]_2\right)
-# \;\xlongrightarrow{\text{gauge }\mathrm{U}(2)_0}\;
+# \;\xrightarrow{\text{gauge }\mathrm{U}(2)_0}\;
 # 2_0 - 2_1 - [4]_2 \, , \qquad
 # \left([2]_0 - 2_1 - [4]_2\right)
-# \;\xlongrightarrow{\text{gauge }\mathrm{SU}(2)_0}\;
+# \;\xrightarrow{\text{gauge }\mathrm{SU}(2)_0}\;
 # \mathrm{SU}(2)_0 - 2_1 - [4]_2 \, . \tag{8}
 # $$
 
