@@ -93,3 +93,4 @@ nav:
       - 17. Catalogs, Star Mergers & RG-Flow Scans: guides/17_catalogs_and_star_mergers.md
       - 18. Parallel Hilbert Series: guides/18_parallel_hilbert_series.md
       - 19. .mqdb Archives & QuiverDatabase: guides/19_database_io_and_serialization.md
+      - 20. Quiver Polymerization, Decay & Fission: guides/20_polymerization_and_decay_fission.md

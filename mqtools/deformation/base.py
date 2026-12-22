@@ -250,6 +250,8 @@ def _normalize_slice_token(label: str) -> str:
         s = s[:-4]
     if s.endswith("_os"):
         s = s[:-3]
+    if s.endswith("_framed"):
+        s = s[:-7]
     return s.replace("_", "").replace(" ", "")
 
 
@@ -267,6 +269,8 @@ def _canonical_slice_algebra(label: str) -> str:
     try:
         return canonicalize_algebra(norm.upper()).lower().replace(" ", "")
     except (ValueError, KeyError, TypeError):
+        # Non-Cartan slice tokens (e.g. exotic ICSS labels) keep normalized
+        # form.
         return norm
 
 
@@ -354,7 +358,7 @@ class SubtractionMatch(tuple):
     _mode: str
     _deformer: BaseDeformer | None
     _multiplicity: int
-    _result: Quiver | None
+    _result: Any
 
     def __new__(
         cls,
@@ -363,7 +367,7 @@ class SubtractionMatch(tuple):
         mode: str = "subtract",
         deformer: BaseDeformer | None = None,
         multiplicity: int | None = None,
-        result: Quiver | None = None,
+        result: Any = None,
     ) -> SubtractionMatch:
         """Construct a SubtractionMatch tuple wrapper.
 
@@ -375,12 +379,15 @@ class SubtractionMatch(tuple):
                 `apply`. Defaults to `None`.
             multiplicity (int | None): Template rank multiplier m. Defaults
                 to `items[3]` when present or `1`.
-            result (Quiver | None): Pre-evaluated resulting quiver. Defaults to
-                `items[4]` when present or `None`.
+            result (Quiver | QuiverUnion | None): Pre-evaluated resulting
+                quiver or multi-cone union. Defaults to `items[4]` when
+                present or `None`.
 
         Returns:
             SubtractionMatch: Instantiated match tuple.
         """
+        from ..union import QuiverUnion
+
         obj = super().__new__(cls, items)
         obj._mode = mode
         obj._deformer = deformer
@@ -392,7 +399,7 @@ class SubtractionMatch(tuple):
             obj._multiplicity = 1
         if result is not None:
             obj._result = result
-        elif len(items) >= 5 and isinstance(items[4], Quiver):
+        elif len(items) >= 5 and isinstance(items[4], (Quiver, QuiverUnion)):
             obj._result = items[4]
         else:
             obj._result = None
@@ -601,11 +608,17 @@ class SubtractionMatch(tuple):
             res = self.result
         if res is None:
             return None
+        from ..union import QuiverUnion
+
         p_hb = _dim_hb(self._deformer.quiver, warn=False)
-        r_hb = _dim_hb(res, warn=False)
+        r_hb = (
+            res.dim_hb
+            if isinstance(res, QuiverUnion)
+            else _dim_hb(res, warn=False)
+        )
         if p_hb is None or r_hb is None:
             return None
-        diff = p_hb - r_hb
+        diff = p_hb - int(r_hb)
         return int(diff) if diff == int(diff) else diff
 
     def summary(self) -> str:
@@ -615,24 +628,31 @@ class SubtractionMatch(tuple):
             str: Human-readable transition summary including branch dimensions
                 when a parent deformer and resulting quiver are available.
         """
+        from ..union import QuiverUnion
+
         mult_str = f" (x{self.multiplicity})" if self.multiplicity != 1 else ""
         if self._deformer is not None:
             res = self.result
             if res is not None:
                 p = self._deformer.quiver
                 p_hb = _dim_hb(p, warn=False)
-                r_hb = _dim_hb(res, warn=False)
+                if isinstance(res, QuiverUnion):
+                    r_hb = res.dim_hb
+                    cones_str = f" ({res.n_cones} cones)"
+                else:
+                    r_hb = _dim_hb(res, warn=False)
+                    cones_str = ""
                 p_hb_str = "N/A" if p_hb is None else str(p_hb)
-                r_hb_str = "N/A" if r_hb is None else str(r_hb)
+                r_hb_str = "N/A" if r_hb is None else str(int(r_hb))
                 return (
                     f"{self.name}{mult_str} [{self.mode}] on nodes "
                     f"{self.nodes}: dim_cb {int(p.dim_cb)} -> "
                     f"{int(res.dim_cb)}, dim_hb {p_hb_str} -> "
-                    f"{r_hb_str}"
+                    f"{r_hb_str}{cones_str}"
                 )
         return f"{self.name}{mult_str} [{self.mode}] on nodes {self.nodes}"
 
-    def apply(self, **kwargs: Any) -> Quiver | None:
+    def apply(self, **kwargs: Any) -> Any:
         """Execute this subtraction on the parent quiver and return the result.
 
         Args:
@@ -640,7 +660,8 @@ class SubtractionMatch(tuple):
                 deformer's `apply_subtraction` method.
 
         Returns:
-            Quiver | None: Resulting quiver after subtraction and rebalancing.
+            Quiver | QuiverUnion | None: Resulting quiver or multi-cone union
+            after subtraction and rebalancing.
 
         Raises:
             RuntimeError: If no parent deformer is attached to this match.
@@ -659,8 +680,8 @@ class SubtractionMatch(tuple):
     def branches(self, **kwargs: Any) -> list[Quiver]:
         """Return individual cone quivers produced by this subtraction match.
 
-        For multi-cone hyper-Kahler quotient unions, returns one connected
-        `Quiver` per branch instead of packing them into a disjoint union. For
+        For multi-cone hyper-Kahler quotient unions (`QuiverUnion` or packed
+        multi-branch `Quiver`), returns one connected `Quiver` per branch. For
         single-cone transitions, returns a 1-element list `[result]`.
 
         Args:
@@ -678,7 +699,20 @@ class SubtractionMatch(tuple):
         ):
             return list(self._deformer.apply_branches(self, **kwargs))
         res = self.apply(**kwargs)
-        return [res] if res is not None else []
+        if res is None:
+            return []
+        from ..union import QuiverUnion
+
+        if isinstance(res, QuiverUnion):
+            return list(res.cones)
+        if (
+            self.mode == "quotient"
+            and len(self.subquivers) > 1
+            and isinstance(res, Quiver)
+            and res.ncc > 1
+        ):
+            return res.connected_components()
+        return [res]
 
     def color_maps(
         self,
@@ -851,6 +885,8 @@ class SubtractionMatch(tuple):
                 hb_val = _dim_hb(q_obj, warn=False)
                 hb_str = "N/A" if hb_val is None else str(hb_val)
             except ValueError:
+                # Anomalous gauge quiver has no well-defined classical Higgs
+                # dimension.
                 hb_str = "anom"
             return f"(CB={cb_val}, HB={hb_str})"
 
@@ -859,16 +895,36 @@ class SubtractionMatch(tuple):
             "deform": "deformation",
         }.get(self.mode, "subtraction")
         mult_tag = f" (x{self.multiplicity})" if self.multiplicity != 1 else ""
-        default_titles = [
-            f"Parent {_dims_tag(parent_q)}",
-            f"After {self.name}{mult_tag} {action_word} {_dims_tag(res)}",
-        ]
 
-        cols = kwargs.pop("cols", 2)
+        from ..union import QuiverUnion
+
+        if isinstance(res, QuiverUnion):
+            cones = list(res.cones)
+            quiver_panels = [parent_q, *cones]
+            default_titles = [
+                f"Parent {_dims_tag(parent_q)}",
+                *(
+                    f"Cone {idx}: {self.name}{mult_tag} {action_word} "
+                    f"{_dims_tag(c)}"
+                    for idx, c in enumerate(cones)
+                ),
+            ]
+            default_colors = [parent_colors, *(result_colors for _ in cones)]
+            default_cols = min(len(quiver_panels), 3)
+        else:
+            quiver_panels = [parent_q, res]
+            default_titles = [
+                f"Parent {_dims_tag(parent_q)}",
+                f"After {self.name}{mult_tag} {action_word} {_dims_tag(res)}",
+            ]
+            default_colors = [parent_colors, result_colors]
+            default_cols = 2
+
+        cols = kwargs.pop("cols", default_cols)
         titles = kwargs.pop("titles", default_titles)
-        node_color = kwargs.pop("node_color", [parent_colors, result_colors])
+        node_color = kwargs.pop("node_color", default_colors)
         return plot_quivers(
-            [parent_q, res],
+            quiver_panels,
             titles=titles,
             cols=cols,
             node_color=node_color,
@@ -1099,6 +1155,7 @@ class SubtractionMatchList(list):
                 _find_match_by_name(self, item)
                 return True
             except ValueError:
+                # _find_match_by_name raises ValueError when no match name fits.
                 return False
         return super().__contains__(item)
 
@@ -1203,7 +1260,7 @@ class BaseDeformer:
         rebalancing_mode: str = "unitary",
         *,
         warn: bool = True,
-    ):
+    ) -> None:
         """Initializes the `BaseDeformer` with a specified `Quiver` instance.
 
         Establishes the topological structure of the gauge theory for

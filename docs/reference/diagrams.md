@@ -51,13 +51,13 @@ Root dim_CB: 3 Initial nodes: []
 
 ```python
 class mqtools.HasseDiagram(
-    quiver: Quiver,
+    quiver: Quiver | QuiverUnion,
     auto_build: bool = False,
     **build_kwargs: Any,
 ) -> None
 ```
 
-`HasseDiagram` constructs the Coulomb-branch Hasse diagram of a 3d $\mathcal{N}=4$ magnetic quiver $Q_0$, mapping out the symplectic stratification of $\mathcal{M}_C(Q_0)$ under quiver subtraction. Framed root quivers are first unframed by Crawley--Boevey addition. Each affine Dynkin or Kleinian Kraft--Procesi step removes a minimal transverse slice of quaternionic dimension
+`HasseDiagram` constructs the moduli-space Hasse diagram of a 3d $\mathcal{N}=4$ quiver $Q_0$ (or multi-cone [`QuiverUnion`](core.md#mqtools.QuiverUnion)), mapping out the symplectic stratification of $\mathcal{M}_C(Q_0)$ or $\mathcal{M}_H(Q_0)$ under Kraft--Procesi subtraction, decorated subtraction, unitary or orthosymplectic decay and fission, or direct Higgs-branch subtraction. Framed unitary root quivers are unframed by Crawley--Boevey addition on the Coulomb branch. Each affine Dynkin or Kleinian Kraft--Procesi step removes a minimal transverse slice of quaternionic dimension
 
 $$
 \Delta\dim_{\mathbb{H}}\mathcal{M}_C\bigl(\mathfrak{g}^{(1)}\bigr) = h^\vee(\mathfrak{g}) - 1\,, \qquad \Delta\dim_{\mathbb{H}}\mathcal{M}_C(A_{k-1}) = 1\,,
@@ -67,7 +67,7 @@ and records a solid arrow (`style="solid"`). Hyperkähler quotients by unitary o
 
 ##### Parameters
 
-- **`quiver`** ([`Quiver`](quiver.md#mqtools.Quiver)): Top UV magnetic quiver $Q_0$ (unframed before running Kraft--Procesi subtractions if framed).
+- **`quiver`** (`Quiver | QuiverUnion`): Top UV [`Quiver`](quiver.md#mqtools.Quiver) or multi-cone [`QuiverUnion`](core.md#mqtools.QuiverUnion).
 - **`auto_build`** (`bool`, default `False`): If `True`, builds the Hasse diagram upon construction.
 - **`**build_kwargs`** (`Any`): Keyword arguments passed to `HasseDiagram.build(...)`.
 
@@ -101,10 +101,22 @@ HasseDiagram.build(
     quotient_depth_limit: int = 0,
     allowed_transitions: list[str] | None = None,
     *,
+    mode: str = "auto",
+    branch: str = "coulomb",
+    decorated: bool | None = None,
+    transitive_reduction: bool = False,
+    wreathing: Any = None,
+    mitosis: bool = False,
     quotients: Any = None,
     max_quotient_jumps: int | None = 1,
     include_kleinian: bool | None = None,
+    include_submultiplicity: bool | None = None,
+    include_exotic_slices: bool | None = None,
+    include_node_merging: bool = True,
     allow_bad_quivers: bool = False,
+    allow_ugly: bool = True,
+    collapse_equivalences: bool = True,
+    _input_cones: list[Quiver] | None = None,
 ) -> HasseDiagram
 
 HasseDiagram.get_spines() -> dict[str, list[str]]
@@ -115,18 +127,20 @@ HasseDiagram.identify_nilpotent_orbit(
     algebra: str,
     *,
     check_poset: bool = True,
+    match_slices: bool = True,
+    strict_poset: bool = False,
     warn: bool = True,
 ) -> NilpotentOrbitList
 
 HasseDiagram.summary() -> str
 ```
 
-We build and query the stratification of symplectic leaves on $\mathcal{M}_C(Q_0)$ with the methods below:
+We build and query the stratification of symplectic leaves on $\mathcal{M}_C(Q_0)$ or $\mathcal{M}_H(Q_0)$ with the methods below:
 
-- **`build(...)`**: Finds all Kraft--Procesi transitions together with any requested `quotients` (such as `"SU(2)"` or `True`). When `quotients=True` is passed without a list of quotient groups, the quotient scan is bounded by rank `min(rank_limit, 4)` (or `4` when `rank_limit=None`), whereas `include_kleinian=None` enables two-node multi-edge $A_{k-1}$ slices on framed quivers of unitary nodes or quivers carrying edge multiplicities $w \ge 3$. A `"Bad"` root quiver raises `ValueError` unless `allow_bad_quivers=True`.
+- **`build(...)`**: Stratifies the chosen `branch` (`"coulomb"`, `"higgs"`, or `"full"` for the mixed Coulomb--Higgs phase diagram) according to `mode` (`"auto"`, `"subtraction"`, `"decorated"`, `"decay_fission"`, or `"addition"`), together with any requested `quotients` (such as `"SU(2)"` or `True`), diagram-automorphism `wreathing`, or cone `mitosis`. On non-simply-laced quivers, `mode="auto"` (or `decorated=True`) enables decorated subtraction and node merging so that sub-multiplicity and exotic slices (`ag2`, `cg2`, `af4`, `cf4`, `ac_n`, `ae6`) are tracked, while `transitive_reduction=True` prunes composite jumps. A `"Bad"` root quiver raises `ValueError` unless `allow_bad_quivers=True`.
 - **`get_spines()`**: Returns maximal root-to-sink chains, keyed by `"Main KP Branch"` and any quotient branch labels.
 - **`get_minimal_theories()`**: Returns the integer IDs of minimal leaves with out-degree $0$.
-- **`identify_nilpotent_orbit(algebra, check_poset=True, warn=True)`**: Matches $2\dim_{\mathbb{H}}\mathcal{M}_C(Q_0)$ against [`NilpotentOrbitCatalog`](nilpotent_orbits.md#mqtools.NilpotentOrbitCatalog) and resolves equidimensional candidates by comparing their dimension-graded orbit-closure Hasse diagrams (together with $A_r$ slice labels) when `check_poset=True`.
+- **`identify_nilpotent_orbit(algebra, check_poset=True, match_slices=True, strict_poset=False, warn=True)`**: Matches $2\dim_{\mathbb{H}}\mathcal{M}(Q_0)$ against [`NilpotentOrbitCatalog`](nilpotent_orbits.md#mqtools.NilpotentOrbitCatalog) and resolves equidimensional candidates by comparing their dimension-graded closure posets and FJLS/Kraft--Procesi slice labels when `check_poset=True` and `match_slices=True`.
 
 ```python
 import mqtools as mq
@@ -147,7 +161,57 @@ print(
 Spines: {'Main KP Branch': ['A3', 'A1^(1)', 'A1^(1)']} Minimal: [3] Orbit: ['[2, 1, 1]']
 ```
 
-#### 1.2.2 Visualization & LaTeX TikZ Export
+<a id="mqtools.HasseDiagram.transitive_reduction"></a>
+<a id="mqtools.HasseDiagram.dual_diagram"></a>
+<a id="mqtools.HasseDiagram.is_isomorphic"></a>
+<a id="mqtools.HasseDiagram.namikawa_weyl_group"></a>
+
+#### 1.2.2 Transitive Reduction, 3d Mirror Inversion, Poset Isomorphism & Namikawa--Weyl Groups
+
+```python
+HasseDiagram.transitive_reduction() -> HasseDiagram
+
+HasseDiagram.dual_diagram() -> HasseDiagram
+
+HasseDiagram.is_isomorphic(
+    other: HasseDiagram | OrbitHasseDiagram | nx.DiGraph,
+    *,
+    match_slices: bool = True,
+    use_transitive_reduction: bool = True,
+) -> bool
+
+HasseDiagram.namikawa_weyl_group() -> dict[str, Any]
+```
+
+These operations relate the stratification poset to symplectic duality and $\mathbb{Q}$-factorial terminalization:
+
+- **`transitive_reduction()`**: Returns a copy keeping only minimal cover degenerations (removing edges spanned by multi-step paths).
+- **`dual_diagram()`**: Reverses the partial order and interchanges Kleinian singularities with minimal nilpotent orbit closures ($A_n \leftrightarrow a_n$, $D_n \leftrightarrow d_n$, $E_n \leftrightarrow e_n$) under 3d mirror symmetry.
+- **`is_isomorphic(other, match_slices=True, use_transitive_reduction=True)`**: Tests directed-poset isomorphism (and slice-label agreement when `match_slices=True`) against another `HasseDiagram`, [`OrbitHasseDiagram`](nilpotent_orbits.md#mqtools.OrbitHasseDiagram), or `networkx.DiGraph`.
+- **`namikawa_weyl_group()`**: Reads off the codimension-$1$ Kleinian surface slices at the top of the diagram and returns the direct product $W_{\text{Nam}} = \prod_a W(\Gamma_a)$ of their Weyl reflection groups on unitary quivers.
+
+```python
+import mqtools as mq
+
+hd = mq.hasse_diagram(mq.t_su(3), transitive_reduction=True)
+ohd = mq.nilpotent_orbit_hasse_diagram("A2")
+print(
+    "Reduced edges:",
+    len(hd.transitive_reduction().edges),
+    "Dual edges:",
+    len(hd.dual_diagram().edges),
+    "Iso to N(sl3):",
+    hd.is_isomorphic(ohd),
+    "W_Nam:",
+    hd.namikawa_weyl_group()["label"],
+)
+```
+
+```text
+Reduced edges: 2 Dual edges: 2 Iso to N(sl3): True W_Nam: S3
+```
+
+#### 1.2.3 Visualization & LaTeX TikZ Export
 
 ```python
 HasseDiagram.plot(**kwargs: Any) -> Any
@@ -312,23 +376,23 @@ Edges: [(0, 1, ['A3 (x3)'])] Leaf CB: 11
 
 ```python
 mqtools.hasse_diagram(
-    quiver: Quiver | str,
+    quiver: Quiver | QuiverUnion | str,
     build: bool = True,
     **kwargs: Any,
 ) -> HasseDiagram
 ```
 
-`hasse_diagram` constructs a [`HasseDiagram`](#mqtools.HasseDiagram) from a top [`Quiver`](quiver.md#mqtools.Quiver) or quiver string and computes its leaf transitions whenever `build=True`. Passing `build=False` returns the unbuilt diagram.
+`hasse_diagram` constructs a [`HasseDiagram`](#mqtools.HasseDiagram) from a top [`Quiver`](quiver.md#mqtools.Quiver), [`QuiverUnion`](core.md#mqtools.QuiverUnion), or quiver string and computes its symplectic-leaf transitions whenever `build=True`. Passing `build=False` returns the unbuilt diagram.
 
 ##### Parameters
 
-- **`quiver`** (`Quiver | str`): Root UV [`Quiver`](quiver.md#mqtools.Quiver) or linear quiver string.
+- **`quiver`** (`Quiver | QuiverUnion | str`): Root UV [`Quiver`](quiver.md#mqtools.Quiver), multi-cone [`QuiverUnion`](core.md#mqtools.QuiverUnion), or linear quiver string.
 - **`build`** (`bool`, default `True`): If `True`, runs `HasseDiagram.build(**kwargs)` before returning.
-- **`**kwargs`** (`Any`): Keyword arguments passed to `HasseDiagram.build` (`rank_limit`, `algebra`, `max_depth`, `quotients`, `max_quotient_jumps`, `include_kleinian`, `allow_bad_quivers`).
+- **`**kwargs`** (`Any`): Keyword arguments passed to `HasseDiagram.build` (`mode`, `branch`, `decorated`, `transitive_reduction`, `wreathing`, `mitosis`, `rank_limit`, `algebra`, `max_depth`, `quotients`, `max_quotient_jumps`, `include_kleinian`, `allow_bad_quivers`).
 
 ##### Returns
 
-- **[`HasseDiagram`](#mqtools.HasseDiagram)**: Populated (or not yet built) Coulomb-branch Hasse diagram.
+- **[`HasseDiagram`](#mqtools.HasseDiagram)**: Populated (or not yet built) moduli-space Hasse diagram.
 
 ```python
 import mqtools as mq

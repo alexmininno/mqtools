@@ -197,14 +197,23 @@ def _canonical_node_gf_theta(node_data: Any) -> tuple[str | None, str | None]:
 
 
 def _canonical_quiver_node_key(
-    node_data: Any, include_rebalancing: bool = True
+    node_data: Any,
+    include_rebalancing: bool = True,
+    include_decoration: bool = True,
 ) -> tuple[Any, ...]:
     """Build a canonical comparison key for a `QuiverNode`.
+
+    Preserves the exact 8-element canonical key tuple on undecorated nodes so
+    Weisfeiler--Lehman graph hashes of undecorated quivers remain invariant,
+    while appending the canonical decoration string as a 9th element whenever
+    `include_decoration` is `True` and `node_data.decoration` is not `None`.
 
     Args:
         node_data (Any): `QuiverNode` metadata object.
         include_rebalancing (bool, optional): Whether to distinguish nodes by
             `is_rebalancing`. Defaults to `True`.
+        include_decoration (bool, optional): Whether to distinguish nodes by
+            non-`None` `decoration` tags. Defaults to `True`.
 
     Returns:
         tuple[Any, ...]: Canonical attribute tuple for equality, WL hashing,
@@ -212,7 +221,7 @@ def _canonical_quiver_node_key(
     """
     alg = getattr(node_data, "algebra", "U")
     canon_gf, canon_theta = _canonical_node_gf_theta(node_data)
-    return (
+    base = (
         alg,
         int(getattr(node_data, "N", node_data.rank)),
         int(node_data.rank),
@@ -222,6 +231,10 @@ def _canonical_quiver_node_key(
         canon_theta,
         bool(node_data.is_rebalancing) if include_rebalancing else False,
     )
+    dec = getattr(node_data, "decoration", None) if include_decoration else None
+    if dec is not None:
+        return (*base, str(dec))
+    return base
 
 
 def _canonicalize_self_loop_channels(
@@ -473,12 +486,13 @@ def get_wl_hash(
     quiver: Quiver,
     include_rebalancing: bool = True,
     include_free_hypers: bool = True,
+    include_decoration: bool = True,
 ) -> str:
     """Computes a Weisfeiler--Lehman graph hash for a magnetic quiver.
 
     Encodes node algebras, global forms, discrete theta angles, dimensions,
-    ranks, flavor flags, and optionally rebalancing flags and decoupled
-    `free_hypers` counts into node labels, and canonicalized edge
+    ranks, flavor flags, and optionally rebalancing flags, node decorations,
+    and decoupled `free_hypers` counts into node labels, and canonicalized edge
     multiplicities and directed non-simply-laced charges into
     relabeling-invariant edge attributes.
 
@@ -488,6 +502,8 @@ def get_wl_hash(
             `is_rebalancing` in the node label. Defaults to True.
         include_free_hypers (bool, optional): Whether to include non-zero
             `quiver.free_hypers` in the graph hash. Defaults to True.
+        include_decoration (bool, optional): Whether to include non-`None` node
+            `decoration` tags in the node label. Defaults to True.
 
     Returns:
         str: Hexadecimal Weisfeiler--Lehman graph hash string.
@@ -496,7 +512,9 @@ def get_wl_hash(
     for i, data in quiver.graph.nodes(data=True):
         node_data = data["data"]
         key_t = _canonical_quiver_node_key(
-            node_data, include_rebalancing=include_rebalancing
+            node_data,
+            include_rebalancing=include_rebalancing,
+            include_decoration=include_decoration,
         )
         label = "|".join(str(part) for part in key_t)
         g_hash.add_node(i, label=label)
@@ -601,7 +619,10 @@ def get_wl_hash(
 
 
 def _match_quiver_or_hyperedge_node(
-    d1: dict[str, Any], d2: dict[str, Any], include_rebalancing: bool = True
+    d1: dict[str, Any],
+    d2: dict[str, Any],
+    include_rebalancing: bool = True,
+    include_decoration: bool = True,
 ) -> bool:
     """Compare two node attribute dicts in `_to_directed_charge_graph`.
 
@@ -610,6 +631,8 @@ def _match_quiver_or_hyperedge_node(
         d2 (dict[str, Any]): Second node attribute dictionary.
         include_rebalancing (bool, optional): Whether to compare
             `is_rebalancing` on `QuiverNode` instances. Defaults to True.
+        include_decoration (bool, optional): Whether to compare `decoration` on
+            `QuiverNode` instances. Defaults to True.
 
     Returns:
         bool: True if both nodes represent equivalent quiver or hyperedge nodes.
@@ -623,9 +646,13 @@ def _match_quiver_or_hyperedge_node(
             and d1.get("hyperedge_spec") == d2.get("hyperedge_spec")
         )
     return _canonical_quiver_node_key(
-        nd1, include_rebalancing=include_rebalancing
+        nd1,
+        include_rebalancing=include_rebalancing,
+        include_decoration=include_decoration,
     ) == _canonical_quiver_node_key(
-        nd2, include_rebalancing=include_rebalancing
+        nd2,
+        include_rebalancing=include_rebalancing,
+        include_decoration=include_decoration,
     )
 
 
@@ -634,13 +661,14 @@ def are_isomorphic(
     quiver2: Quiver,
     include_rebalancing: bool = True,
     include_free_hypers: bool = True,
+    include_decoration: bool = True,
 ) -> bool:
     """Checks whether two magnetic quivers are graph-isomorphic.
 
     Compares underlying graph topologies, edge multiplicities and directed
     hypermultiplet charges, node algebras, global forms, dimensions, ranks,
-    flavor flags, and optionally rebalancing flags and `free_hypers` counts via
-    the VF2 isomorphism algorithm.
+    flavor flags, and optionally rebalancing flags, decorations, and
+    `free_hypers` counts via the VF2 isomorphism algorithm.
 
     Args:
         quiver1 (Quiver): First quiver to compare.
@@ -649,6 +677,8 @@ def are_isomorphic(
             `is_rebalancing`. Defaults to True.
         include_free_hypers (bool, optional): Whether the two quivers must also
             match on `free_hypers`. Defaults to True.
+        include_decoration (bool, optional): Whether nodes must also match on
+            `decoration`. Defaults to True.
 
     Returns:
         bool: True if `quiver1` and `quiver2` are isomorphic, False otherwise.
@@ -667,7 +697,10 @@ def are_isomorphic(
         dg1,
         dg2,
         node_match=lambda d1, d2: _match_quiver_or_hyperedge_node(
-            d1, d2, include_rebalancing=include_rebalancing
+            d1,
+            d2,
+            include_rebalancing=include_rebalancing,
+            include_decoration=include_decoration,
         ),
         edge_match=lambda d1, d2: d1.get("weight", 1) == d2.get("weight", 1),
     )
@@ -681,8 +714,8 @@ def is_scaled_affine(quiver: Quiver) -> bool:
     Strategy:
         1. Compute the Greatest Common Divisor (GCD) of all node ranks.
            If GCD <= 1, it is not scaled.
-        2. Divide every rank by the GCD to obtain the normalised quiver.
-        3. Check whether the normalised quiver is isomorphic (same graph
+        2. Divide every rank by the GCD to obtain the normalized quiver.
+        3. Check whether the normalized quiver is isomorphic (same graph
            topology, edge weights, and node ranks) to any affine Dynkin template
            with the same number of nodes, using a Weisfeiler-Lehman hash for
            efficiency.
@@ -709,6 +742,7 @@ def is_scaled_affine(quiver: Quiver) -> bool:
             or nd.algebra != "U"
             or canon_gf is not None
             or canon_th is not None
+            or getattr(nd, "decoration", None) is not None
             or nd.N <= 0
         ):
             return False
@@ -2117,20 +2151,25 @@ class SubgroupList(list):
 
 
 def get_symmetries(
-    quiver: Quiver, include_rebalancing: bool = True
+    quiver: Quiver,
+    include_rebalancing: bool = True,
+    include_decoration: bool = True,
 ) -> SymmetryGroup:
     """Compute the graph automorphism group of the quiver.
 
     The group is returned as a `SymmetryGroup` (subclass of `list`), where each
     permutation is represented by its disjoint cycle tuples. Nodes are matched
     based on canonicalized algebra, rank, defining dimension `N`, global form,
-    discrete theta angle, flavor status, and (by default) rebalancing flag,
-    while edges and self-loops are matched by canonicalized channel tuples.
+    discrete theta angle, flavor status, and (by default) rebalancing flag and
+    decoration tag, while edges and self-loops are matched by canonicalized
+    channel tuples.
 
     Args:
         quiver (Quiver): The quiver object.
         include_rebalancing (bool, optional): Whether automorphisms must
             preserve `is_rebalancing`. Defaults to `True`.
+        include_decoration (bool, optional): Whether automorphisms must
+            preserve `decoration`. Defaults to `True`.
 
     Returns:
         SymmetryGroup: Automorphism group elements in disjoint cycle notation.
@@ -2148,7 +2187,10 @@ def get_symmetries(
             bool: True if canonical node attributes match.
         """
         return _match_quiver_or_hyperedge_node(
-            n1, n2, include_rebalancing=include_rebalancing
+            n1,
+            n2,
+            include_rebalancing=include_rebalancing,
+            include_decoration=include_decoration,
         )
 
     def edge_match(e1: dict[str, Any], e2: dict[str, Any]) -> bool:
@@ -2600,3 +2642,316 @@ def _resolve_wreathing_group(
         return list(generate_subgroup(group, nodes))
 
     raise TypeError(f"Unsupported wreathing group specification: {group!r}")
+
+
+def fold_quiver(
+    quiver: Any,
+    orbits: Sequence[Sequence[int]],
+    *,
+    copy_quiver: bool = True,
+    clear_folded_decoration: bool = False,
+) -> Quiver:
+    """Perform diagrammatic folding along disjoint node orbits of a quiver.
+
+    Collapses each `k`-node orbit `O = (v_1, ..., v_k)` (`k >= 2`) of pairwise
+    non-adjacent, identically typed nodes into a single representative node
+    with `k`-times shorter root length relative to unfolded spectator nodes.
+    Under the `mqtools` directed non-simply-laced charge convention
+    `r_v / r_u = q_u / q_v` (where `r_u >= 1` is the short-root lacing factor),
+    symmetric channels between an orbit `O_1` of size `k_1` and an orbit `O_2`
+    of size `k_2` with per-node incident multiplicities `(M_1, M_2)` and
+    charges `(q_1, q_2)` fold to `m_fold = gcd(M_1, M_2) * g_q` and
+    `(q_1_new, q_2_new) = ((M_1 / gcd(M_1, M_2)) * q_1 / g_q,
+    (M_2 / gcd(M_1, M_2)) * q_2 / g_q)`, where `g_q` reduces the folded charge
+    pair by its greatest common divisor. In particular:
+
+    * Folding the 3 outer `U(1)` legs of `D_4^(1)` produces `G_2^(1)` with a
+      `(1, 3, 1)` triple bond from long `U(2)` to short `U(1)`.
+    * Folding the two `U(2)` and two `U(1)` leg pairs of `E_6^(1)` produces
+      `F_4^(1)` with a `(1, 2, 1)` double bond at the fold boundary and a
+      simply-laced edge between the two size-2 orbits.
+
+    Args:
+        quiver (Quiver | CoreQuiver | str): Input quiver diagram (or linear
+            quiver specification string) to fold.
+        orbits (Sequence[Sequence[int]]): Disjoint non-trivial node orbits
+            `[orbit_1, orbit_2, ...]`, each containing `k >= 2` distinct
+            vertex indices of `quiver`.
+        copy_quiver (bool, optional): If `True`, leave `quiver` unmodified and
+            return a new `Quiver`; if `False` and `quiver` is a `CoreQuiver`,
+            update `quiver` in place and return it. Defaults to `True`.
+        clear_folded_decoration (bool, optional): If `True`, clear any
+            `decoration` tag on collapsed multi-node orbits; if `False`,
+            propagate a common orbit decoration to the folded representative.
+            Defaults to `False`.
+
+    Returns:
+        Quiver: Folded quiver re-indexed consecutively on `0 .. n_new - 1`
+        with recomputed node excesses and connected components.
+
+    Raises:
+        TypeError: If `quiver` or `orbits` has an unsupported type, or if any
+            orbit index is a boolean or non-integer.
+        ValueError: If an orbit has fewer than 2 nodes, contains duplicate or
+            unknown vertex indices, overlaps another orbit, mixes incompatible
+            node attributes/self-loops, contains intra-orbit edges, violates
+            orbit symmetry on inter-orbit edges, or touches a multi-node
+            hyperedge.
+    """
+    import copy
+
+    from .core import _remap_hs_kwargs, _require_int_not_bool
+    from .quiver import Quiver as _Quiver
+
+    if isinstance(quiver, str):
+        src_q: CoreQuiver = _Quiver(quiver)
+    elif isinstance(quiver, CoreQuiver):
+        src_q = quiver
+    else:
+        raise TypeError(
+            f"quiver must be a Quiver, CoreQuiver, or str, got "
+            f"{type(quiver).__name__}."
+        )
+
+    if isinstance(orbits, (str, bytes)) or not isinstance(orbits, Sequence):
+        raise TypeError(
+            f"orbits must be a sequence of integer node sequences, got "
+            f"{type(orbits).__name__}."
+        )
+
+    if len(orbits) == 0:
+        if isinstance(src_q, _Quiver):
+            return src_q.copy() if copy_quiver else src_q
+        return _Quiver(src_q.to_dict())
+
+    parsed_orbits: list[tuple[int, ...]] = []
+    seen_orbit_nodes: set[int] = set()
+
+    for orb in orbits:
+        if isinstance(orb, (str, bytes)) or not isinstance(orb, Sequence):
+            raise TypeError(
+                f"Each orbit must be a sequence of integer node indices, got "
+                f"{orb!r}."
+            )
+        orb_ids = tuple(_require_int_not_bool(u, "orbit node") for u in orb)
+        if len(orb_ids) < 2:
+            raise ValueError(
+                f"Each folding orbit must contain at least 2 distinct nodes, "
+                f"got {orb!r}."
+            )
+        if len(set(orb_ids)) != len(orb_ids):
+            raise ValueError(
+                f"Duplicate node index in folding orbit {orb!r}."
+            )
+        for u in orb_ids:
+            if u not in src_q.graph:
+                raise ValueError(
+                    f"Folding orbit node {u} does not exist in quiver."
+                )
+            if u in seen_orbit_nodes:
+                raise ValueError(
+                    f"Folding orbits must be pairwise disjoint; node {u} "
+                    "appears in multiple orbits."
+                )
+            seen_orbit_nodes.add(u)
+
+        ref_nd = src_q.graph.nodes[orb_ids[0]]["data"]
+        ref_key = _canonical_quiver_node_key(
+            ref_nd, include_rebalancing=False, include_decoration=True
+        )
+        for u in orb_ids[1:]:
+            u_key = _canonical_quiver_node_key(
+                src_q.graph.nodes[u]["data"],
+                include_rebalancing=False,
+                include_decoration=True,
+            )
+            if u_key != ref_key:
+                raise ValueError(
+                    f"Nodes in folding orbit {orb_ids} do not share identical "
+                    "algebra, rank, dimension, flavor, or decoration metadata."
+                )
+
+        for idx_a, u_a in enumerate(orb_ids):
+            for u_b in orb_ids[idx_a + 1 :]:
+                if src_q.graph.has_edge(u_a, u_b):
+                    raise ValueError(
+                        f"Folding orbit {orb_ids} contains an intra-orbit "
+                        f"edge ({u_a}, {u_b}); orbit vertices must be "
+                        "non-adjacent."
+                    )
+
+        alg_ref = ref_nd.algebra
+        sl_sigs = {
+            _canonicalize_self_loop_channels(
+                src_q.graph.edges[u, u].get("weight", 1), alg_ref
+            )
+            if src_q.graph.has_edge(u, u)
+            else ()
+            for u in orb_ids
+        }
+        if len(sl_sigs) > 1:
+            raise ValueError(
+                f"Nodes in folding orbit {orb_ids} carry inconsistent "
+                "self-loop channels."
+            )
+
+        parsed_orbits.append(tuple(sorted(orb_ids)))
+
+    classes: list[tuple[int, ...]] = list(parsed_orbits)
+    for u in sorted(src_q.graph.nodes()):
+        if u not in seen_orbit_nodes:
+            classes.append((int(u),))
+    classes.sort(key=lambda c: c[0])
+
+    node_to_class: dict[int, int] = {}
+    for c_idx, cls_nodes in enumerate(classes):
+        for u in cls_nodes:
+            node_to_class[u] = c_idx
+
+    new_nodes: list[Any] = []
+    new_edges: list[tuple[int, int, Any]] = []
+    for c_idx, cls_nodes in enumerate(classes):
+        rep_u = cls_nodes[0]
+        nd_cp = copy.deepcopy(src_q.graph.nodes[rep_u]["data"])
+        nd_cp.is_rebalancing = any(
+            src_q.graph.nodes[u]["data"].is_rebalancing for u in cls_nodes
+        )
+        if len(cls_nodes) >= 2 and clear_folded_decoration:
+            nd_cp.decoration = None
+        new_nodes.append(nd_cp)
+        if src_q.graph.has_edge(rep_u, rep_u):
+            new_edges.append(
+                (
+                    c_idx,
+                    c_idx,
+                    copy.deepcopy(
+                        src_q.graph.edges[rep_u, rep_u].get("weight", 1)
+                    ),
+                )
+            )
+
+    n_classes = len(classes)
+    for c1 in range(n_classes):
+        cls_1 = classes[c1]
+        is_fl_1 = new_nodes[c1].is_flavor
+        for c2 in range(c1 + 1, n_classes):
+            cls_2 = classes[c2]
+            is_fl_2 = new_nodes[c2].is_flavor
+            per_a: dict[int, dict[tuple[int, int], int]] = {
+                a: {} for a in cls_1
+            }
+            per_b: dict[int, dict[tuple[int, int], int]] = {
+                b: {} for b in cls_2
+            }
+            any_edge = False
+            for a in cls_1:
+                for b in cls_2:
+                    if not src_q.graph.has_edge(a, b):
+                        continue
+                    w_ab = src_q.graph.edges[a, b].get("weight", 1)
+                    chans_ab = _canonicalize_two_node_channels(
+                        w_ab, a, b, is_fl_1, is_fl_2
+                    )
+                    for m_e, q_1, q_2 in chans_ab:
+                        if m_e <= 0:
+                            continue
+                        any_edge = True
+                        q_pair = (q_1, q_2)
+                        per_a[a][q_pair] = per_a[a].get(q_pair, 0) + m_e
+                        per_b[b][q_pair] = per_b[b].get(q_pair, 0) + m_e
+            if not any_edge:
+                continue
+
+            ref_a_map = per_a[cls_1[0]]
+            if any(per_a[a] != ref_a_map for a in cls_1[1:]):
+                raise ValueError(
+                    f"Asymmetric edge couplings from orbit {cls_1} to "
+                    f"{cls_2}; folding requires orbit-invariant incidence."
+                )
+            ref_b_map = per_b[cls_2[0]]
+            if any(per_b[b] != ref_b_map for b in cls_2[1:]):
+                raise ValueError(
+                    f"Asymmetric edge couplings from {cls_1} into orbit "
+                    f"{cls_2}; folding requires orbit-invariant incidence."
+                )
+
+            folded_channels: list[tuple[int, int, int]] = []
+            for (q_1, q_2), m_1_sum in sorted(ref_a_map.items()):
+                m_2_sum = ref_b_map[(q_1, q_2)]
+                m_base = math.gcd(m_1_sum, m_2_sum)
+                s_1 = m_1_sum // m_base
+                s_2 = m_2_sum // m_base
+                raw_q1 = s_1 * q_1
+                raw_q2 = s_2 * q_2
+                g_q = math.gcd(abs(raw_q1), abs(raw_q2))
+                m_fold = m_base * g_q
+                q1_fold = raw_q1 // g_q
+                q2_fold = raw_q2 // g_q
+                folded_channels.append((m_fold, q1_fold, q2_fold))
+
+            if len(folded_channels) == 1:
+                mf, qf1, qf2 = folded_channels[0]
+                w_out: Any = mf if (qf1 == 1 and qf2 == 1) else (mf, qf1, qf2)
+            else:
+                w_out = tuple(folded_channels)
+            new_edges.append((c1, c2, w_out))
+
+    new_hes: list[dict[str, Any]] = []
+    for he in src_q.hyperedges:
+        he_nodes = tuple(he.get("nodes", ()))
+        if any(u in seen_orbit_nodes for u in he_nodes):
+            raise ValueError(
+                "Diagrammatic folding across multi-node hyperedges incident "
+                f"to folded orbit nodes {he_nodes} is not supported."
+            )
+        he_cp = copy.deepcopy(he)
+        he_cp["nodes"] = tuple(node_to_class[u] for u in he_nodes)
+        new_hes.append(he_cp)
+
+    rep_map = {cls_nodes[0]: c_idx for c_idx, cls_nodes in enumerate(classes)}
+    new_hs_kw = (
+        _remap_hs_kwargs(src_q.hs_kwargs, rep_map) if src_q.hs_kwargs else None
+    )
+
+    new_dec_groups: list[dict[str, Any]] = []
+    for grp in src_q.decoration_groups:
+        mapped_g = tuple(
+            sorted(
+                {
+                    node_to_class[u]
+                    for u in grp.get("nodes", ())
+                    if u in node_to_class
+                    and new_nodes[node_to_class[u]].decoration is not None
+                }
+            )
+        )
+        if mapped_g:
+            new_dec_groups.append(
+                {
+                    "id": str(grp["id"]),
+                    "nodes": mapped_g,
+                    "color": grp.get("color"),
+                }
+            )
+
+    folded_q = _Quiver(
+        new_nodes,
+        new_edges,
+        graph_type=src_q.graph_type,
+        hyperedges=new_hes or None,
+        hs_kwargs=new_hs_kw or None,
+        free_hypers=src_q.free_hypers,
+    )
+    folded_q.graph.graph["decoration_groups"] = new_dec_groups
+    folded_q.compute_excess()
+    folded_q.compute_connection()
+
+    if not copy_quiver and isinstance(quiver, CoreQuiver):
+        quiver.graph = folded_q.graph
+        quiver.graph_type = folded_q.graph_type
+        if isinstance(quiver, _Quiver):
+            quiver.compute_excess()
+            quiver.compute_connection()
+            return quiver
+
+    return folded_q

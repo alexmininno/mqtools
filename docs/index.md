@@ -6,9 +6,11 @@
   <a href="https://pypi.org/project/mqtools/" class="fancy-link">PyPI: mqtools</a>
 </div>
 
-`mqtools` is a Python package for the study of three-dimensional $\mathcal{N}=4$ quiver gauge theories and their vacuum moduli spaces. When the Higgs branch of an eight-supercharge theory $\mathcal{T}$ in $d \ge 3$ dimensions admits a magnetic quiver $Q$ satisfying $\mathcal{M}_H(\mathcal{T}) \cong \mathcal{M}_C(Q)$, one can analyze its chiral ring from the Coulomb branch of $Q$. Framed and unframed quivers admit classical and exceptional nodes. For any quiver $Q$, we compute refined and unrefined Hilbert series from the monopole formula on $\mathcal{M}_C(Q)$ or the Molien--Weyl contour integral on $\mathcal{M}_H(Q)$, including discrete wreathing by subgroups $\Gamma \subseteq \mathrm{Aut}(Q)$. Here, plethystic logarithms isolate the chiral-ring generators and relations. From the refined expansion, character decompositions identify the flavor algebra $\mathfrak{g}_F$ and build Highest Weight Generating (HWG) functions, while quiver subtractions stratify the Hasse diagram of symplectic leaves and Fayet--Iliopoulos (FI) deformations map out Higgs-branch-preserving RG flows.
+`mqtools` is a Python package for the study of three-dimensional $\mathcal{N}=4$ quiver gauge theories and their vacuum moduli spaces. When the Higgs branch of an eight-supercharge theory $\mathcal{T}$ in $d \ge 3$ dimensions admits a magnetic quiver $Q$ satisfying $\mathcal{M}_H(\mathcal{T}) \cong \mathcal{M}_C(Q)$, one can analyze its chiral ring from the Coulomb branch of $Q$. Framed and unframed quivers admit classical and exceptional nodes. For any quiver $Q$ (or multi-cone `QuiverUnion` evaluated by inclusion-exclusion over cone intersections), we compute refined and unrefined Hilbert series from the monopole formula on $\mathcal{M}_C(Q)$ or the Molien--Weyl contour integral on $\mathcal{M}_H(Q)$, including discrete wreathing by subgroups $\Gamma \subseteq \mathrm{Aut}(Q)$. Here, plethystic logarithms isolate the chiral-ring generators and relations, while character decompositions identify the flavor algebra $\mathfrak{g}_F$ and build Highest Weight Generating (HWG) functions.
 
-All 240 public symbols in `v0.8.0` (51 classes and 185 functions, together with 4 constants) are available at the top level through `import mqtools as mq`. Their call signatures and class methods are listed in `docs/llms.txt`.
+Symplectic-leaf Hasse diagrams are constructed through Kraft--Procesi subtraction (as well as decorated or Higgs-branch subtraction), or without rebalancing vertices through unitary and orthosymplectic decay and fission. Fayet--Iliopoulos (FI) deformations instead trace Higgs-branch-preserving RG flows. One can also form hyperkähler quotients at multiple junctions or by product groups. In addition, `mqtools` glues external balanced legs by chain or cyclic quiver polymerization and compares moduli-space posets against FJLS and Kraft--Procesi transverse slices on nilpotent-orbit closures.
+
+All 286 public symbols in `v0.9.0` (62 classes—comprising 61 domain classes together with `MqtoolsWarning`—plus 220 functions and 4 constants) are available at the top level through `import mqtools as mq`. Their call signatures and class methods are listed in `docs/llms.txt`.
 
 ---
 
@@ -94,19 +96,19 @@ The modules of `mqtools` are grouped into seven areas, summarized in the table b
 
 | Domain | Main Classes & Functions | Mathematical & Physical Scope |
 | :--- | :--- | :--- |
-| **Core Quivers & Topology** | `Quiver`, `QuiverNode`, `EdgeList`, `SymmetryGroup`, `SubgroupList` | Framed and unframed quivers with classical and exceptional nodes, tensor and hyperedge matter, Gaiotto--Witten node excesses $e_i$, Weisfeiler--Lehman isomorphism hashes, graph automorphisms and subgroup lattices, and Matplotlib or TikZ output. |
-| **Hilbert Series & Plethystics** | `SeriesResult`, `hilbert_series`, `pe`, `pl`, `resum_hilbert_series` | Numba-compiled computation of the monopole formula on $\mathcal{M}_C(Q)$ with cut-vertex tree factorization and dynamic programming, Molien--Weyl contour integration on $\mathcal{M}_H(Q)$, plethystic operators ($\mathrm{PE}$ and $\mathrm{PL}$), and Padé rational resummation. |
+| **Core Quivers & Topology** | `Quiver`, `QuiverUnion`, `QuiverNode`, `fold_quiver`, `SymmetryGroup`, `SubgroupList` | Framed and unframed quivers with classical, exceptional, or decorated nodes, multi-cone unions (`QuiverUnion`), diagrammatic folding, Gaiotto--Witten node excesses $e_i$, Weisfeiler--Lehman hashes, graph automorphisms, and Matplotlib or TikZ output. |
+| **Hilbert Series & Plethystics** | `SeriesResult`, `hilbert_series`, `pe`, `pl`, `resum_hilbert_series` | Numba-compiled computation of the monopole formula on $\mathcal{M}_C(Q)$ with cut-vertex tree factorization and dynamic programming, Molien--Weyl contour integration on $\mathcal{M}_H(Q)$, inclusion-exclusion over cone intersections, plethystic operators ($\mathrm{PE}$ and $\mathrm{PL}$), and Padé rational resummation. |
 | **Gauging & Discrete Wreathing** | `integrate_series`, `haar_measure`, `hilbert_series_coulomb_branch_wreathed`, `hilbert_series_higgs_branch_wreathed` | Weyl character integration with Haar measures over classical and exceptional groups, together with discrete wreathing of $Q$ by permutation subgroups $\Gamma \subseteq \mathrm{Aut}(Q)$ on both Coulomb and Higgs branches. |
 | **Lie Algebras & Branching** | `RootSpace`, `Representation`, `RepSum`, `BranchingEngine`, `AlgebraMatch`, `KacAutomorphism`, `AffineDiagramHomomorphism` | Cartan matrices and root or weight lattices in Bourbaki and Slansky bases, Freudenthal weight multiplicities, Klimyk tensor decompositions, regular and special subalgebra branching rules, twisted affine Kac coordinates, and Carter's Chevalley lift. |
 | **Global Forms & Anomalies** | `LieGroupCenter`, `GlobalLieGroup`, `LiftingObstruction`, `center_of`, `lie_group`, `global_forms`, `lifting_obstruction` | Universal-cover centers $Z(\widetilde{G})$ from the Smith normal form, weight-lattice conditions on $G = \widetilde{G}/Z_{\text{quot}}$, and Stiefel--Whitney obstructions for discrete 't Hooft anomalies. |
-| **Nilpotent Orbits & $T_\rho^\sigma[G]$** | `NilpotentOrbit`, `nilpotent_orbits`, `t_rho_sigma`, `spaltenstein_dual` | Partition and Bala--Carter classifications of nilpotent orbits $\mathcal{O}_\lambda \subset \mathfrak{g}$, Lusztig--Spaltenstein duality, and linear or star-shaped $T_\rho^\sigma[G]$ magnetic quivers for Variant (I) (`O+`) and Variant (II) (`SO`) global forms. |
-| **Subtractions, Hasse Diagrams & Catalogs** | `QuiverSubtraction`, `QuiverDeformer`, `ClassicalQuotientSubtraction`, `OrthosymplecticQuotientSubtraction`, `HasseDiagram`, `DeformerDiagram`, `DatabaseGraph`, `QuiverDatabase` | Kraft--Procesi quiver subtractions, unitary and orthosymplectic hyperkähler quotients, Fayet--Iliopoulos (FI) deformations, Hasse diagrams and spine extraction, parallel breadth-first RG-flow scans, and `.mqdb` archives. |
+| **Nilpotent Orbits & $T_\rho^\sigma[G]$** | `NilpotentOrbit`, `OrbitHasseDiagram`, `nilpotent_orbits`, `slodowy_quiver`, `t_rho_sigma`, `spaltenstein_dual` | Partition and Bala--Carter classifications of nilpotent orbits $\mathcal{O}_\lambda \subset \mathfrak{g}$, special pieces and FJLS/Kraft--Procesi closure Hasse diagrams, Lusztig--Spaltenstein duality, and Slodowy or $T_\rho^\sigma[G]$ magnetic quivers. |
+| **Subtractions, Hasse Diagrams & Catalogs** | `QuiverSubtraction`, `DecoratedQuiverSubtraction`, `HiggsBranchSubtraction`, `DecayAndFission`, `ProductGroupQuotientSubtraction`, `HasseDiagram`, `ElementarySliceQuivers`, `QuiverDatabase` | Kraft--Procesi, decorated, and Higgs-branch subtractions, decay and fission, multi-junction and product-group hyperkähler quotients, quiver polymerization, elementary slice catalogs, FI deformations, and `.mqdb` archives. |
 
 ---
 
 ## 3. Documentation Roadmap
 
-The documentation is divided into setup notes, the class and function reference, conventions and background reviews, and nineteen worked guides.
+The documentation is divided into setup notes, the class and function reference, conventions and background reviews, and twenty worked guides.
 
 ### 3.1 Getting Started
 
@@ -115,16 +117,16 @@ The documentation is divided into setup notes, the class and function reference,
 
 ### 3.2 References
 
-- [Quiver Class](reference/quiver.md): Constructors, quiver builders, and methods on `Quiver` for balance checks, Hilbert series, subtractions, Hasse diagrams, and TikZ or Matplotlib figures.
+- [Quiver Class](reference/quiver.md): Constructors, quiver builders, and methods on `Quiver` for node decorations, balance checks, Hilbert series, subtractions, decay and fission, polymerization, Hasse diagrams, and TikZ or Matplotlib figures.
 - [SeriesResult Class](reference/series_result.md): Term extraction and unrefinement on `SeriesResult`, together with plethystic operators, Padé resummation, flavor-algebra identification, HWGs, and Weyl integration.
-- [Core Quivers, Topology & Export](reference/core.md): `QuiverNode`, `EdgeList`, and `CoreQuiver`, covering node excesses, automorphisms, plotting routines, and `.mqdb` reading and writing.
+- [Core Quivers, Topology & Export](reference/core.md): `QuiverNode`, `CoreQuiver`, and `QuiverUnion`, covering diagrammatic folding (`fold_quiver`), node excesses, automorphisms, plotting routines, and `.mqdb` reading and writing.
 - [Hilbert Series, Plethystics & Integration](reference/hilbert_series.md): `PolySeries` and `ResPoly` together with the functions for Coulomb, Higgs, and wreathed Hilbert series, monopole building blocks, and Weyl integrals.
 - [Lie Algebras, Representations & Global Groups](reference/lie_algebras.md): `RootSpace`, `Representation`, and `BranchingEngine`, as well as Kac automorphisms (`KacAutomorphism`), compact global forms (`GlobalLieGroup`), and `LiftingObstruction`.
-- [Nilpotent Orbits & $T_\rho^\sigma[G]$](reference/nilpotent_orbits.md): `NilpotentOrbit` and `EXCEPTIONAL_ORBITS`, partition operations, Lusztig--Spaltenstein duality, and $T_\rho^\sigma[G]$ quiver builders.
-- [Quiver Subtractions, Deformations & Quotients](reference/deformations.md): `QuiverSubtraction` and `QuiverDeformer` together with unitary, classical, and orthosymplectic quotient subtractions (`SubtractionMatchList`).
-- [Hasse & Deformation Diagrams](reference/diagrams.md): `BaseDiagram`, `HasseDiagram`, and `DeformerDiagram`, paired with `hasse_diagram`, `deformer_diagram`, and `interactive_spine_plot`.
-- [Catalogs, Star Mergers & RG-Flow Scans](reference/generation.md): Affine Dynkin and quotient quivers (`AffineDynkinQuivers`), $T_\rho[G]$ star gluing (`TRhoSigmaMerger`), star catalogs (`StarQuiverDatabase`), and breadth-first FI scans saved on disk through `DiskQueue`.
-- [LLM API Cheatsheet](llms.txt): Complete list of all 240 public top-level symbols (51 classes and 185 functions, plus 4 constants) and all public class methods.
+- [Nilpotent Orbits & $T_\rho^\sigma[G]$](reference/nilpotent_orbits.md): `NilpotentOrbit`, `OrbitHasseDiagram`, and `EXCEPTIONAL_ORBITS`, special pieces, FJLS/Kraft--Procesi closure posets, and Slodowy or $T_\rho^\sigma[G]$ quiver builders.
+- [Quiver Subtractions, Deformations & Quotients](reference/deformations.md): Kraft--Procesi, decorated, and Higgs-branch subtractions, inverse slice addition, decay and fission, multi-junction and product-group quotients, and quiver polymerization.
+- [Hasse & Deformation Diagrams](reference/diagrams.md): `BaseDiagram`, `HasseDiagram`, and `DeformerDiagram`, including transitive reduction, 3d mirror inversion, poset isomorphism, and `interactive_spine_plot`.
+- [Catalogs, Star Mergers & RG-Flow Scans](reference/generation.md): Untwisted and twisted affine Dynkin quivers, unitary and orthosymplectic elementary slices, spinor and implosion quivers, star catalogs, and breadth-first FI scans.
+- [LLM API Cheatsheet](llms.txt): Complete list of all 286 public top-level symbols (62 classes—61 domain classes together with `MqtoolsWarning`—plus 220 functions and 4 constants) and all public class methods.
 
 ### 3.3 Explanations
 
@@ -137,7 +139,7 @@ The documentation is divided into setup notes, the class and function reference,
 - [2. Topology, Balance & Automorphisms](guides/02_topology_and_symmetries.md): Node excesses $e_i$, moduli-space dimensions $\dim_{\mathbb{H}}\mathcal{M}_C$ and $\dim_{\mathbb{H}}\mathcal{M}_H$, Weisfeiler--Lehman hashes, and the subgroup lattice of $\mathrm{Aut}(Q)$.
 - [3. Hilbert Series & `SeriesResult`](guides/03_hilbert_series.md): Coulomb and Higgs branch Hilbert series with topological or flavor refinement, half-integer charges, and $\mathrm{U}(1)$ ungauging via `decoupling_node`.
 - [4. Plethystic Calculus & Rational Resummation](guides/04_plethystics.md): Bosonic and fermionic plethystic operators (`pe`, `pl`) and rational Padé reconstruction (`resum_hilbert_series`) from truncated series.
-- [5. Monopole Building Blocks & Cut-Vertices](guides/05_monopole_building_blocks.md): Weyl-ordered GNO flux chambers, Casimir dressing factors, and cut-vertex factorization across tree-like branches.
+- [5. Monopole Building Blocks & Cut-Vertices](guides/05_monopole_building_blocks.md): Weyl-ordered GNO flux chambers, Casimir dressing factors, and cut-vertex factorization along tree-like branches.
 - [6. Gauging, Haar Measures & Weyl Integration](guides/06_gauging_and_integration.md): Weyl Haar measures, continuous flavor gauging over classical or exceptional groups, and McKay Kleinian singularities $\mathbb{C}^2/\Gamma$.
 - [7. Wreathing & Discrete Quotients](guides/07_wreathing.md): Wreathed Hilbert series on $\mathcal{M}_C$ and $\mathcal{M}_H$ for subgroups $\Gamma \subseteq \mathrm{Aut}(Q)$, including outer-automorphism folding $D_4 \to B_3 \to G_2$.
 - [8. Lie Algebras, Root Systems & Representations](guides/08_lie_algebras_and_reps.md): `RootSpace` and `Representation` in Bourbaki or Slansky bases, Freudenthal weight multiplicities, and Klimyk tensor decompositions (`RepSum`).
@@ -152,6 +154,7 @@ The documentation is divided into setup notes, the class and function reference,
 - [17. Catalogs, Star Mergers & RG-Flow Scans](guides/17_catalogs_and_star_mergers.md): Gluing $T_\rho[G^\vee]$ legs onto central nodes, Class $\mathcal{S}$ star catalogs, and parallel breadth-first FI-deformation scans saved on disk through `DiskQueue`.
 - [18. Parallel Hilbert Series](guides/18_parallel_hilbert_series.md): Multi-threaded (`num_cpus > 1`) monopole summation with dynamic programming and parallel depth-first sums for refined and wreathed quivers.
 - [19. `.mqdb` Archives & `QuiverDatabase`](guides/19_database_io_and_serialization.md): Compressed `.mqdb` archives preserving `hs_kwargs` on Coulomb, Higgs, and wreathed branches, together with `QuiverDatabase` exports to `.json`, `.csv`, `.pkl`, and `pandas.DataFrame`.
+- [20. Quiver Polymerization, Decay & Fission](guides/20_polymerization_and_decay_fission.md): Chain and cyclic quiver polymerization along balanced external legs, NS5-brane locking decompositions and cyclic Coulomb-branch orbifolds, and rebalance-free unitary or orthosymplectic decay and fission.
 
 ---
 
@@ -175,6 +178,6 @@ If you use `mqtools` in your work, please cite the companion paper (`arXiv:2612.
     title        = "{MQTools: Magnetic Quiver Tools}",
     year         = "2026",
     howpublished = "\url{https://github.com/alexmininno/mqtools}",
-    note         = "Version 0.8.0, documentation at \url{https://www.amininno.com/mqtools/}"
+    note         = "Version 0.9.0, documentation at \url{https://www.amininno.com/mqtools/}"
 }
 ```

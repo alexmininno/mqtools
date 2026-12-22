@@ -40,6 +40,7 @@ from .utils import (
 
 if TYPE_CHECKING:
     from mqtools.quiver import Quiver
+    from mqtools.union import QuiverUnion
 
 
 def _combine_flux_series(
@@ -828,7 +829,7 @@ def _average_over_dg_elements(
     )
 )
 def hilbert_series_coulomb_branch(
-    quiver: Quiver,
+    quiver: Quiver | QuiverUnion,
     order: int | float | None = 10,
     refined: bool | Sequence[int] | set[int] | None = None,
     as_list: bool = False,
@@ -871,7 +872,8 @@ def hilbert_series_coulomb_branch(
     `hilbert_series_coulomb_branch_wreathed`.
 
     Args:
-        quiver (Quiver): The quiver diagram object.
+        quiver (Quiver | QuiverUnion): The quiver diagram or multi-cone
+            `QuiverUnion` object.
         order (int | float | None): The maximum order of the t expansion.
             Defaults to 10.
         refined (bool | Sequence[int] | set[int] | None, optional): If True,
@@ -946,6 +948,33 @@ def hilbert_series_coulomb_branch(
     """
     order = _validate_hs_order(order)
     max_mem_gb = _validate_max_mem_gb(max_mem_gb)
+    from mqtools.union import QuiverUnion
+
+    if isinstance(quiver, QuiverUnion):
+        return quiver.coulomb_hs(
+            order=order,
+            refined=refined,
+            as_list=as_list,
+            max_flux=max_flux,
+            decoupling_node=decoupling_node,
+            double_charge=double_charge,
+            max_mem_gb=max_mem_gb,
+            dp_width_threshold=dp_width_threshold,
+            dp_state_threshold=dp_state_threshold,
+            num_cpus=num_cpus,
+            force_dfs=force_dfs,
+            unrefine_nodes=unrefine_nodes,
+            fugacities=fugacities,
+            half_integer=half_integer,
+            group=group,
+            subgroup=subgroup,
+            generators=generators,
+            wreathed=wreathed,
+            ungauge_mode=ungauge_mode,
+            lattice_constraints=lattice_constraints,
+            discrete_gauging=discrete_gauging,
+            warn=warn,
+        )
     with _configure_numba_threads(num_cpus, warn=warn) as eff_num_cpus:
         return _hilbert_series_coulomb_branch_impl(
             quiver=quiver,

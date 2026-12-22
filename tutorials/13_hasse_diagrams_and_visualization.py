@@ -8,13 +8,15 @@
 # or vary. Suppose first that all mass and Fayet--Iliopoulos (FI) couplings
 # vanish. In this regime, `HasseDiagram` decomposes the Coulomb branch
 # $\mathcal{M}_C(Q_0)$ of a fixed SCFT into its partial order of
-# Beauville--Kaledin symplectic leaves along solid Kraft--Procesi arrows, and
-# can also include dashed arrows for quotients
-# $\mathcal{M}_C(Q_u) \mathbin{///} G_F$. In general,
-# $\dim_{\mathbb{H}}\mathcal{M}_H$ is not conserved along those transitions. On
-# the other hand, `DeformerDiagram` maps renormalization-group (RG) flows
-# driven by FI deformations $Q_u \to Q_v$ over connected `Good` quivers. Along
-# every step of that diagram, $\dim_{\mathbb{H}}\mathcal{M}_H(Q_v)$ equals
+# Beauville--Kaledin symplectic leaves along solid Kraft--Procesi arrows (with
+# optional dashed arrows for quotients $\mathcal{M}_C(Q_u) \mathbin{///} G_F$),
+# and it likewise stratifies the Higgs branch $\mathcal{M}_H(Q_0)$ and mixed
+# full-moduli phases $\mathcal{C}_{\alpha,\beta} \times \mathcal{H}_\alpha$
+# (Section 12). In general, $\dim_{\mathbb{H}}\mathcal{M}_H$ is not conserved
+# along Coulomb transitions. On the other hand, `DeformerDiagram` maps
+# renormalization-group (RG) flows driven by FI deformations $Q_u \to Q_v$ over
+# connected `Good` quivers. Along every step of that diagram,
+# $\dim_{\mathbb{H}}\mathcal{M}_H(Q_v)$ equals
 # $\dim_{\mathbb{H}}\mathcal{M}_H(Q_0)$.
 #
 # ## 1. Linear Symplectic Leaf Stratification with Inset Quivers
@@ -128,7 +130,8 @@ orbits_a5  # noqa: B018
 # both partitions. We resolve this degeneracy by constructing
 # $T_{[1^n]}^{\lambda^T}[\mathrm{SU}(n)]$ for each $\lambda$, since
 # `hd.identify_nilpotent_orbit(...)` compares the Hasse diagram graded by
-# dimension (together with $A_r$ slice labels) against `NilpotentOrbitCatalog`.
+# dimension (together with elementary slice labels) against
+# `NilpotentOrbitCatalog`.
 # In particular, $\overline{\mathcal{O}}_{[4,2,1,1]}$ has $11$ leaves and
 # branches at $d = 21$ into $d = 20$ and $d = 18$ with a Kleinian $A_2$ slice.
 # By contrast, $\overline{\mathcal{O}}_{[3,3,2]}$ has $10$ leaves with no
@@ -511,3 +514,191 @@ print(
 )
 print("TikZ export for dual KP + quotient HasseDiagram:\n" + tikz_dual)
 hd_t4_reloaded  # noqa: B018
+
+# %% [markdown]
+# ## 11. Decorated Subtraction, Decay and Fission, and Wreathing Modes
+#
+# Quivers with adjoint loops or symmetric $\mathrm{U}(1)$ clusters require
+# `mode="decorated"` to track overlapping cones ($2A_1$, $2a_2$) and non-normal
+# slices ($m$, arXiv:2202.01218). By contrast, `mode="decay_fission"`
+# stratifies $\mathcal{M}_C(Q)$ from balance-preserving rank vectors without
+# inserting rebalancing vertices (arXiv:2312.05304, arXiv:2401.08757).
+#
+# Symmetric quivers such as $E_6^{(1)}$ also admit `wreathing="S2"`
+# (arXiv:2006.16994, arXiv:2410.12906), which folds two identical legs under
+# $\mathbb{Z}_2$ into the two-step Coulomb Hasse diagram
+# $$
+# 11 \xrightarrow{\;c_3\;} 8 \xrightarrow{\;f_4\;} 0 \, , \tag{5}
+# $$
+# matching $\overline{\mathcal{O}}_{\tilde{A}_1}(\mathfrak{f}_4)$ on
+# $\mathcal{M}_C(E_6^{(1)} / S_2)$.
+
+# %%
+q_sym4 = mq.Quiver("(4)@1-([1])")
+hd_sym4 = q_sym4.hasse_diagram(mode="decorated")
+hd_tsu4_df = mq.t_su(4).hasse_diagram(mode="decay_fission")
+hd_e6_s2 = mq.affine_dynkin_quiver("E6").hasse_diagram(wreathing="S2")
+orb_e6_s2 = hd_e6_s2.identify_nilpotent_orbit("F4")
+
+print(
+    f"Sym^4(C^2) decorated : {len(hd_sym4)} leaves, "
+    f"slices={[d['types'][0] for _, _, d in hd_sym4.edges]}"
+)
+print(
+    f"T[SU(4)] decay_fission: {[d['types'][0] for _, _, d in hd_tsu4_df.edges]}"
+    f" | E6^(1)/S2 -> F4 orbit {orb_e6_s2.labels}"
+)
+
+fig_modes, axes_modes = plt.subplots(1, 3, figsize=(16.2, 7.8))
+hd_sym4.plot(
+    ax=axes_modes[0],
+    layout="dimension",
+    draw_quivers=True,
+    quiver_size=0.19,
+    title="Sym^4(C^2) Decorated (2A1 and m)",
+)
+hd_tsu4_df.plot(
+    ax=axes_modes[1],
+    layout="dimension",
+    draw_quivers=True,
+    quiver_size=0.18,
+    title="T[SU(4)] Decay & Fission",
+)
+hd_e6_s2.plot(
+    ax=axes_modes[2],
+    layout="dimension",
+    draw_quivers=True,
+    quiver_size=0.20,
+    title="Wreathed E6^(1) / S2 (c3 -> f4)",
+)
+fig_modes.tight_layout()
+plt.show()
+
+# %% [markdown]
+# ## 12. Higgs-Branch, Full-Moduli, and 3d Mirror Dual Hasse Diagrams
+#
+# The vacuum moduli space of a 3d $\mathcal{N}=4$ quiver $Q$ at the
+# superconformal point decomposes into mixed branches
+# $\mathcal{C}_{\alpha,\beta} \times \mathcal{H}_\alpha$ (arXiv:2004.01675,
+# arXiv:2409.16356). Under 3d mirror symmetry $(Q, Q^\vee)$, Coulomb and Higgs
+# strata exchange and single-branch partial orders relate according to
+# $$
+# \mathfrak{H}\!\left(\mathcal{M}_C(Q)\right)^{\mathrm{op}}
+# \cong \mathfrak{H}\!\left(\mathcal{M}_C(Q^\vee)\right) \, , \qquad
+# \mathfrak{H}\!\left(\mathcal{M}_C(Q)\right)
+# \cong \mathfrak{H}\!\left(\mathcal{M}_H(Q^\vee)\right) \, , \tag{6}
+# $$
+# where $\mathfrak{H}(\mathcal{M})$ denotes the slice-labeled Hasse diagram of
+# symplectic leaves of $\mathcal{M}$, while `.dual_diagram()` reverses covering
+# arrows and swaps Kleinian $A_k$ with minimal $a_k$ slices. Passing
+# `branch="higgs"` decomposes $\mathcal{M}_H(Q)$, whereas `branch="full"` maps
+# all mixed phases $\mathcal{C}_{\alpha,\beta} \times \mathcal{H}_\alpha$ graded
+# by total quaternionic dimension
+# $d = \dim_{\mathbb{H}}\mathcal{C}_{\alpha,\beta} +
+# \dim_{\mathbb{H}}\mathcal{H}_\alpha$.
+
+# %%
+q_el_su4 = mq.t_su([2, 1, 1], [1, 1, 1, 1])
+q_mr_su4 = mq.t_su([1, 1, 1, 1], [2, 1, 1])
+hd_el_cb = q_el_su4.hasse_diagram()
+hd_mr_cb = q_mr_su4.hasse_diagram()
+hd_mr_hb = q_mr_su4.hasse_diagram(branch="higgs")
+hd_full_sqcd = mq.Quiver("[2]-(1)-(1)-[2]").hasse_diagram(branch="full")
+
+iso_dual = hd_el_cb.dual_diagram().is_isomorphic(hd_mr_cb)
+iso_cb_hb = hd_el_cb.is_isomorphic(hd_mr_hb)
+print(
+    f"3d mirror diagram checks: CB(Q)^op ~= CB(Q^v) is {iso_dual}, "
+    f"CB(Q) ~= HB(Q^v) is {iso_cb_hb} | "
+    f"full moduli phases={len(hd_full_sqcd)}"
+)
+
+fig_br, axes_br = plt.subplots(1, 2, figsize=(13.2, 8.2))
+hd_mr_hb.plot(
+    ax=axes_br[0],
+    layout="dimension",
+    draw_quivers=True,
+    quiver_size=0.20,
+    title="Higgs-Branch Hasse Diagram of T_[1^4]^[2,1,1][SU(4)]",
+)
+hd_full_sqcd.plot(
+    ax=axes_br[1],
+    layout="hierarchical",
+    node_size=520,
+    title="Full Coulomb-Higgs Phase Diagram of [2]-(1)-(1)-[2]",
+)
+fig_br.tight_layout()
+plt.show()
+
+# %% [markdown]
+# ## 13. Slice-Labeled Orbit Disambiguation in Classical and Exceptional Types
+#
+# Distinct nilpotent orbits can share both the same complex dimension and the
+# same unlabeled closure diagram. In exceptional Lie algebras, $(A_4, D_4)$ at
+# $\dim_{\mathbb{C}} = 60$ in $E_6$ and $(B_3, C_3)$ at $\dim_{\mathbb{C}} = 42$
+# in $F_4$ have isomorphic $13$-node and $12$-node closure diagrams separated
+# only by their top covering slices, namely
+# $$
+# E_6:\; A_4 \xrightarrow{\;3 C_2\;} D_4(a_1) \xleftarrow{\;G_2\;} D_4 \, ,
+# \qquad
+# F_4:\; B_3 \xrightarrow{\;G_2\;} F_4(a_3) \xleftarrow{\;4 G_2\;} C_3 \, .
+# \tag{7}
+# $$
+# Among unitary magnetic quivers in $\mathfrak{sl}_7$ ($A_6$), $[4, 1^3]$ and
+# $[3, 2, 2]$ at $\dim_{\mathbb{C}} = 30$ likewise share an eight-leaf linear
+# Hasse diagram and differ only in their top slice ($A_2$ versus $a_1$). Since
+# `hd.identify_nilpotent_orbit` normalizes slice labels for all simple types
+# $A$--$G$ before falling back to the unlabeled Hasse diagram,
+# `match_slices=True` separates $[4, 1^3]$ from $[3, 2, 2]$ in $A_6$ (whereas
+# `match_slices=False` returns both) and identifies magnetic quivers in $G_2$,
+# $D_3$, $B_3$, and $A_7$.
+
+# %%
+hd_g2_a1 = (
+    mq.get_nilpotent_orbit("G2", "G2(a1)")
+    .magnetic_quiver()
+    .hasse_diagram(mode="decorated")
+)
+hd_d3_reg = mq.t_su(4).hasse_diagram()
+hd_b3_s2 = mq.affine_dynkin_quiver("D4").hasse_diagram(wreathing="S2")
+hd_a7_4211 = mq.t_su([1] * 8, mq.dual_partition([4, 2, 1, 1])).hasse_diagram()
+
+hd_a6_4111 = mq.t_su([1] * 7, mq.dual_partition([4, 1, 1, 1])).hasse_diagram()
+hd_a6_322 = mq.t_su([1] * 7, mq.dual_partition([3, 2, 2])).hasse_diagram()
+a6_unlabeled = hd_a6_4111.identify_nilpotent_orbit(
+    "A6", match_slices=False, warn=False
+).labels
+
+orb_g2 = hd_g2_a1.identify_nilpotent_orbit("G2", strict_poset=True).labels
+orb_d3 = hd_d3_reg.identify_nilpotent_orbit("D3", strict_poset=True).labels
+orb_b3 = hd_b3_s2.identify_nilpotent_orbit("B3", strict_poset=True).labels
+orb_a7 = hd_a7_4211.identify_nilpotent_orbit("A7", strict_poset=True).labels
+print(f"G2: {orb_g2} | D3: {orb_d3} | B3: {orb_b3} | A7: {orb_a7}")
+print(
+    f"A6 dim_C=30: unlabeled={a6_unlabeled} -> slice-aware "
+    f"{hd_a6_4111.identify_nilpotent_orbit('A6').labels} vs. "
+    f"{hd_a6_322.identify_nilpotent_orbit('A6').labels}"
+)
+
+fig_exc, axes_exc = plt.subplots(1, 3, figsize=(15.8, 7.8))
+hd_g2_a1.plot(
+    ax=axes_exc[0],
+    layout="dimension",
+    draw_quivers=True,
+    quiver_size=0.20,
+    title="G2(a1) Magnetic Quiver (A1 -> m -> g2)",
+)
+mq.nilpotent_orbit_hasse_diagram("F4", root_orbit="B3", min_dim=34).plot(
+    ax=axes_exc[1],
+    layout="dimension",
+    node_size=440,
+    title="F4 Closure of B3 (Top Slice G2)",
+)
+mq.nilpotent_orbit_hasse_diagram("F4", root_orbit="C3", min_dim=34).plot(
+    ax=axes_exc[2],
+    layout="dimension",
+    node_size=440,
+    title="F4 Closure of C3 (Top Slice 4G2)",
+)
+fig_exc.tight_layout()
+plt.show()

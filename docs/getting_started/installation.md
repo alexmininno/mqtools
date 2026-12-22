@@ -77,7 +77,7 @@ pip install -e ".[dev,docs]"
 
 ## 3. Registering a Jupyter Kernel
 
-Since `ipykernel` and `ipywidgets` belong to the core requirements, any virtual environment from Section 1 or Section 2 can be registered as a named Jupyter kernel. Select **Python 3 (mqtools)** when opening a notebook. Inside a notebook session, `Quiver` instances format Cartan ranks $r_i$ and node excesses $e_i$ as HTML tables, whereas `SeriesResult` typesets Hilbert series and Padé fractions in MathJax. All twenty notebooks in the repository point to this kernel.
+Since `ipykernel` and `ipywidgets` belong to the core requirements, any virtual environment from Section 1 or Section 2 can be registered as a named Jupyter kernel. Select **Python 3 (mqtools)** when opening a notebook. Inside a notebook session, `Quiver` instances format Cartan ranks $r_i$ and node excesses $e_i$ as HTML tables, whereas `SeriesResult` typesets Hilbert series and Padé fractions in MathJax. All twenty-one notebooks in the repository point to this kernel.
 
 ```bash
 # Inside an activated venv (Section 1.1 or Section 2):
@@ -112,13 +112,13 @@ The core packages and optional groups declared in `pyproject.toml` are listed be
 
 ## 5. Running the Test Suite & Building the Documentation
 
-The tests under `tests/` stay in the Git repository outside the wheel. Once the development packages are present, `pytest` executes all 600 checks (closing Matplotlib figures after each run), whereas passing `-m "not slow"` skips nine multi-core or large-lattice runs during quick edits. Every public symbol is checked in `test_public_api.py`. Throughout its five subfolders, the tests compare monopole and Molien--Weyl series against closed-form expressions and 3d mirror pairs $T_\rho^\sigma[G] \leftrightarrow T_\sigma^\rho[G^\vee]$, while also checking Weyl character and HWG inversions. Algebraic and geometric checks further test Stiefel--Whitney obstructions together with quiver-subtraction rules. Passing the `--cov` flags reports both statement and branch coverage.
+The tests under `tests/` stay in the Git repository outside the wheel. Once the development packages are present, `pytest` executes all 695 checks (686 standard checks together with 9 `@pytest.mark.slow` runs, closing Matplotlib figures after each run), whereas passing `-m "not slow"` skips the nine multi-core or large-lattice runs during quick edits. Every public symbol is checked in `test_public_api.py`. Throughout its five subfolders, the tests compare monopole and Molien--Weyl series against closed-form expressions and 3d mirror pairs $T_\rho^\sigma[G] \leftrightarrow T_\sigma^\rho[G^\vee]$, while also checking Weyl character and HWG inversions. Algebraic and geometric checks further test Stiefel--Whitney obstructions together with quiver-subtraction rules. Passing the `--cov` flags reports both statement and branch coverage.
 
 ```bash
-# Full suite (600 tests; or plain `pytest` inside an activated .venv):
+# Full suite (695 tests: 686 standard + 9 @pytest.mark.slow; or plain `pytest` inside an activated .venv):
 uv run pytest
 
-# Fast 591-test subset skipping @pytest.mark.slow checks, or a single domain folder:
+# Fast 686-test subset skipping @pytest.mark.slow checks, or a single domain folder:
 uv run pytest -m "not slow"
 uv run pytest tests/liealgebras/
 

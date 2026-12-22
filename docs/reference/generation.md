@@ -110,10 +110,11 @@ class mqtools.AffineDynkinQuivers(
     *,
     rank_algebra: int | None = None,
     k: int = 1,
+    include_twisted: bool = False,
 )
 ```
 
-`AffineDynkinQuivers` constructs untwisted affine Dynkin quivers $Q_{\mathfrak{g}^{(1)}}$ with gauge ranks $k\, a_i^\vee$. At $k = 1$, every vertex is balanced ($e_i = 0$) and the unframed Coulomb branch realizes the minimal nilpotent orbit closure $\overline{\mathcal{O}}_{\min}(\mathfrak{g})$ of quaternionic dimension $h^\vee(\mathfrak{g}) - 1$. Each quiver is accessed by string key or through `.get(...)` and `.summary()`.
+`AffineDynkinQuivers` constructs untwisted affine Dynkin quivers $Q_{\mathfrak{g}^{(1)}}$ (and twisted Kac--Moody quivers $Q_{\mathfrak{g}^{(\ell)}}$ with $\ell \in \{2, 3\}$ when `include_twisted=True`) with gauge ranks $k\, a_i^\vee$; individual quivers can also be constructed through [`dynkin_quiver`](core.md#mqtools.dynkin_quiver) and [`affine_dynkin_quiver`](core.md#mqtools.affine_dynkin_quiver). At $k = 1$ and $\ell = 1$, every vertex is balanced ($e_i = 0$) and the unframed Coulomb branch realizes the minimal nilpotent orbit closure $\overline{\mathcal{O}}_{\min}(\mathfrak{g})$ of quaternionic dimension $h^\vee(\mathfrak{g}) - 1$. Each quiver is accessed by string key or through `.get(...)` and `.summary()`.
 
 ##### Parameters
 
@@ -123,6 +124,7 @@ class mqtools.AffineDynkinQuivers(
 - **`unique`** (`bool`, default `True`): If `True`, removes low-rank Cartan coincidences up to isomorphism.
 - **`rank_algebra`** (`int | None`, default `None`): Compatibility synonym for `rank_limit`.
 - **`k`** (`int`, default `1`): Positive integer multiplier applied to all Kac comarks.
+- **`include_twisted`** (`bool`, default `False`): If `True`, includes twisted affine quivers ($A_{2n}^{(2)}$, $A_{2n-1}^{(2)}$, $D_{n+1}^{(2)}$, $E_6^{(2)}$, and $D_4^{(3)}$).
 
 ```python
 import mqtools as mq
@@ -153,14 +155,15 @@ mqtools.affine_dynkin_quivers(
     *,
     rank_algebra: int | None = None,
     k: int = 1,
+    include_twisted: bool = False,
 ) -> AffineDynkinQuivers
 ```
 
-`affine_dynkin_quivers` returns an [`AffineDynkinQuivers`](#mqtools.AffineDynkinQuivers) family of untwisted affine quivers $Q_{\mathfrak{g}^{(1)}}$; together with [`dynkin_quivers`](#mqtools.dynkin_quivers), this collects the Dynkin quivers (finite or untwisted) used in subtractions and FI deformations.
+`affine_dynkin_quivers` returns an [`AffineDynkinQuivers`](#mqtools.AffineDynkinQuivers) family of untwisted (and, when `include_twisted=True`, twisted) affine quivers $Q_{\mathfrak{g}^{(\ell)}}$; together with [`dynkin_quivers`](#mqtools.dynkin_quivers), this collects the Dynkin quivers used in subtractions and FI deformations.
 
 ##### Parameters
 
-- **`rank_limit`**, **`min_hb`**, **`max_hb`**, **`min_cb`**, **`max_cb`**, **`algebra`**, **`unique`**, **`rank_algebra`**, **`k`**: Forwarded to [`AffineDynkinQuivers`](#mqtools.AffineDynkinQuivers).
+- **`rank_limit`**, **`min_hb`**, **`max_hb`**, **`min_cb`**, **`max_cb`**, **`algebra`**, **`unique`**, **`rank_algebra`**, **`k`**, **`include_twisted`**: Forwarded to [`AffineDynkinQuivers`](#mqtools.AffineDynkinQuivers).
 
 ##### Returns
 
@@ -195,20 +198,22 @@ class mqtools.QuotientQuivers(
     *,
     rank_algebra: int | None = None,
     k: int = 1,
+    framed: bool = False,
 )
 ```
 
-`QuotientQuivers` collects the unframed leg quivers $T_{G_F}$ subtracted in hyperkähler quotients $\mathcal{M}_C(Q) /\!\!/\!\!/ G_F$. By default it builds unitary chains for $\mathrm{SU}(n)$ together with classical $\mathrm{SO}(N)$ and $\mathrm{USp}(2n)$ legs, whereas `orthosymplectic=True` selects alternating $\mathrm{SO}/\mathrm{USp}$ legs for $\{\mathrm{SU}(2), \mathrm{SU}(3), G_2, \mathrm{SO}(7)\}$.
+`QuotientQuivers` collects the leg quivers $T_{G_F}$ subtracted in hyperkähler quotients $\mathcal{M}_C(Q) /\!\!/\!\!/ G_F$. By default it builds unitary chains for $\mathrm{U}(n)$, $\mathrm{SU}(n)$, and product groups $\mathrm{U}(n)\times\mathrm{U}(n')$ or $\mathrm{SU}(n)\times\mathrm{SU}(n')$, together with classical $\mathrm{SO}(N)$, $\mathrm{USp}(2n)$, and $\mathrm{USp}(2n)+\tfrac{1}{2}F$ legs, whereas `orthosymplectic=True` selects unframed (`framed=False`) or framed (`framed=True`) alternating $\mathrm{SO}/\mathrm{USp}$ quotient legs.
 
 ##### Parameters
 
 - **`rank_limit`** (`int | None`, default `None`): Maximum Cartan rank of leg quivers (`10` when `None`).
 - **`min_hb`**, **`max_hb`**, **`min_cb`**, **`max_cb`** (`int | None`, default `None`): Moduli-space branch dimension bounds (`min_hb` also accepts an algebra string or list as positional shorthand).
-- **`algebra`** (`str | list[str] | None`, default `None`): Quotient family selection (`"SU"`, `"SO"`, `"USp"`, etc.).
+- **`algebra`** (`str | list[str] | None`, default `None`): Quotient family selection (`"SU"`, `"U"`, `"SO"`, `"USp"`, etc.).
 - **`orthosymplectic`** (`bool`, default `False`): If `True`, builds alternating $\mathrm{SO}/\mathrm{USp}$ quotient legs.
 - **`unique`** (`bool`, default `True`): If `True`, removes isomorphic duplicates within each quotient family (`(family, wl_hash)`), keeping `USp(2n)` and `SO(2n+1)` distinct even though both share the linear chain `U(1)-...-U(2n)`.
 - **`rank_algebra`** (`int | None`, default `None`): Compatibility synonym for `rank_limit`.
 - **`k`** (`int`, default `1`): Positive integer multiplier applied to all node ranks.
+- **`framed`** (`bool`, default `False`): When `orthosymplectic=True`, selects framed classical orthosymplectic quotient legs rather than unframed exceptional legs.
 
 ```python
 import mqtools as mq
@@ -240,14 +245,15 @@ mqtools.quotient_quivers(
     *,
     rank_algebra: int | None = None,
     k: int = 1,
+    framed: bool = False,
 ) -> QuotientQuivers
 ```
 
-`quotient_quivers` constructs a [`QuotientQuivers`](#mqtools.QuotientQuivers) family of unframed leg quivers for hyperkähler quotients.
+`quotient_quivers` constructs a [`QuotientQuivers`](#mqtools.QuotientQuivers) family of leg quivers for hyperkähler quotients.
 
 ##### Parameters
 
-- **`rank_limit`**, **`min_hb`**, **`max_hb`**, **`min_cb`**, **`max_cb`**, **`algebra`**, **`orthosymplectic`**, **`unique`**, **`rank_algebra`**, **`k`**: Forwarded to [`QuotientQuivers`](#mqtools.QuotientQuivers).
+- **`rank_limit`**, **`min_hb`**, **`max_hb`**, **`min_cb`**, **`max_cb`**, **`algebra`**, **`orthosymplectic`**, **`unique`**, **`rank_algebra`**, **`k`**, **`framed`**: Forwarded to [`QuotientQuivers`](#mqtools.QuotientQuivers).
 
 ##### Returns
 
@@ -272,20 +278,22 @@ print(cat.names)
 ```python
 mqtools.quotient_quiver(
     algebra: str | tuple[str, int],
-    n: int | None = None,
+    n: int | tuple[int, int] | None = None,
     *,
     orthosymplectic: bool = False,
+    framed: bool = False,
     k: int = 1,
 ) -> Quiver
 ```
 
-`quotient_quiver` constructs a single unframed leg [`Quiver`](quiver.md#mqtools.Quiver) $T_{G_F}$ for hyperkähler quotients from a Lie group or Cartan label, multiplying all node ranks by `k`.
+`quotient_quiver` constructs a single leg [`Quiver`](quiver.md#mqtools.Quiver) $T_{G_F}$ for hyperkähler quotients from a Lie group, product-group, or Cartan label, multiplying all node ranks by `k`.
 
 ##### Parameters
 
-- **`algebra`** (`str | tuple[str, int]`): Group or Cartan label (`"SU(3)"`, `"A2"`, `"SO(4)"`, `"USp(4)"`, `"G2"`, or `("SU", 3)`).
-- **`n`** (`int | None`, default `None`): Group parameter when `algebra` is a bare family name (`"SU"`, `"SO"`, `"USp"`).
+- **`algebra`** (`str | tuple[str, int]`): Group or Cartan label (`"SU(3)"`, `"U(2)xU(2)"`, `"SO(4)"`, `"USp(4)+1/2F"`, `"G2"`, or `("SU", 3)`).
+- **`n`** (`int | tuple[int, int] | None`, default `None`): Group parameter (or `(n, n_prime)` pair for product groups) when `algebra` is a bare family name.
 - **`orthosymplectic`** (`bool`, default `False`): If `True`, builds the alternating $\mathrm{SO}/\mathrm{USp}$ quotient leg.
+- **`framed`** (`bool`, default `False`): When `orthosymplectic=True`, selects the framed classical orthosymplectic quotient leg.
 - **`k`** (`int`, default `1`): Positive integer multiplier applied to all node ranks.
 
 ##### Returns
@@ -338,6 +346,304 @@ print(mq.sort_algebra_labels(["E6^(1)", "A10", "A2", "G2", "D4"]))
 
 ```text
 ['A2', 'A10', 'D4', 'E6^(1)', 'G2']
+```
+
+---
+
+<a id="mqtools.ElementarySliceQuivers"></a>
+### 1.9 `ElementarySliceQuivers`
+
+```python
+class mqtools.ElementarySliceQuivers(
+    rank_limit: int | None = None,
+    min_hb: int | str | list[str] | None = None,
+    max_hb: int | None = None,
+    min_cb: int | None = None,
+    max_cb: int | None = None,
+    algebra: str | list[str] | None = None,
+    unique: bool = True,
+    *,
+    rank_algebra: int | None = None,
+    k: int = 1,
+    include_non_normal: bool = True,
+)
+```
+
+`ElementarySliceQuivers` collects the unitary and non-simply-laced magnetic quivers of elementary symplectic singularities—covering Kleinian surfaces $A_m$ and $D_m$, minimal nilpotent orbit closures $a_n$ through $e_8$, $(p, q)$-laced families $h_{n,\ell}$ and $\bar{h}_{n,\ell}$, non-normal varieties $m$, $y(d)$, and $j_{k_1,k_2}$ (excluded when `include_non_normal=False`), and isolated exotic slices $ag_2, cg_2, af_4, cf_4, ac_n, ae_6$, $gb_n, gc_n, gd_n$.
+
+```python
+import mqtools as mq
+
+es_cat = mq.ElementarySliceQuivers(rank_limit=2, algebra=["A", "c"])
+print("Names:", es_cat.names, "Count:", es_cat.count())
+```
+
+```text
+Names: ['A1', 'A2', 'c2'] Count: 3
+```
+
+---
+
+<a id="mqtools.elementary_slice_quivers"></a>
+### 1.10 `elementary_slice_quivers`
+
+```python
+mqtools.elementary_slice_quivers(
+    rank_limit: int | None = None,
+    min_hb: int | str | list[str] | None = None,
+    max_hb: int | None = None,
+    min_cb: int | None = None,
+    max_cb: int | None = None,
+    algebra: str | list[str] | None = None,
+    unique: bool = True,
+    *,
+    rank_algebra: int | None = None,
+    k: int = 1,
+    include_non_normal: bool = True,
+) -> ElementarySliceQuivers
+```
+
+`elementary_slice_quivers` constructs an [`ElementarySliceQuivers`](#mqtools.ElementarySliceQuivers) catalog of elementary slice quivers filtered by Cartan rank and branch dimensions.
+
+```python
+import mqtools as mq
+
+cat = mq.elementary_slice_quivers(rank_limit=2, include_non_normal=False)
+print("Normal slices up to rank 2:", cat.count())
+```
+
+```text
+Normal slices up to rank 2: 12
+```
+
+---
+
+<a id="mqtools.elementary_slice_quiver"></a>
+### 1.11 `elementary_slice_quiver`
+
+```python
+mqtools.elementary_slice_quiver(
+    name: str | tuple[Any, ...],
+    n: int | None = None,
+    m: int | None = None,
+    *,
+    k: int = 1,
+) -> Quiver
+```
+
+`elementary_slice_quiver` constructs a single unitary, non-simply-laced, or $(p, q)$-laced elementary slice [`Quiver`](quiver.md#mqtools.Quiver) by FJLS or ICSS label (such as `"A3"`, `"c2"`, `"ag2"`, `"h_{2,3}"`, `"m"`, or `"gb2"`), scaling all gauge ranks by `k`.
+
+```python
+import mqtools as mq
+
+q_ag2 = mq.elementary_slice_quiver("ag2")
+print([str(nd) for nd in q_ag2.nodes], "dim_CB:", int(q_ag2.dim_cb))
+```
+
+```text
+['U(1)', 'U(1)', 'U(1)'] dim_CB: 2
+```
+
+---
+
+<a id="mqtools.identify_elementary_slice"></a>
+### 1.12 `identify_elementary_slice`
+
+```python
+mqtools.identify_elementary_slice(
+    quiver: Quiver,
+) -> str | None
+```
+
+`identify_elementary_slice` compares an interacting `quiver` up to graph isomorphism (and overall $\mathrm{U}(1)$ unframing) against the elementary slice families, returning its slice symbol (or `"(k+1)S"` cone-union label) when matched and `None` otherwise.
+
+```python
+import mqtools as mq
+
+q = mq.elementary_slice_quiver("ag2")
+print("Identified slice:", mq.identify_elementary_slice(q))
+```
+
+```text
+Identified slice: ag2
+```
+
+---
+
+<a id="mqtools.OrthosymplecticSliceQuivers"></a>
+### 1.13 `OrthosymplecticSliceQuivers`
+
+```python
+class mqtools.OrthosymplecticSliceQuivers(
+    rank_limit: int | None = None,
+    min_hb: int | str | list[str] | None = None,
+    max_hb: int | None = None,
+    min_cb: int | None = None,
+    max_cb: int | None = None,
+    algebra: str | list[str] | None = None,
+    unique: bool = True,
+    *,
+    rank_algebra: int | None = None,
+    k: int = 1,
+    framed: bool | str = "both",
+    subtraction_chains: bool = False,
+)
+```
+
+`OrthosymplecticSliceQuivers` collects unframed and framed alternating $\mathrm{SO}/\mathrm{USp}$ magnetic quivers realizing minimal nilpotent orbit closures and Kleinian singularities on $\mathcal{M}_C$ (together with subtraction chains used in orthosymplectic quiver subtraction when `subtraction_chains=True`).
+
+```python
+import mqtools as mq
+
+os_cat = mq.OrthosymplecticSliceQuivers(rank_limit=3, algebra="D", framed=False)
+print("Unframed D slices:", os_cat.names)
+```
+
+```text
+Unframed D slices: ['D3']
+```
+
+---
+
+<a id="mqtools.os_slice_quivers"></a>
+### 1.14 `os_slice_quivers`
+
+```python
+mqtools.os_slice_quivers(
+    rank_limit: int | None = None,
+    min_hb: int | str | list[str] | None = None,
+    max_hb: int | None = None,
+    min_cb: int | None = None,
+    max_cb: int | None = None,
+    algebra: str | list[str] | None = None,
+    unique: bool = True,
+    *,
+    rank_algebra: int | None = None,
+    k: int = 1,
+    framed: bool | str = "both",
+    subtraction_chains: bool = False,
+) -> OrthosymplecticSliceQuivers
+```
+
+`os_slice_quivers` builds and returns an [`OrthosymplecticSliceQuivers`](#mqtools.OrthosymplecticSliceQuivers) catalog of orthosymplectic elementary slices.
+
+```python
+import mqtools as mq
+
+os_cat = mq.os_slice_quivers(rank_limit=4, framed=True)
+print("First 5:", os_cat.names[:5], "Total:", os_cat.count())
+```
+
+```text
+First 5: ['A1', 'A2', 'A3', 'A4', 'D3'] Total: 13
+```
+
+---
+
+<a id="mqtools.os_slice_quiver"></a>
+### 1.15 `os_slice_quiver`
+
+```python
+mqtools.os_slice_quiver(
+    name: str | tuple[str, int],
+    n: int | None = None,
+    *,
+    framed: bool = False,
+    subtraction_chain: bool = False,
+    k: int = 1,
+) -> Quiver
+```
+
+`os_slice_quiver` constructs a single orthosymplectic elementary slice [`Quiver`](quiver.md#mqtools.Quiver) by algebra or slice name (such as `"D4"`, `"B3"`, `"E6"`, or `"E8"`), choosing between unframed and framed realizations via `framed`.
+
+```python
+import mqtools as mq
+
+q_os = mq.os_slice_quiver("D4", framed=False)
+print([str(nd) for nd in q_os.nodes], "dim_CB:", int(q_os.dim_cb))
+```
+
+```text
+['USp(2)'] dim_CB: 1
+```
+
+---
+
+<a id="mqtools.spinor_free_quiver"></a>
+### 1.16 `spinor_free_quiver`
+
+```python
+mqtools.spinor_free_quiver(
+    n_s: int,
+) -> Quiver
+```
+
+`spinor_free_quiver` constructs the orthosymplectic magnetic quiver $Q_{n_s}$ of $n_s$ free hypermultiplets ($\mathrm{Spin}(0)$ with $n_s$ spinors, $\mathcal{M}_C(Q_{n_s}) \cong \mathbb{H}^{n_s}$), which serves as the spinor building block attached to $\mathrm{Spin}(N)$ magnetic quivers.
+
+```python
+import mqtools as mq
+
+q_sf = mq.spinor_free_quiver(4)
+print([str(nd) for nd in q_sf.nodes], "dim_CB:", int(q_sf.dim_cb))
+```
+
+```text
+['SO(2)', 'USp(2)', 'SO(2)', 'SO(2)'] dim_CB: 4
+```
+
+---
+
+<a id="mqtools.spin_magnetic_quiver"></a>
+### 1.17 `spin_magnetic_quiver`
+
+```python
+mqtools.spin_magnetic_quiver(
+    N: int,
+    n_s: int | tuple[int, int] = 0,
+    n_v: int = 0,
+    *,
+    infinite_coupling: bool = False,
+    return_union: bool = True,
+) -> Quiver | QuiverUnion | list[Quiver]
+```
+
+For $N \in \{0, 2, 3, 4, 5, 6, 7\}$ and pure-spinor matter (`n_v == 0`), `spin_magnetic_quiver` constructs the magnetic quiver (or multi-cone [`QuiverUnion`](core.md#mqtools.QuiverUnion) when `return_union=True` on multi-branch cases) of $4\text{d}\ \mathcal{N}=2$ or $5\text{d}\ \mathcal{N}=1$ $\mathrm{Spin}(N)$ gauge theory for the tabulated $n_s > 0$ spinor counts of `arXiv:2608.11482`, accepting chiral pairs `(n_s+, n_s-)` only on $\mathrm{Spin}(4)$ and $5\text{d}$ `infinite_coupling=True` enhancements on $\mathrm{Spin}(5)$ ($n_s \in \{4, 5, 6\}$) and $\mathrm{Spin}(7)$ ($n_s \in \{3, 4\}$).
+
+```python
+import mqtools as mq
+
+q_sp = mq.spin_magnetic_quiver(4, n_s=(4, 4))
+print(type(q_sp).__name__, "dim_CB:", int(q_sp.dim_cb))
+```
+
+```text
+Quiver dim_CB: 10
+```
+
+---
+
+<a id="mqtools.implosion_quiver"></a>
+### 1.18 `implosion_quiver`
+
+```python
+mqtools.implosion_quiver(
+    target: str | Quiver,
+    *,
+    leg_nodes: Sequence[int] | None = None,
+) -> Quiver
+```
+
+`implosion_quiver` constructs the magnetic quiver for the universal hyperkähler implosion $(T^*G_{\mathbb{C}})_{\text{impl}}$ when `target` is a group or Cartan string (`"SU(n)"`/`"A_{n-1}"`, `"Spin(3)"`, or `"SO(2n)"`/`"D_n"`), whereas for a [`Quiver`](quiver.md#mqtools.Quiver) target it removes an external unitary leg $\mathrm{U}(1)-\dots-\mathrm{U}(n)$ of $n$ nodes (given by `leg_nodes` or found from the longest balanced leg) and attaches $n$ abelian $\mathrm{U}(1)$ bouquet nodes to the remaining external neighbors of $\mathrm{U}(n)$ with $\Delta\dim_{\mathbb{H}}\mathcal{M}_C = -n(n-1)/2$ (or replaces $[n]$ on standalone $T[\mathrm{SU}(n)]$, falling back to universal $\mathrm{SO}(2n)$ implosion on standalone $T[\mathrm{SO}(2n)]$).
+
+```python
+import mqtools as mq
+
+q_imp = mq.implosion_quiver("SU(3)")
+print([str(nd) for nd in q_imp.nodes], "dim_CB:", int(q_imp.dim_cb))
+```
+
+```text
+['U(1)', 'U(2)', 'U(1)', 'U(1)', 'U(1)'] dim_CB: 5
 ```
 
 ---

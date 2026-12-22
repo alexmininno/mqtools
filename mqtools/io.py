@@ -91,6 +91,8 @@ def _mqtools_version() -> str:
     try:
         return version("mqtools")
     except PackageNotFoundError:
+        # Distribution metadata unavailable in uninstalled checkout; use
+        # package __version__.
         import mqtools
 
         return mqtools.__version__
@@ -285,6 +287,11 @@ def _normalize_quiver_dict(
     }
     if "hyperedges" in q_dict and q_dict["hyperedges"] is not None:
         q_init["hyperedges"] = q_dict.get("hyperedges")
+    if (
+        "decoration_groups" in q_dict
+        and q_dict["decoration_groups"] is not None
+    ):
+        q_init["decoration_groups"] = q_dict.get("decoration_groups")
     q_obj = Quiver(q_init, hs_kwargs=hs_kwargs)
     return q_obj.to_dict(compact=compact)
 
@@ -1962,6 +1969,8 @@ class QuiverRecord:
         try:
             return self[key]
         except KeyError:
+            # Key absent from record attributes and metadata; return caller
+            # default.
             return default
 
     def __contains__(self, key: object) -> bool:
@@ -1979,6 +1988,7 @@ class QuiverRecord:
             _ = self[key]
             return True
         except KeyError:
+            # Missing key signals non-membership in Mapping-like __contains__.
             return False
 
     def keys(self) -> list[str]:
@@ -3130,17 +3140,25 @@ def _encode_mqtools_value(obj: Any, *, compact: bool = True) -> Any:
     Returns:
         Any: JSON-serializable structure with embedded type tags.
     """
+    from fractions import Fraction
+
     import numpy as np
 
     from .analysis import SubgroupList, SymmetryGroup
     from .core import CoreQuiver, EdgeList, QuiverNode
     from .deformation.base import SubtractionMatch, SubtractionMatchList
+    from .deformation.decay_fission import DecayTransition
+    from .deformation.polymerization import PolymerizationLeg
     from .deformation.subquiver import SubQuiver
     from .diagrams.base import BaseDiagram
     from .generation.connected import ConnectedQuiverDatabase
     from .generation.dynkin import AffineDynkinQuivers, DynkinDiagram
     from .generation.quotients import QuotientQuivers
     from .generation.search import StarQuiverDatabase
+    from .generation.slices import (
+        ElementarySliceQuivers,
+        OrthosymplecticSliceQuivers,
+    )
     from .generation_worker import DatabaseGraph
     from .hilbert_series.branches.higgs.utils import ResPoly
     from .hilbert_series.result import SeriesResult
@@ -3152,7 +3170,11 @@ def _encode_mqtools_value(obj: Any, *, compact: bool = True) -> Any:
     )
     from .liealgebras.characters import AlgebraMatch
     from .liealgebras.groups import GlobalLieGroup, LieGroupCenter
-    from .liealgebras.nilpotent_orbits import NilpotentOrbit, NilpotentOrbitList
+    from .liealgebras.nilpotent_orbits import (
+        NilpotentOrbit,
+        NilpotentOrbitList,
+        OrbitHasseDiagram,
+    )
     from .liealgebras.representations import (
         HighestWeight,
         Representation,
@@ -3161,6 +3183,7 @@ def _encode_mqtools_value(obj: Any, *, compact: bool = True) -> Any:
     from .liealgebras.root_space import RootSpace
     from .liealgebras.tensor_products import RepSum
     from .quiver import Quiver
+    from .union import QuiverUnion
 
     if isinstance(obj, QuiverDatabase):
         return obj._to_envelope(compact=compact)
@@ -3189,6 +3212,10 @@ def _encode_mqtools_value(obj: Any, *, compact: bool = True) -> Any:
         if gp is not None:
             d["generating_partitions"] = gp
         return d
+    if isinstance(obj, QuiverUnion):
+        d_union = obj.to_dict(compact=compact)
+        d_union["__mqtools_type__"] = "QuiverUnion"
+        return d_union
     if isinstance(obj, CoreQuiver):
         d = obj.to_dict(compact=compact)
         d["__mqtools_type__"] = "CoreQuiver"
@@ -3204,6 +3231,7 @@ def _encode_mqtools_value(obj: Any, *, compact: bool = True) -> Any:
             "algebra": str(obj.algebra),
             "global_form": obj.global_form,
             "discrete_theta": obj.discrete_theta,
+            "decoration": obj.decoration,
             "epsilon": (int(obj.epsilon) if obj.epsilon is not None else None),
         }
     if isinstance(obj, EdgeList):
@@ -3253,6 +3281,16 @@ def _encode_mqtools_value(obj: Any, *, compact: bool = True) -> Any:
                 ]
                 for exps, coeff in obj.data_dict.items()
             ],
+        }
+    if isinstance(obj, OrbitHasseDiagram):
+        return {
+            "__mqtools_type__": "OrbitHasseDiagram",
+            "algebra": str(obj.algebra),
+            "root_orbit": _encode_mqtools_value(
+                obj.root_orbit_spec, compact=compact
+            ),
+            "min_dim": int(obj.min_dim),
+            "built": bool(obj._built),
         }
     if isinstance(obj, BaseDiagram):
         obj._ensure_built()
@@ -3465,6 +3503,57 @@ def _encode_mqtools_value(obj: Any, *, compact: bool = True) -> Any:
                 for c in obj.cyclic_obstructions
             ],
         }
+    if isinstance(obj, DecayTransition):
+        return {
+            "__mqtools_type__": "DecayTransition",
+            "kind": str(obj.kind),
+            "slice": str(obj.slice),
+            "parent": _encode_mqtools_value(obj.parent, compact=compact),
+            "children": [
+                _encode_mqtools_value(c, compact=compact) for c in obj.children
+            ],
+            "delta_cb": int(obj.delta_cb),
+        }
+    if isinstance(obj, PolymerizationLeg):
+        return {
+            "__mqtools_type__": "PolymerizationLeg",
+            "group": str(obj.group),
+            "family": str(obj.family),
+            "nodes": [int(u) for u in obj.nodes],
+            "ranks": [int(r) for r in obj.ranks],
+            "peak_node": int(obj.peak_node),
+            "lacing_ratio": [
+                int(obj.lacing_ratio.numerator),
+                int(obj.lacing_ratio.denominator),
+            ],
+        }
+    if isinstance(obj, ElementarySliceQuivers):
+        return {
+            "__mqtools_type__": "ElementarySliceQuivers",
+            "rank_limit": obj.rank_limit,
+            "min_hb": obj.min_hb,
+            "max_hb": obj.max_hb,
+            "min_cb": obj.min_cb,
+            "max_cb": obj.max_cb,
+            "algebra": obj.algebra,
+            "unique": bool(obj.unique),
+            "k": int(obj.k),
+            "include_non_normal": bool(obj.include_non_normal),
+        }
+    if isinstance(obj, OrthosymplecticSliceQuivers):
+        return {
+            "__mqtools_type__": "OrthosymplecticSliceQuivers",
+            "rank_limit": obj.rank_limit,
+            "min_hb": obj.min_hb,
+            "max_hb": obj.max_hb,
+            "min_cb": obj.min_cb,
+            "max_cb": obj.max_cb,
+            "algebra": obj.algebra,
+            "unique": bool(obj.unique),
+            "k": int(obj.k),
+            "framed": str(obj.framed_mode),
+            "subtraction_chains": bool(obj.subtraction_chains),
+        }
     if isinstance(obj, (DynkinDiagram, AffineDynkinQuivers)):
         payload_dyn: dict[str, Any] = {
             "__mqtools_type__": type(obj).__name__,
@@ -3479,6 +3568,8 @@ def _encode_mqtools_value(obj: Any, *, compact: bool = True) -> Any:
         }
         if isinstance(obj, DynkinDiagram):
             payload_dyn["unit_ranks"] = bool(obj.unit_ranks)
+        elif hasattr(obj, "include_twisted"):
+            payload_dyn["include_twisted"] = bool(obj.include_twisted)
         return payload_dyn
     if isinstance(obj, QuotientQuivers):
         return {
@@ -3492,6 +3583,7 @@ def _encode_mqtools_value(obj: Any, *, compact: bool = True) -> Any:
             "orthosymplectic": bool(obj.orthosymplectic),
             "unique": bool(obj.unique),
             "k": int(obj.k),
+            "framed": bool(getattr(obj, "framed", False)),
         }
     if isinstance(obj, ConnectedQuiverDatabase):
         return {
@@ -3551,6 +3643,12 @@ def _encode_mqtools_value(obj: Any, *, compact: bool = True) -> Any:
             "srepr": sp.srepr(obj),
             "expr": str(obj),
         }
+    if isinstance(obj, Fraction):
+        return {
+            "__mqtools_type__": "Fraction",
+            "num": int(obj.numerator),
+            "den": int(obj.denominator),
+        }
     if isinstance(obj, np.ndarray):
         return {
             "__mqtools_type__": "ndarray",
@@ -3609,11 +3707,15 @@ def _decode_mqtools_value(
     Returns:
         Any: Hydrated `mqtools` object or Python container.
     """
+    from fractions import Fraction
+
     import numpy as np
 
     from .analysis import SubgroupList, SymmetryGroup
     from .core import CoreQuiver, EdgeList, QuiverNode
     from .deformation.base import SubtractionMatch, SubtractionMatchList
+    from .deformation.decay_fission import DecayTransition
+    from .deformation.polymerization import PolymerizationLeg
     from .deformation.subquiver import SubQuiver
     from .diagrams.base import BaseDiagram
     from .diagrams.deformer import DeformerDiagram
@@ -3626,6 +3728,10 @@ def _decode_mqtools_value(
         E8QuiverDatabase,
         StarQuiverDatabase,
     )
+    from .generation.slices import (
+        ElementarySliceQuivers,
+        OrthosymplecticSliceQuivers,
+    )
     from .generation_worker import DatabaseGraph
     from .hilbert_series.branches.higgs.utils import ResPoly
     from .hilbert_series.result import SeriesResult
@@ -3637,7 +3743,11 @@ def _decode_mqtools_value(
     )
     from .liealgebras.characters import AlgebraMatch
     from .liealgebras.groups import GlobalLieGroup, LieGroupCenter
-    from .liealgebras.nilpotent_orbits import NilpotentOrbit, NilpotentOrbitList
+    from .liealgebras.nilpotent_orbits import (
+        NilpotentOrbit,
+        NilpotentOrbitList,
+        OrbitHasseDiagram,
+    )
     from .liealgebras.representations import (
         HighestWeight,
         Representation,
@@ -3646,6 +3756,7 @@ def _decode_mqtools_value(
     from .liealgebras.root_space import RootSpace
     from .liealgebras.tensor_products import RepSum
     from .quiver import Quiver
+    from .union import QuiverUnion
 
     if isinstance(data, list):
         if (
@@ -3772,6 +3883,12 @@ def _decode_mqtools_value(
         )
     ):
         return DatabaseGraph.from_dict(data)
+    if mtype == "Fraction":
+        return Fraction(int(data["num"]), int(data["den"]))
+    if mtype == "QuiverUnion" or (
+        data.get("type") == "QuiverUnion" and "cones" in data
+    ):
+        return QuiverUnion.from_dict(data)
     if mtype == "Quiver" or (
         "nodes" in data
         and "edges" in data
@@ -3790,6 +3907,9 @@ def _decode_mqtools_value(
             if (
                 data.get("discrete_theta") is not None
                 and nd.discrete_theta is None
+            ) or (
+                data.get("decoration") is not None
+                and nd.decoration != data.get("decoration")
             ):
                 nd = QuiverNode(
                     rank=nd.rank,
@@ -3799,7 +3919,16 @@ def _decode_mqtools_value(
                     algebra=nd.algebra,
                     epsilon=nd.epsilon,
                     global_form=nd.global_form,
-                    discrete_theta=data["discrete_theta"],
+                    discrete_theta=(
+                        data["discrete_theta"]
+                        if data.get("discrete_theta") is not None
+                        else nd.discrete_theta
+                    ),
+                    decoration=(
+                        data["decoration"]
+                        if data.get("decoration") is not None
+                        else nd.decoration
+                    ),
                 )
             else:
                 nd.is_rebalancing = bool(data.get("is_rebalancing", False))
@@ -3819,6 +3948,7 @@ def _decode_mqtools_value(
             algebra=str(data.get("algebra", "U")),
             global_form=data.get("global_form"),
             discrete_theta=data.get("discrete_theta"),
+            decoration=data.get("decoration"),
             epsilon=int(raw_eps) if raw_eps is not None else None,
         )
     if mtype == "EdgeList":
@@ -3886,6 +4016,16 @@ def _decode_mqtools_value(
             for exps, coeff in data.get("terms", [])
         }
         return ResPoly(terms, fugs)
+    if mtype == "OrbitHasseDiagram":
+        return OrbitHasseDiagram(
+            data["algebra"],
+            root_orbit=_decode_mqtools_value(
+                data.get("root_orbit"),
+                keep_benchmark_info=keep_benchmark_info,
+            ),
+            min_dim=int(data.get("min_dim", 0)),
+            auto_build=bool(data.get("built", True)),
+        )
     if mtype in ("BaseDiagram", "HasseDiagram", "DeformerDiagram"):
         if mtype == "HasseDiagram":
             diag_cls: type[BaseDiagram] = HasseDiagram
@@ -4115,6 +4255,61 @@ def _decode_mqtools_value(
                 for c in data.get("cyclic_obstructions", [])
             ),
         )
+    if mtype == "DecayTransition":
+        return DecayTransition(
+            kind=str(data["kind"]),
+            slice=str(data["slice"]),
+            parent=_decode_mqtools_value(
+                data["parent"], keep_benchmark_info=keep_benchmark_info
+            ),
+            children=tuple(
+                _decode_mqtools_value(
+                    c, keep_benchmark_info=keep_benchmark_info
+                )
+                for c in data.get("children", [])
+            ),
+            delta_cb=int(data["delta_cb"]),
+        )
+    if mtype == "PolymerizationLeg":
+        lr = data.get("lacing_ratio", [1, 1])
+        ratio = (
+            Fraction(int(lr[0]), int(lr[1]))
+            if isinstance(lr, (list, tuple)) and len(lr) == 2
+            else Fraction(str(lr))
+        )
+        return PolymerizationLeg(
+            group=str(data["group"]),
+            family=str(data["family"]),
+            nodes=tuple(int(u) for u in data.get("nodes", [])),
+            ranks=tuple(int(r) for r in data.get("ranks", [])),
+            peak_node=int(data["peak_node"]),
+            lacing_ratio=ratio,
+        )
+    if mtype == "ElementarySliceQuivers":
+        return ElementarySliceQuivers(
+            rank_limit=data.get("rank_limit"),
+            min_hb=data.get("min_hb"),
+            max_hb=data.get("max_hb"),
+            min_cb=data.get("min_cb"),
+            max_cb=data.get("max_cb"),
+            algebra=data.get("algebra"),
+            unique=bool(data.get("unique", True)),
+            k=int(data.get("k", 1)),
+            include_non_normal=bool(data.get("include_non_normal", True)),
+        )
+    if mtype == "OrthosymplecticSliceQuivers":
+        return OrthosymplecticSliceQuivers(
+            rank_limit=data.get("rank_limit"),
+            min_hb=data.get("min_hb"),
+            max_hb=data.get("max_hb"),
+            min_cb=data.get("min_cb"),
+            max_cb=data.get("max_cb"),
+            algebra=data.get("algebra"),
+            unique=bool(data.get("unique", True)),
+            k=int(data.get("k", 1)),
+            framed=data.get("framed", "both"),
+            subtraction_chains=bool(data.get("subtraction_chains", False)),
+        )
     if mtype in ("DynkinDiagram", "AffineDynkinQuivers"):
         if mtype == "DynkinDiagram":
             return DynkinDiagram(
@@ -4137,6 +4332,7 @@ def _decode_mqtools_value(
             algebra=data.get("algebra"),
             unique=bool(data.get("unique", True)),
             k=int(data.get("k", 1)),
+            include_twisted=bool(data.get("include_twisted", False)),
         )
     if mtype == "QuotientQuivers":
         return QuotientQuivers(
@@ -4149,6 +4345,7 @@ def _decode_mqtools_value(
             orthosymplectic=bool(data.get("orthosymplectic", False)),
             unique=bool(data.get("unique", True)),
             k=int(data.get("k", 1)),
+            framed=bool(data.get("framed", False)),
         )
     if mtype == "ConnectedQuiverDatabase":
         return ConnectedQuiverDatabase(

@@ -2,8 +2,8 @@ cff-version: 1.2.0
 message: "If you use mqtools in your research, please cite the companion paper and software using the metadata below."
 title: "MQTools: Magnetic Quiver Tools"
 type: software
-version: "0.8.0"
-date-released: "2026-12-16"
+version: "0.9.0"
+date-released: "2026-12-22"
 license: GPL-3.0-or-later
 repository-code: "https://github.com/alexmininno/mqtools"
 url: "https://www.amininno.com/mqtools/"

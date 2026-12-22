@@ -19,12 +19,13 @@ class mqtools.QuiverNode(
     is_rebalancing: bool = False,
     excess_number: int | float | None = None,
     cluster: str | None = None,
-    algebra: str = "U",
+    algebra: str | None = None,
     epsilon: int | None = None,
     *,
     N: int | None = None,
     global_form: str | None = None,
     discrete_theta: str | int | bool | None = None,
+    decoration: str | int | None = None,
     label: str | None = None,
 )
 ```
@@ -41,7 +42,7 @@ r_v + 1 & \text{for } \mathrm{SU}(r_v + 1) \quad (r_v \ge 1) \, , \\
 \end{cases}
 $$
 
-One can read or update `node.N` and convert between node strings and dictionaries through `QuiverNode.from_str` and `node.to_dict`, while `.label` and `.latex` format the vertex in plain text or LaTeX.
+One can read or update `node.N` and convert between node strings and dictionaries through `QuiverNode.from_str` and `node.to_dict`, while `.label`, `.decorated_label`, and `.latex` format the vertex in plain text (appending `{dec=...}` when `decoration` is set) or LaTeX.
 
 ##### Parameters
 
@@ -50,11 +51,12 @@ One can read or update `node.N` and convert between node strings and dictionarie
 - **`is_rebalancing`** (`bool`, default `False`): Marks $\mathrm{U}(m)$ nodes inserted to restore balance during quiver subtractions or FI deformations.
 - **`excess_number`** (`int | float | None`, default `None`): Cached node excess $e_v$.
 - **`cluster`** (`str | None`, default `None`): Connected-component label assigned by `compute_connection`.
-- **`algebra`** (`str`, default `"U"`): Lie algebra $\mathfrak{g}_v$ (`"U"`, `"SU"`, `"SO"`, `"USp"`, or one of $G_2, F_4, E_6, E_7, E_8$).
+- **`algebra`** (`str | None`, default `None`): Lie algebra $\mathfrak{g}_v$ (`"U"`, `"SU"`, `"SO"`, `"USp"`, or one of $G_2, F_4, E_6, E_7, E_8$; defaults to `"U"` when omitted).
 - **`epsilon`** (`int | None`, default `None`): Zero-weight multiplicity $\varepsilon_v$ in the defining representation, taking $\varepsilon_v \in \{0, 1\}$ for $\mathrm{SO}(2r_v + \varepsilon_v)$ and $\varepsilon_v \in \{1, 2, 8\}$ on $(G_2, F_4, E_8)$.
 - **`N`** (`int | None`, default `None`): Defining representation dimension $N_v$. When `rank` is omitted, $N_v$ fixes both $r_v$ and $\varepsilon_v$.
 - **`global_form`** (`str | None`, default `None`): Global form of the Lie group (`"Spin"`, `"O"`, `"O+"`, `"O-"`, `"Pin+"`, `"Pin-"`, `"Ad"`, or `None`).
 - **`discrete_theta`** (`str | int | bool | None`, default `None`): Discrete $\theta$-angle (`"+"`/`0` or `"-"`/`1`) for disconnected orthogonal or Pin groups.
+- **`decoration`** (`str | int | None`, default `None`): Decoration identifier linking vertices folded under decorated quiver subtraction (displayed via `.decorated_label`).
 - **`label`** (`str | None`, default `None`): Ignored display label accepted when unpacking `QuiverNode(**d)` from JSON dictionaries.
 
 ##### Raises
@@ -133,6 +135,73 @@ print("n:", cq.n, "ranks:", cq.ranks, "edges:", cq.edges)
 n: 3 ranks: {0: 1, 1: 2, 2: 3} edges: [(0, 1, 1), (1, 2, 1)]
 ```
 
+#### 1.3.1 Node & Subgraph Decorations
+
+```python
+CoreQuiver.set_decoration(
+    nodes: int | Sequence[int],
+    label: str | int | None = "1",
+    *,
+    color: str | None = None,
+) -> CoreQuiver
+
+CoreQuiver.clear_decorations() -> CoreQuiver
+```
+
+On non-simply-laced quivers where multiple subtractions leave correlated nodes of equal rank, `set_decoration` assigns a shared decoration identifier `label` (and optional highlight `color`) to `nodes`, updating `.decorations` (`{node_idx: label}`) and `.decoration_groups`, whereas `clear_decorations` removes all decoration markers.
+
+```python
+import mqtools as mq
+
+cq = mq.CoreQuiver([1, 2, 1], [(0, 1), (1, 2)])
+cq.set_decoration([0, 2], label="a", color="RoyalBlue")
+print("dec:", cq.decorations, "groups:", len(cq.decoration_groups))
+cq.clear_decorations()
+print("cleared:", cq.decorations)
+```
+
+```text
+dec: {0: 'a', 2: 'a'} groups: 1
+cleared: {}
+```
+
+---
+
+<a id="mqtools.QuiverUnion"></a>
+
+### 1.4 `QuiverUnion`
+
+```python
+class mqtools.QuiverUnion(
+    cones: Sequence[Quiver | str | Mapping[str, Any]],
+    *,
+    intersections: Mapping[frozenset[int] | tuple[int, ...] | str, Quiver | str | Mapping[str, Any]] | Sequence[Quiver | str | Mapping[str, Any]] | None = None,
+    branch: str = "coulomb",
+    label: str | None = None,
+)
+```
+
+`QuiverUnion` represents a union of cones $\mathcal{M} = \bigcup_{a=1}^{m} \mathcal{C}_a$ on the moduli space, arising from hyperkähler quotients with multiple branches, spinor magnetic quivers at infinite coupling, or NS5/D3 brane locking. Given the cones $\{Q_a\}_{a=1}^m$ and their intersections $\{Q_I\}_{\lvert I\rvert \ge 2}$ for $\mathcal{C}_I = \bigcap_{a \in I} \mathcal{C}_a$, the methods `.coulomb_hs()` and `.higgs_hs()` compute the Hilbert series by inclusion-exclusion, which reads
+
+$$
+\mathrm{HS}\!\left(\bigcup_{a=1}^{m} \mathcal{C}_a;\, t\right) = \sum_{\varnothing \neq I \subseteq \{1,\dots,m\}} (-1)^{\lvert I\rvert - 1}\, \mathrm{HS}(\mathcal{C}_I;\, t) \, .
+$$
+
+Here, `.n_cones` gives $m$, while `.dim_cb` and `.dim_hb` return $\max_a \dim_{\mathbb{H}}\mathcal{M}_{C,H}(Q_a)$. Pairwise and higher-order intersections are returned by `.intersections()`, whereas packing all cones into a disconnected [`Quiver`](quiver.md#mqtools.Quiver) is done through `.to_packed_quiver()`. When explicit `intersections` are not supplied at construction, `.intersections(compute=True)` resolves missing cone meets by a heuristic search for common lower-bound leaves of maximal dimension in the undecorated Coulomb-branch [`HasseDiagram`](diagrams.md#mqtools.HasseDiagram).
+
+```python
+import mqtools as mq
+
+qu = mq.quotient_subtract(mq.affine_dynkin_quiver("D4"), "SU(2)")
+print(type(qu).__name__, "cones:", qu.n_cones, "dim_CB:", qu.dim_cb)
+print("CB HS:", qu.coulomb_hs(order=2))
+```
+
+```text
+QuiverUnion cones: 3 dim_CB: 2
+CB HS: 1 + 9*t + 42*t**2
+```
+
 <a id="quiver"></a><a id="mqtools.Quiver"></a><a id="mqtools.Quiver.add_matter"></a><a id="mqtools.Quiver.add_hyperedge"></a>
 
 !!! note "The `Quiver` Class"
@@ -195,10 +264,11 @@ mqtools.dynkin_quiver(
     affine: bool = False,
     k: int = 1,
     unit_ranks: bool = False,
+    twist: int = 1,
 ) -> Quiver
 ```
 
-`dynkin_quiver` constructs the finite or untwisted affine Dynkin quiver from a Cartan--Killing label, group name, or series-and-rank pair with comark ranks $N_i = k a_i^\vee$ ($k \ge 1$). In the finite case, setting `unit_ranks=True` assigns uniform rank $k$ to every vertex instead (combining it with `affine=True` raises a `ValueError`).
+`dynkin_quiver` constructs the finite, untwisted affine ($\ell = 1$), or twisted affine ($\ell \in \{2, 3\}$) Dynkin quiver $\mathfrak{g}^{(\ell)}$ from a Cartan--Killing label, group name, or series-and-rank pair with comark ranks $N_i = k a_i^\vee$ ($k \ge 1$, where $\ell = \texttt{twist}$). In the finite case, setting `unit_ranks=True` assigns uniform rank $k$ to every vertex instead (combining it with `affine=True` raises a `ValueError`).
 
 ```python
 import mqtools as mq
@@ -221,12 +291,13 @@ n: 4 ranks: {0: 2, 1: 3, 2: 2, 3: 1} edges: [(0, 1, 1), (1, 2, (1, 2, 1)), (2, 3
 mqtools.affine_dynkin_quiver(
     algebra: str | tuple[str, int],
     n: int | None = None,
-    *,
     k: int = 1,
+    *,
+    twist: int = 1,
 ) -> Quiver
 ```
 
-`affine_dynkin_quiver` builds the affine quiver $k \cdot \mathfrak{g}^{(1)}$ of unitary gauge nodes with ranks $N_i = k a_i^\vee$, where $a_i^\vee$ are the dual comarks of $\mathfrak{g}^{(1)}$. At $k = 1$, every node is balanced and $\mathcal{M}_C(\mathfrak{g}^{(1)}) = \overline{\mathcal{O}}_{\min}(\mathfrak{g})$ has quaternionic dimension $h^\vee(\mathfrak{g}) - 1$.
+`affine_dynkin_quiver` builds the untwisted ($\ell = 1$) or twisted ($\ell \in \{2, 3\}$) affine quiver $k \cdot \mathfrak{g}^{(\ell)}$ of unitary gauge nodes with ranks $N_i = k a_i^\vee$, where $a_i^\vee$ are the dual Kac comarks of $\mathfrak{g}^{(\ell)}$ and $\ell = \texttt{twist}$. At $k = 1$ and $\ell = 1$, every node is balanced and $\mathcal{M}_C(\mathfrak{g}^{(1)}) = \overline{\mathcal{O}}_{\min}(\mathfrak{g})$ has quaternionic dimension $h^\vee(\mathfrak{g}) - 1$.
 
 ```python
 import mqtools as mq
@@ -269,6 +340,35 @@ print("n:", q.n, "center:", q[0].label, "dims:", (mq.dim_cb(q), mq.dim_hb(q)))
 
 ```text
 n: 7 center: U(4) dims: (14, 0)
+```
+
+---
+
+<a id="mqtools.fold_quiver"></a>
+
+### 2.5 `fold_quiver`
+
+```python
+mqtools.fold_quiver(
+    quiver: Any,
+    orbits: Sequence[Sequence[int]],
+    *,
+    copy_quiver: bool = True,
+    clear_folded_decoration: bool = False,
+) -> Quiver
+```
+
+Given disjoint vertex orbits $O_1, \dots, O_s \subset V(Q)$ of equal-rank nodes without intra-orbit edges, `fold_quiver` performs diagrammatic folding onto a non-simply-laced quiver by identifying each orbit $O_a$ of size $\lvert O_a\rvert = \ell_a$ into a single short-root vertex and multiplying its incident charge weight by $\ell_a$. Folding the three outer $\mathrm{U}(1)$ legs of $D_4^{(1)}$ into one orbit of length $3$ produces the triple bond of $G_2^{(1)}$.
+
+```python
+import mqtools as mq
+
+qf = mq.fold_quiver(mq.affine_dynkin_quiver("D4"), [[0, 1, 3]])
+print("ranks:", qf.ranks, "edges:", qf.edges)
+```
+
+```text
+ranks: {0: 1, 1: 2, 2: 1} edges: [(0, 1, (1, 1, 3)), (1, 2, 1)]
 ```
 
 ---
@@ -604,10 +704,11 @@ mqtools.get_wl_hash(
     quiver: Quiver,
     include_rebalancing: bool = True,
     include_free_hypers: bool = True,
+    include_decoration: bool = True,
 ) -> str
 ```
 
-`get_wl_hash` computes a 32-character hexadecimal Weisfeiler--Lehman hash of `quiver` that is invariant under vertex relabeling, accounting for Lie algebras, global forms, ranks, flavor or rebalancing markers, free hypermultiplets, and directed bond or hyperedge charges.
+`get_wl_hash` computes a 32-character hexadecimal Weisfeiler--Lehman hash of `quiver` that is invariant under vertex relabeling, accounting for Lie algebras, global forms, ranks, flavor or rebalancing markers, node decorations (when `include_decoration=True`), free hypermultiplets, and directed bond or hyperedge charges.
 
 ```python
 import mqtools as mq
@@ -662,10 +763,11 @@ mqtools.are_isomorphic(
     quiver2: Quiver,
     include_rebalancing: bool = True,
     include_free_hypers: bool = True,
+    include_decoration: bool = True,
 ) -> bool
 ```
 
-`are_isomorphic` checks whether `quiver1` and `quiver2` are isomorphic up to vertex relabeling using VF2 matching on directed multigraphs oriented by charge (representing multi-node couplings through hub vertices).
+`are_isomorphic` checks whether `quiver1` and `quiver2` are isomorphic up to vertex relabeling (and decoration-group permutation when `include_decoration=True`) using VF2 matching on directed multigraphs oriented by charge, representing multi-node couplings through hub vertices.
 
 ```python
 import mqtools as mq
@@ -743,10 +845,11 @@ total: 30 order 4: ['Z4', 'Z4', 'Z2 x Z2', 'Z2 x Z2', 'Z4', 'Z2 x Z2', 'Z2 x Z2'
 mqtools.get_symmetries(
     quiver: Quiver,
     include_rebalancing: bool = True,
+    include_decoration: bool = True,
 ) -> SymmetryGroup
 ```
 
-`get_symmetries` returns the vertex automorphism group $\mathrm{Aut}(Q)$ preserving Lie algebras, global forms, ranks, gauge or flavor roles, and all edge or hyperedge charges.
+`get_symmetries` returns the vertex automorphism group $\mathrm{Aut}(Q)$ preserving Lie algebras, global forms, ranks, gauge or flavor roles, decoration groups (when `include_decoration=True`), and all edge or hyperedge charges.
 
 ```python
 import mqtools as mq

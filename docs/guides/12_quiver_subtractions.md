@@ -1,6 +1,6 @@
 # 12. Quiver Subtractions, Quotients & FI Deformations
 
-We study rank-decreasing operations on a $3\text{d}\ \mathcal{N}=4$ magnetic [`Quiver`](../reference/quiver.md#mqtools.Quiver) $Q$, which fall into two classes depending on whether the couplings remain fixed or vary. Suppose first that all mass and Fayet--Iliopoulos (FI) couplings vanish. In this regime, $Q$ defines a single Coulomb branch $\mathcal{M}_C(Q)$ that we probe with two operations. Kraft--Procesi quiver subtraction (Section 2, [`mq.subtract_quiver`](../reference/deformations.md#mqtools.subtract_quiver)) stratifies the symplectic leaves $\mathcal{L} \subset \mathcal{M}_C(Q)$ by subtracting slices (either an affine quiver $\mathfrak{g}^{(1)}$ of untwisted type with $e_i = 0$ or a Kleinian slice $A_{k-1} = \mathfrak{u}(1) \stackrel{k}{=} \mathfrak{u}(1)$ with $k \ge 3$) and rebalancing the remaining nodes with a $\mathfrak{u}(1)$ or $\mathfrak{usp}(2)$ node without self-loops. Every subtracted slice is a good quiver. Quotient subtraction (Section 3, [`mq.quotient_subtract`](../reference/deformations.md#mqtools.quotient_subtract)) instead gauges a flavor subgroup $G_F$ on $\mathcal{M}_C(Q)$ by subtracting leg quivers subject to the External Leg and Junction rules (together with the Union rule), forming the hyperkähler quotient $\mathcal{M}_C(Q) \sslash G_F$ of dimension $\dim_{\mathbb{H}}\mathcal{M}_C(Q) - \dim G_F$. Neither operation preserves $\dim_{\mathbb{H}}\mathcal{M}_H(Q)$ in general.
+We study rank-decreasing operations on a $3\text{d}\ \mathcal{N}=4$ [`Quiver`](../reference/quiver.md#mqtools.Quiver) $Q$, which fall into two classes depending on whether the couplings remain fixed or vary. Suppose first that all mass and Fayet--Iliopoulos (FI) couplings vanish. In this regime, $Q$ sits at a conformal point whose Coulomb and Higgs branches $\mathcal{M}_C(Q)$ and $\mathcal{M}_H(Q)$ we probe at fixed couplings. Kraft--Procesi and decorated subtractions (Sections 2.1--2.4, [`mq.subtract_quiver`](../reference/deformations.md#mqtools.subtract_quiver) and [`mq.decorated_subtract`](../reference/deformations.md#mqtools.decorated_subtract)) stratify the symplectic leaves $\mathcal{L} \subset \mathcal{M}_C(Q)$ by subtracting good slices (such as an affine quiver $\mathfrak{g}^{(1)}$ of untwisted type with $e_i = 0$ or a Kleinian slice $A_{k-1} = \mathfrak{u}(1) \stackrel{k}{=} \mathfrak{u}(1)$ with $k \ge 3$) and rebalancing with a loop-free $\mathfrak{u}(1)$ or $\mathfrak{usp}(2)$ node. Direct Higgs-branch subtraction (Section 2.5, [`mq.higgs_subtract`](../reference/deformations.md#mqtools.higgs_subtract)) likewise stratifies $\mathcal{M}_H(Q)$ on quivers of unitary nodes. Quotient subtraction (Section 3, [`mq.quotient_subtract`](../reference/deformations.md#mqtools.quotient_subtract)) instead gauges a flavor subgroup $G_F$ on $\mathcal{M}_C(Q)$ by subtracting leg quivers subject to the External Leg and Multi-Junction rules (together with the Union rule), forming $\mathcal{M}_C(Q) \sslash G_F$ of dimension $\dim_{\mathbb{H}}\mathcal{M}_C(Q) - \dim G_F$. Coulomb-branch subtractions and quotients need not preserve $\dim_{\mathbb{H}}\mathcal{M}_H(Q)$.
 
 On the other hand, activating FI parameters satisfying $\sum_{i \in \mathcal{A}} \zeta_i N_i = 0$ on unitary gauge nodes of $Q$ shifts the moment-map equations on $\mathcal{M}_H(Q)$ (the 3d mirror of electric mass or Coulomb-branch deformations) and drives an RG flow $Q \to Q_{\text{IR}}$ between distinct SCFTs (Section 4, [`mq.deform_quiver`](../reference/deformations.md#mqtools.deform_quiver)). Along every step of this flow, $\dim_{\mathbb{H}}\mathcal{M}_H(Q)$ is conserved, while [`QuiverDeformer`](../reference/deformations.md#mqtools.QuiverDeformer) subtracts a rescaled subquiver $m \cdot T$ (often a finite Dynkin quiver whose endpoints are not good) and rebalances the remaining nodes with $\mathfrak{u}(m)$ carrying adjoint loops or decoupled free hypermultiplets.
 
@@ -111,10 +111,143 @@ T[SU(3)] include_kleinian=False: []
 T[SU(3)] include_kleinian=True : ['A2']
 ```
 
-> **Scope & Limitations (`QuiverSubtraction`)**:
+> **Scope & Options (`QuiverSubtraction`)**:
 >
-> - **Single-node rebalancing without decorations**: `QuiverSubtraction` implements single-node rebalancing (`arXiv:1803.11205`, `arXiv:1908.04245`) and rejects bad parent or daughter quivers unless `allow_bad_quivers=True` is set. When all excess differences on remaining nodes vanish, it omits the isolated rebalancing node, so complete subtraction reaches `Quiver([])` (drawn as $\varnothing$, as in $2 D_4^{(1)} \to D_4^{(1)} \to \varnothing$). Decorated quiver subtraction (`arXiv:2010.05889`, `arXiv:2202.01218`, `arXiv:2209.15016`) and the decay and fission algorithm (`arXiv:2312.05304`, `arXiv:2401.08757`, `arXiv:2412.15202`) are left for future releases.
-> - **Kleinian $A_{k-1}$ slices (`include_kleinian`)**: In `QuiverSubtraction` and `available_subtractions`, `include_kleinian` defaults to `False` so queries match only affine slices $\mathfrak{g}^{(1)}$ of untwisted type. In `HasseDiagram.build`, leaving `include_kleinian=None` enables $A_{k-1}$ slices whenever a unitary quiver is framed or contains multi-edges of weight $w \ge 3$ (since $w = 2$ is $A_1^{(1)}$). Affine slices with oriented bonds are included whenever unequal root lengths appear.
+> - **Rebalancing without decorations**: `QuiverSubtraction` attaches a single rebalancing node without decorations (`arXiv:1803.11205`, `arXiv:1908.04245`) and rejects bad parent or daughter quivers unless `allow_bad_quivers=True` is set. When all excess differences on remaining nodes vanish, it omits the isolated rebalancing node, so complete subtraction reaches `Quiver([])` (drawn as $\varnothing$, as in $2 D_4^{(1)} \to D_4^{(1)} \to \varnothing$). Identical slices meeting at a junction require decorated subtraction (Section 2.3) or the decay and fission rules of [Guide 20](20_polymerization_and_decay_fission.md).
+> - **Kleinian $A_{k-1}$ slices (`include_kleinian`)**: In `QuiverSubtraction` and `available_subtractions`, `include_kleinian` is `False` unless requested so queries match only affine slices $\mathfrak{g}^{(1)}$ of untwisted type. In `HasseDiagram.build`, leaving `include_kleinian=None` enables $A_{k-1}$ slices whenever a unitary quiver is framed or contains multi-edges of weight $w \ge 3$ (since $w = 2$ is $A_1^{(1)}$). Affine slices with oriented edges are included whenever unequal root lengths appear.
+
+### 2.3 Node Decorations, Diagrammatic Folding & Decorated Subtraction
+
+We now consider quivers carrying discrete permutation or monodromy symmetries on subsets of gauge vertices ([arXiv:2010.05889](https://arxiv.org/abs/2010.05889); [arXiv:2202.01218](https://arxiv.org/abs/2202.01218); [arXiv:2209.15016](https://arxiv.org/abs/2209.15016); [arXiv:2411.02491](https://arxiv.org/abs/2411.02491)). In quiver strings, `{dec=a}` attaches a decoration tag to vertices in the same symmetry orbit, whereas `=(p,q)=` denotes a non-simply-laced bond carrying root-length charges $(p, q)$ on its left and right endpoints. Passing disjoint orbits of vertices to [`mq.fold_quiver`](../reference/core.md#mqtools.fold_quiver) folds them into short-root legs joined by oriented bonds. Unlike discrete wreathing on a fixed graph ([Guide 07](07_wreathing.md)), folding two or three outer $\mathrm{U}(1)$ legs of $D_4^{(1)}$ merges gauge nodes and lowers $\dim_{\mathbb{H}}\mathcal{M}_C$ along $5 \to 4 \to 3$, reproducing $B_3^{(1)}$ and $G_2^{(1)}$ together with their Hilbert series on $\mathcal{M}_C$.
+
+```python
+import mqtools as mq
+
+a3_dec = mq.Quiver("(1){dec=a} - (2)([2]) - (1){dec=a}")
+c2_fold = a3_dec.fold([[0, 2]])
+d4_aff = mq.Quiver.affine("D4")
+b3_fold = mq.fold_quiver(d4_aff, [[3, 4]])
+g2_fold = mq.fold_quiver(d4_aff, [[1, 3, 4]])
+print(
+    "Folded {dec=a} A3:",
+    str(c2_fold).splitlines()[0],
+    "decorations:",
+    c2_fold.decorations,
+)
+print(
+    f"D4^(1) -> B3^(1) -> G2^(1) dim_CB: "
+    f"{d4_aff.dim_cb} -> {b3_fold.dim_cb} -> {g2_fold.dim_cb}"
+)
+print(
+    "Matches B3^(1) & G2^(1) HS:",
+    (
+        b3_fold.coulomb_hs(order=2) == mq.Quiver.affine("B3").coulomb_hs(order=2),
+        g2_fold.coulomb_hs(order=2) == mq.Quiver.affine("G2").coulomb_hs(order=2),
+    ),
+)
+```
+
+```text
+Folded {dec=a} A3: (1){dec=a} =(1,2)= (2) - [U(2)] decorations: {0: 'a'}
+D4^(1) -> B3^(1) -> G2^(1) dim_CB: 5 -> 4 -> 3
+Matches B3^(1) & G2^(1) HS: (True, True)
+```
+
+On theories with adjoint matter (written `@` for an adjoint self-loop) or multiple instantons, [`mq.decorated_subtract`](../reference/deformations.md#mqtools.decorated_subtract) and [`DecoratedQuiverSubtraction`](../reference/deformations.md#mqtools.DecoratedQuiverSubtraction) tag the surviving slice remnant and its co-created rebalancing node with a shared decoration. Consider `U(4)@-(1)` for $\mathrm{Sym}^4(\mathbb{C}^2)$ at $\dim_{\mathbb{H}}\mathcal{M}_C = 4$. Subtracting $A_1$ lowers $\dim_{\mathbb{H}}\mathcal{M}_C$ to $3$ and pairs `(2){dec=1}@` with `(1){dec=1}` through a bond `=(2,1)=` into the central `(1)` node. Subtracting either the two-branch cover $2A_1$ or the non-normal surface $m$ (whose normalization is $\mathbb{C}^2$) from this child quiver leaves two $\mathfrak{u}(1)^{\{1\}}$ vertices sharing the same decoration at $\dim_{\mathbb{H}}\mathcal{M}_C = 2$, which then merge along $A_1$ into a single loop-free $\mathfrak{u}(1)$ vertex at $\dim_{\mathbb{H}}\mathcal{M}_C = 1$.
+
+```python
+import mqtools as mq
+
+sym4 = mq.Quiver("U(4)@-(1)")
+step1 = mq.decorated_subtract(sym4, "A1")
+next_slices = mq.DecoratedQuiverSubtraction(step1).find_subtractions().names
+step2 = mq.decorated_subtract(step1, "2A1")
+step3 = mq.decorated_subtract(step2, "A1")
+print(
+    f"Sym^4(C^2) - A1 (CB={step1.dim_cb}): "
+    f"{str(step1).splitlines()[0]} -> next: {next_slices}"
+)
+print(f"After - 2A1     (CB={step2.dim_cb}): {str(step2).splitlines()[0]}")
+print(f"Decorated merge (CB={step3.dim_cb}): {str(step3).splitlines()[0]}")
+```
+
+```text
+Sym^4(C^2) - A1 (CB=3): (2){dec=1}@ - (1) =(2,1)= (1){dec=1} -> next: ['2A1', 'm']
+After - 2A1     (CB=2): (1){dec=1} =(1,2)= (1) =(2,1)= (1){dec=1}
+Decorated merge (CB=1): (1) =(4,1)= (1)
+```
+
+### 2.4 Orthosymplectic Subtraction, Inverse Addition & Affine Grassmannian Slices
+
+Alternating $\mathrm{SO}$--$\mathrm{USp}$ quivers stratify under the orthosymplectic Kraft--Procesi rules ([arXiv:1711.02378](https://arxiv.org/abs/1711.02378); [arXiv:2107.00754](https://arxiv.org/abs/2107.00754)) in [`mq.subtract_quiver`](../reference/deformations.md#mqtools.subtract_quiver), rebalancing any excess difference with $\mathfrak{usp}(2)$ (or with $[\mathrm{SO}]$ and $[\mathrm{USp}]$ flavor boxes under flavor rebalancing). Here, `"b3_sub"` denotes the four-node chain `(SO(2)) - (USp(2)) - (SO(2)) - (USp(2))` without framing, of slice dimension $2n - 2 = 4$.
+
+Subtracting `"b3_sub"` from $T[\mathrm{SO}(6)]$ lowers $\dim_{\mathbb{H}}\mathcal{M}_C$ from $6$ to $2$. Both surviving gauge nodes have zero deficit.
+
+```python
+import mqtools as mq
+
+t_so6 = mq.t_so_even(6)
+os_after = mq.subtract_quiver(t_so6, "b3_sub")
+print(
+    f"OS T[SO(6)] - b3_sub: CB {t_so6.dim_cb} -> {os_after.dim_cb}, "
+    f"status={os_after.status}"
+)
+print("Daughter quiver     :", str(os_after).splitlines()[0])
+```
+
+```text
+OS T[SO(6)] - b3_sub: CB 6 -> 2, status=Good
+Daughter quiver     : (SO(2)) - (USp(2)) - [SO(6)]
+```
+
+On quivers of unitary nodes, [`mq.add_slice`](../reference/deformations.md#mqtools.add_slice) ([arXiv:2109.07237](https://arxiv.org/abs/2109.07237)) inverts subtraction bottom-up by absorbing a $\mathrm{U}(1)$ rebalancing node into an elementary slice and checking that forward subtraction recovers the seed quiver. In turn, [`mq.affine_grassmannian_quiver`](../reference/deformations.md#mqtools.affine_grassmannian_quiver) builds the Braverman--Finkelberg--Nakajima (BFN) magnetic quiver ([arXiv:1604.03625](https://arxiv.org/abs/1604.03625); [arXiv:2102.06190](https://arxiv.org/abs/2102.06190)) for an affine Grassmannian slice $\overline{\mathcal{W}}_\mu^\lambda \subset \mathrm{Gr}_G$ from fundamental-coweight Dynkin labels $\lambda$ and $\mu$ (defaulting to $\mu = 0$ when `coweight_bottom` is omitted), solving $\mathbf{v} = C_{\mathfrak{g}}^{-1}(\lambda - \mu)$ with framing $N_i = \lambda_i$ so that $\dim_{\mathbb{H}}\mathcal{M}_C = \sum_i v_i = \langle \rho, \lambda - \mu \rangle$ equals five for $\lambda = [2, 0, 0]$ in $\mathrm{Gr}_{B_3}$.
+
+```python
+import mqtools as mq
+
+seed = mq.t_su(3).subtract("A2", include_kleinian=True)
+rebuilt = mq.add_slice(seed, "A2")
+gr_b3 = mq.affine_grassmannian_quiver("B3", [2, 0, 0])
+print(
+    "add_slice A2 recovers T[SU(3)]:",
+    rebuilt.is_isomorphic(mq.t_su(3).unframe(), include_rebalancing=False),
+)
+print("Gr_{B3} [2,0,0]:", str(gr_b3).splitlines()[0], f"(dim_CB={gr_b3.dim_cb})")
+```
+
+```text
+add_slice A2 recovers T[SU(3)]: True
+Gr_{B3} [2,0,0]: (1) =(1,2)= (2) - (2) - [U(2)] (dim_CB=5)
+```
+
+### 2.5 Direct Higgs-Branch Subtraction & Namikawa--Weyl Groups
+
+We need not construct a 3d mirror in order to stratify $\mathcal{M}_H(Q)$ on a simply-laced quiver of unitary nodes. Direct Higgs-branch subtraction ([arXiv:2409.16356](https://arxiv.org/abs/2409.16356)) in [`mq.higgs_subtract`](../reference/deformations.md#mqtools.higgs_subtract) absorbs flavor boxes into a Crawley--Boevey $\mathrm{U}(1)$ vertex and applies Local Rules 1--3. Rule 1 splits an adjoint-looped gauge node into lower-rank looped pieces. Rules 2 and 3 instead subtract a multi-edge $A_{k-1}$ pair or a rescaled affine subquiver $m \cdot \Gamma^{(1)}$ of ADE type and contract the subtracted subquiver into a $\mathfrak{u}(m)$ vertex carrying an adjoint loop, before reframing residual edges to the Crawley--Boevey node. From the codimension-one Kleinian slices $\mathbb{C}^2 / \Gamma_{\mathfrak{g}_a}$ at the top of $\mathcal{M}_H(Q)$, [`mq.namikawa_weyl_group`](../reference/deformations.md#mqtools.namikawa_weyl_group) forms the Namikawa--Weyl reflection group $\mathcal{W}_{\text{NW}} = \prod_a \mathcal{W}(\mathfrak{g}_a)$, giving $\mathcal{W}(A_2) \cong S_3$ on $T[\mathrm{SU}(3)]$ and folding $D_4$ to $G_2$ ($\mathcal{W}(G_2) \cong D_6$ of order $12$) once three outer $\mathrm{U}(1)$ legs of $D_4^{(1)}$ carry a shared monodromy decoration.
+
+On $T[\mathrm{SU}(3)]$, the top slice $A_2$ gives $\mathcal{W}(A_2) \cong S_3$. Decorating three outer legs of $D_4^{(1)}$ instead folds the slice to $G_2$ with $\mathcal{W}(G_2) \cong D_6$.
+
+```python
+import mqtools as mq
+
+q_tsu3 = mq.t_su(3)
+q_hb1 = mq.higgs_subtract(q_tsu3, "a2")
+nw_tsu3 = mq.namikawa_weyl_group(q_tsu3, branch="higgs")
+nw_g2 = mq.namikawa_weyl_group(
+    mq.Quiver.affine("D4").set_decoration([1, 3, 4], label="a")
+)
+print(
+    f"T[SU(3)] Higgs - a2: HB {q_tsu3.dim_hb} -> {q_hb1.dim_hb} "
+    f"({str(q_hb1).splitlines()[0]})"
+)
+print("T[SU(3)] Namikawa--Weyl:", nw_tsu3)
+print("Decorated G2 Namikawa--Weyl:", nw_g2)
+```
+
+```text
+T[SU(3)] Higgs - a2: HB 3 -> 1 ([U(1)] - (1) - (1) - [U(1)])
+T[SU(3)] Namikawa--Weyl: {'factors': ['S3'], 'slices': ['A2'], 'order': 6, 'label': 'S3'}
+Decorated G2 Namikawa--Weyl: {'factors': ['D6'], 'slices': ['G2'], 'order': 12, 'label': 'D6'}
+```
 
 ---
 
@@ -128,7 +261,7 @@ $$
 
 ### 3.1 Unitary $\mathrm{SU}(n)$ & Classical $\mathrm{SO}/\mathrm{USp}$ Leg Quotients
 
-[`mq.available_quotients`](../reference/deformations.md#mqtools.available_quotients) and [`mq.quotient_subtract`](../reference/deformations.md#mqtools.quotient_subtract) select the quotient family matching $Q$ and $G_F$. For $\mathrm{SU}(n)$ leg chains on unitary quivers, [`UnitaryQuotientSubtraction`](../reference/deformations.md#mqtools.UnitaryQuotientSubtraction) subtracts $(2n - 1)$-node chains $(1)-(2)-\dots-(n)-\dots-(2)-(1)$ along external legs and rebalances with $\mathfrak{u}(1)$. Whenever inequivalent continuations cross a junction, the quotient splits into multiple cones returned either as a disconnected quiver or as a list of quivers under `return_all=True`. Classical quotients on unitary quivers alter the junction itself. In [`ClassicalQuotientSubtraction`](../reference/deformations.md#mqtools.ClassicalQuotientSubtraction), a $\mathrm{USp}(2n)$ quotient splits the adjacent junction as $\mathfrak{u}(j) \mapsto \mathfrak{u}(\lceil j/2 \rceil) \oplus \mathfrak{u}(\lfloor j/2 \rfloor)$ into a $D$-type fork, lowering $\dim_{\mathbb{H}}\mathcal{M}_C$ on $E_8^{(1)} \sslash \mathrm{USp}(4)$ from $29$ to $19$ ($\dim \mathrm{USp}(4) = 10$). An $\mathrm{SO}(m)$ quotient instead doubles the lace factors incident to the junction into a $C$-type bond, as in $E_6^{(1)} \sslash \mathrm{SO}(3)$ at $\dim_{\mathbb{H}}\mathcal{M}_C = 8$.
+[`mq.available_quotients`](../reference/deformations.md#mqtools.available_quotients) and [`mq.quotient_subtract`](../reference/deformations.md#mqtools.quotient_subtract) select the quotient family matching $Q$ and $G_F$. For $\mathrm{SU}(n)$ leg chains on unitary quivers, [`UnitaryQuotientSubtraction`](../reference/deformations.md#mqtools.UnitaryQuotientSubtraction) subtracts $(2n - 1)$-node chains $(1)-(2)-\dots-(n)-\dots-(2)-(1)$ along external legs and rebalances with $\mathfrak{u}(1)$. Whenever inequivalent continuations cross a junction, the quotient splits into multiple intersecting cones returned as a [`QuiverUnion`](../reference/core.md#mqtools.QuiverUnion) (or as a list of cones when requested). Classical quotients on unitary quivers alter the junction itself. In [`ClassicalQuotientSubtraction`](../reference/deformations.md#mqtools.ClassicalQuotientSubtraction), a $\mathrm{USp}(2n)$ quotient splits the adjacent junction as $\mathfrak{u}(j) \mapsto \mathfrak{u}(\lceil j/2 \rceil) \oplus \mathfrak{u}(\lfloor j/2 \rfloor)$ into a $D$-type fork, lowering $\dim_{\mathbb{H}}\mathcal{M}_C$ on $E_8^{(1)} \sslash \mathrm{USp}(4)$ from $29$ to $19$ ($\dim \mathrm{USp}(4) = 10$). An $\mathrm{SO}(m)$ quotient instead doubles the lace factors incident to the junction into a $C$-type bond, as in $E_6^{(1)} \sslash \mathrm{SO}(3)$ at $\dim_{\mathbb{H}}\mathcal{M}_C = 8$.
 
 Let us compute these quotients on $D_4^{(1)}$ and $E_{6,8}^{(1)}$ below.
 
@@ -183,10 +316,68 @@ T[SO(8)] /// SU(2): dim_CB 12 -> 9 (delta=3)
 
 ![Unitary Multi-Cone, Classical USp/SO, and Orthosymplectic Quotient Subtractions](../assets/images/classical_and_os_quotients.png)
 
+### 3.3 Multi-Cone Unions, Multi-Junction & Product-Group Quotients
+
+A quotient chain that branches past one or more junctions (such as $D_4^{(1)} \sslash \mathrm{SU}(2)$, which splits into three $A_2^{(1)}$ cones in [arXiv:2308.05853](https://arxiv.org/abs/2308.05853), or the two-junction quotient $D_5^{(1)} \sslash \mathrm{SU}(2)$) decomposes the hyperkähler quotient into a union $\bigcup_{\alpha=1}^r \mathcal{C}_\alpha$ stored in [`QuiverUnion`](../reference/core.md#mqtools.QuiverUnion). Its Hilbert series follows by inclusion--exclusion over all intersections $\mathcal{C}_I = \bigcap_{\alpha \in I} \mathcal{C}_\alpha$, namely
+
+$$
+\mathrm{HS}_{\bigcup_{\alpha=1}^r \mathcal{C}_\alpha}(t) = \sum_{\emptyset \neq I \subseteq \{1,\dots,r\}} (-1)^{\lvert I \rvert - 1}\,\mathrm{HS}_{\mathcal{C}_I}(t) \, , \tag{3}
+$$
+
+where each intersection $\mathcal{C}_I$ is itself represented by a magnetic quiver so that shared singular strata are never overcounted.
+
+```python
+import mqtools as mq
+
+qu_d4 = mq.quotient_subtract(mq.affine_dynkin_quiver("D4"), "SU(2)")
+qu_d5 = mq.quotient_subtract(mq.affine_dynkin_quiver("D5"), "SU(2)")
+print(
+    f"D4^(1) /// SU(2): {qu_d4.n_cones} cones, dim_CB={qu_d4.dim_cb}, "
+    f"HS={qu_d4.coulomb_hs(order=2)}"
+)
+print(
+    f"Multi-junction D5^(1) /// SU(2): {qu_d5.n_cones} cones, "
+    f"dim_CB={qu_d5.dim_cb}"
+)
+```
+
+```text
+D4^(1) /// SU(2): 3 cones, dim_CB=2, HS=1 + 9*t + 42*t**2
+Multi-junction D5^(1) /// SU(2): 2 cones, dim_CB=4
+```
+
+We also gauge broader flavor families on $\mathcal{M}_C(Q)$ with [`mq.quotient_subtract`](../reference/deformations.md#mqtools.quotient_subtract). Unitary $\mathrm{U}(n)$ quotients lower $\dim_{\mathbb{H}}\mathcal{M}_C$ by $n^2$. Anomalous half-flavor $\mathrm{USp}(2n) + \tfrac{1}{2}F$ quotients ([arXiv:2603.08774](https://arxiv.org/abs/2603.08774)), on the other hand, couple $\mathrm{USp}(2n)$ to one fundamental half-hypermultiplet of quaternionic dimension $n$. As a result, $\Delta\dim_{\mathbb{H}}\mathcal{M}_C = \dim\mathrm{USp}(2n) - n = 2n^2$, lowering $E_6^{(1)}$ from $11$ to $9$ at $n = 1$. Leg quotients by $\mathrm{SO}(m)$ on framed $\mathrm{SO}$--$\mathrm{USp}$ chains (`framed=True`, [arXiv:2503.19954](https://arxiv.org/abs/2503.19954)) extend leg subtraction to framed orthosymplectic theories. Product subgroups $\mathrm{SU}(n) \times \mathrm{SU}(n')$ and $\mathrm{U}(n) \times \mathrm{U}(n')$ ($n \ge n' \ge 1$) are handled in turn by [`ProductGroupQuotientSubtraction`](../reference/deformations.md#mqtools.ProductGroupQuotientSubtraction) ([arXiv:2610.38052](https://arxiv.org/abs/2610.38052)). Subtracting $[1, 2, \dots, n+n'-1, n-n', \dots, 1]$ from a leg of height $\ge 2n$ leaves a $\mathrm{U}(2n')$ node that symplectizes into $\mathrm{USp}(2n')$ while keeping the remaining fork balanced. On $E_8^{(1)}$, gauging $\mathrm{SU}(3) \times \mathrm{SU}(2)$ lowers $\dim_{\mathbb{H}}\mathcal{M}_C$ from $29$ to $18$ ($\Delta\dim_{\mathbb{H}}\mathcal{M}_C = 8 + 3 = 11$).
+
+```python
+import mqtools as mq
+
+e6 = mq.affine_dynkin_quiver("E6")
+q_u2 = mq.quotient_subtract(e6, "U(2)")
+q_usp_hf = mq.quotient_subtract(e6, "USp(2)+1/2F")
+q_fos = mq.quotient_subtract(mq.t_so_even(8), "SO(4)", framed=True)
+pg_e8 = mq.ProductGroupQuotientSubtraction(mq.affine_dynkin_quiver("E8"))
+q_prod = pg_e8.apply_subtraction("SU(3)xSU(2)")
+print(
+    f"E6^(1) /// U(2): CB={q_u2.dim_cb} | "
+    f"E6^(1) /// USp(2)+1/2F: CB={q_usp_hf.dim_cb}"
+)
+print(
+    f"Framed T[SO(8)] /// SO(4): CB={q_fos.dim_cb} | "
+    f"E8^(1) /// SU(3)xSU(2): CB={q_prod.dim_cb}"
+)
+```
+
+```text
+E6^(1) /// U(2): CB=7 | E6^(1) /// USp(2)+1/2F: CB=9
+Framed T[SO(8)] /// SO(4): CB=6 | E8^(1) /// SU(3)xSU(2): CB=18
+```
+
+![Decorated Subtraction and Product-Group Symplectization Quotients](../assets/images/decorated_and_product_quotients.png)
+
 > **Diagrammatic Rules & Scope (`BaseQuotientSubtraction`)**:
 >
-> - **External Leg, Junction & Union Rules**: Every quotient family enforces $\deg_{\text{gauge}}(v_{\text{leaf}}) = 1$ at the boundary leaf (*External Leg Rule*) and $\deg_{\text{gauge}}(v) > 2 \implies \mathrm{rank}(t_v) \le 2$ at any multivalent junction (*Junction Rule*). When distinct continuations cross a junction, they combine into a disconnected [`Quiver`](../reference/quiver.md#mqtools.Quiver) representing $\mathcal{M}_C(Q) \sslash G_F = \bigcup_\alpha \mathcal{M}_C(Q_\alpha)$ (*Union Rule*), or split into component quivers under `return_all=True` or `match.branches()`.
-> - **Diagrammatic scope**: These rules target linear-leg and star-shaped quivers so that incomplete Higgsing is avoided; `mqtools` does not check by commutative algebra that the moment map defines a complete intersection. In [`ClassicalQuotientSubtraction`](../reference/deformations.md#mqtools.ClassicalQuotientSubtraction), both $\mathrm{USp}(2n)$ node splitting ($\mathfrak{u}(j) \to \mathfrak{u}(\lceil j/2 \rceil) \oplus \mathfrak{u}(\lfloor j/2 \rfloor)$) and $\mathrm{SO}(m)$ bond folding act on a single remaining junction node whose excess drops after leg subtraction.
+> - **External Leg, Multi-Junction & Union Rules**: Every quotient family enforces $\deg_{\text{gauge}}(v_{\text{leaf}}) = 1$ at the boundary leaf (*External Leg Rule*) and follows continuations past one or more multivalent junctions (`allow_multi_junction=True`). When distinct continuations branch past a junction, [`mq.quotient_subtract`](../reference/deformations.md#mqtools.quotient_subtract) returns a [`QuiverUnion`](../reference/core.md#mqtools.QuiverUnion) with intersection quivers (*Union Rule*), a list of cone quivers under `return_all=True`, or a disconnected [`Quiver`](../reference/quiver.md#mqtools.Quiver) under `return_union=False`.
+> - **Diagrammatic scope**: These rules target linear-leg and star-shaped quivers so that incomplete Higgsing is avoided; `mqtools` does not verify by Gröbner-basis elimination that the moment map defines a complete intersection.
 
 ---
 
@@ -195,7 +386,7 @@ T[SO(8)] /// SU(2): dim_CB 12 -> 9 (delta=3)
 Let us now turn to complex FI parameters $\zeta_i$ switched on over a subset $\mathcal{A}$ of unitary gauge nodes $\mathrm{U}(N_i)$. Non-zero FI couplings shift the complex moment-map equations on $\mathcal{M}_H(Q)$ and drive an RG flow $Q \to Q_{\text{IR}}$ between $3\text{d}\ \mathcal{N}=4$ SCFTs satisfying
 
 $$
-\sum_{i \in \mathcal{A}} \zeta_i N_i = 0 \, , \qquad N_i' = N_i - m\,t_i \, , \qquad w_{i,\mathfrak{u}(m)} = \frac{e_i(Q) - e_i(Q \setminus m T)}{m} \in \mathbb{Z}_{\ge 0} \, , \qquad \Delta\dim_{\mathbb{H}}\mathcal{M}_H(Q) = 0 \, . \tag{3}
+\sum_{i \in \mathcal{A}} \zeta_i N_i = 0 \, , \qquad N_i' = N_i - m\,t_i \, , \qquad w_{i,\mathfrak{u}(m)} = \frac{e_i(Q) - e_i(Q \setminus m T)}{m} \in \mathbb{Z}_{\ge 0} \, , \qquad \Delta\dim_{\mathbb{H}}\mathcal{M}_H(Q) = 0 \, . \tag{4}
 $$
 
 Here, $\dim_{\mathbb{H}}\mathcal{M}_H(Q)$ remains unchanged at every step. Unlike Kraft--Procesi subtraction (1), the condition $\sum_{i \in \mathcal{A}} \zeta_i N_i = 0$ allows us to subtract rescaled connected subquivers $m \cdot T$ that need not be good (such as finite Dynkin quivers $A_\ell$, $D_\ell$, or $E_{6,7,8}$ whose endpoints have excess $e_i = -1$) at multiplicity $m \ge 1$ while rebalancing with $\mathfrak{u}(m)$ (`arXiv:2110.02872`, `arXiv:2302.03698`, `arXiv:2411.03425`). [`QuiverDeformer`](../reference/deformations.md#mqtools.QuiverDeformer) provides two modes:

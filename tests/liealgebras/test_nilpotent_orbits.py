@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib
+from typing import Any
 
 import pytest
 
@@ -135,22 +136,34 @@ class TestExceptionalOrbitsAndBalaCarter:
             assert mq.get_nilpotent_orbit(alg, lbl).is_special is False
 
     def test_e8_closure_hasse_diagram_and_dominance_chains(self) -> None:
-        """Verify `E8` closure poset has 104 covering edges and exact chains."""
+        """Verify `E8` closure poset has 100 covering edges and exact chains."""
         dag_e8 = mq.NilpotentOrbitCatalog.closure_hasse_diagram("E8")
         assert dag_e8.number_of_nodes() == 70
-        assert dag_e8.number_of_edges() == 104
+        assert dag_e8.number_of_edges() == 100
 
         non_dominating_pairs = [
-            ("E7(a1)", "D7"),
-            ("E7(a3)", "A7"),
-            ("E6(a1)", "A6+A1"),
-            ("E6(a3)", "A4+A2+A1"),
-            ("D5(a1)", "2A3"),
+            ("E8", "E7(a1)", "D7"),
+            ("E8", "E7(a3)", "A7"),
+            ("E8", "E6(a1)", "A6+A1"),
+            ("E8", "E6(a3)", "A4+A2+A1"),
+            ("E8", "D5(a1)", "2A3"),
+            ("E8", "D7", "E7(a2)"),
+            ("E8", "E6+A1", "E7(a3)"),
+            ("E8", "D6(a2)", "E6(a3)"),
+            ("E8", "A5+A1", "D4+A2"),
         ]
-        e8_by_lbl = {o.label: o for o in mq.nilpotent_orbits("E8")}
-        for u_lbl, v_lbl in non_dominating_pairs:
-            assert not dag_e8.has_edge(u_lbl, v_lbl)
-            assert e8_by_lbl[u_lbl].dominates(e8_by_lbl[v_lbl]) is False
+        dags = {"E8": dag_e8}
+        orbs_by_alg = {
+            "E8": {o.label: o for o in mq.nilpotent_orbits("E8")},
+        }
+        for alg, u_lbl, v_lbl in non_dominating_pairs:
+            assert not dags[alg].has_edge(u_lbl, v_lbl)
+            assert (
+                orbs_by_alg[alg][u_lbl].dominates(orbs_by_alg[alg][v_lbl])
+                is False
+            )
+
+        e8_by_lbl = orbs_by_alg["E8"]
 
         valid_chains = [
             ("E7(a1)", "E8(b5)", "E7(a2)"),
@@ -518,9 +531,9 @@ class TestNilpotentOrbitListOrderingAndIdentification:
             "classical_partition_to_weighted_dynkin",
             lambda *_a, **_k: [0],
         )
-        with pytest.raises(AssertionError, match="Unreachable family 'Z'"):
+        with pytest.raises(ValueError, match="Unsupported Cartan family 'Z'"):
             no_mod.NilpotentOrbitCatalog.get_orbits("Z1")
-        with pytest.raises(AssertionError, match="Unreachable family 'Z'"):
+        with pytest.raises(ValueError, match="Unsupported Cartan family 'Z'"):
             no_mod.NilpotentOrbitCatalog.get_orbit("Z1", [1, 1])
 
 
@@ -573,8 +586,9 @@ class TestPartitionsCollapseDominanceAndValidation:
             with pytest.raises(ValueError):
                 mq.get_partitions(bad_n, bad_alg)
 
+        bad_part_str: Any = "31"
         with pytest.raises(TypeError):
-            mq.dual_partition("31")  # type: ignore[arg-type]
+            mq.dual_partition(bad_part_str)
         with pytest.raises(TypeError):
             mq.dual_partition([True, False])
         with pytest.raises(ValueError):
@@ -618,10 +632,9 @@ class TestOrbitEdgeCasesWeightedDynkinAndClosures:
 
         with pytest.raises(ValueError):
             mq.classical_partition_to_weighted_dynkin("A", [])
+        bad_part_items: Any = [1, "2"]
         with pytest.raises(ValueError):
-            mq.classical_partition_to_weighted_dynkin(
-                "A", [1, "2"]  # type: ignore[list-item]
-            )
+            mq.classical_partition_to_weighted_dynkin("A", bad_part_items)
         with pytest.raises(ValueError):
             mq.classical_partition_to_weighted_dynkin("E6", [2, 1])
 
@@ -722,18 +735,18 @@ class TestOrbitEdgeCasesWeightedDynkinAndClosures:
         )
         assert custom_ii.spinor == "II"
 
-        for bad_sp in (True, False, 0, 3):
+        bad_spinors: tuple[Any, ...] = (True, False, 0, 3)
+        for bad_sp in bad_spinors:
             with pytest.raises(ValueError):
-                mq.get_nilpotent_orbit(
-                    "D4", [4, 4], spinor=bad_sp  # type: ignore[arg-type]
-                )
+                mq.get_nilpotent_orbit("D4", [4, 4], spinor=bad_sp)
 
         with pytest.raises(ValueError, match="Conflicting spinor"):
             mq.get_nilpotent_orbit("D4", "[4, 4]^I", spinor="II")
         with pytest.raises(ValueError):
             mq.get_nilpotent_orbit("A2", "not_a_partition")
+        bad_label_int: Any = 123
         with pytest.raises(ValueError):
-            mq.get_nilpotent_orbit("A2", 123)  # type: ignore[arg-type]
+            mq.get_nilpotent_orbit("A2", bad_label_int)
 
         # Non-abelian centralizer factors sorted by descending dimension
         assert (
@@ -762,8 +775,9 @@ class TestOrbitEdgeCasesWeightedDynkinAndClosures:
         assert o_i.dominates(o_ii) is False
         assert o_ii.dominates(o_i) is False
 
+        bad_dom_target: Any = "[4, 4]^I"
         with pytest.raises(TypeError):
-            o_i.dominates("[4, 4]^I")  # type: ignore[arg-type]
+            o_i.dominates(bad_dom_target)
         with pytest.raises(ValueError):
             o_i.dominates(mq.get_nilpotent_orbit("E6", "A1"))
 

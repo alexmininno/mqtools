@@ -30,6 +30,7 @@ from .evaluation import _average_twisted_hs_higgs, _evaluate_hs_higgs
 
 if TYPE_CHECKING:
     from mqtools.quiver import Quiver
+    from mqtools.union import QuiverUnion
 
 
 _HIGGS_EXCLUDED_HS_KWARGS: frozenset[str] = frozenset(
@@ -52,7 +53,7 @@ _HIGGS_EXCLUDED_HS_KWARGS: frozenset[str] = frozenset(
     coerce_int_order=True,
 )
 def hilbert_series_higgs_branch(
-    quiver: Quiver,
+    quiver: Quiver | QuiverUnion,
     order: int = 10,
     refined: bool | list[int] | set[int] | tuple[int, ...] | None = None,
     unrefine_nodes: list[int] | set[int] | tuple[int, ...] | None = None,
@@ -94,7 +95,8 @@ def hilbert_series_higgs_branch(
     Higgsed likewise emit an `MqtoolsWarning` and return `None`.
 
     Args:
-        quiver (Quiver): The quiver diagram `Q`.
+        quiver (Quiver | QuiverUnion): The quiver diagram `Q` or multi-cone
+            `QuiverUnion`.
         order (int): Maximum truncation degree in `t`. Defaults to 10.
         refined (bool | Sequence[int]): If True, retains flavor fugacities. If
             a collection of flavor node indices, refines only those nodes.
@@ -146,6 +148,30 @@ def hilbert_series_higgs_branch(
     """
     order = int(_validate_hs_order(order))
     max_mem_gb = _validate_max_mem_gb(max_mem_gb)
+    from mqtools.union import QuiverUnion
+
+    if isinstance(quiver, QuiverUnion):
+        return quiver.higgs_hs(
+            order=order,
+            refined=refined,
+            unrefine_nodes=unrefine_nodes,
+            fugacities=fugacities,
+            as_list=as_list,
+            group=group,
+            subgroup=subgroup,
+            generators=generators,
+            wreathed=wreathed,
+            decoupling_node=decoupling_node,
+            double_charge=double_charge,
+            max_mem_gb=max_mem_gb,
+            max_terms=max_terms,
+            verbose=verbose,
+            slansky=slansky,
+            ungauge_mode=ungauge_mode,
+            lattice_constraints=lattice_constraints,
+            discrete_gauging=discrete_gauging,
+            warn=warn,
+        )
     if refined is None:
         refined = False
 

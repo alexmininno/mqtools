@@ -446,9 +446,9 @@ def test_callable_hilbert_series_subpackage_and_exports() -> None:
     ]
     expected_consts = 4 if "MQDB_MAGIC" in mq.__all__ else 1
     assert len(non_callable_modules) == 0
-    assert len(mq.__all__) == 236 + expected_consts
-    assert len(classes) == 51
-    assert len(functions) == 185
+    assert len(mq.__all__) == 282 + expected_consts
+    assert len(classes) == 62
+    assert len(functions) == 220
     assert len(constants) == expected_consts
 
 

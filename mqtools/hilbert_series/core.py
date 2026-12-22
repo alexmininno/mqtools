@@ -28,11 +28,12 @@ from .utils.utils import _validate_hs_order, _with_quiver_hs_kwargs
 
 if TYPE_CHECKING:
     from ..quiver import Quiver
+    from ..union import QuiverUnion
 
 
 @_with_quiver_hs_kwargs()
 def hilbert_series(
-    quiver: Quiver,
+    quiver: Quiver | QuiverUnion,
     branch: str = "coulomb",
     order: int | float | None = 10,
     refined: bool | Sequence[int] | set[int] | None = None,
@@ -95,7 +96,8 @@ def hilbert_series(
        `(HS_C, HS_H)`.
 
     Args:
-        quiver (Quiver): The quiver graph `Q` of the gauge theory.
+        quiver (Quiver | QuiverUnion): The quiver graph `Q` or multi-cone
+            `QuiverUnion` of the gauge theory.
         branch (str, optional): Target moduli space branch selector:
             `"coulomb"` (or `"cb"`), `"wreathed_coulomb"` (or
             `"wreathed_cb"`), `"higgs"` (or `"hb"`), `"wreathed_higgs"`
@@ -273,6 +275,69 @@ def hilbert_series(
         "flavor_reflection",
     }
     hb_kwargs = {k: v for k, v in kwargs.items() if k not in hb_excluded}
+
+    from ..union import QuiverUnion
+
+    if isinstance(quiver, QuiverUnion):
+        union_common: dict[str, Any] = {
+            "refined": refined,
+            "as_list": as_list,
+            "group": eff_group if is_wreathed else group,
+            "subgroup": subgroup,
+            "generators": generators,
+            "wreathed": wreathed,
+            "decoupling_node": decoupling_node,
+            "double_charge": double_charge,
+            "max_mem_gb": max_mem_gb,
+            "unrefine_nodes": unrefine_nodes,
+            "fugacities": fugacities,
+            "ungauge_mode": ungauge_mode,
+            "lattice_constraints": lattice_constraints,
+            "discrete_gauging": discrete_gauging,
+            "warn": warn,
+        }
+        union_cb_only: dict[str, Any] = {
+            "max_flux": max_flux,
+            "dp_width_threshold": dp_width_threshold,
+            "dp_state_threshold": dp_state_threshold,
+            "num_cpus": num_cpus,
+            "force_dfs": force_dfs,
+            "half_integer": half_integer,
+            **cb_kwargs,
+        }
+        union_hb_only: dict[str, Any] = {
+            "max_terms": max_terms,
+            "verbose": verbose,
+            "slansky": slansky,
+            **hb_kwargs,
+        }
+        if b in (
+            "coulomb",
+            "cb",
+            "wreathed",
+            "wreathed_coulomb",
+            "wreathed_cb",
+        ):
+            return quiver.hilbert_series(
+                branch="coulomb",
+                order=order,
+                **union_common,
+                **union_cb_only,
+            )
+        if b in ("higgs", "hb", "wreathed_higgs", "wreathed_hb"):
+            return quiver.hilbert_series(
+                branch="higgs",
+                order=int(order),
+                **union_common,
+                **union_hb_only,
+            )
+        return quiver.hilbert_series(
+            branch="both",
+            order=order,
+            **union_common,
+            **union_cb_only,
+            **union_hb_only,
+        )
 
     hs_cb = None
     if b in (

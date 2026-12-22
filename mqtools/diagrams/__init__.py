@@ -11,6 +11,7 @@ from __future__ import annotations
 from typing import Any
 
 from ..quiver import Quiver
+from ..union import QuiverUnion
 from .base import BaseDiagram
 from .cli import interactive_spine_plot
 from .deformer import DeformerDiagram
@@ -40,32 +41,51 @@ def _coerce_diagram_quiver(quiver: Quiver | str) -> Quiver:
 
 
 def hasse_diagram(
-    quiver: Quiver | str,
+    quiver: Quiver | QuiverUnion | str,
     build: bool = True,
     **kwargs: Any,
 ) -> HasseDiagram:
-    """Construct and build the Coulomb-branch Hasse diagram.
+    """Construct and build a moduli-space Hasse diagram.
 
-    Functional counterpart to `quiver.hasse_diagram(...)`. Accepts both
-    `Quiver` instances and linear quiver specification strings.
+    Functional counterpart to `quiver.hasse_diagram(...)`. Accepts `Quiver`
+    instances, `QuiverUnion` multi-cone containers, and linear quiver
+    specification strings across Coulomb, Higgs, and combined full-phase
+    stratifications.
 
     Args:
-        quiver (Quiver | str): Root magnetic quiver or linear quiver string.
+        quiver (Quiver | QuiverUnion | str): Root quiver, multi-cone
+            `QuiverUnion`, or linear quiver string.
         build (bool): If `True`, immediately build the diagram via
             `HasseDiagram.build(**kwargs)`; if `False`, store `kwargs` for lazy
             construction on first query or plot. Defaults to `True`.
         **kwargs (Any): Keyword arguments forwarded to `HasseDiagram.build`
-            (e.g. `rank_limit`, `algebra`, `max_depth`, `quotients`,
+            (including `mode="auto" | "subtraction" | "decorated" |
+            "decay_fission"`, `branch="coulomb" | "higgs" | "full"`,
+            `decorated`, `transitive_reduction`, `wreathing`, `mitosis`,
+            `rank_limit`, `algebra`, `max_depth`, `quotients`,
             `quotient_templates`, `quotient_depth_limit`,
-            `max_quotient_jumps`, `allowed_transitions`, `include_kleinian`).
+            `max_quotient_jumps`, `allowed_transitions`, `include_kleinian`,
+            and `allow_bad_quivers`).
 
     Returns:
         HasseDiagram: Constructed Hasse diagram container.
+
+    Raises:
+        TypeError: If `quiver` is not a `Quiver`, `QuiverUnion`, or `str`.
     """
-    q = _coerce_diagram_quiver(quiver)
-    hd = HasseDiagram(q, auto_build=False, **kwargs)
+    call_kwargs = dict(kwargs)
+    if isinstance(quiver, QuiverUnion):
+        cones = list(quiver.cones)
+        q = cones[0].copy() if cones else Quiver([], [])
+        if len(cones) >= 2:
+            call_kwargs.setdefault("_input_cones", cones)
+        if "branch" not in call_kwargs and quiver.branch == "higgs":
+            call_kwargs["branch"] = "coulomb"
+    else:
+        q = _coerce_diagram_quiver(quiver)
+    hd = HasseDiagram(q, auto_build=False, **call_kwargs)
     if build:
-        hd.build(**kwargs)
+        hd.build(**call_kwargs)
     return hd
 
 

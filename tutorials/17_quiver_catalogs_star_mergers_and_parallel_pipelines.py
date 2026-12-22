@@ -582,3 +582,154 @@ print(
     f"records={len(exported_qdb)}, ids={[r.id[:8] for r in exported_qdb]}"
 )
 exported_qdb  # noqa: B018
+
+# %% [markdown]
+# ## 11. Twisted Affine Dynkin Quivers ($E_6^{(2)}$ and $D_4^{(3)}$)
+#
+# Folding an ADE affine Dynkin diagram by an outer automorphism of order
+# $\ell \in \{2, 3\}$ produces a twisted Kac--Moody quiver
+# $Q(\mathfrak{g}^{(\ell)})$, whose unitary gauge ranks equal the dual comarks
+# $a_i^\vee(\mathfrak{g}^{(\ell)})$ solving
+# $$
+# \sum_{j=0}^{r_\sigma} A_{ij}^{(\ell)}\, a_j^\vee = 0 \, , \qquad
+# \dim_{\mathbb{H}}\mathcal{M}_C\!\left(Q(\mathfrak{g}^{(\ell)})\right)
+# = \sum_{i=0}^{r_\sigma} a_i^\vee - 1 \, , \tag{7}
+# $$
+# where $r_\sigma$ denotes the folded Cartan rank (the number of non-affine
+# node orbits under the outer automorphism) and $A_{ij}^{(\ell)}$ is the
+# twisted generalized Cartan matrix.
+#
+# Passing `include_twisted=True` to `AffineDynkinQuivers` adds the order-$2$
+# and order-$3$ twisted series together with the untwisted catalog. We build
+# $E_6^{(2)}$ ($\dim_{\mathbb{H}}\mathcal{M}_C = 11$) and $D_4^{(3)}$
+# ($\dim_{\mathbb{H}}\mathcal{M}_C = 5$) below using `affine_dynkin_quiver`.
+
+# %%
+tw_cat = mq.AffineDynkinQuivers(rank_limit=6, include_twisted=True)
+tw_names = [n for n in tw_cat.names if "^(2)" in n or "^(3)" in n]
+q_e6_tw2 = mq.affine_dynkin_quiver("E6", twist=2)
+q_d4_tw3 = mq.affine_dynkin_quiver("D4", twist=3)
+
+print("Twisted affine catalog :", tw_names)
+print(
+    f"E6^(2): ranks={list(q_e6_tw2.ranks.values())}, CB={q_e6_tw2.dim_cb}, "
+    f"t^1={q_e6_tw2.coulomb_hs(order=1).coeff(1)}"
+)
+print(
+    f"D4^(3): ranks={list(q_d4_tw3.ranks.values())}, CB={q_d4_tw3.dim_cb}, "
+    f"t^1={q_d4_tw3.coulomb_hs(order=1).coeff(1)}"
+)
+
+mq.plot_quivers(
+    {
+        "Twisted E6^(2) (dim_CB=11)": q_e6_tw2,
+        "Twisted D4^(3) (dim_CB=5)": q_d4_tw3,
+    },
+    cols=2,
+    node_size=360,
+    font_size=8,
+    figsize=(10.4, 3.6),
+)
+
+# %% [markdown]
+# ## 12. Unitary, Non-Simply-Laced, and Orthosymplectic Elementary Slices
+#
+# Transverse degenerations in symplectic singularities extend beyond minimal
+# orbit closures $\overline{\mathcal{O}}_{\min}(\mathfrak{g})$ to include the
+# isolated-singularity families $gb_n$ and $gc_n$ (together with $gd_n$), as
+# well as $\mathcal{Y}(d)$ and $\mathcal{J}_{k_1,k_2}$ (arXiv:2504.05373,
+# arXiv:2608.06451). Here, `ElementarySliceQuivers` lists unitary and
+# non-simply-laced slices while `identify_elementary_slice` recognizes any
+# quiver isomorphic to a catalog slice, and `OrthosymplecticSliceQuivers`
+# (together with `os_slice_quiver`) constructs alternating
+# $\mathrm{SO}/\mathrm{USp}$ slice templates such as orthosymplectic $d_4$.
+
+# %%
+es_cat = mq.ElementarySliceQuivers(rank_limit=4)
+os_slice_cat = mq.OrthosymplecticSliceQuivers(rank_limit=3)
+slice_samples = {
+    lbl: mq.elementary_slice_quiver(lbl)
+    for lbl in ("gb_2", "gc_1", "Y(4)", "J_{2,3}")
+}
+q_os_d4 = mq.os_slice_quiver("d4")
+
+print(
+    f"ElementarySliceQuivers={es_cat.count()} | "
+    f"OrthosymplecticSliceQuivers={os_slice_cat.count()} | "
+    f"OS d4: type={q_os_d4.graph_type!r}, CB={q_os_d4.dim_cb}"
+)
+for lbl, q_sl in slice_samples.items():
+    print(
+        f"  {lbl:8s}: CB={q_sl.dim_cb}, "
+        f"identified={mq.identify_elementary_slice(q_sl)!r}, "
+        f"isolated={q_sl.is_isolated_singularity()}"
+    )
+
+plot_slices = {
+    f"{lbl} (CB={q_sl.dim_cb})": q_sl for lbl, q_sl in slice_samples.items()
+}
+plot_slices[f"OS d4 (CB={q_os_d4.dim_cb})"] = q_os_d4
+mq.plot_quivers(
+    plot_slices,
+    cols=5,
+    node_size=280,
+    font_size=7,
+    figsize=(14.0, 3.6),
+)
+
+# %% [markdown]
+# ## 13. Pure-Spinor $\mathrm{Spin}(N)$ SQCD and Hyperkähler Implosion Quivers
+#
+# Pure-spinor $\mathrm{Spin}(N)$ gauge theories ($n_v = 0$) with $n_s$ spinor
+# hypermultiplets for $N \in \{0, 2, 3, 4, 5, 6, 7\}$ admit magnetic quivers or
+# multi-cone `QuiverUnion` spaces built by `spin_magnetic_quiver`
+# (arXiv:2608.11482), including $5\text{d}$ infinite-coupling realizations
+# (`infinite_coupling=True`) for $N \in \{5, 7\}$.
+#
+# A complementary construction is universal implosion
+# $(T^*G_{\mathbb{C}})_{\mathrm{impl}}$ of the hyperkähler cotangent bundle for
+# $G \in \{\mathrm{SU}(n), \mathrm{SO}(2n)\}$ (arXiv:2004.09620,
+# arXiv:2103.05458), whose quaternionic dimension reads
+# $$
+# \dim_{\mathbb{H}}(T^*G_{\mathbb{C}})_{\mathrm{impl}}
+# = \frac{1}{2}\!\left(\dim G + \operatorname{rank} G\right) \, . \tag{8}
+# $$
+# For $G = \mathrm{SU}(n)$, `implosion_quiver` replaces the $[n]$ framing on
+# $T[\mathrm{SU}(n)]$ by $n$ abelian $\mathrm{U}(1)$ gauge nodes (and attaches
+# $n$ $\mathrm{U}(1)$ gauge nodes to the orthosymplectic tail for
+# $G = \mathrm{SO}(2n)$). When passed an input quiver carrying an external
+# $(1)-\dots-(n)$ unitary leg, such as $E_6^{(1)}$, it implodes that leg into
+# $n$ separate $\mathrm{U}(1)$ vertices and reduces
+# $\dim_{\mathbb{H}}\mathcal{M}_C$ by $n(n-1)/2$ (arXiv:2112.10825).
+
+# %%
+q_spin7_fin = mq.spin_magnetic_quiver(7, n_s=3)
+q_spin7_inf = mq.spin_magnetic_quiver(7, n_s=3, infinite_coupling=True)
+u_spin7_4 = mq.spin_magnetic_quiver(7, n_s=4, infinite_coupling=True)
+q_imp_su3 = mq.implosion_quiver("SU(3)")
+q_imp_so6 = mq.implosion_quiver("SO(6)")
+q_imp_e6 = mq.implosion_quiver(mq.affine_dynkin_quiver("E6"))
+
+print(
+    f"Spin(7) n_s=3: finite CB={q_spin7_fin.dim_cb}, "
+    f"infinite CB={q_spin7_inf.dim_cb} | "
+    f"n_s=4 infinite: {u_spin7_4.n_cones} cones (CB={u_spin7_4.dim_cb})"
+)
+print(
+    f"Implosion SU(3) CB={q_imp_su3.dim_cb} | SO(6) CB={q_imp_so6.dim_cb} | "
+    f"E6^(1) leg implosion CB={q_imp_e6.dim_cb} (11 - 3 = 8)"
+)
+
+mq.plot_quivers(
+    {
+        "Spin(7) n_s=3 Fin (CB=6)": q_spin7_fin,
+        "Spin(7) n_s=3 Inf (CB=7)": q_spin7_inf,
+        "SU(3) Implosion (CB=5)": q_imp_su3,
+        "SO(6) Implosion (CB=9)": q_imp_so6,
+        "Imploded E6^(1) (CB=8)": q_imp_e6,
+    },
+    cols=5,
+    node_size=240,
+    font_size=7,
+    figsize=(14.0, 3.8),
+)

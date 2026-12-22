@@ -6,7 +6,7 @@ $$
 \dim_{\mathbb{C}} \mathcal{O} = \dim \mathfrak{g} - \dim \mathfrak{g}_0 - \dim \mathfrak{g}_1 \, , \qquad \dim_{\mathbb{H}} \overline{\mathcal{O}} = \frac{1}{2} \dim_{\mathbb{C}} \mathcal{O} \, . \tag{1}
 $$
 
-In this guide, we inspect classical partitions and Bala--Carter labels together with Spaltenstein duality, and then build unitary and orthosymplectic [`Quiver`](../reference/quiver.md#mqtools.Quiver) realizations of $T_\rho^\sigma[G]$ to test 3d mirror symmetry on their Hilbert series ([`SeriesResult`](../reference/series_result.md#mqtools.SeriesResult)).
+In this guide, we inspect classical partitions and Bala--Carter labels together with orbit-closure Hasse diagrams, examine Spaltenstein duality and Lusztig's special pieces, and construct [`Quiver`](../reference/quiver.md#mqtools.Quiver) realizations of $T_\rho^\sigma[G]$ and Slodowy intersections to test 3d mirror symmetry on their Hilbert series ([`SeriesResult`](../reference/series_result.md#mqtools.SeriesResult)).
 
 ---
 
@@ -65,6 +65,34 @@ A3 [3, 1]: reductive_f=U1, dim(g^e)=5, even=True
 E6 dim_C=48 orbits: ['2A2']
 E6 2A2: special=True, dominates A1=True
 ```
+
+### 1.3 Slice-Labeled Orbit-Closure Hasse Diagrams
+
+The Zariski closure order $\mathcal{O}_2 \subset \overline{\mathcal{O}}_1$ organizes all nilpotent orbits of $\mathfrak{g}$ into a graded Hasse diagram whose covering edges $\mathcal{O}_2 \lessdot \mathcal{O}_1$ carry transverse degenerations. For classical Lie algebras, these covering transitions follow the Kraft--Procesi rules ([arXiv:1711.02378](https://arxiv.org/abs/1711.02378)). The minimal degenerations of $G_2$ and $F_4$ together with $E_{6,7,8}$ ([arXiv:1502.05770](https://arxiv.org/abs/1502.05770)) introduce three additional slice labels beyond ADE Kleinian surfaces and lowercase minimal-orbit closures $a_k, \dots, g_2$. Uppercase non-simply-laced symbols such as $G_2$ denote Kleinian surface singularities of dimension two folded by outer-automorphism monodromy along $\mathcal{O}_2$, whereas integer prefixes $nX$ such as $4G_2$ record $n$ isomorphic branches of $X$ meeting at the lower orbit. In addition, $m$ denotes the non-normal complex surface whose normalization is $\mathbb{C}^2$. We build the closure diagram [`OrbitHasseDiagram`](../reference/nilpotent_orbits.md#mqtools.OrbitHasseDiagram) of $\mathfrak{g}$ with [`mq.nilpotent_orbit_hasse_diagram`](../reference/nilpotent_orbits.md#mqtools.nilpotent_orbit_hasse_diagram), while `.hasse_diagram(...)` on a single orbit restricts the diagram to $\overline{\mathcal{O}}$.
+
+Consider $F_4$ at $\dim_{\mathbb{C}} \mathcal{O} = 42$, where the equidimensional orbits $B_3$ and $C_3$ both cover $F_4(a_3)$ with slices $G_2$ and $4G_2$.
+
+```python
+import mqtools as mq
+
+ohd_f4 = mq.nilpotent_orbit_hasse_diagram("F4")
+f4_slices = {(u, v): s for u, v, s in ohd_f4.edges if v == "F4(a3)"}
+sub_g2 = mq.get_nilpotent_orbit("G2", "G2(a1)").hasse_diagram(min_dim=6)
+print(
+    f"F4 closure diagram: {len(ohd_f4.nodes)} orbits, "
+    f"{len(ohd_f4.edges)} covering slices"
+)
+print("Slices into F4(a3):", f4_slices)
+print("G2(a1) subdiagram (dim_C>=6):", sub_g2.edges)
+```
+
+```text
+F4 closure diagram: 16 orbits, 18 covering slices
+Slices into F4(a3): {('B3', 'F4(a3)'): 'G2', ('C3', 'F4(a3)'): '4G2'}
+G2(a1) subdiagram (dim_C>=6): [('G2(a1)', '~A1', 'A1'), ('~A1', 'A1', 'm')]
+```
+
+![Orbit Closure Hasse Diagrams with Transverse Slices](../assets/images/fjls_orbit_slice_hasse.png)
 
 ---
 
@@ -165,6 +193,41 @@ print(
 ```text
 B-collapse of [4, 2, 1]: [3, 3, 1]
 Spaltenstein dual in C3: [2, 2, 2] (C3 [2, 2, 2], dim_H=6)
+```
+
+### 3.3 Special Pieces, Closure Normality & Special Duality
+
+We denote by $\mathcal{N}(\mathfrak{g}) \subset \mathfrak{g}$ the nilpotent cone of $\mathfrak{g}$ and by $A(\mathcal{O}) = G^E / (G^E)^\circ$ the component group of the centralizer of $E \in \mathcal{O}$ inside the adjoint group $G$. The Lusztig--Spaltenstein map $d_{\text{LS}}: \mathcal{N}(\mathfrak{g}) \to \mathcal{N}_{\text{sp}}(\mathfrak{g}^\vee)$ satisfies $d_{\text{LS}}^3 = d_{\text{LS}}$ and lands only on special orbits, so the fibers of $d_{\text{LS}}^2$ partition $\mathcal{N}(\mathfrak{g})$ into disjoint special pieces $\mathcal{P}(\mathcal{O}_{\text{sp}})$, each headed by a unique special parent $\mathcal{O}_{\text{sp}}$. Lusztig's quotient $\bar{A}(\mathcal{O}_{\text{sp}})$ is isomorphic to $(S_2)^k$ ($k \ge 0$) in classical Lie algebras and belongs to $\{1, S_2, S_3, S_4, S_5\}$ in exceptional Lie algebras. Inside $\mathcal{P}(\mathcal{O}_{\text{sp}})$, `.component_group` records the subgroup pair $(A_{\text{piece}}(\mathcal{O}), C(\mathcal{O}))$ of $\bar{A}(\mathcal{O}_{\text{sp}})$ ([arXiv:2603.22433](https://arxiv.org/abs/2603.22433), Table 1), where $C(\mathcal{O}) \subseteq \bar{A}(\mathcal{O}_{\text{sp}})$ is the Sommers--Lusztig conjugacy subgroup indexing the stratum, whereas `.is_normal` tests independently whether $\overline{\mathcal{O}}$ is a normal variety. Whenever $\mathcal{O}_{\text{sp}}$ and $\sigma^\vee = d_{\text{LS}}(\mathcal{O}_{\text{sp}}) \subset \mathfrak{g}^\vee$ have special pieces of equal cardinality, $\lvert \mathcal{P}(\mathcal{O}_{\text{sp}}) \rvert = \lvert \mathcal{P}(\sigma^\vee) \rvert$, `.special_dual()` computes the order-reversing involution $d_{\text{SD}}$ ([arXiv:2603.22433](https://arxiv.org/abs/2603.22433)) satisfying $d_{\text{SD}}^2 = \mathrm{id}$; it returns `None` when the dual piece has fewer strata. In $E_6$, `.special_piece()` resolves the $S_3$ piece of $D_4(a_1)$ (whose middle stratum $A_3 + A_1$ is non-normal) and pairs $3A_1$ with $A_5$, while $A_1 \subset \mathcal{P}(\tilde{A}_1)$ in $F_4$ returns `None` since its dual parent $F_4(a_1)$ is a singleton piece.
+
+```python
+import mqtools as mq
+
+parent = mq.get_nilpotent_orbit("E6", "D4(a1)")
+b4_sp = mq.get_nilpotent_orbit("B4", [5, 3, 1])
+orb_3a1 = mq.get_nilpotent_orbit("E6", "3A1")
+f4_a1 = mq.get_nilpotent_orbit("F4", "A1")
+print(
+    f"Lusztig quotients: E6 D4(a1)={parent.lusztig_quotient}, "
+    f"B4 [5, 3, 1]={b4_sp.lusztig_quotient}"
+)
+for orb in parent.special_piece():
+    print(
+        f"  {orb.label:8s}: comp={orb.component_group:8s} "
+        f"normal={orb.is_normal}"
+    )
+print(
+    f"Special dual of E6 3A1: {orb_3a1.special_dual().label} "
+    f"(involution={orb_3a1.special_dual().special_dual().label}) | "
+    f"F4 A1: {f4_a1.special_dual()}"
+)
+```
+
+```text
+Lusztig quotients: E6 D4(a1)=S3, B4 [5, 3, 1]=S2
+  D4(a1)  : comp=(S3, 1)  normal=True
+  A3+A1   : comp=(1, S2)  normal=False
+  2A2+A1  : comp=(1, S3)  normal=True
+Special dual of E6 3A1: A5 (involution=3A1) | F4 A1: None
 ```
 
 ---
@@ -273,4 +336,35 @@ Variant (II) SO: (SO(2)) - (USp(2)) - (SO(4)) - (USp(4))([SO(3)]) - (SO(3))
 Variant (I)  O+: (O+(2)) - (USp(2)) - (O+(4)) - (USp(4))([SO(3)]) - (O+(3))
   CB HS: 1 + 3*t + 44*t**2
 Parity odd_O+  : (SO(2)) - (USp(2)) - (SO(4)) - (USp(4))([O+(3)]) - (O+(3))
+```
+
+### 4.4 Magnetic Quivers of Orbit Closures & Slodowy Intersections
+
+We can also build a $3\text{d}\ \mathcal{N}=4$ quiver for an orbit closure $\overline{\mathcal{O}}_{\text{top}}$ or a Slodowy intersection $\mathcal{S}_{\text{top}, \text{bottom}} = \mathcal{S}_{e_{\text{bottom}}} \cap \overline{\mathcal{O}}_{\text{top}}$ ($\mathcal{O}_{\text{top}} \ge \mathcal{O}_{\text{bottom}}$) from orbit labels with [`mq.slodowy_quiver`](../reference/nilpotent_orbits.md#mqtools.slodowy_quiver). Every dominating pair in type $A_r$ is realized by $T_\rho^\sigma[\mathrm{SU}(r + 1)]$, whereas in types $B_r$ and $C_r$ (as well as $D_r$) single-cone magnetic quivers exist for special $\mathcal{O}_{\text{top}}$ ([arXiv:1807.02521](https://arxiv.org/abs/1807.02521)) together with non-special minimal orbits and single-cone covering slices. In exceptional Lie algebras, `slodowy_quiver` covers minimal orbits and all orbits of $G_2$ ([arXiv:2603.22433](https://arxiv.org/abs/2603.22433)), together with $\tilde{A}_1$ in $F_4$, the height-$2$ orbits $2A_1$ and $E_7:(3A_1)''$ ([arXiv:1709.05818](https://arxiv.org/abs/1709.05818)), and single-cone covering transitions; when $\overline{\mathcal{O}}_{\text{top}}$ is non-normal (such as $\tilde{A}_1 \subset \mathfrak{g}_2$), $\mathcal{M}_C(Q)$ realizes its normalization. Setting `quiver_type="electric"` instead builds an electric quiver whose Higgs branch realizes $\mathcal{S}_{\text{top}, \text{bottom}}$ for arbitrary pairs in $A_r$ and special $\mathcal{O}_{\text{top}}$ in $B_r, C_r, D_r$, as well as for the principal-to-subregular slices of $E_{6,7,8}$.
+
+On a [`NilpotentOrbit`](../reference/nilpotent_orbits.md#mqtools.NilpotentOrbit), `.magnetic_quiver()` sets $\mathcal{O}_{\text{bottom}} = \{0\}$, giving `(1) - (2) - (3)@` for $G_2(a_1)$ where `@` denotes an adjoint loop on $\mathrm{U}(3)$.
+
+```python
+import mqtools as mq
+
+q_g2 = mq.get_nilpotent_orbit("G2", "G2(a1)").magnetic_quiver()
+q_sl_mag = mq.slodowy_quiver("A3", [4], [2, 2])
+q_sl_el = mq.slodowy_quiver("A3", [4], [2, 2], quiver_type="electric")
+print("G2(a1) magnetic:", str(q_g2).splitlines()[0], f"(dim_CB={q_g2.dim_cb})")
+print(
+    "A3 S_{[4],[2,2]} magnetic:",
+    str(q_sl_mag).splitlines()[0],
+    f"(dim_CB={q_sl_mag.dim_cb})",
+)
+print(
+    "A3 S_{[4],[2,2]} electric:",
+    str(q_sl_el).splitlines()[0],
+    f"(dim_HB={q_sl_el.dim_hb})",
+)
+```
+
+```text
+G2(a1) magnetic: (1) - (2) - (3)@ (dim_CB=5)
+A3 S_{[4],[2,2]} magnetic: (2) - [U(4)] (dim_CB=2)
+A3 S_{[4],[2,2]} electric: (1) - (2)([U(2)]) - (1) (dim_HB=2)
 ```

@@ -18,8 +18,8 @@ import mqtools as mq
 
 def test_public_namespace_and_packaging_metadata() -> None:
     """Verify `mqtools.__all__` taxonomy, submodule isolation, and metadata."""
-    assert len(mq.__all__) == 240
-    assert len(set(mq.__all__)) == 240
+    assert len(mq.__all__) == 286
+    assert len(set(mq.__all__)) == 286
 
     exported_mods = [
         name
@@ -44,8 +44,8 @@ def test_public_namespace_and_packaging_metadata() -> None:
         and name not in exported_fns
     ]
     assert exported_mods == []
-    assert len(exported_cls) == 51
-    assert len(exported_fns) == 185
+    assert len(exported_cls) == 62
+    assert len(exported_fns) == 220
     assert exported_consts == [
         "EXCEPTIONAL_ORBITS",
         "MQDB_FORMAT_VERSION",
@@ -67,6 +67,7 @@ def test_public_namespace_and_packaging_metadata() -> None:
         "plotting",
         "queue",
         "quiver",
+        "union",
         "utils",
     ):
         assert inspect.ismodule(getattr(mq, top_sub))
@@ -269,8 +270,68 @@ def test_global_group_outer_automorphism_and_database_graph_helpers(
     assert isinstance(dbg_loaded, mq.DatabaseGraph)
 
 
+def test_v090_public_symbols_smoke() -> None:
+    """Verify all new `v0.9.0` public classes and functions on `mq`."""
+    new_classes = (
+        mq.DecayAndFission,
+        mq.DecayTransition,
+        mq.DecoratedQuiverSubtraction,
+        mq.ElementarySliceQuivers,
+        mq.HiggsBranchSubtraction,
+        mq.OrbitHasseDiagram,
+        mq.OrthosymplecticSliceQuivers,
+        mq.PolymerizationLeg,
+        mq.ProductGroupQuotientSubtraction,
+        mq.QuiverAddition,
+        mq.QuiverUnion,
+    )
+    for cls_obj in new_classes:
+        assert inspect.isclass(cls_obj)
+
+    new_functions = (
+        mq.add_slice,
+        mq.affine_grassmannian_quiver,
+        mq.available_additions,
+        mq.available_decays,
+        mq.available_decorated_subtractions,
+        mq.available_fissions,
+        mq.available_higgs_subtractions,
+        mq.available_polymerizations,
+        mq.brane_lock_cones,
+        mq.chain_polymerize,
+        mq.coulomb_orbifold_quiver,
+        mq.cyclic_polymerize,
+        mq.decay_and_fission,
+        mq.decorated_subtract,
+        mq.elementary_slice_quiver,
+        mq.elementary_slice_quivers,
+        mq.find_maximal_legs,
+        mq.fold_quiver,
+        mq.fuse_quivers,
+        mq.growth_and_fusion,
+        mq.higgs_subtract,
+        mq.hk_quotient,
+        mq.identify_elementary_slice,
+        mq.implosion_quiver,
+        mq.is_isolated_singularity,
+        mq.is_quiver_stable,
+        mq.namikawa_weyl_group,
+        mq.nilpotent_orbit_hasse_diagram,
+        mq.os_slice_quiver,
+        mq.os_slice_quivers,
+        mq.polymerize_quivers,
+        mq.quiver_extend,
+        mq.slodowy_quiver,
+        mq.spin_magnetic_quiver,
+        mq.spinor_free_quiver,
+    )
+    for fn_obj in new_functions:
+        assert callable(fn_obj)
+        assert not inspect.isclass(fn_obj)
+
+
 def test_every_public_symbol_referenced_in_live_test_ast() -> None:
-    """Verify 100% (`240/240`) of `mqtools.__all__` appear in live test ASTs."""
+    """Verify 100% (`286/286`) of `mqtools.__all__` appear in live test ASTs."""
     tests_root = Path(__file__).resolve().parent
     ast_identifiers: set[str] = set()
     for py_file in sorted(tests_root.rglob("test_*.py")):

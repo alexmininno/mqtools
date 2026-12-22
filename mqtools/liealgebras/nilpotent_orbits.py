@@ -6,14 +6,21 @@ sl(2)-triples, weighted Dynkin diagrams, and representation branching
 decompositions.
 """
 
-import re
-from collections.abc import Sequence
-from typing import TypedDict
+from __future__ import annotations
 
+import re
+from collections.abc import Iterator, Mapping, Sequence
+from typing import TYPE_CHECKING, Any, TypedDict
+
+import matplotlib.colors as mcolors
+import matplotlib.pyplot as plt
 import networkx as nx
 import numpy as np
 
-from ..utils import dual_partition
+from ..diagrams.base import BaseDiagram, _short_diagonal_pill_offset
+from ..plotting import _safe_plt_show
+from ..quiver import Quiver
+from ..utils import _is_numeric_color_seq, _parse_color_spec, dual_partition
 from .properties import (
     canonicalize_algebra,
     dim_of,
@@ -26,6 +33,10 @@ from .representations import (
 )
 from .root_space import RootSpace
 from .tensor_products import RepSum
+
+
+if TYPE_CHECKING:
+    from matplotlib.figure import Figure
 
 
 def _canonicalize_orbit_algebra(algebra: str | RootSpace) -> str:
@@ -455,11 +466,169 @@ _EXCEPTIONAL_SPALTENSTEIN_DUALS: dict[str, dict[str, str]] = {
 }
 
 
+_NON_NORMAL_EXCEPTIONAL_ORBITS: dict[str, set[str]] = {
+    "G2": {"~A1"},
+    "F4": {"~A2", "B2", "~A2+A1", "C3(a1)", "C3"},
+    "E6": {"A2+A1", "2A2", "A3", "A3+A1", "A4"},
+    "E7": {
+        "A3",
+        "(A3+A1)''",
+        "(A3+A1)'",
+        "A3+2A1",
+        "D4(a1)+A1",
+        "A3+A2",
+        "A4",
+        "(A5)''",
+        "D6(a2)",
+        "D6(a1)",
+    },
+    "E8": {
+        "A3",
+        "A3+A1",
+        "D4",
+        "A3+2A1",
+        "A3+A2",
+        "A4",
+        "D4+A1",
+        "D5(a1)",
+        "D5(a1)+A1",
+        "A5",
+        "E6(a3)",
+        "D4+A2",
+        "D5",
+        "A5+A1",
+        "D5(a1)+A2",
+        "D6(a2)",
+        "E6(a3)+A1",
+        "E7(a5)",
+        "D5+A1",
+        "D6(a1)",
+        "A6",
+        "E7(a4)",
+        "E6(a1)",
+        "E6",
+        "D6",
+        "E7(a3)",
+        "D7(a1)",
+        "E7(a2)",
+        "E7(a1)",
+    },
+}
+
+
+_EXCEPTIONAL_LUSZTIG_QUOTIENTS: dict[str, dict[str, str]] = {
+    "G2": {"G2(a1)": "S3"},
+    "F4": {"~A1": "S2", "F4(a3)": "S4", "F4(a1)": "S2"},
+    "E6": {"A2": "S2", "D4(a1)": "S3", "E6(a3)": "S2"},
+    "E7": {
+        "A2": "S2",
+        "A2+A1": "S2",
+        "D4(a1)": "S3",
+        "D4(a1)+A1": "S2",
+        "A4": "S2",
+        "A4+A1": "S2",
+        "D5(a1)": "S2",
+        "E6(a3)": "S2",
+        "E7(a5)": "S3",
+        "E6(a1)": "S2",
+        "E7(a3)": "S2",
+    },
+    "E8": {
+        "A2": "S2",
+        "A2+A1": "S2",
+        "2A2": "S2",
+        "D4(a1)": "S3",
+        "D4(a1)+A1": "S3",
+        "A4": "S2",
+        "D4(a1)+A2": "S2",
+        "A4+A1": "S2",
+        "D5(a1)": "S2",
+        "A4+2A1": "S2",
+        "E6(a3)": "S2",
+        "E8(a7)": "S5",
+        "D6(a1)": "S2",
+        "E6(a1)": "S2",
+        "D7(a2)": "S2",
+        "E6(a1)+A1": "S2",
+        "E8(b6)": "S2",
+        "E7(a3)": "S2",
+        "E8(a6)": "S3",
+        "E8(b5)": "S3",
+        "E8(a5)": "S2",
+        "E8(a4)": "S2",
+        "E8(a3)": "S2",
+    },
+}
+
+
+_EXCEPTIONAL_SN_SUBGROUPS: dict[tuple[str, str], str] = {
+    ("F4", "F4(a3)"): "(S4, 1)",
+    ("F4", "C3(a1)"): "(S2, S2)",
+    ("F4", "B2"): "(S2, S2xS2)",
+    ("F4", "~A2+A1"): "(1, S3)",
+    ("F4", "A2+~A1"): "(1, S4)",
+    ("E8", "E8(a7)"): "(S5, 1)",
+    ("E8", "E7(a5)"): "(S3, S2)",
+    ("E8", "D6(a2)"): "(S2, S2xS2)",
+    ("E8", "E6(a3)+A1"): "(S2, S3)",
+    ("E8", "D5(a1)+A2"): "(1, S4)",
+    ("E8", "A5+A1"): "(1, S3xS2)",
+    ("E8", "A4+A3"): "(1, S5)",
+}
+
+
+def _format_s2_power(power: int) -> str:
+    """Format `(S2)^power` using compact `"1"`, `"S2"`, `"S2xS2"` notation.
+
+    Args:
+        power (int): Non-negative exponent of `S2`.
+
+    Returns:
+        str: Formatted product of `S2` factors, or `"1"` when `power <= 0`.
+    """
+    if power <= 0:
+        return "1"
+    return "x".join(["S2"] * power)
+
+
+def _classical_lusztig_quotient_rank(fam: str, part: Sequence[int]) -> int:
+    """Compute exponent `k` of Lusztig's canonical quotient `(S2)^k`.
+
+    Evaluates the Springer--Lusztig symbol `(X, Y)` of a special classical
+    partition `part` (Lusztig 1984, Chapters 4.5 and 13.1; Carter 1985,
+    Section 13.3), returning `(|X ^ Y| - 1) // 2` for types `B` and `C` and
+    `max(0, (|X ^ Y| - 2) // 2)` for type `D`.
+
+    Args:
+        fam (str): Classical Cartan family letter (`"A"`, `"B"`, `"C"`, `"D"`).
+        part (Sequence[int]): Special classical partition.
+
+    Returns:
+        int: Non-negative integer `k` such that `A_bar(O_sp) ~= (S2)^k`.
+    """
+    if fam == "A":
+        return 0
+    asc = sorted(int(p) for p in part if p > 0)
+    if fam in ("B", "C"):
+        if len(asc) % 2 == 0:
+            asc = [0, *asc]
+    elif len(asc) % 2 == 1:
+        asc = [0, *asc]
+    shifted = [val + idx for idx, val in enumerate(asc)]
+    x_set = {v // 2 for v in shifted if v % 2 == 0}
+    y_set = {(v - 1) // 2 for v in shifted if v % 2 == 1}
+    n_singles = len(x_set ^ y_set)
+    if fam in ("B", "C"):
+        return max(0, (n_singles - 1) // 2)
+    return max(0, (n_singles - 2) // 2)
+
+
 __all__ = [
     "EXCEPTIONAL_ORBITS",
     "NilpotentOrbit",
     "NilpotentOrbitCatalog",
     "NilpotentOrbitList",
+    "OrbitHasseDiagram",
     "classical_partition_to_weighted_dynkin",
     "dim_so",
     "dim_su",
@@ -467,6 +636,7 @@ __all__ = [
     "get_nilpotent_orbit",
     "identify_classical",
     "identify_nilpotent_orbit",
+    "nilpotent_orbit_hasse_diagram",
     "nilpotent_orbits",
 ]
 
@@ -658,237 +828,387 @@ EXCEPTIONAL_ORBITS: dict[str, dict[str, _ExceptionalOrbitInfo]] = {
 }
 
 
-# Covering relations (u, v) from higher-dimensional orbit u to covered orbit v
-# in the Bala--Carter closure Hasse diagrams of G2, F4, E6, E7, and E8
-# (Spaltenstein, Lecture Notes in Math. 946, pp. 247--255).
-_EXCEPTIONAL_CLOSURE_COVERS: dict[str, tuple[tuple[str, str], ...]] = {
+# Covering relations (u, v, raw_fjls) from higher-dimensional orbit u to
+# covered orbit v with transverse slice singularity raw_fjls in G2, F4, E6,
+# E7, and E8 (Spaltenstein 1982; Fu--Juteau--Levy--Sommers, arXiv:1502.05770).
+_EXCEPTIONAL_FJLS_RAW: dict[str, tuple[tuple[str, str, str], ...]] = {
     "G2": (
-        ("G2", "G2(a1)"),
-        ("G2(a1)", "~A1"),
-        ("~A1", "A1"),
-        ("A1", "0"),
+        ("G2", "G2(a1)", "G_2"),
+        ("G2(a1)", "~A1", "A_1"),
+        ("~A1", "A1", "m"),
+        ("A1", "0", "g_2"),
     ),
     "F4": (
-        ("F4", "F4(a1)"),
-        ("F4(a1)", "F4(a2)"),
-        ("F4(a2)", "B3"),
-        ("F4(a2)", "C3"),
-        ("B3", "F4(a3)"),
-        ("C3", "F4(a3)"),
-        ("F4(a3)", "C3(a1)"),
-        ("C3(a1)", "B2"),
-        ("C3(a1)", "~A2+A1"),
-        ("B2", "A2+~A1"),
-        ("~A2+A1", "A2+~A1"),
-        ("~A2+A1", "~A2"),
-        ("A2+~A1", "A2"),
-        ("A2", "A1+~A1"),
-        ("~A2", "A1+~A1"),
-        ("A1+~A1", "~A1"),
-        ("~A1", "A1"),
-        ("A1", "0"),
+        ("F4", "F4(a1)", "F_4"),
+        ("F4(a1)", "F4(a2)", "C_3"),
+        ("F4(a2)", "B3", "A_1"),
+        ("F4(a2)", "C3", "A_1"),
+        ("B3", "F4(a3)", "G_2"),
+        ("C3", "F4(a3)", "4 G_2"),
+        ("F4(a3)", "C3(a1)", "A_1"),
+        ("C3(a1)", "B2", "[2A_1]^+"),
+        ("C3(a1)", "~A2+A1", "m"),
+        ("B2", "A2+~A1", "A_1"),
+        ("~A2+A1", "A2+~A1", "m"),
+        ("~A2+A1", "~A2", "g_2"),
+        ("A2+~A1", "A2", "a^{+}_2"),
+        ("A2", "A1+~A1", "A_1"),
+        ("~A2", "A1+~A1", "A_1"),
+        ("A1+~A1", "~A1", "a^{+}_3"),
+        ("~A1", "A1", "c_3"),
+        ("A1", "0", "f_4"),
     ),
     "E6": (
-        ("E6", "E6(a1)"),
-        ("E6(a1)", "D5"),
-        ("D5", "E6(a3)"),
-        ("E6(a3)", "A5"),
-        ("E6(a3)", "D5(a1)"),
-        ("A5", "A4+A1"),
-        ("D5(a1)", "A4+A1"),
-        ("D5(a1)", "D4"),
-        ("A4+A1", "A4"),
-        ("A4", "D4(a1)"),
-        ("D4", "D4(a1)"),
-        ("D4(a1)", "A3+A1"),
-        ("A3+A1", "2A2+A1"),
-        ("A3+A1", "A3"),
-        ("2A2+A1", "2A2"),
-        ("2A2+A1", "A2+2A1"),
-        ("A3", "A2+2A1"),
-        ("A2+2A1", "A2+A1"),
-        ("2A2", "A2+A1"),
-        ("A2+A1", "A2"),
-        ("A2", "3A1"),
-        ("3A1", "2A1"),
-        ("2A1", "A1"),
-        ("A1", "0"),
+        ("E6", "E6(a1)", "E_6"),
+        ("E6(a1)", "D5", "A_5"),
+        ("D5", "E6(a3)", "C_3"),
+        ("E6(a3)", "A5", "A_1"),
+        ("E6(a3)", "D5(a1)", "A_2"),
+        ("A5", "A4+A1", "A_2"),
+        ("D5(a1)", "A4+A1", "A_2"),
+        ("D5(a1)", "D4", "a_2"),
+        ("A4+A1", "A4", "A_1"),
+        ("A4", "D4(a1)", "3C_2"),
+        ("D4", "D4(a1)", "G_2"),
+        ("D4(a1)", "A3+A1", "A_1"),
+        ("A3+A1", "2A2+A1", "m"),
+        ("A3+A1", "A3", "b_2"),
+        ("2A2+A1", "2A2", "g_2"),
+        ("2A2+A1", "A2+2A1", "\\tau"),
+        ("A3", "A2+2A1", "A_1"),
+        ("A2+2A1", "A2+A1", "a_2"),
+        ("2A2", "A2+A1", "A_2"),
+        ("A2+A1", "A2", "[2a_2]^+"),
+        ("A2", "3A1", "A_1"),
+        ("3A1", "2A1", "b_3"),
+        ("2A1", "A1", "a_5"),
+        ("A1", "0", "e_6"),
     ),
     "E7": (
-        ("E7", "E7(a1)"),
-        ("E7(a1)", "E7(a2)"),
-        ("E7(a2)", "E6"),
-        ("E7(a2)", "E7(a3)"),
-        ("E6", "E6(a1)"),
-        ("E7(a3)", "D6"),
-        ("E7(a3)", "E6(a1)"),
-        ("D6", "E7(a4)"),
-        ("E6(a1)", "E7(a4)"),
-        ("E7(a4)", "A6"),
-        ("E7(a4)", "D5+A1"),
-        ("E7(a4)", "D6(a1)"),
-        ("A6", "E7(a5)"),
-        ("D5+A1", "D5"),
-        ("D5+A1", "E7(a5)"),
-        ("D6(a1)", "D5"),
-        ("D6(a1)", "E7(a5)"),
-        ("D5", "E6(a3)"),
-        ("E7(a5)", "D6(a2)"),
-        ("E7(a5)", "E6(a3)"),
-        ("D6(a2)", "(A5)'"),
-        ("D6(a2)", "A5+A1"),
-        ("D6(a2)", "D5(a1)+A1"),
-        ("E6(a3)", "(A5)'"),
-        ("E6(a3)", "D5(a1)+A1"),
-        ("(A5)'", "A4+A2"),
-        ("A5+A1", "(A5)''"),
-        ("A5+A1", "A4+A2"),
-        ("D5(a1)+A1", "A4+A2"),
-        ("D5(a1)+A1", "D5(a1)"),
-        ("A4+A2", "A4+A1"),
-        ("D5(a1)", "A4+A1"),
-        ("D5(a1)", "D4+A1"),
-        ("A4+A1", "A3+A2+A1"),
-        ("A4+A1", "A4"),
-        ("(A5)''", "A4"),
-        ("D4+A1", "A3+A2+A1"),
-        ("D4+A1", "D4"),
-        ("A3+A2+A1", "A3+A2"),
-        ("A4", "A3+A2"),
-        ("A3+A2", "D4(a1)+A1"),
-        ("D4", "D4(a1)"),
-        ("D4(a1)+A1", "A3+2A1"),
-        ("D4(a1)+A1", "D4(a1)"),
-        ("A3+2A1", "(A3+A1)'"),
-        ("A3+2A1", "(A3+A1)''"),
-        ("D4(a1)", "(A3+A1)'"),
-        ("(A3+A1)'", "2A2+A1"),
-        ("(A3+A1)'", "A3"),
-        ("2A2+A1", "2A2"),
-        ("2A2+A1", "A2+3A1"),
-        ("(A3+A1)''", "2A2"),
-        ("(A3+A1)''", "A3"),
-        ("2A2", "A2+2A1"),
-        ("A2+3A1", "A2+2A1"),
-        ("A3", "A2+2A1"),
-        ("A2+2A1", "A2+A1"),
-        ("A2+A1", "4A1"),
-        ("A2+A1", "A2"),
-        ("4A1", "(3A1)'"),
-        ("4A1", "(3A1)''"),
-        ("A2", "(3A1)'"),
-        ("(3A1)'", "2A1"),
-        ("(3A1)''", "2A1"),
-        ("2A1", "A1"),
-        ("A1", "0"),
+        ("E7", "E7(a1)", "E_7"),
+        ("E7(a1)", "E7(a2)", "D_6"),
+        ("E7(a2)", "E6", "A_1"),
+        ("E7(a2)", "E7(a3)", "C_4"),
+        ("E6", "E6(a1)", "F_4"),
+        ("E7(a3)", "D6", "A_1"),
+        ("E7(a3)", "E6(a1)", "B_3"),
+        ("D6", "E7(a4)", "C_3"),
+        ("E6(a1)", "E7(a4)", "C_3"),
+        ("E7(a4)", "A6", "A_1"),
+        ("E7(a4)", "D5+A1", "A_1"),
+        ("E7(a4)", "D6(a1)", "A_1"),
+        ("A6", "E7(a5)", "G_2"),
+        ("D5+A1", "D5", "A_1"),
+        ("D5+A1", "E7(a5)", "G_2"),
+        ("D6(a1)", "D5", "A_1"),
+        ("D6(a1)", "E7(a5)", "3 C_3"),
+        ("D5", "E6(a3)", "C_3"),
+        ("E7(a5)", "D6(a2)", "A_1"),
+        ("E7(a5)", "E6(a3)", "A_1"),
+        ("D6(a2)", "(A5)'", "A_1"),
+        ("D6(a2)", "A5+A1", "m"),
+        ("D6(a2)", "D5(a1)+A1", "A_1"),
+        ("E6(a3)", "(A5)'", "A_1"),
+        ("E6(a3)", "D5(a1)+A1", "A_1"),
+        ("(A5)'", "A4+A2", "A_1"),
+        ("A5+A1", "(A5)''", "g_2"),
+        ("A5+A1", "A4+A2", "A_1"),
+        ("D5(a1)+A1", "A4+A2", "A_1"),
+        ("D5(a1)+A1", "D5(a1)", "A_1"),
+        ("A4+A2", "A4+A1", "A^{+}_2"),
+        ("D5(a1)", "A4+A1", "A^{+}_2"),
+        ("D5(a1)", "D4+A1", "b_2"),
+        ("A4+A1", "A3+A2+A1", "a_2/\\mathfrak{S}_2"),
+        ("A4+A1", "A4", "a^{+}_2"),
+        ("(A5)''", "A4", "B_3"),
+        ("D4+A1", "A3+A2+A1", "A_1"),
+        ("D4+A1", "D4", "c_3"),
+        ("A3+A2+A1", "A3+A2", "A_1"),
+        ("A4", "A3+A2", "C_2"),
+        ("A3+A2", "D4(a1)+A1", "[2A_1]^+"),
+        ("D4", "D4(a1)", "G_2"),
+        ("D4(a1)+A1", "A3+2A1", "A_1"),
+        ("D4(a1)+A1", "D4(a1)", "[3A_1]^{++}"),
+        ("A3+2A1", "(A3+A1)'", "A_1"),
+        ("A3+2A1", "(A3+A1)''", "b_3"),
+        ("D4(a1)", "(A3+A1)'", "A_1"),
+        ("(A3+A1)'", "2A2+A1", "m"),
+        ("(A3+A1)'", "A3", "b_3"),
+        ("2A2+A1", "2A2", "g_2"),
+        ("2A2+A1", "A2+3A1", "g_2"),
+        ("(A3+A1)''", "2A2", "A_1"),
+        ("(A3+A1)''", "A3", "A_1"),
+        ("2A2", "A2+2A1", "A_1"),
+        ("A2+3A1", "A2+2A1", "A_1"),
+        ("A3", "A2+2A1", "A_1"),
+        ("A2+2A1", "A2+A1", "a^{+}_3"),
+        ("A2+A1", "4A1", "c_3"),
+        ("A2+A1", "A2", "a^{+}_5"),
+        ("4A1", "(3A1)'", "c_3"),
+        ("4A1", "(3A1)''", "f_4"),
+        ("A2", "(3A1)'", "A_1"),
+        ("(3A1)'", "2A1", "b_4"),
+        ("(3A1)''", "2A1", "A_1"),
+        ("2A1", "A1", "d_6"),
+        ("A1", "0", "e_7"),
     ),
     "E8": (
-        ("E8", "E8(a1)"),
-        ("E8(a1)", "E8(a2)"),
-        ("E8(a2)", "E8(a3)"),
-        ("E8(a3)", "E7"),
-        ("E8(a3)", "E8(a4)"),
-        ("E7", "E8(b4)"),
-        ("E8(a4)", "E8(b4)"),
-        ("E8(b4)", "E7(a1)"),
-        ("E8(b4)", "E8(a5)"),
-        ("E7(a1)", "E8(b5)"),
-        ("E8(a5)", "D7"),
-        ("E8(a5)", "E8(b5)"),
-        ("D7", "E7(a2)"),
-        ("D7", "E8(a6)"),
-        ("E8(b5)", "E7(a2)"),
-        ("E8(b5)", "E8(a6)"),
-        ("E7(a2)", "D7(a1)"),
-        ("E7(a2)", "E6+A1"),
-        ("E8(a6)", "D7(a1)"),
-        ("D7(a1)", "E7(a3)"),
-        ("D7(a1)", "E8(b6)"),
-        ("E6+A1", "E6"),
-        ("E6+A1", "E7(a3)"),
-        ("E6+A1", "E8(b6)"),
-        ("E7(a3)", "D6"),
-        ("E7(a3)", "E6(a1)+A1"),
-        ("E8(b6)", "A7"),
-        ("E8(b6)", "E6(a1)+A1"),
-        ("A7", "D7(a2)"),
-        ("E6(a1)+A1", "D7(a2)"),
-        ("E6(a1)+A1", "E6(a1)"),
-        ("D6", "D5+A2"),
-        ("D7(a2)", "D5+A2"),
-        ("E6", "E6(a1)"),
-        ("D5+A2", "A6+A1"),
-        ("D5+A2", "E7(a4)"),
-        ("E6(a1)", "E7(a4)"),
-        ("A6+A1", "A6"),
-        ("E7(a4)", "A6"),
-        ("E7(a4)", "D6(a1)"),
-        ("A6", "E8(a7)"),
-        ("D6(a1)", "D5+A1"),
-        ("D6(a1)", "E8(a7)"),
-        ("D5+A1", "D5"),
-        ("D5+A1", "E7(a5)"),
-        ("E8(a7)", "E7(a5)"),
-        ("E7(a5)", "D6(a2)"),
-        ("E7(a5)", "E6(a3)+A1"),
-        ("D6(a2)", "A5+A1"),
-        ("D6(a2)", "D5(a1)+A2"),
-        ("D6(a2)", "E6(a3)"),
-        ("E6(a3)+A1", "A5+A1"),
-        ("E6(a3)+A1", "D5(a1)+A2"),
-        ("E6(a3)+A1", "E6(a3)"),
-        ("A5+A1", "A4+A3"),
-        ("A5+A1", "A5"),
-        ("A5+A1", "D4+A2"),
-        ("D5(a1)+A2", "A4+A3"),
-        ("D5(a1)+A2", "D4+A2"),
-        ("A4+A3", "A4+A2+A1"),
-        ("D5", "E6(a3)"),
-        ("D4+A2", "A4+A2+A1"),
-        ("D4+A2", "D5(a1)+A1"),
-        ("E6(a3)", "A5"),
-        ("E6(a3)", "D5(a1)+A1"),
-        ("A4+A2+A1", "A4+A2"),
-        ("A5", "A4+A2"),
-        ("D5(a1)+A1", "A4+A2"),
-        ("D5(a1)+A1", "D5(a1)"),
-        ("A4+A2", "A4+2A1"),
-        ("A4+2A1", "2A3"),
-        ("A4+2A1", "A4+A1"),
-        ("D5(a1)", "A4+A1"),
-        ("D5(a1)", "D4+A1"),
-        ("2A3", "D4(a1)+A2"),
-        ("A4+A1", "A4"),
-        ("A4+A1", "D4(a1)+A2"),
-        ("D4(a1)+A2", "A3+A2+A1"),
-        ("D4+A1", "A3+A2+A1"),
-        ("D4+A1", "D4"),
-        ("A3+A2+A1", "A3+A2"),
-        ("A4", "A3+A2"),
-        ("A3+A2", "D4(a1)+A1"),
-        ("D4(a1)+A1", "A3+2A1"),
-        ("D4(a1)+A1", "D4(a1)"),
-        ("A3+2A1", "2A2+2A1"),
-        ("A3+2A1", "A3+A1"),
-        ("2A2+2A1", "2A2+A1"),
-        ("D4", "D4(a1)"),
-        ("D4(a1)", "A3+A1"),
-        ("A3+A1", "2A2+A1"),
-        ("A3+A1", "A3"),
-        ("2A2+A1", "2A2"),
-        ("2A2", "A2+3A1"),
-        ("A2+3A1", "A2+2A1"),
-        ("A3", "A2+2A1"),
-        ("A2+2A1", "A2+A1"),
-        ("A2+A1", "4A1"),
-        ("A2+A1", "A2"),
-        ("4A1", "3A1"),
-        ("A2", "3A1"),
-        ("3A1", "2A1"),
-        ("2A1", "A1"),
-        ("A1", "0"),
+        ("E8", "E8(a1)", "E_8"),
+        ("E8(a1)", "E8(a2)", "E_7"),
+        ("E8(a2)", "E8(a3)", "C_6"),
+        ("E8(a3)", "E7", "A_1"),
+        ("E8(a3)", "E8(a4)", "F_4"),
+        ("E7", "E8(b4)", "F_4"),
+        ("E8(a4)", "E8(b4)", "C_4"),
+        ("E8(b4)", "E7(a1)", "A_1"),
+        ("E8(b4)", "E8(a5)", "C_3"),
+        ("E7(a1)", "E8(b5)", "3 (C_5)"),
+        ("E8(a5)", "D7", "A_1"),
+        ("E8(a5)", "E8(b5)", "G_2"),
+        ("D7", "E8(a6)", "(G_2)"),
+        ("E8(b5)", "E7(a2)", "A_1"),
+        ("E8(b5)", "E8(a6)", "(G_2)"),
+        ("E7(a2)", "D7(a1)", "(B_3)"),
+        ("E7(a2)", "E6+A1", "m"),
+        ("E8(a6)", "D7(a1)", "C_2"),
+        ("D7(a1)", "E7(a3)", "A_1"),
+        ("D7(a1)", "E8(b6)", "\\mu"),
+        ("E6+A1", "E6", "g_2"),
+        ("E6+A1", "E8(b6)", "(G_2)"),
+        ("E7(a3)", "D6", "b_2"),
+        ("E7(a3)", "E6(a1)+A1", "(A^{+}_4)"),
+        ("E8(b6)", "A7", "A_1"),
+        ("E8(b6)", "E6(a1)+A1", "A^{+}_2"),
+        ("A7", "D7(a2)", "(A_2^+)"),
+        ("E6(a1)+A1", "D7(a2)", "(A_2^+)"),
+        ("E6(a1)+A1", "E6(a1)", "a^{+}_2"),
+        ("D6", "D5+A2", "(C_2)"),
+        ("D7(a2)", "D5+A2", "(C_2)"),
+        ("E6", "E6(a1)", "F_4"),
+        ("D5+A2", "A6+A1", "A_1"),
+        ("D5+A2", "E7(a4)", "A_1"),
+        ("E6(a1)", "E7(a4)", "C_3"),
+        ("A6+A1", "A6", "A_1"),
+        ("E7(a4)", "A6", "A_1"),
+        ("E7(a4)", "D6(a1)", "[2A_1]^+"),
+        ("A6", "E8(a7)", "5G_2"),
+        ("D6(a1)", "D5+A1", "A_1"),
+        ("D6(a1)", "E8(a7)", "10G_2"),
+        ("D5+A1", "D5", "b_3"),
+        ("D5+A1", "E7(a5)", "G_2"),
+        ("E8(a7)", "E7(a5)", "A_1"),
+        ("E7(a5)", "D6(a2)", "[2A_1]^+"),
+        ("E7(a5)", "E6(a3)+A1", "m"),
+        ("D6(a2)", "A5+A1", "m"),
+        ("D6(a2)", "D5(a1)+A2", "A_1"),
+        ("E6(a3)+A1", "A5+A1", "A_1"),
+        ("E6(a3)+A1", "D5(a1)+A2", "m"),
+        ("E6(a3)+A1", "E6(a3)", "g_2"),
+        ("A5+A1", "A4+A3", "m"),
+        ("A5+A1", "A5", "g_2"),
+        ("D5(a1)+A2", "A4+A3", "m"),
+        ("D5(a1)+A2", "D4+A2", "a^{+}_2"),
+        ("A4+A3", "A4+A2+A1", "\\chi"),
+        ("D5", "E6(a3)", "C_3"),
+        ("D4+A2", "A4+A2+A1", "A_1"),
+        ("D4+A2", "D5(a1)+A1", "A_1"),
+        ("E6(a3)", "A5", "A_1"),
+        ("E6(a3)", "D5(a1)+A1", "A_1"),
+        ("A4+A2+A1", "A4+A2", "A_1"),
+        ("A5", "A4+A2", "A_1"),
+        ("D5(a1)+A1", "A4+A2", "A_1"),
+        ("D5(a1)+A1", "D5(a1)", "a^{+}_3"),
+        ("A4+A2", "A4+2A1", "A_1"),
+        ("A4+2A1", "2A3", "b_2"),
+        ("A4+2A1", "A4+A1", "a^{+}_2"),
+        ("D5(a1)", "A4+A1", "A^{+}_2"),
+        ("D5(a1)", "D4+A1", "c_3"),
+        ("2A3", "D4(a1)+A2", "a^{+}_2"),
+        ("A4+A1", "A4", "a^{+}_4"),
+        ("A4+A1", "D4(a1)+A2", "a^{+}_2"),
+        ("D4(a1)+A2", "A3+A2+A1", "A_1"),
+        ("D4+A1", "A3+A2+A1", "A_1"),
+        ("D4+A1", "D4", "f_4"),
+        ("A3+A2+A1", "A3+A2", "b_2"),
+        ("A4", "A3+A2", "C_2"),
+        ("A3+A2", "D4(a1)+A1", "[3A_1]^{++}"),
+        ("D4(a1)+A1", "A3+2A1", "b_2"),
+        ("D4(a1)+A1", "D4(a1)", "d^{++}_4"),
+        ("A3+2A1", "2A2+2A1", "m'"),
+        ("A3+2A1", "A3+A1", "b_3"),
+        ("2A2+2A1", "2A2+A1", "g_2"),
+        ("D4", "D4(a1)", "G_2"),
+        ("D4(a1)", "A3+A1", "A_1"),
+        ("A3+A1", "2A2+A1", "m"),
+        ("A3+A1", "A3", "b_5"),
+        ("2A2+A1", "2A2", "[2g_2]^+"),
+        ("2A2", "A2+3A1", "A_1"),
+        ("A2+3A1", "A2+2A1", "b_3"),
+        ("A3", "A2+2A1", "A_1"),
+        ("A2+2A1", "A2+A1", "a^{+}_5"),
+        ("A2+A1", "4A1", "c_4"),
+        ("A2+A1", "A2", "e^{+}_6"),
+        ("4A1", "3A1", "f_4"),
+        ("A2", "3A1", "A_1"),
+        ("3A1", "2A1", "b_6"),
+        ("2A1", "A1", "e_7"),
+        ("A1", "0", "e_8"),
     ),
 }
+
+_EXCEPTIONAL_CLOSURE_COVERS: dict[str, tuple[tuple[str, str], ...]] = {
+    alg: tuple((u, v) for u, v, _ in entries)
+    for alg, entries in _EXCEPTIONAL_FJLS_RAW.items()
+}
+
+
+def _slice_expected_dim_c(base_slice: str) -> int:
+    """Return complex dimension `dim_C(S)` of an elementary slice label.
+
+    Args:
+        base_slice (str): Canonical physics slice label (e.g. `"A1"`, `"a2^+"`,
+            `"b3"`, `"e8"`, `"4G2"`, `"a2/S2"`, `"tau"`, `"m'"`).
+
+    Returns:
+        int: Complex dimension of the transverse slice variety.
+
+    Raises:
+        ValueError: If `base_slice` is not a recognized slice singularity.
+    """
+    s = base_slice.strip()
+    if s in ("m", "mu"):
+        return 2
+    if s in ("m'", "tau", "chi", "a2/S2", "cg2"):
+        return 4
+    m_aff = re.match(r"^A(\d+)\^\(1\)$", s)
+    if m_aff:
+        return 2 * int(m_aff.group(1))
+    s_core = re.sub(r"^\d+", "", s)
+    s_core = re.sub(r"\^\++$", "", s_core)
+    if re.match(r"^[A-G]\d+$", s_core):
+        return 2
+    m_min = re.match(r"^([a-g])(\d+)$", s_core)
+    if m_min:
+        fam_l = m_min.group(1)
+        rk = int(m_min.group(2))
+        if fam_l in ("a", "c"):
+            return 2 * rk
+        if fam_l == "b":
+            return 4 * rk - 4
+        if fam_l == "d":
+            return 2 if rk == 2 else 4 * rk - 6
+        if fam_l == "g" and rk == 2:
+            return 6
+        if fam_l == "f" and rk == 4:
+            return 16
+        if fam_l == "e":
+            return {6: 22, 7: 34, 8: 58}[rk]
+    raise ValueError(f"Unrecognized transverse slice label {base_slice!r}.")
+
+
+def _canonical_slice_label(label: str) -> str:
+    """Normalize a raw FJLS, LaTeX, or physics slice token to canonical form.
+
+    Maps FJLS surface, minimal, multi-branch, and exotic slice tokens (e.g.
+    `"A_1"` -> `"A1"`, `"(G_2)"` -> `"G2"`, `"[2A_1]^+"` -> `"2A1"`,
+    `"3 (C_5)"` -> `"3C5"`, `"a^{+}_2"` / `"cg2"` -> `"a2^+"`,
+    `"a_2/S_2"` -> `"a2/S2"`, `"tau"` -> `"tau"`) to clean human-readable
+    physics labels.
+
+    Args:
+        label (str): Input slice token.
+
+    Returns:
+        str: Canonical physics slice label.
+    """
+    s = label.strip()
+    alias_map = {
+        "\\tau": "tau",
+        "tau": "tau",
+        "\\chi": "chi",
+        "chi": "chi",
+        "\\mu": "mu",
+        "mu": "mu",
+        "m": "m",
+        "m'": "m'",
+        "m_2": "m'",
+        "cg2": "a2^+",
+        "a_2/\\mathfrak{S}_2": "a2/S2",
+        "a2/\\mathfrak{S}_2": "a2/S2",
+        "a_2/S_2": "a2/S2",
+        "a2/S2": "a2/S2",
+    }
+    if s in alias_map:
+        return alias_map[s]
+    m_aff = re.match(r"^A_?(\d+)\^\(1\)$", s)
+    if m_aff:
+        rk = int(m_aff.group(1))
+        return "A1" if rk == 1 else f"a{rk}"
+
+    clean = s.replace(" ", "")
+    m_br = re.match(r"^\[(\d+)(.+)\]\^\{?(\++)\}?$", clean)
+    if m_br:
+        mult = m_br.group(1)
+        inner = _canonical_slice_label(m_br.group(2))
+        return f"{mult}{inner}"
+    m_par = re.match(r"^(\d*)\((.+)\)$", clean)
+    if m_par:
+        mult = m_par.group(1)
+        inner = _canonical_slice_label(m_par.group(2))
+        return f"{mult}{inner}"
+
+    m_sup_sub = re.match(r"^(\d*[A-Za-z])\^\{?(\++)\}?_\{?(\d+)\}?$", clean)
+    if m_sup_sub:
+        return f"{m_sup_sub.group(1)}{m_sup_sub.group(3)}^{m_sup_sub.group(2)}"
+    m_sub_sup = re.match(
+        r"^(\d*[A-Za-z])_\{?(\d+)\}?(?:\^\{?(\++)\}?)?$", clean
+    )
+    if m_sub_sup:
+        sup = f"^{m_sub_sup.group(3)}" if m_sub_sup.group(3) else ""
+        return f"{m_sub_sup.group(1)}{m_sub_sup.group(2)}{sup}"
+    return clean
+
+
+def _parse_fjls_raw(raw_fjls: str) -> tuple[str, str, int, bool, int]:
+    """Parse a raw FJLS TikZ slice string into clean FJLS and physics metadata.
+
+    Args:
+        raw_fjls (str): Raw slice token from Fu--Juteau--Levy--Sommers
+            (arXiv:1502.05770, Section 14).
+
+    Returns:
+        tuple[str, str, int, bool, int]: Tuple
+        `(fjls_slice, canonical_slice, expected_dim_c, is_normal_slice,
+        branches)`.
+    """
+    is_norm = "(" not in raw_fjls and raw_fjls not in ("m", "m'", "\\mu")
+    special_fjls = {
+        "\\tau": "tau",
+        "\\chi": "chi",
+        "\\mu": "mu",
+        "m": "m",
+        "m'": "m'",
+        "a_2/\\mathfrak{S}_2": "a2/S2",
+    }
+    if raw_fjls in special_fjls:
+        fjls_lbl = special_fjls[raw_fjls]
+    else:
+        tmp = raw_fjls.replace(" ", "")
+        tmp = re.sub(
+            r"([A-Za-z])\^\{(\++)\}_\{?(\d+)\}?",
+            r"\1\3^\2",
+            tmp,
+        )
+        tmp = re.sub(r"_\{?(\d+)\}?", r"\1", tmp)
+        tmp = re.sub(r"\^\{(\++)\}", r"^\1", tmp)
+        fjls_lbl = tmp
+
+    canon_lbl = _canonical_slice_label(raw_fjls)
+    exp_dim_c = _slice_expected_dim_c(canon_lbl)
+    m_mult = re.match(r"^(\d+)[A-Za-z]", canon_lbl)
+    branches = int(m_mult.group(1)) if m_mult else 1
+    return fjls_lbl, canon_lbl, exp_dim_c, is_norm, branches
+
 
 _EXCEPTIONAL_CLOSURE_GRAPHS: dict[str, nx.DiGraph] = {}
 
@@ -902,7 +1222,12 @@ def _get_exceptional_closure_graph(canon_algebra: str) -> nx.DiGraph:
 
     Returns:
         nx.DiGraph: Directed closure Hasse diagram with edges `(u, v)` from
-        higher-dimensional orbit `u` to covered orbit `v`.
+        higher-dimensional orbit `u` to covered orbit `v` carrying `slice`,
+        `fjls_slice`, `slice_dim_h`, `is_normal_slice`, and `slice_branches`.
+
+    Raises:
+        ValueError: If a tabulated FJLS slice dimension does not match the
+            complex orbit dimension difference.
     """
     cached = _EXCEPTIONAL_CLOSURE_GRAPHS.get(canon_algebra)
     if cached is not None:
@@ -911,7 +1236,27 @@ def _get_exceptional_closure_graph(canon_algebra: str) -> nx.DiGraph:
     g = nx.DiGraph()
     for orb in NilpotentOrbitCatalog.get_orbits(canon_algebra):
         g.add_node(orb.label, dim=orb.dim, orbit=orb)
-    g.add_edges_from(_EXCEPTIONAL_CLOSURE_COVERS.get(canon_algebra, ()))
+    for u_lbl, v_lbl, raw_fjls in _EXCEPTIONAL_FJLS_RAW.get(
+        canon_algebra, ()
+    ):
+        fjls_lbl, sl_lbl, exp_dc, is_norm, branches = _parse_fjls_raw(raw_fjls)
+        du = int(g.nodes[u_lbl]["dim"])
+        dv = int(g.nodes[v_lbl]["dim"])
+        if du - dv != exp_dc:
+            raise ValueError(
+                f"FJLS slice dimension mismatch in {canon_algebra} on "
+                f"({u_lbl!r} -> {v_lbl!r}): delta_dim_c={du - dv} != "
+                f"expected {exp_dc} for {raw_fjls!r}."
+            )
+        g.add_edge(
+            u_lbl,
+            v_lbl,
+            slice=sl_lbl,
+            fjls_slice=fjls_lbl,
+            slice_dim_h=(du - dv) // 2,
+            is_normal_slice=is_norm,
+            slice_branches=branches,
+        )
     _EXCEPTIONAL_CLOSURE_GRAPHS[canon_algebra] = g
     return g
 
@@ -950,7 +1295,7 @@ def _parse_classical_orbit_spec(
                 part = list(part)
             if not isinstance(part, list):
                 raise ValueError
-        except Exception as err:
+        except (ValueError, TypeError, SyntaxError) as err:
             raise ValueError(
                 "Classical orbit label must be an integer partition: "
                 f"{label_or_partition}"
@@ -1106,7 +1451,7 @@ class NilpotentOrbit:
         centralizer: str = "-",
         partition: list[int] | None = None,
         spinor: str | None = None,
-    ):
+    ) -> None:
         """Initializes a NilpotentOrbit instance.
 
         Args:
@@ -1200,7 +1545,7 @@ class NilpotentOrbit:
             self.algebra, set()
         )
 
-    def spaltenstein_dual(self) -> "NilpotentOrbit":
+    def spaltenstein_dual(self) -> NilpotentOrbit:
         """Returns the Barbasch--Vogan--Spaltenstein dual `NilpotentOrbit`.
 
         Maps a classical orbit of `g` (`A_r`, `B_r`, `C_r`, or `D_r`) to its
@@ -1250,7 +1595,7 @@ class NilpotentOrbit:
             )
         return NilpotentOrbitCatalog.get_orbit(dual_alg, dual_part)
 
-    def dominates(self, other: "NilpotentOrbit") -> bool:
+    def dominates(self, other: NilpotentOrbit) -> bool:
         """Return True if the Zariski closure of `self` contains `other`.
 
         For classical Lie algebras (`A_r`, `B_r`, `C_r`, `D_r`), evaluates the
@@ -1531,13 +1876,321 @@ class NilpotentOrbit:
 
         return _save_mqtools(self, path, format=format, **kwargs)
 
+    @property
+    def special_piece_parent(self) -> NilpotentOrbit:
+        """Return the smallest special orbit dominating `self`.
+
+        Equals `self` when `self.is_special` is True, and `(self^v)^v` under
+        Barbasch--Vogan / Lusztig--Spaltenstein duality otherwise.
+
+        Returns:
+            NilpotentOrbit: Special parent orbit of the special piece
+            containing `self`.
+        """
+        if self.is_special:
+            return self
+        return self.spaltenstein_dual().spaltenstein_dual()
+
+    def special_piece(self) -> NilpotentOrbitList:
+        """Return all orbits in `self.algebra` sharing this special piece.
+
+        Returns:
+            NilpotentOrbitList: Orbits in the special piece of `self`, sorted
+            by descending complex dimension `dim`.
+        """
+        parent = self.special_piece_parent
+        members = [
+            orb
+            for orb in NilpotentOrbitCatalog.get_orbits(self.algebra)
+            if orb.special_piece_parent == parent
+        ]
+        members.sort(key=lambda o: (-o.dim, o.label))
+        return NilpotentOrbitList(members, algebra=self.algebra)
+
+    @property
+    def lusztig_quotient(self) -> str:
+        """Return Lusztig's canonical quotient group `A_bar(O_sp)`.
+
+        For exceptional Lie algebras, returns `"1"`, `"S2"`, `"S3"`, `"S4"`,
+        or `"S5"`. For classical Lie algebras, returns `"1"`, `"S2"`,
+        `"S2xS2"`, etc., corresponding to `(S2)^k` from Sommers--Lusztig
+        partition intervals.
+
+        Returns:
+            str: Canonical quotient group label of the special piece.
+        """
+        parent = self.special_piece_parent
+        if parent.partition is None:
+            return _EXCEPTIONAL_LUSZTIG_QUOTIENTS.get(self.algebra, {}).get(
+                parent.label, "1"
+            )
+        fam = self.algebra[0].upper()
+        k_val = _classical_lusztig_quotient_rank(fam, parent.partition)
+        return _format_s2_power(k_val)
+
+    @property
+    def component_group(self) -> str:
+        """Return the `(A(O), C(O))` subgroup pair inside the special piece.
+
+        Follows the parabolic `S_n` special-piece subgroup conventions of
+        Bennett, Hanany, and Kalveks (arXiv:2603.22433, Table 1), where the
+        special parent of an `S_n` piece has `(Sn, 1)` and the minimal orbit
+        in the piece has `(1, Sn)`.
+
+        Returns:
+            str: Formatted `"(A(O), C(O))"` subgroup pair string.
+
+        Raises:
+            ValueError: If a classical special-piece parent lacks a partition.
+        """
+        if self.partition is None:
+            key = (self.algebra, self.label)
+            if key in _EXCEPTIONAL_SN_SUBGROUPS:
+                return _EXCEPTIONAL_SN_SUBGROUPS[key]
+            lq = self.lusztig_quotient
+            piece = self.special_piece()
+            if len(piece) <= 1:
+                return f"({lq}, 1)"
+            if len(piece) == 2:
+                return "(S2, 1)" if self.is_special else "(1, S2)"
+            if len(piece) == 3:
+                if self == piece[0]:
+                    return "(S3, 1)"
+                if self == piece[1]:
+                    return "(1, S2)"
+                return "(1, S3)"
+            return f"({lq}, 1)" if self.is_special else f"(1, {lq})"
+
+        parent = self.special_piece_parent
+        if parent.partition is None:
+            raise ValueError(
+                f"Classical special-piece parent {parent.label!r} lacks a "
+                "partition."
+            )
+        fam = self.algebra[0].upper()
+        k_bar = _classical_lusztig_quotient_rank(fam, parent.partition)
+        piece = self.special_piece()
+        bits, _ = _classical_piece_bitstring(parent, piece, self)
+        broken = sum(bits)
+        a_pow = max(0, k_bar - broken)
+        return f"({_format_s2_power(a_pow)}, {_format_s2_power(broken)})"
+
+    @property
+    def is_normal(self) -> bool:
+        """Return True if the Zariski orbit closure `closure(O_e)` is normal.
+
+        Evaluates the Kraft--Procesi (1979, 1982) and Sommers (2005) branching
+        criteria for classical Lie algebras `A_r`, `B_r`, `C_r`, `D_r`, and
+        tabulated Kraft / Broer / Sommers / Fu--Juteau--Levy--Sommers results
+        for exceptional Lie algebras `G2`, `F4`, `E6`, `E7`, `E8`.
+
+        Returns:
+            bool: True when `closure(O_e)` is a normal algebraic variety.
+        """
+        if self.partition is None:
+            return self.label not in _NON_NORMAL_EXCEPTIONAL_ORBITS.get(
+                self.algebra, set()
+            )
+        fam = self.algebra[0].upper()
+        if fam == "A":
+            return True
+        if fam == "D" and _is_very_even_d_partition(self.partition):
+            return True
+        if fam in ("B", "D"):
+            p_ext = [*self.partition, 0, 0]
+            for idx in range(len(p_ext) - 3):
+                p_hi = p_ext[idx]
+                p_lo = p_ext[idx + 2]
+                if (
+                    p_hi == p_ext[idx + 1]
+                    and p_lo == p_ext[idx + 3]
+                    and p_hi > p_lo
+                    and p_hi % 2 == 0
+                    and p_lo % 2 == 0
+                ):
+                    return False
+            return True
+        if fam == "C":
+            p_c = self.partition
+            for idx in range(len(p_c) - 3):
+                p_hi = p_c[idx]
+                p_lo = p_c[idx + 2]
+                if (
+                    p_hi == p_c[idx + 1]
+                    and p_lo == p_c[idx + 3]
+                    and p_hi > p_lo >= 1
+                    and p_hi % 2 == 1
+                    and p_lo % 2 == 1
+                ):
+                    return False
+            return True
+        return True
+
+    def special_dual(
+        self, *, strict: bool = False
+    ) -> NilpotentOrbit | None:
+        """Evaluate the special duality involution `d_SD` (arXiv:2603.22433).
+
+        Extends Lusztig--Spaltenstein / Barbasch--Vogan duality from special
+        parent orbits `(O_sp, lambda) -> (d(O_sp), lambda)` to an involution
+        across dual special pieces sharing isomorphic canonical quotient
+        topologies. When `self` is non-special and the dual special piece is a
+        singleton without a matching subgroup slot, returns `None` (or raises
+        `ValueError` when `strict=True`).
+
+        Args:
+            strict (bool, optional): If True, raise `ValueError` instead of
+                returning `None` when the `d_SD` image lies outside the dual
+                nilpotent cone. Defaults to `False`.
+
+        Returns:
+            NilpotentOrbit | None: Special-dual nilpotent orbit in `g^v`, or
+            `None` when no image exists inside the dual nilpotent cone.
+
+        Raises:
+            ValueError: If `strict=True` and `self` has no `d_SD` image in the
+                dual nilpotent cone.
+        """
+        if self.is_special:
+            return self.spaltenstein_dual()
+
+        parent = self.special_piece_parent
+        dual_parent = parent.spaltenstein_dual()
+        piece = parent.special_piece()
+        dual_piece = dual_parent.special_piece()
+
+        if len(piece) != len(dual_piece):
+            if strict:
+                raise ValueError(
+                    f"Orbit {self.label!r} of {self.algebra} lies in a "
+                    f"special piece of size {len(piece)}, whereas its dual "
+                    f"parent {dual_parent.label!r} of {dual_parent.algebra} "
+                    f"has special piece size {len(dual_piece)}."
+                )
+            return None
+
+        if self.partition is None:
+            target_cg = self.component_group
+            matches = [
+                orb for orb in dual_piece if orb.component_group == target_cg
+            ]
+            if len(matches) == 1:
+                return matches[0]
+
+        bits, m_coat = _classical_piece_bitstring(parent, piece, self)
+        if m_coat > 0:
+            rev_bits = tuple(reversed(bits))
+            for cand in dual_piece:
+                c_bits, _ = _classical_piece_bitstring(
+                    dual_parent, dual_piece, cand
+                )
+                if c_bits == rev_bits:
+                    return cand
+
+        idx = piece.index(self)
+        return dual_piece[idx]
+
+    def closure_hasse_diagram(
+        self,
+        *,
+        min_dim: int = 0,
+        as_diagram: bool = False,
+    ) -> nx.DiGraph | OrbitHasseDiagram:
+        """Build the closure Hasse diagram rooted at this nilpotent orbit.
+
+        Args:
+            min_dim (int, optional): Minimum complex orbit dimension retained
+                in the diagram. Defaults to `0`.
+            as_diagram (bool, optional): If True, return an
+                `OrbitHasseDiagram` wrapper instead of a raw `nx.DiGraph`.
+                Defaults to `False`.
+
+        Returns:
+            nx.DiGraph | OrbitHasseDiagram: Closure Hasse diagram of
+            `closure(self)`.
+        """
+        if as_diagram:
+            return OrbitHasseDiagram(
+                self.algebra, root_orbit=self, min_dim=min_dim
+            )
+        return NilpotentOrbitCatalog.closure_hasse_diagram(
+            self.algebra, root_orbit=self, min_dim=min_dim
+        )
+
+    def hasse_diagram(self, *, min_dim: int = 0) -> OrbitHasseDiagram:
+        """Return an `OrbitHasseDiagram` for the closure of this orbit.
+
+        Args:
+            min_dim (int, optional): Minimum complex orbit dimension retained
+                in the diagram. Defaults to `0`.
+
+        Returns:
+            OrbitHasseDiagram: Diagram wrapper supporting `.plot()`,
+            `.to_tikz()`, and `.summary()`.
+        """
+        return OrbitHasseDiagram(
+            self.algebra, root_orbit=self, min_dim=min_dim
+        )
+
+    def magnetic_quiver(self, **kwargs: Any) -> Quiver:
+        """Construct the 3d N=4 magnetic quiver for `closure(self)`.
+
+        Args:
+            **kwargs (Any): Optional keyword arguments forwarded to
+                `slodowy_quiver` (such as `ortho_global_form`).
+
+        Returns:
+            Quiver: Magnetic quiver whose Coulomb branch realizes
+            `closure(self)` (or its normalization).
+        """
+        from ..generation.t_rho_sigma import slodowy_quiver
+
+        return slodowy_quiver(
+            self.algebra,
+            orbit_top=self,
+            orbit_bottom=None,
+            quiver_type="magnetic",
+            **kwargs,
+        )
+
+    def slodowy_quiver(
+        self,
+        bottom: str | Sequence[int] | NilpotentOrbit | None = None,
+        *,
+        quiver_type: str = "magnetic",
+        **kwargs: Any,
+    ) -> Quiver:
+        """Construct a magnetic or electric quiver for `S_{self, bottom}`.
+
+        Args:
+            bottom (str | Sequence[int] | NilpotentOrbit | None, optional):
+                Lower nilpotent orbit defining the transverse Slodowy slice.
+                Defaults to `None` (the trivial zero orbit).
+            quiver_type (str, optional): `"magnetic"` or `"electric"`.
+                Defaults to `"magnetic"`.
+            **kwargs (Any): Optional keyword arguments forwarded to
+                `slodowy_quiver`.
+
+        Returns:
+            Quiver: Constructed magnetic or electric `Quiver`.
+        """
+        from ..generation.t_rho_sigma import slodowy_quiver
+
+        return slodowy_quiver(
+            self.algebra,
+            orbit_top=self,
+            orbit_bottom=bottom,
+            quiver_type=quiver_type,
+            **kwargs,
+        )
+
 
 class NilpotentOrbitList(list):
     """List subclass holding `NilpotentOrbit` instances with tabular display."""
 
     def __init__(
         self, orbits: list[NilpotentOrbit] | None = None, algebra: str = ""
-    ):
+    ) -> None:
         """Initializes a `NilpotentOrbitList`.
 
         Args:
@@ -1551,7 +2204,7 @@ class NilpotentOrbitList(list):
     def __getitem__(
         self,
         key: int | slice | str | list[int] | tuple[int, ...],
-    ) -> "NilpotentOrbit | NilpotentOrbitList":
+    ) -> NilpotentOrbit | NilpotentOrbitList:
         """Retrieve an orbit by index, slice, Bala-Carter label, or partition.
 
         Args:
@@ -1662,7 +2315,7 @@ class NilpotentOrbitList(list):
             return any(orb.partition == target for orb in self)
         return super().__contains__(item)
 
-    def by_dim(self, target_dim: int) -> "NilpotentOrbitList":
+    def by_dim(self, target_dim: int) -> NilpotentOrbitList:
         """Filter orbits matching complex dimension `target_dim`.
 
         Args:
@@ -2025,7 +2678,7 @@ class NilpotentOrbitCatalog:
             list[list[int]]: List of non-increasing integer partitions of `n`.
         """
 
-        def generate_partitions(n: int, max_val: int):
+        def generate_partitions(n: int, max_val: int) -> Iterator[list[int]]:
             """Yields integer partitions of `n` with parts at most `max_val`.
 
             Args:
@@ -2159,7 +2812,7 @@ class NilpotentOrbitCatalog:
         elif fam in ["B", "D"]:
             dim = cls.dim_so(2 * rank + 1 if fam == "B" else 2 * rank, part)
         else:
-            raise AssertionError(f"Unreachable family {fam!r}")
+            raise ValueError(f"Unsupported Cartan family {fam!r}.")
 
         cent = _classical_centralizer(canon, part)
         is_ve = fam == "D" and _is_very_even_d_partition(part)
@@ -2185,9 +2838,8 @@ class NilpotentOrbitCatalog:
             NilpotentOrbitList: Complete list of nilpotent orbits for `algebra`.
 
         Raises:
-            ValueError: If `algebra` is not a supported simple Lie algebra.
-            AssertionError: If canonicalization reaches an unexpected Cartan
-                family.
+            ValueError: If `algebra` is not a supported simple Lie algebra or
+                canonicalizes to an unsupported Cartan family.
         """
         canon = _canonicalize_orbit_algebra(algebra)
         fam = canon[0].upper()
@@ -2241,7 +2893,7 @@ class NilpotentOrbitCatalog:
                     res.append(cls.get_orbit(canon, p))
             return NilpotentOrbitList(res, algebra=canon)
 
-        raise AssertionError(f"Unreachable family {fam!r}")
+        raise ValueError(f"Unsupported Cartan family {fam!r}.")
 
     @classmethod
     def weighted_dynkin_diagram(
@@ -2394,18 +3046,238 @@ class NilpotentOrbitCatalog:
                 orbit=raw.nodes[lbl]["orbit"],
             )
         for u_lbl, v_lbl in tr.edges():
+            o_top: NilpotentOrbit = out.nodes[u_lbl]["orbit"]
+            o_bot: NilpotentOrbit = out.nodes[v_lbl]["orbit"]
+            p_top = o_top.partition
+            p_bot = o_bot.partition
+            dim_h = (o_top.dim - o_bot.dim) // 2
             if fam == "A":
-                p_top = out.nodes[u_lbl]["orbit"].partition
-                p_bot = out.nodes[v_lbl]["orbit"].partition
                 sl = (
                     _sl_cover_slice(p_top, p_bot)
                     if p_top is not None and p_bot is not None
                     else None
                 )
-                out.add_edge(u_lbl, v_lbl, slice=sl)
+                fjls_sl = (
+                    _canonical_slice_label(sl) if sl is not None else None
+                )
+                out.add_edge(
+                    u_lbl,
+                    v_lbl,
+                    slice=sl,
+                    fjls_slice=fjls_sl,
+                    slice_dim_h=dim_h,
+                    is_normal_slice=True,
+                    slice_branches=1,
+                )
             else:
-                out.add_edge(u_lbl, v_lbl)
+                bcd_info = (
+                    _bcd_cover_slice(fam, p_top, p_bot)
+                    if p_top is not None and p_bot is not None
+                    else None
+                )
+                if bcd_info is not None:
+                    sl_b, fjls_b, norm_b, br_b = bcd_info
+                    out.add_edge(
+                        u_lbl,
+                        v_lbl,
+                        slice=sl_b,
+                        fjls_slice=fjls_b,
+                        slice_dim_h=dim_h,
+                        is_normal_slice=norm_b,
+                        slice_branches=br_b,
+                    )
+                else:
+                    out.add_edge(
+                        u_lbl,
+                        v_lbl,
+                        slice=None,
+                        fjls_slice=None,
+                        slice_dim_h=dim_h,
+                        is_normal_slice=True,
+                        slice_branches=1,
+                    )
         return out
+
+
+def _first_partition_diff_index(
+    p_top: Sequence[int], p_bot: Sequence[int]
+) -> int:
+    """Return the first index at which zero-padded `p_top` and `p_bot` differ.
+
+    Args:
+        p_top (Sequence[int]): Dominating partition.
+        p_bot (Sequence[int]): Dominated partition.
+
+    Returns:
+        int: Zero-based index of the earliest differing entry.
+    """
+    m = max(len(p_top), len(p_bot))
+    for idx in range(m):
+        va = p_top[idx] if idx < len(p_top) else 0
+        vb = p_bot[idx] if idx < len(p_bot) else 0
+        if va != vb:
+            return idx
+    return m
+
+
+def _classical_piece_bitstring(
+    parent: NilpotentOrbit,
+    piece: NilpotentOrbitList,
+    orb: NilpotentOrbit,
+) -> tuple[tuple[int, ...], int]:
+    """Encode an orbit's position in a classical `(S2)^m` special piece.
+
+    Args:
+        parent (NilpotentOrbit): Special parent orbit at the top of `piece`.
+        piece (NilpotentOrbitList): All orbits in `parent`'s special piece.
+        orb (NilpotentOrbit): Target orbit inside `piece`.
+
+    Returns:
+        tuple[tuple[int, ...], int]: Pair `(bits, num_coatoms)` where `bits`
+        lies in `{0, 1}^m` ordered from top to bottom of the Young diagram.
+    """
+    if len(piece) <= 1 or parent.partition is None:
+        return (), 0
+    non_top = [o for o in piece if o != parent]
+    coatoms = [
+        cand
+        for cand in non_top
+        if not any(
+            other != cand and other.dominates(cand) for other in non_top
+        )
+    ]
+    coatoms.sort(
+        key=lambda c: _first_partition_diff_index(
+            parent.partition or (), c.partition or ()
+        )
+    )
+    bits = tuple(1 if c.dominates(orb) else 0 for c in coatoms)
+    return bits, len(coatoms)
+
+
+def _bcd_cover_slice(
+    fam: str,
+    p_top: Sequence[int],
+    p_bot: Sequence[int],
+) -> tuple[str, str, bool, int] | None:
+    """Compute the Kraft--Procesi slice for a `B_r`, `C_r`, or `D_r` cover.
+
+    Implements Kraft and Procesi's row/column cancellation theorem
+    (*Comment. Math. Helv.* 57, 1982, Sections 3.3--3.4; Cabrera and Hanany,
+    arXiv:1711.02378, Section 4) to classify minimal degenerations into
+    Kleinian surface singularities (`A_{2k-1}`, `D_k`, `2A_{2k-1}`) and
+    minimal nilpotent orbit singularities (`b_n`, `c_n`, `d_n`).
+
+    Args:
+        fam (str): Classical Cartan family (`"B"`, `"C"`, or `"D"`).
+        p_top (Sequence[int]): Non-increasing partition of the upper orbit.
+        p_bot (Sequence[int]): Non-increasing partition of the covered orbit.
+
+    Returns:
+        tuple[str, str, bool, int] | None: Tuple
+        `(slice_label, fjls_slice, is_normal_slice, branches)`, or `None` if
+        `(p_top, p_bot)` is not an elementary covering degeneration.
+    """
+    m = max(len(p_top), len(p_bot))
+    a = [*p_top, *([0] * (m - len(p_top)))]
+    b = [*p_bot, *([0] * (m - len(p_bot)))]
+    diffs = [idx for idx in range(m) if a[idx] != b[idx]]
+    if len(diffs) < 2:
+        return None
+
+    i0, j0 = diffs[0], diffs[-1]
+    bar_a = a[i0 : j0 + 1]
+    bar_b = b[i0 : j0 + 1]
+    length = len(bar_b)
+    if length < 2 or bar_b[-1] <= bar_a[-1] or bar_a[-1] < 0:
+        return None
+
+    col_shift = bar_a[-1]
+    if col_shift > 0:
+        bar_a = [x - col_shift for x in bar_a]
+        bar_b = [x - col_shift for x in bar_b]
+
+    eps_0 = 1 if fam in ("B", "D") else -1
+    eps = eps_0 if (col_shift % 2 == 0) else -eps_0
+
+    if length == 2 and eps == -1:
+        if bar_a == [2, 0] and bar_b == [1, 1]:
+            return ("A1", "A1", True, 1)
+        if (
+            bar_a[1] == 0
+            and bar_a[0] >= 4
+            and bar_a[0] % 2 == 0
+            and bar_b == [bar_a[0] - 2, 2]
+        ):
+            n_val = bar_a[0] // 2
+            lbl = f"D{n_val + 1}"
+            return (lbl, lbl, True, 1)
+
+    if (
+        length == 3
+        and eps == 1
+        and bar_a[1] == 0
+        and bar_a[2] == 0
+        and bar_a[0] >= 3
+        and bar_a[0] % 2 == 1
+        and bar_b == [bar_a[0] - 2, 1, 1]
+    ):
+        n_val = (bar_a[0] - 1) // 2
+        lbl = f"A{2 * n_val - 1}"
+        return (lbl, lbl, True, 1)
+
+    if (
+        length == 3
+        and eps == -1
+        and bar_a[2] == 0
+        and bar_a[0] == bar_a[1] >= 3
+        and bar_a[0] % 2 == 1
+        and bar_b == [bar_a[0] - 1, bar_a[0] - 1, 2]
+    ):
+        k_val = (bar_a[0] + 1) // 2
+        lbl = f"A{2 * k_val - 3}"
+        return (lbl, lbl, True, 1)
+
+    if (
+        length == 4
+        and eps == 1
+        and bar_a[2] == 0
+        and bar_a[3] == 0
+        and bar_a[0] == bar_a[1] >= 2
+        and bar_a[0] % 2 == 0
+        and bar_b == [bar_a[0] - 1, bar_a[0] - 1, 1, 1]
+    ):
+        k_val = bar_a[0] // 2
+        base_a = f"A{2 * k_val - 1}"
+        if fam == "D" and _is_very_even_d_partition(list(p_top)):
+            return (base_a, base_a, True, 1)
+        return (f"2{base_a}", f"[2{base_a}]^+", True, 2)
+
+    if (
+        length >= 4
+        and length % 2 == 0
+        and eps == -1
+        and bar_a == [2, *([1] * (length - 2)), 0]
+        and bar_b == [1] * length
+    ):
+        n_val = length // 2
+        lbl = f"c{n_val}"
+        return (lbl, lbl, True, 1)
+
+    if (
+        length >= 5
+        and eps == 1
+        and bar_a == [2, 2, *([1] * (length - 4)), 0, 0]
+        and bar_b == [1] * length
+    ):
+        lbl = (
+            f"b{(length - 1) // 2}"
+            if length % 2 == 1
+            else f"d{length // 2}"
+        )
+        return (lbl, lbl, True, 1)
+
+    return None
 
 
 def _sl_cover_slice(p_top: Sequence[int], p_bot: Sequence[int]) -> str | None:
@@ -2518,3 +3390,882 @@ def identify_nilpotent_orbit(
     if n is not None:
         return identify_classical(str(algebra), n, target_dim)
     return NilpotentOrbitCatalog.identify_orbit(algebra, target_dim)
+
+
+def _format_orbit_label_latex(label: str) -> str:
+    """Format a Bala--Carter or partition orbit label for LaTeX math mode.
+
+    Args:
+        label (str): Raw orbit label (e.g. `"~A2+A1"`, `"E8(b5)"`,
+            `"(3A1)''"`, `"[4, 4]^II"`).
+
+    Returns:
+        str: LaTeX math-mode token with braced subscripts and superscripts.
+    """
+    if label == "0":
+        return "0"
+    m_part = re.match(r"^(\[.*?\])(?:\^(I|II))?$", label)
+    if m_part:
+        base_p = m_part.group(1)
+        sp_p = m_part.group(2)
+        if sp_p:
+            return f"{base_p}^{{\\mathrm{{{sp_p}}}}}"
+        return base_p
+
+    out = re.sub(r"~([A-G])", r"\\tilde{\1}", label)
+    out = re.sub(r"([A-Za-z])(\d+)", r"\1_{\2}", out)
+    return out
+
+
+def _format_slice_label_latex(label: str) -> str:
+    """Format a transverse slice singularity label for LaTeX math mode.
+
+    Args:
+        label (str): Canonical or FJLS slice label (e.g. `"a2^+"`, `"a2/S2"`,
+            `"A1^(1)"`, `"[3A1]^++"`, `"tau"`, `"4G2"`).
+
+    Returns:
+        str: LaTeX math-mode representation of `label`.
+    """
+    s = label.strip()
+    greek_map = {
+        "tau": "\\tau",
+        "chi": "\\chi",
+        "mu": "\\mu",
+        "m": "m",
+        "m'": "m'",
+        "a2/S2": "a_{2}/\\mathfrak{S}_{2}",
+    }
+    if s in greek_map:
+        return greek_map[s]
+    m_aff = re.match(r"^([A-Za-z]+)(\d+)\^\((\d+)\)$", s)
+    if m_aff:
+        return f"{m_aff.group(1)}_{{{m_aff.group(2)}}}^{{({m_aff.group(3)})}}"
+    m_br = re.match(r"^\[(\d+)([A-Za-z])(\d+)\]\^(\++)$", s)
+    if m_br:
+        return (
+            f"[{m_br.group(1)}{m_br.group(2)}_{{{m_br.group(3)}}}]"
+            f"^{{{m_br.group(4)}}}"
+        )
+    m_par_sup = re.match(r"^(\d*)\(([A-Za-z])(\d+)(?:\^(\++))?\)$", s)
+    if m_par_sup:
+        pre = m_par_sup.group(1)
+        sup = f"^{{{m_par_sup.group(4)}}}" if m_par_sup.group(4) else ""
+        return (
+            f"{pre}({m_par_sup.group(2)}_{{{m_par_sup.group(3)}}}{sup})"
+        )
+    m_std = re.match(r"^(\d*)([A-Za-z])(\d+)(?:\^(\++))?$", s)
+    if m_std:
+        pre = m_std.group(1)
+        sup = f"^{{{m_std.group(4)}}}" if m_std.group(4) else ""
+        return f"{pre}{m_std.group(2)}_{{{m_std.group(3)}}}{sup}"
+    return s
+
+
+class OrbitHasseDiagram(BaseDiagram):
+    """Diagram container for nilpotent orbit closure Hasse diagrams.
+
+    Wraps `NilpotentOrbitCatalog.closure_hasse_diagram` in a `BaseDiagram`
+    interface supporting `.plot()`, `.to_tikz()`, `.to_latex()`, `.summary()`,
+    `len(ohd)`, `.orbits`, and `.edges`.
+    """
+
+    def __init__(
+        self,
+        algebra: str | RootSpace,
+        *,
+        root_orbit: str | Sequence[int] | NilpotentOrbit | None = None,
+        min_dim: int = 0,
+        auto_build: bool = True,
+    ) -> None:
+        """Initialize an `OrbitHasseDiagram` for `algebra`.
+
+        Args:
+            algebra (str | RootSpace): Classical or exceptional Lie algebra
+                identifier.
+            root_orbit (str | Sequence[int] | NilpotentOrbit | None, optional):
+                Optional upper-bound nilpotent orbit restricting the diagram
+                to `closure(root_orbit)`. Defaults to `None`.
+            min_dim (int, optional): Minimum complex orbit dimension retained
+                in the diagram. Defaults to `0`.
+            auto_build (bool, optional): If True, build the closure poset upon
+                initialization. Defaults to `True`.
+        """
+        super().__init__(Quiver([]), auto_build=False)
+        self.algebra = _canonicalize_orbit_algebra(algebra)
+        self.root_orbit_spec = root_orbit
+        self.min_dim = int(min_dim)
+        self._orbits: NilpotentOrbitList = NilpotentOrbitList(
+            [], algebra=self.algebra
+        )
+        if auto_build:
+            self.build()
+
+    def _ensure_built(self) -> None:
+        """Build the orbit closure Hasse diagram lazily if unbuilt."""
+        if not self._built:
+            self.build()
+
+    def build(self, **kwargs: Any) -> OrbitHasseDiagram:
+        """Construct the transitive-reduction closure Hasse diagram.
+
+        Args:
+            **kwargs (Any): Optional overrides (`root_orbit`, `min_dim`).
+
+        Returns:
+            OrbitHasseDiagram: `self` with populated `graph` and `orbits`.
+        """
+        root_spec = kwargs.get("root_orbit", self.root_orbit_spec)
+        min_d = int(kwargs.get("min_dim", self.min_dim))
+        self.root_orbit_spec = root_spec
+        self.min_dim = min_d
+
+        dag = NilpotentOrbitCatalog.closure_hasse_diagram(
+            self.algebra,
+            root_orbit=root_spec,
+            min_dim=min_d,
+        )
+        self.graph = dag
+        orb_items = [
+            data["orbit"]
+            for _, data in dag.nodes(data=True)
+            if "orbit" in data
+        ]
+        orb_items.sort(key=lambda o: (-o.dim, o.label))
+        self._orbits = NilpotentOrbitList(orb_items, algebra=self.algebra)
+        self._built = True
+        return self
+
+    @property
+    def dag(self) -> nx.DiGraph:
+        """Return the underlying `nx.DiGraph` closure Hasse diagram.
+
+        Returns:
+            nx.DiGraph: Directed acyclic covering graph keyed by orbit label.
+        """
+        self._ensure_built()
+        return self.graph
+
+    @property
+    def orbits(self) -> NilpotentOrbitList:
+        """Return all `NilpotentOrbit` vertices ordered by descending `dim`.
+
+        Returns:
+            NilpotentOrbitList: Orbits present in the Hasse diagram.
+        """
+        self._ensure_built()
+        return self._orbits
+
+    @property
+    def nodes(self) -> list[Any]:
+        """Return orbit labels in the diagram ordered by descending `dim`.
+
+        Returns:
+            list[str]: Ordered Bala--Carter or partition orbit labels.
+        """
+        self._ensure_built()
+        return [orb.label for orb in self._orbits]
+
+    @property
+    def edges(
+        self,
+    ) -> list[tuple[Any, Any, Any]]:
+        """Return covering edges `(u_label, v_label, slice_label)`.
+
+        Returns:
+            list[tuple[str, str, str | None]]: Covering degenerations ordered
+            by descending source and target orbit dimension.
+        """
+        self._ensure_built()
+        dim_by_lbl = {o.label: o.dim for o in self._orbits}
+        raw_edges = [
+            (str(u), str(v), d.get("slice"))
+            for u, v, d in self.graph.edges(data=True)
+        ]
+        raw_edges.sort(
+            key=lambda item: (
+                -dim_by_lbl.get(item[0], 0),
+                item[0],
+                -dim_by_lbl.get(item[1], 0),
+                item[1],
+            )
+        )
+        return raw_edges
+
+    @property
+    def edge_data(self) -> list[tuple[str, str, dict[str, Any]]]:
+        """Return covering edges `(u_label, v_label, metadata_dict)`.
+
+        Returns:
+            list[tuple[str, str, dict[str, Any]]]: Covering edges with full
+            slice metadata dictionaries.
+        """
+        self._ensure_built()
+        return [
+            (str(u), str(v), dict(d))
+            for u, v, d in self.graph.edges(data=True)
+        ]
+
+    def __len__(self) -> int:
+        """Return the number of nilpotent orbits in the diagram.
+
+        Returns:
+            int: Orbit vertex count.
+        """
+        self._ensure_built()
+        return len(self._orbits)
+
+    def __iter__(self) -> Iterator[Any]:
+        """Iterate over `NilpotentOrbit` instances in descending dimension.
+
+        Returns:
+            Iterator[NilpotentOrbit]: Orbit iterator.
+        """
+        self._ensure_built()
+        return iter(self._orbits)
+
+    def __contains__(self, key: object) -> bool:
+        """Check whether an orbit, label, or partition is in the diagram.
+
+        Args:
+            key (object): `NilpotentOrbit`, Bala--Carter label, or partition.
+
+        Returns:
+            bool: True if present in `self.orbits`.
+        """
+        self._ensure_built()
+        return key in self._orbits
+
+    def __getitem__(
+        self, key: int | slice | str | list[int] | tuple[int, ...]
+    ) -> Any:
+        """Retrieve an orbit by index, slice, Bala--Carter label, or partition.
+
+        Args:
+            key (int | slice | str | list[int] | tuple[int, ...]): Orbit
+                lookup key.
+
+        Returns:
+            NilpotentOrbit | NilpotentOrbitList: Matched orbit or sub-list.
+        """
+        self._ensure_built()
+        return self._orbits[key]
+
+    def _compute_orbit_positions(
+        self, layout: str = "dimension"
+    ) -> dict[str, tuple[float, float]]:
+        """Compute 2D `(x, y)` coordinates for each orbit vertex.
+
+        Args:
+            layout (str, optional): Layout mode (`"dimension"`, `"dim"`,
+                `"dim_cb"`, `"hierarchical"`, `"circular"`, or `"spring"`).
+                Defaults to `"dimension"`.
+
+        Returns:
+            dict[str, tuple[float, float]]: Coordinates keyed by orbit label.
+
+        Raises:
+            ValueError: If `layout` is not recognized.
+        """
+        self._ensure_built()
+        if not self._orbits:
+            return {}
+
+        mode = layout.strip().lower()
+        if mode in ("dimension", "dim", "dim_c", "dim_h", "dim_cb"):
+            dim_groups: dict[int, list[str]] = {}
+            for orb in self._orbits:
+                dim_groups.setdefault(orb.dim, []).append(orb.label)
+            sorted_dims = sorted(dim_groups.keys())
+            n_strata = len(sorted_dims)
+            span = max(sorted_dims[-1] - sorted_dims[0], 1)
+            y_by_dim: dict[int, float] = {}
+            if n_strata <= 1:
+                for dv in sorted_dims:
+                    y_by_dim[dv] = 0.5
+            else:
+                y_by_dim[sorted_dims[0]] = 0.0
+                acc = 0.0
+                for idx_s in range(1, n_strata):
+                    delta_d = sorted_dims[idx_s] - sorted_dims[idx_s - 1]
+                    acc += 0.68 / (n_strata - 1) + 0.32 * (delta_d / span)
+                    y_by_dim[sorted_dims[idx_s]] = acc
+                top_v = y_by_dim[sorted_dims[-1]]
+                if top_v > 0.0:
+                    for dv in sorted_dims[1:-1]:
+                        y_by_dim[dv] = y_by_dim[dv] / top_v
+                y_by_dim[sorted_dims[-1]] = 1.0
+            pos: dict[str, tuple[float, float]] = {}
+            for dv, lbls in dim_groups.items():
+                yv = y_by_dim[dv]
+                w = len(lbls)
+                for idx_x, lbl in enumerate(lbls):
+                    xv = (idx_x + 0.5) / w if w > 1 else 0.5
+                    pos[lbl] = (xv, yv)
+            return pos
+
+        if mode == "hierarchical":
+            levels: dict[str, int] = {}
+            for node_l in nx.topological_sort(self.graph):
+                preds = list(self.graph.predecessors(node_l))
+                levels[node_l] = (
+                    max(levels[p] for p in preds) + 1 if preds else 0
+                )
+            max_lv = max(levels.values(), default=0)
+            lv_groups: dict[int, list[str]] = {}
+            for lbl, lv in levels.items():
+                lv_groups.setdefault(lv, []).append(lbl)
+            pos_h: dict[str, tuple[float, float]] = {}
+            for lv, lbls in lv_groups.items():
+                yv = 1.0 - (lv / max_lv if max_lv > 0 else 0.0)
+                w = len(lbls)
+                for idx_x, lbl in enumerate(sorted(lbls)):
+                    xv = (idx_x + 0.5) / w if w > 1 else 0.5
+                    pos_h[lbl] = (xv, yv)
+            return pos_h
+
+        if mode == "circular":
+            raw_c = nx.circular_layout(self.graph)
+            return {
+                str(k): (float(v[0]), float(v[1])) for k, v in raw_c.items()
+            }
+
+        if mode == "spring":
+            try:
+                raw_s = nx.spring_layout(self.graph, seed=42)
+            except ImportError:
+                # Fall back to circular layout if optional SciPy backend is
+                # absent.
+                raw_s = nx.circular_layout(self.graph)
+            return {
+                str(k): (float(v[0]), float(v[1])) for k, v in raw_s.items()
+            }
+
+        raise ValueError(
+            f"Unsupported OrbitHasseDiagram layout {layout!r}. Expected "
+            "'dimension', 'hierarchical', 'circular', or 'spring'."
+        )
+
+    def to_tikz(
+        self,
+        filename: str | None = None,
+        *,
+        layout: str = "dimension",
+        scale: float = 1.0,
+        show_dim: bool = True,
+        use_fjls_labels: bool = False,
+        include_preamble: bool = False,
+        baseline: str = "current bounding box.center",
+        font: str = r"\small",
+        node_color: Any = None,
+    ) -> str:
+        """Export the nilpotent orbit closure Hasse diagram to LaTeX TikZ.
+
+        Args:
+            filename (str | None, optional): Optional destination `.tex` file
+                path. Defaults to `None`.
+            layout (str, optional): Vertex placement mode (`"dimension"`,
+                `"hierarchical"`, `"circular"`, or `"spring"`). Defaults to
+                `"dimension"`.
+            scale (float, optional): Coordinate scaling factor. Defaults to
+                `1.0`.
+            show_dim (bool, optional): Include complex orbit dimension `dim_C`
+                inside each vertex box. Defaults to `True`.
+            use_fjls_labels (bool, optional): Render `fjls_slice` instead of
+                `slice` on covering edges. Defaults to `False`.
+            include_preamble (bool, optional): Prepend `tikz` package
+                preamble helpers. Defaults to `False`.
+            baseline (str, optional): TikZ `baseline=...` option. Defaults to
+                `"current bounding box.center"`.
+            font (str, optional): TikZ `font=...` size macro option.
+                Defaults to small math font.
+            node_color (Any, optional): Uniform fill color or per-label color
+                mapping. Defaults to `None` (`"cyan!10"` for special orbits
+                and `"gray!12"` for non-special orbits).
+
+        Returns:
+            str: Complete TikZ `tikzpicture` source string.
+        """
+        from ..utils import tikz_preamble
+
+        self._ensure_built()
+        raw_pos = self._compute_orbit_positions(layout=layout)
+        n_strata = max(
+            len({round(xy[1], 4) for xy in raw_pos.values()}),
+            2,
+        )
+        max_row = max(
+            (
+                sum(1 for xy in raw_pos.values() if abs(xy[1] - yv) < 1e-3)
+                for yv in {round(xy[1], 4) for xy in raw_pos.values()}
+            ),
+            default=1,
+        )
+        w_span = max(4.0, 2.8 * max_row) * float(scale)
+        h_span = max(4.5, 1.45 * n_strata) * float(scale)
+        pos_scaled = {
+            lbl: (
+                round((xy[0] - 0.5) * w_span, 3),
+                round(xy[1] * h_span, 3),
+            )
+            for lbl, xy in raw_pos.items()
+        }
+
+        header = rf"\begin{{tikzpicture}}[baseline={baseline},font={font}]"
+        definecolor_lines: list[str] = []
+
+        def _reg_col(spec_v: Any, cname: str) -> str:
+            """Resolve a color specification to a TikZ color identifier.
+
+            Args:
+                spec_v (Any): Color specification string or RGB tuple.
+                cname (str): Scoped HTML color name when hex registration is
+                    required.
+
+            Returns:
+                str: TikZ fill color token.
+            """
+            rgba_ov, tikz_direct = _parse_color_spec(spec_v)
+            if tikz_direct is not None:
+                return tikz_direct
+            hex_c = (
+                f"{round(rgba_ov[0] * 255):02X}"
+                f"{round(rgba_ov[1] * 255):02X}"
+                f"{round(rgba_ov[2] * 255):02X}"
+            )
+            definecolor_lines.append(
+                f"    \\definecolor{{{cname}}}{{HTML}}{{{hex_c}}}"
+            )
+            return cname
+
+        nid_by_lbl = {
+            orb.label: f"N{idx}" for idx, orb in enumerate(self._orbits)
+        }
+        fill_by_lbl: dict[str, str] = {}
+        if node_color is None:
+            for orb in self._orbits:
+                fill_by_lbl[orb.label] = (
+                    "cyan!10" if orb.is_special else "gray!12"
+                )
+        elif isinstance(node_color, str) or _is_numeric_color_seq(node_color):
+            tok = _reg_col(node_color, "mqorbcol")
+            for orb in self._orbits:
+                fill_by_lbl[orb.label] = tok
+        elif isinstance(node_color, Mapping):
+            def_tok = (
+                _reg_col(node_color["default"], "mqorbcoldef")
+                if "default" in node_color
+                else "cyan!10"
+            )
+            for idx, orb in enumerate(self._orbits):
+                col_ov = node_color.get(orb.label)
+                if col_ov is not None:
+                    fill_by_lbl[orb.label] = _reg_col(
+                        col_ov, f"mqorbcol{idx}"
+                    )
+                else:
+                    fill_by_lbl[orb.label] = def_tok
+        else:
+            for orb in self._orbits:
+                fill_by_lbl[orb.label] = "cyan!10"
+
+        lines: list[str] = [header, *definecolor_lines]
+        for orb in self._orbits:
+            if orb.label not in pos_scaled:
+                continue
+            xv, yv = pos_scaled[orb.label]
+            nid = nid_by_lbl[orb.label]
+            o_tex = _format_orbit_label_latex(orb.label)
+            if show_dim:
+                cell_tex = f"${o_tex}\\; (d={orb.dim})$"
+            else:
+                cell_tex = f"${o_tex}$"
+            border_st = "thick" if orb.is_normal else "thick, dashed"
+            lines.append(
+                f"    \\node[draw=black, {border_st}, rounded corners=3pt, "
+                f"fill={fill_by_lbl[orb.label]}, inner sep=3pt] "
+                f"({nid}) at ({xv}, {yv}) {{{cell_tex}}};"
+            )
+
+        slice_key = "fjls_slice" if use_fjls_labels else "slice"
+        for u_lbl, v_lbl, d in self.edge_data:
+            if u_lbl not in pos_scaled or v_lbl not in pos_scaled:
+                continue
+            u_id = nid_by_lbl[u_lbl]
+            v_id = nid_by_lbl[v_lbl]
+            xu, yu = pos_scaled[u_lbl]
+            xv, yv = pos_scaled[v_lbl]
+            is_norm_sl = bool(d.get("is_normal_slice", True))
+            st_edge = (
+                "->, >=stealth, thick"
+                if is_norm_sl
+                else "->, >=stealth, thick, dashed"
+            )
+            collinear_skip = abs(xu - xv) < 1e-6 and any(
+                w_lbl not in (u_lbl, v_lbl)
+                and abs(pos_scaled[w_lbl][0] - xu) < 1e-6
+                and min(yu, yv) + 1e-6
+                < pos_scaled[w_lbl][1]
+                < max(yu, yv) - 1e-6
+                for w_lbl in pos_scaled
+            )
+            if collinear_skip:
+                st_edge = f"{st_edge}, bend right=30"
+                side = "left"
+                conn = "to"
+            else:
+                side = "left" if xv < xu - 1e-6 else "right"
+                conn = "--"
+            raw_sl = d.get(slice_key) or d.get("slice")
+            if raw_sl:
+                sl_tex = _format_slice_label_latex(str(raw_sl))
+                lines.append(
+                    f"    \\draw[{st_edge}] ({u_id}) {conn} "
+                    f"node[midway, {side}] "
+                    f"{{$\\scriptstyle {sl_tex}$}} ({v_id});"
+                )
+            else:
+                lines.append(
+                    f"    \\draw[{st_edge}] ({u_id}) {conn} ({v_id});"
+                )
+
+        lines.append(r"\end{tikzpicture}")
+        tikz_code = "\n".join(lines)
+        if include_preamble:
+            tikz_code = tikz_preamble() + "\n\n" + tikz_code
+        if filename is not None:
+            with open(filename, "w", encoding="utf-8") as fh:
+                fh.write(tikz_code + "\n")
+        return tikz_code
+
+    def plot(
+        self,
+        filename: str | None = None,
+        layout: str = "dimension",
+        *,
+        show_dim: bool = True,
+        use_fjls_labels: bool = False,
+        title: str | None = None,
+        node_color: Any = "#E0F2FE",
+        nonspecial_node_color: Any = "#F1F5F9",
+        ax: Any = None,
+        figsize: tuple[float, float] | None = None,
+        save_to: str | None = None,
+        dpi: int = 300,
+        show: bool = True,
+        return_fig: bool = False,
+        node_size: int = 1100,
+        **kwargs: Any,
+    ) -> Figure | None:
+        """Plot the nilpotent orbit closure Hasse diagram with slice labels.
+
+        Args:
+            filename (str | None, optional): Optional destination image path.
+                Defaults to `None`.
+            layout (str, optional): Vertex placement mode (`"dimension"`,
+                `"hierarchical"`, `"circular"`, or `"spring"`). Defaults to
+                `"dimension"`.
+            show_dim (bool, optional): Display complex orbit dimension `dim_C`
+                under each orbit label. Defaults to `True`.
+            use_fjls_labels (bool, optional): Display `fjls_slice` instead of
+                `slice` on edges. Defaults to `False`.
+            title (str | None, optional): Plot title. Defaults to
+                `f"{self.algebra} Nilpotent Orbit Hasse Diagram"`.
+            node_color (Any, optional): Fill color for special orbit vertices.
+                Defaults to `"#E0F2FE"`.
+            nonspecial_node_color (Any, optional): Fill color for non-special
+                orbit vertices. Defaults to `"#F1F5F9"`.
+            ax (Any, optional): Target Matplotlib `Axes`. Defaults to `None`.
+            figsize (tuple[float, float] | None, optional): Figure dimensions
+                `(width, height)` in inches. Defaults to auto-scaled size.
+            save_to (str | None, optional): Alias for `filename`. Defaults to
+                `None`.
+            dpi (int, optional): Export resolution in dots per inch. Defaults
+                to `300`.
+            show (bool, optional): Call `plt.show()` when displaying
+                interactively. Defaults to `True`.
+            return_fig (bool, optional): If True, return the Matplotlib
+                `Figure`. Defaults to `False`.
+            node_size (int, optional): Marker area in `pt^2`. Defaults to
+                `1100`.
+            **kwargs (Any): Optional `BaseDiagram.plot` compatibility keyword
+                arguments.
+
+        Returns:
+            Figure | None: Matplotlib `Figure` when `return_fig=True`, else
+            `None`.
+        """
+        _ = kwargs
+        if filename is None and save_to is not None:
+            filename = save_to
+        self._ensure_built()
+        pos = self._compute_orbit_positions(layout=layout)
+
+        created_fig = ax is None
+        if created_fig:
+            y_levels = sorted({round(xy[1], 4) for xy in pos.values()})
+            max_row = max(
+                (
+                    sum(1 for xy in pos.values() if abs(xy[1] - yv) < 1e-3)
+                    for yv in y_levels
+                ),
+                default=1,
+            )
+            eff_figsize = figsize or (
+                min(max(7.5, 2.4 * max_row), 18.0),
+                min(max(6.5, 1.15 * max(len(y_levels), 2)), 22.0),
+            )
+            fig, ax = plt.subplots(figsize=eff_figsize)
+        else:
+            fig = ax.figure
+
+        if pos:
+            xs = [xy[0] for xy in pos.values()]
+            ys = [xy[1] for xy in pos.values()]
+            x_min, x_max = min(xs), max(xs)
+            y_min, y_max = min(ys), max(ys)
+            if x_max - x_min < 0.25:
+                xm = 0.5 * (x_min + x_max)
+                ax.set_xlim(xm - 0.55, xm + 0.55)
+            else:
+                x_sp = x_max - x_min
+                ax.set_xlim(x_min - 0.24 * x_sp, x_max + 0.24 * x_sp)
+            if y_max - y_min < 1e-6:
+                ax.set_ylim(y_min - 0.5, y_max + 0.5)
+            else:
+                y_sp = y_max - y_min
+                ax.set_ylim(y_min - 0.12 * y_sp, y_max + 0.12 * y_sp)
+
+        sp_hex = mcolors.to_hex(_parse_color_spec(node_color)[0])
+        ns_hex = mcolors.to_hex(_parse_color_spec(nonspecial_node_color)[0])
+        orb_by_lbl = {o.label: o for o in self._orbits}
+        nodelist = [o.label for o in self._orbits if o.label in pos]
+        colors = [
+            sp_hex if orb_by_lbl[lbl].is_special else ns_hex
+            for lbl in nodelist
+        ]
+
+        n_coll = nx.draw_networkx_nodes(
+            self.graph,
+            pos,
+            nodelist=nodelist,
+            node_size=node_size,
+            node_color=colors,
+            edgecolors="#1E293B",
+            linewidths=1.2,
+            ax=ax,
+        )
+        if n_coll is not None:
+            n_coll.set_zorder(3)
+
+        labels_map = {
+            lbl: (
+                f"{lbl}\n(d={orb_by_lbl[lbl].dim})"
+                if show_dim
+                else lbl
+            )
+            for lbl in nodelist
+        }
+        txt_map = nx.draw_networkx_labels(
+            self.graph,
+            pos,
+            labels=labels_map,
+            font_size=8.5,
+            ax=ax,
+        )
+        for t_obj in txt_map.values():
+            t_obj.set_zorder(4)
+
+        solid_edges = [
+            (u, v)
+            for u, v, d in self.edge_data
+            if d.get("is_normal_slice", True)
+        ]
+        dashed_edges = [
+            (u, v)
+            for u, v, d in self.edge_data
+            if not d.get("is_normal_slice", True)
+        ]
+        if solid_edges:
+            nx.draw_networkx_edges(
+                self.graph,
+                pos,
+                edgelist=solid_edges,
+                arrows=True,
+                arrowsize=14,
+                node_size=node_size,
+                edge_color="#334155",
+                width=1.2,
+                ax=ax,
+            )
+        if dashed_edges:
+            nx.draw_networkx_edges(
+                self.graph,
+                pos,
+                edgelist=dashed_edges,
+                style="dashed",
+                arrows=True,
+                arrowsize=14,
+                node_size=node_size,
+                edge_color="#64748B",
+                width=1.2,
+                ax=ax,
+            )
+
+        px_pos = {
+            lbl: tuple(float(v) for v in ax.transData.transform(xy))
+            for lbl, xy in pos.items()
+        }
+        slice_key = "fjls_slice" if use_fjls_labels else "slice"
+        for u_lbl, v_lbl, d in self.edge_data:
+            if u_lbl not in pos or v_lbl not in pos:
+                continue
+            sl_txt = d.get(slice_key) or d.get("slice")
+            if not sl_txt:
+                continue
+            mx = 0.5 * (pos[u_lbl][0] + pos[v_lbl][0])
+            my = 0.5 * (pos[u_lbl][1] + pos[v_lbl][1])
+            dx_px = px_pos[v_lbl][0] - px_pos[u_lbl][0]
+            dy_px = px_pos[v_lbl][1] - px_pos[u_lbl][1]
+            ox, oy, ha_s, va_s = _short_diagonal_pill_offset(dx_px, dy_px)
+            ax.annotate(
+                str(sl_txt),
+                xy=(mx, my),
+                xytext=(ox, oy),
+                textcoords="offset points",
+                ha=ha_s,
+                va=va_s,
+                fontsize=8.0,
+                color="#0F172A",
+                bbox={
+                    "boxstyle": "round,pad=0.18",
+                    "fc": "white",
+                    "ec": "#CBD5E1",
+                    "lw": 0.7,
+                    "alpha": 0.92,
+                },
+                zorder=5,
+            )
+
+        eff_title = (
+            f"{self.algebra} Nilpotent Orbit Hasse Diagram"
+            if title is None
+            else title
+        )
+        if eff_title:
+            ax.set_title(eff_title, fontsize=11, pad=10)
+        ax.set_axis_off()
+
+        if filename is not None:
+            fig.savefig(filename, dpi=dpi, bbox_inches="tight")
+            if created_fig and not return_fig:
+                plt.close(fig)
+        elif show and created_fig:
+            _safe_plt_show()
+        return fig if return_fig else None
+
+    def __repr__(self) -> str:
+        """Return a concise single-line developer representation.
+
+        Returns:
+            str: Single-line summary string.
+        """
+        if not self._built:
+            return (
+                f"OrbitHasseDiagram(algebra={self.algebra!r}, built=False)"
+            )
+        return (
+            f"OrbitHasseDiagram(algebra={self.algebra!r}, "
+            f"orbits={len(self._orbits)}, "
+            f"transitions={self.graph.number_of_edges()})"
+        )
+
+    def __str__(self) -> str:
+        """Return a multi-line text summary of the orbit closure poset.
+
+        Returns:
+            str: Formatted multi-line summary.
+        """
+        self._ensure_built()
+        n_orbs = len(self._orbits)
+        e_list = self.edges
+        top_lbls = [
+            o.label
+            for o in self._orbits
+            if self.graph.in_degree(o.label) == 0
+        ]
+        bot_lbls = [
+            o.label
+            for o in self._orbits
+            if self.graph.out_degree(o.label) == 0
+        ]
+        lines = [
+            f"OrbitHasseDiagram({self.algebra}): {n_orbs} orbits, "
+            f"{len(e_list)} covering transitions",
+            f"Maximal orbits: {', '.join(top_lbls) or 'none'}",
+            f"Minimal leaves: {', '.join(bot_lbls) or 'none'}",
+        ]
+        if e_list:
+            t_strs = [
+                f"{u} -> {v} [{sl or '?'}]" for u, v, sl in e_list
+            ]
+            lines.append("Transitions: " + "; ".join(t_strs))
+        return "\n".join(lines)
+
+    def _repr_html_(self) -> str:
+        """Render an HTML table summary for Jupyter notebooks.
+
+        Returns:
+            str: HTML table markup.
+        """
+        self._ensure_built()
+        rows = []
+        for orb in self._orbits:
+            outs = ", ".join(
+                f"{v} ({self.graph.edges[orb.label, v].get('slice') or '?'})"
+                for v in self.graph.successors(orb.label)
+            )
+            rows.append(
+                f"<tr><td><code>{orb.label}</code></td>"
+                f"<td>{orb.dim}</td>"
+                f"<td>{'Yes' if orb.is_special else 'No'}</td>"
+                f"<td>{'Yes' if orb.is_normal else 'No'}</td>"
+                f"<td><code>{orb.component_group}</code></td>"
+                f"<td>{outs or '-'}</td></tr>"
+            )
+        return (
+            f"<div><strong>OrbitHasseDiagram({self.algebra})</strong> "
+            f"({len(self._orbits)} orbits, "
+            f"{self.graph.number_of_edges()} transitions)"
+            "<table><thead><tr><th>Orbit</th><th>Dim</th><th>Special</th>"
+            "<th>Normal</th><th>(A, C)</th><th>Covers</th></tr></thead>"
+            f"<tbody>{''.join(rows)}</tbody></table></div>"
+        )
+
+
+def nilpotent_orbit_hasse_diagram(
+    algebra: str | RootSpace,
+    *,
+    root_orbit: str | Sequence[int] | NilpotentOrbit | None = None,
+    min_dim: int = 0,
+) -> OrbitHasseDiagram:
+    """Build an `OrbitHasseDiagram` for the nilpotent cone of `algebra`.
+
+    Args:
+        algebra (str | RootSpace): Classical or exceptional Lie algebra
+            identifier.
+        root_orbit (str | Sequence[int] | NilpotentOrbit | None, optional):
+            Optional upper-bound nilpotent orbit restricting the diagram to
+            `closure(root_orbit)`. Defaults to `None`.
+        min_dim (int, optional): Minimum complex orbit dimension retained in
+            the diagram. Defaults to `0`.
+
+    Returns:
+        OrbitHasseDiagram: Built nilpotent orbit closure Hasse diagram.
+    """
+    return OrbitHasseDiagram(
+        algebra,
+        root_orbit=root_orbit,
+        min_dim=min_dim,
+        auto_build=True,
+    )

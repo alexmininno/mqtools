@@ -8,6 +8,7 @@ diagnostic controls (`set_warnings`, `mute_warnings`).
 """
 
 import contextvars
+import html
 import math
 import re
 import warnings
@@ -191,7 +192,7 @@ _EDGE_TOKEN_RE = re.compile(
     r"|=\((?:\(\s*\d+\s*,\s*[+-]?\d+\s*,\s*[+-]?\d+\s*\)\s*,?\s*)+\)="
     r"|=\d+="
     r"|~\d+~"
-    r"|(?<![qQ])=+"
+    r"|(?<![qQ])(?<!dec)=+"
     r"|(?<!\bO)(?<!\bPin)(?<!=)(?<!\()(?<!,)-"
     r")\s*)",
     re.IGNORECASE,
@@ -211,7 +212,39 @@ _LOOP_SUFFIX_RE = re.compile(
 )
 
 
-_INLINE_FLAVOR_RE = re.compile(r"^(?P<main>.+?)\(\s*(?P<flav>\[[^\]]+\])\s*\)$")
+_INLINE_FLAVOR_RE = re.compile(
+    r"^(?P<main>.+?)\(\s*(?P<flav>\[[^\]]+\](?:\s*\{[^{}]+\})?)\s*\)$"
+)
+_TOKEN_DEC_RE = re.compile(
+    r"\s*\{\s*dec\s*=\s*(?P<dec>[^{}]*?)\s*\}\s*$",
+    re.IGNORECASE,
+)
+
+
+def _strip_token_dec_suffix(
+    text: str, raw_token: str
+) -> tuple[str, str | None]:
+    """Strip an optional trailing `{dec=<tag>}` from `text`.
+
+    Args:
+        text (str): Working token substring.
+        raw_token (str): Original full token for error diagnostics.
+
+    Returns:
+        tuple[str, str | None]: Pair `(stripped_text, decoration_tag)`.
+
+    Raises:
+        ValueError: If `{dec=...}` is present with an empty tag.
+    """
+    m_dec = _TOKEN_DEC_RE.search(text)
+    if m_dec is None:
+        return text, None
+    tag = m_dec.group("dec").strip()
+    if not tag:
+        raise ValueError(
+            f"Empty decoration tag in node token {raw_token!r}."
+        )
+    return text[: m_dec.start()].strip(), tag
 
 
 def _parse_single_node_token(
@@ -235,7 +268,7 @@ def _parse_single_node_token(
 
     loop_channels: list[Any] = []
     inline_flavor = None
-    cur = token.strip()
+    cur, outer_dec = _strip_token_dec_suffix(token.strip(), token)
     m_flav_outer = _INLINE_FLAVOR_RE.match(cur)
     if m_flav_outer and "@" in m_flav_outer.group("main"):
         cur = m_flav_outer.group("main").strip()
@@ -278,7 +311,17 @@ def _parse_single_node_token(
         cur = cur[: m.start()].strip()
 
     loop_channels.reverse()
-    core = cur
+    core, post_loop_dec = _strip_token_dec_suffix(cur, token)
+    if (
+        outer_dec is not None
+        and post_loop_dec is not None
+        and outer_dec != post_loop_dec
+    ):
+        raise ValueError(
+            f"Conflicting decoration tags in node token {token!r}."
+        )
+    token_dec = outer_dec if outer_dec is not None else post_loop_dec
+
     if not loop_channels:
         loop_weight: Any = 0
     elif len(loop_channels) == 1:
@@ -294,12 +337,31 @@ def _parse_single_node_token(
             core = m_flav.group("main").strip()
             inline_flavor = QuiverNode.from_str(m_flav.group("flav").strip())
 
+    core, pre_flav_dec = _strip_token_dec_suffix(core, token)
+    if (
+        token_dec is not None
+        and pre_flav_dec is not None
+        and token_dec != pre_flav_dec
+    ):
+        raise ValueError(
+            f"Conflicting decoration tags in node token {token!r}."
+        )
+    if token_dec is None:
+        token_dec = pre_flav_dec
+
     if core.startswith("(") and core.endswith(")"):
         inner = core[1:-1].strip()
         node = QuiverNode.from_str(inner)
         node.is_flavor = False
     else:
         node = QuiverNode.from_str(core)
+
+    if token_dec is not None:
+        if node.decoration is not None and node.decoration != token_dec:
+            raise ValueError(
+                f"Conflicting decoration tags in node token {token!r}."
+            )
+        node.decoration = token_dec
 
     return node, loop_weight, inline_flavor
 
@@ -409,6 +471,12 @@ def _parse_quiver_string_full(
         free_hypers = int(m_fh.group(1))
         first_line = first_line[: m_fh.start()].strip()
 
+    first_line = re.sub(
+        r"\{\s*dec\s*=\s*([^{}]*?)\s*\}",
+        r"{dec=\1}",
+        first_line,
+        flags=re.IGNORECASE,
+    )
     parts = _EDGE_TOKEN_RE.split(first_line)
     nodes: list[Any] = []
     edges: list[tuple[int, int, Any]] = []
@@ -555,11 +623,13 @@ def _format_node_ascii(node: Any, self_loop: Any = 0) -> str:
     Returns:
         str: ASCII node token string.
     """
-    base = (
-        node.label
-        if node.is_flavor
-        else (f"({node.N})" if node.algebra == "U" else f"({node.label})")
-    )
+    dec = getattr(node, "decoration", None)
+    if node.is_flavor:
+        base = f"{node.label}{{dec={dec}}}" if dec is not None else node.label
+    else:
+        base = f"({node.N})" if node.algebra == "U" else f"({node.label})"
+        if dec is not None:
+            base = f"{base}{{dec={dec}}}"
     if not self_loop:
         return base
     from .physics import _unpack_self_loop_channels
@@ -583,9 +653,13 @@ def _format_quiver_repr(quiver: Any) -> str:
     Returns:
         str: Single-line representation string.
     """
+    if hasattr(quiver, "to_packed_quiver"):
+        quiver = quiver.to_packed_quiver()
+
     node_ids = sorted(quiver.graph.nodes())
     node_str = ", ".join(
-        f"{i}:{quiver.graph.nodes[i]['data'].label}" for i in node_ids
+        f"{i}:{quiver.graph.nodes[i]['data'].decorated_label}"
+        for i in node_ids
     )
     edge_tokens: list[str] = []
     for edge in quiver.edges:
@@ -699,7 +773,7 @@ def _try_format_framed_gauge_path(
         nd_str = base_str
         if nid in flavor_by_gauge:
             flav_nd = quiver.graph.nodes[flavor_by_gauge[nid]]["data"]
-            nd_str = f"{nd_str}({flav_nd.label})"
+            nd_str = f"{nd_str}({flav_nd.decorated_label})"
         loop_val = self_loops.get(nid, 0)
         if loop_val:
             full_str = _format_node_ascii(nd, loop_val)
@@ -736,6 +810,9 @@ def _format_quiver_str(quiver: Any) -> str:
                 f"dim_CB = 0 | dim_HB = {fh} | balance = Good (excess: {{}})"
             )
         return "Empty Quiver"
+
+    if hasattr(quiver, "to_packed_quiver"):
+        quiver = quiver.to_packed_quiver()
 
     node_ids = sorted(quiver.graph.nodes())
     self_loops = {
@@ -805,7 +882,7 @@ def _format_quiver_str(quiver: Any) -> str:
             if isinstance(edge[0], (tuple, list)):
                 nodes_tup, mult, _charges, matter, _reps = edge
                 leg_str = " -- ".join(
-                    f"{u}:{quiver.graph.nodes[u]['data'].label}"
+                    f"{u}:{quiver.graph.nodes[u]['data'].decorated_label}"
                     for u in nodes_tup
                 )
                 edge_parts.append(f"hyperedge[{matter}, x{mult}]({leg_str})")
@@ -813,8 +890,8 @@ def _format_quiver_str(quiver: Any) -> str:
             u, v, w = edge
             nd_u = quiver.graph.nodes[u]["data"]
             nd_v = quiver.graph.nodes[v]["data"]
-            nu = nd_u.label
-            nv = nd_v.label
+            nu = nd_u.decorated_label
+            nv = nd_v.decorated_label
             if isinstance(w, tuple):
                 chans = _unpack_edge_channels(
                     w, u, v, nd_u.is_flavor, nd_v.is_flavor
@@ -828,7 +905,8 @@ def _format_quiver_str(quiver: Any) -> str:
             ", ".join(edge_parts)
             if edge_parts
             else ", ".join(
-                f"{i}:{quiver.graph.nodes[i]['data'].label}" for i in node_ids
+                f"{i}:{quiver.graph.nodes[i]['data'].decorated_label}"
+                for i in node_ids
             )
         )
 
@@ -871,6 +949,9 @@ def _format_node_inline_latex(node: Any, self_loop: Any = 0) -> str:
         str: Inline LaTeX token for `node` and its self-loop channels.
     """
     base = node.latex
+    dec = getattr(node, "decoration", None)
+    if dec is not None:
+        base = rf"\underline{{{base}}}_{{\mathrm{{dec}}={dec}}}"
     if not self_loop:
         return base
     from .physics import _unpack_self_loop_channels
@@ -1107,6 +1188,9 @@ def _format_quiver_html(quiver: Any) -> str:
 
     if hasattr(quiver, "compute_excess"):
         quiver.compute_excess()
+    if hasattr(quiver, "to_packed_quiver"):
+        quiver = quiver.to_packed_quiver()
+
     node_ids = sorted(quiver.graph.nodes())
     hyperedges = physics._get_quiver_hyperedges(quiver)
     rows = []
@@ -1152,9 +1236,10 @@ def _format_quiver_html(quiver: Any) -> str:
                 tag = f"x{m_he},{he['matter']}" if m_he > 1 else he["matter"]
                 nbr_tokens.append(f"[{','.join(others)}] ({tag})")
         nbrs = ", ".join(nbr_tokens)
+        disp_lbl = html.escape(nd.decorated_label)
         rows.append(
             f"<tr><td style='padding:2px 8px;'>{i}</td>"
-            f"<td style='padding:2px 8px;'><code>{nd.label}</code></td>"
+            f"<td style='padding:2px 8px;'><code>{disp_lbl}</code></td>"
             f"<td style='padding:2px 8px;'>{role}</td>"
             f"<td style='padding:2px 8px;'>{nd.rank}</td>"
             f"<td style='padding:2px 8px;'>{nd.N}</td>"
@@ -1471,6 +1556,21 @@ def _extract_component_core_quiver(
         graph_type=getattr(quiver, "graph_type", "A"),
         hyperedges=sub_hes or None,
     )
+    sub_dec_groups: list[dict[str, Any]] = []
+    for grp in getattr(quiver, "decoration_groups", []):
+        mapped_g = tuple(
+            sorted(fwd[u] for u in grp.get("nodes", ()) if u in fwd)
+        )
+        if mapped_g:
+            sub_dec_groups.append(
+                {
+                    "id": str(grp["id"]),
+                    "nodes": mapped_g,
+                    "color": grp.get("color"),
+                }
+            )
+    if sub_dec_groups:
+        sub_q.graph.graph["decoration_groups"] = sub_dec_groups
     return sub_q, inv
 
 
@@ -1487,6 +1587,9 @@ def _compute_tikz_positions(
         dict[int, tuple[float, float]]: Mapping from node ID to `(x, y)`
             coordinates.
     """
+    if hasattr(quiver, "to_packed_quiver"):
+        quiver = quiver.to_packed_quiver()
+
     node_ids = sorted(quiver.graph.nodes())
     if not node_ids:
         return {}
@@ -2455,6 +2558,9 @@ def _export_quiver_tikz(
 
     overrides = _resolve_node_color_overrides(quiver, node_color)
     pos = _compute_tikz_positions(quiver, scale=scale)
+    if hasattr(quiver, "to_packed_quiver"):
+        quiver = quiver.to_packed_quiver()
+
     node_ids = sorted(quiver.graph.nodes())
 
     header = rf"\begin{{tikzpicture}}[baseline={baseline},font={font}]"
@@ -2489,6 +2595,16 @@ def _export_quiver_tikz(
     # Select cardinal label anchors: horizontal-spine nodes (|y| <= 1e-6)
     # default to "below" and off-spine nodes default to "right", switching to
     # the widest-clearance cardinal side if an edge lies within < 35 deg.
+    dec_group_colors: dict[str, str] = {
+        str(grp["id"]): str(grp["color"])
+        for grp in getattr(quiver, "decoration_groups", [])
+        if grp.get("id") is not None and grp.get("color")
+    }
+    distinct_decs = {
+        getattr(quiver.graph.nodes[n]["data"], "decoration", None)
+        for n in node_ids
+    } - {None}
+
     for i in node_ids:
         nd = quiver.graph.nodes[i]["data"]
         x, y = pos.get(i, (0.0, 0.0))
@@ -2510,6 +2626,7 @@ def _export_quiver_tikz(
         lbl_dir = _choose_tikz_label_direction(y, inc_angles_deg)
         gf_nd = getattr(nd, "global_form", None)
         dt_nd = getattr(nd, "discrete_theta", None)
+        dec_nd = getattr(nd, "decoration", None)
         if (
             nd.algebra in ("SU", "G2", "F4", "E6", "E7", "E8")
             or dt_nd is not None
@@ -2518,6 +2635,8 @@ def _export_quiver_tikz(
             base_lbl = nd.latex.strip("[]")
         else:
             base_lbl = f"{nd.N}"
+        if dec_nd is not None and len(distinct_decs) > 1:
+            base_lbl = f"{base_lbl}^{{\\scriptscriptstyle ({dec_nd})}}"
         lbl_text = f"${base_lbl}$"
         if show_excess and not nd.is_flavor and nd.excess_number is not None:
             lbl_text = f"${base_lbl}\\,(e={nd.excess_number})$"
@@ -2541,18 +2660,39 @@ def _export_quiver_tikz(
                         f"    \\definecolor{{{cname}}}{{HTML}}{{{hex_code}}}"
                     )
                 color_attr = f",fill={cname}"
+        elif dec_nd is not None and dec_nd in dec_group_colors:
+            rgba_dc, tikz_dc = _parse_color_spec(dec_group_colors[dec_nd])
+            if tikz_dc is not None:
+                color_attr = f",fill={tikz_dc}"
+            else:
+                hex_dc = (
+                    f"{round(rgba_dc[0] * 255):02X}"
+                    f"{round(rgba_dc[1] * 255):02X}"
+                    f"{round(rgba_dc[2] * 255):02X}"
+                )
+                cname_dc = hex_to_tikz_name.get(hex_dc)
+                if cname_dc is None:
+                    cname_dc = f"mqcol{len(hex_to_tikz_name) + 1}"
+                    hex_to_tikz_name[hex_dc] = cname_dc
+                    definecolor_lines.append(
+                        f"    \\definecolor{{{cname_dc}}}{{HTML}}{{{hex_dc}}}"
+                    )
+                color_attr = f",fill={cname_dc}"
         elif nd.algebra == "SO":
             color_attr = ",fill=red"
         elif nd.algebra == "USp":
             color_attr = ",fill=blue"
         elif nd.algebra in ("G2", "F4", "E6", "E7", "E8"):
             color_attr = ",fill=green!35"
+        elif dec_nd is not None:
+            color_attr = ",fill=orange!25"
         elif style == "colored" and not nd.is_flavor:
             color_attr = ",fill=cyan!15"
 
+        dec_attr = ",double" if dec_nd is not None else ""
         node_lines.append(
             f"    \\node[{shape}, label={lbl_dir}:{{{lbl_text}}}"
-            f"{color_attr}] (n{i}) at ({x}, {y}) {{}};"
+            f"{color_attr}{dec_attr}] (n{i}) at ({x}, {y}) {{}};"
         )
 
     lines = [header, *definecolor_lines, *node_lines]
@@ -2759,7 +2899,19 @@ def to_tikz(
         str: Complete TikZ `tikzpicture` source string.
     """
     from .diagrams.base import BaseDiagram as _BaseDiagram
+    from .union import QuiverUnion as _QuiverUnion
 
+    if isinstance(quiver, _QuiverUnion):
+        return quiver.to_tikz(
+            include_preamble=include_preamble,
+            baseline=baseline,
+            font=font,
+            style=style,
+            scale=scale,
+            show_excess=show_excess,
+            filename=filename,
+            node_color=node_color,
+        )
     if isinstance(quiver, _BaseDiagram):
         return quiver.to_tikz(
             layout=layout,

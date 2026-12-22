@@ -36,27 +36,78 @@ def _format_diagram_edge_label_latex(label: str) -> str:
 
     Args:
         label (str): Raw transition slice or deformation label (e.g. `"A3"`,
-            `"A1^(1)"`, `"SU(2)"`, `"a_1"`, `"h_{2,2}"`, `"A1_KP"`).
+            `"A1^(1)"`, `"SU(2)"`, `"2A1"`, `"[2A1]^+"`, `"a2/S2"`, `"Y(4)"`,
+            `"J_{2,3}"`, `"U(3)xU(2)"`, `"tau"`).
 
     Returns:
         str: LaTeX math-mode token with properly braced subscripts/superscripts.
     """
-    m_mult = re.match(r"^(.*?)\s*\(x(\d+)\)$", label)
+    s = label.strip()
+    if not s:
+        return ""
+    m_mult = re.match(r"^(.*?)\s*\(x(\d+)\)$", s)
     if m_mult:
         base_tex = _format_diagram_edge_label_latex(m_mult.group(1))
         return f"{base_tex}\\; (\\times {m_mult.group(2)})"
-    m_aff = re.match(r"^([A-Za-z]+)_?(\d+)\^\((\d+)\)$", label)
+    if re.match(r"^[A-Za-z]+\(\d+\)(?:\s*x\s*[A-Za-z]+\(\d+\))+$", s):
+        parts = [p.strip() for p in re.split(r"\s*x\s*", s)]
+        return "\\times".join(
+            _format_diagram_edge_label_latex(p) for p in parts
+        )
+    if "/" in s:
+        lhs, rhs = s.split("/", 1)
+        return (
+            f"{_format_diagram_edge_label_latex(lhs)}/"
+            f"{_format_diagram_edge_label_latex(rhs)}"
+        )
+    m_brk_plus = re.match(r"^\[(.+)\]\^(\++)$", s)
+    if m_brk_plus:
+        inner_tex = _format_diagram_edge_label_latex(m_brk_plus.group(1))
+        return f"[{inner_tex}]^{{{m_brk_plus.group(2)}}}"
+    m_plus = re.match(r"^(.+?)\^(\++)$", s)
+    if m_plus:
+        inner_tex = _format_diagram_edge_label_latex(m_plus.group(1))
+        return f"{inner_tex}^{{{m_plus.group(2)}}}"
+    m_paren = re.match(r"^\(([^()]+)\)$", s)
+    if m_paren:
+        return f"({_format_diagram_edge_label_latex(m_paren.group(1))})"
+    m_k_paren = re.match(r"^\((\d+)\)\s*(.+)$", s)
+    if m_k_paren:
+        rest_tex = _format_diagram_edge_label_latex(m_k_paren.group(2))
+        return f"({m_k_paren.group(1)}){rest_tex}"
+    m_num_paren = re.match(r"^(\d+)\(([^()]+)\)$", s)
+    if m_num_paren:
+        inner_tex = _format_diagram_edge_label_latex(m_num_paren.group(2))
+        return f"{m_num_paren.group(1)}({inner_tex})"
+    m_lead_k = re.match(r"^(\d+)\s*\*?\s*([A-Za-z\[\\].*)$", s)
+    if m_lead_k:
+        rest_tex = _format_diagram_edge_label_latex(m_lead_k.group(2))
+        return f"{m_lead_k.group(1)}{rest_tex}"
+    if s in ("tau", "mu", "chi"):
+        return f"\\{s}"
+    if s in ("m", "m'"):
+        return s
+    m_y = re.match(r"^Y\((\d+)\)$", s)
+    if m_y:
+        return f"\\mathcal{{Y}}({m_y.group(1)})"
+    m_j = re.match(r"^J_?\{?(\d+,\d+)\}?$", s)
+    if m_j:
+        return f"\\mathcal{{J}}_{{{m_j.group(1)}}}"
+    m_gslice = re.match(r"^(gb|gc|gd|cg|ag)_?(\d+)$", s)
+    if m_gslice:
+        return f"{m_gslice.group(1)}_{{{m_gslice.group(2)}}}"
+    m_aff = re.match(r"^([A-Za-z]+)_?(\d+)\^\((\d+)\)$", s)
     if m_aff:
         return f"{m_aff.group(1)}_{{{m_aff.group(2)}}}^{{({m_aff.group(3)})}}"
-    m_cartan = re.match(r"^([A-Za-z]+)(\d+)$", label)
+    m_cartan = re.match(r"^([A-Za-z]+)(\d+)$", s)
     if m_cartan:
         return f"{m_cartan.group(1)}_{{{m_cartan.group(2)}}}"
-    m_grp = re.match(r"^([A-Za-z]+)\((\d+)\)$", label)
+    m_grp = re.match(r"^([A-Za-z]+)\((\d+)\)$", s)
     if m_grp:
         return f"\\mathrm{{{m_grp.group(1)}}}({m_grp.group(2)})"
-    if "_" not in label or "_{" in label:
-        return label
-    base, sub = label.split("_", 1)
+    if "_" not in s or "_{" in s:
+        return s
+    base, sub = s.split("_", 1)
     if (
         len(base) >= 2
         and base[0].isalpha()
@@ -406,18 +457,27 @@ class BaseDiagram:
         """
         if not self.graph.nodes:
             return {}
-        levels = {0: 0}
+        levels: dict[int, int] = {}
         try:
             for node in nx.topological_sort(self.graph):
-                if node == 0:
-                    continue
                 preds = list(self.graph.predecessors(node))
                 if preds:
                     levels[node] = max(levels[p] for p in preds) + 1
                 else:
                     levels[node] = 0
         except nx.NetworkXUnfeasible:
-            levels = dict(nx.single_source_shortest_path_length(self.graph, 0))
+            # Graph contains directed cycles; fall back to shortest-path depth
+            # from zero-in-degree (or lowest-indexed) root nodes.
+            sources = [n for n, deg in self.graph.in_degree() if deg == 0]
+            if not sources:
+                sources = [0 if 0 in self.graph else min(self.graph.nodes)]
+            levels = dict(
+                nx.multi_source_dijkstra_path_length(
+                    self.graph, sources, weight=None
+                )
+            )
+            for node in self.graph.nodes:
+                levels.setdefault(node, 0)
         return levels
 
     def _hierarchical_layout(self) -> dict[int, list[float]]:
@@ -476,9 +536,13 @@ class BaseDiagram:
         active_nodes = [i for i in self.graph.nodes() if i in self.theory_store]
         if not active_nodes:
             return {}
+        use_node_dim = bool(self.graph.graph.get("use_node_dim"))
         dims: dict[int, int] = {}
         for i in active_nodes:
-            if branch == "cb":
+            ndata = self.graph.nodes[i]
+            if use_node_dim and "dim" in ndata:
+                dims[i] = int(ndata["dim"])
+            elif branch == "cb":
                 dims[i] = int(self.theory_store[i].dim_cb)
             else:
                 hb_v = _dim_hb(self.theory_store[i], warn=False)
@@ -677,6 +741,11 @@ class BaseDiagram:
             for u, v, d in self.graph.edges(data=True)
             if d.get("style", "solid") == "dashed"
         ]
+        dotted_edges = [
+            (u, v)
+            for u, v, d in self.graph.edges(data=True)
+            if d.get("style", "solid") == "dotted"
+        ]
         both_edges = [
             (u, v)
             for u, v, d in self.graph.edges(data=True)
@@ -804,10 +873,13 @@ class BaseDiagram:
 
             skip_count = 0
             edge_rad_map: dict[tuple[int, int], float] = {}
-            grouped_edges: dict[tuple[str, float], list[tuple[int, int]]] = {}
+            grouped_edges: dict[
+                tuple[str, float, str | None], list[tuple[int, int]]
+            ] = {}
             for edgelist, lstyle in (
                 (solid_edges, "solid"),
                 (dashed_edges, "dashed"),
+                (dotted_edges, "dotted"),
             ):
                 for u, v in edgelist:
                     if u not in px_pos or v not in px_pos:
@@ -831,21 +903,25 @@ class BaseDiagram:
                     else:
                         rad_uv = 0.0
                     edge_rad_map[(u, v)] = rad_uv
-                    grouped_edges.setdefault((lstyle, rad_uv), []).append(
-                        (u, v)
+                    ecolor = (self.graph.get_edge_data(u, v) or {}).get(
+                        "color"
                     )
+                    grouped_edges.setdefault(
+                        (lstyle, rad_uv, ecolor), []
+                    ).append((u, v))
 
-            for (lstyle, rad_uv), elist in grouped_edges.items():
-                nx.draw_networkx_edges(
-                    self.graph,
-                    pos,
-                    edgelist=elist,
-                    arrowstyle="->",
-                    arrowsize=20,
-                    style=lstyle,
-                    connectionstyle=f"arc3,rad={rad_uv}",
-                    ax=ax,
-                )
+            for (lstyle, rad_uv, ecolor), elist in grouped_edges.items():
+                edge_kw: dict[str, Any] = {
+                    "edgelist": elist,
+                    "arrowstyle": "->",
+                    "arrowsize": 20,
+                    "style": lstyle,
+                    "connectionstyle": f"arc3,rad={rad_uv}",
+                    "ax": ax,
+                }
+                if ecolor is not None:
+                    edge_kw["edge_color"] = ecolor
+                nx.draw_networkx_edges(self.graph, pos, **edge_kw)
 
             pill_bbox = {
                 "boxstyle": "round,pad=0.16",
@@ -1361,6 +1437,7 @@ class BaseDiagram:
             for edgelist, lstyle in (
                 (solid_edges, "solid"),
                 (dashed_edges, "dashed"),
+                (dotted_edges, "dotted"),
             ):
                 for u, v in edgelist:
                     if u not in card_geom or v not in card_geom:
@@ -1399,6 +1476,8 @@ class BaseDiagram:
 
             placed_card_lbl_px: list[tuple[float, float]] = []
             for u, v, lstyle, rad_b, sx, sy, tx, ty in prepared_edges:
+                e_data = self.graph.get_edge_data(u, v) or {}
+                e_col = e_data.get("color", "#1e293b")
                 arrow = mpatches.FancyArrowPatch(
                     (sx, sy),
                     (tx, ty),
@@ -1409,13 +1488,12 @@ class BaseDiagram:
                     linewidth=1.15,
                     linestyle=lstyle,
                     connectionstyle=f"arc3,rad={rad_b}",
-                    color="#1e293b",
+                    color=e_col,
                     transform=ax.transAxes,
                     zorder=2,
                     clip_on=False,
                 )
                 ax.add_patch(arrow)
-                e_data = self.graph.get_edge_data(u, v) or {}
                 e_lbl = ", ".join(
                     sort_algebra_labels(e_data.get("types", []))
                 )
@@ -1997,9 +2075,13 @@ class BaseDiagram:
                 )
         elif layout in ("dimension", "dim_cb", "dim_hb"):
             branch = "hb" if layout == "dim_hb" else "cb"
+            use_node_dim = bool(self.graph.graph.get("use_node_dim"))
             dims: dict[int, int] = {}
             for nid in active_nodes:
-                if branch == "cb":
+                ndata = self.graph.nodes[nid]
+                if use_node_dim and "dim" in ndata:
+                    dims[nid] = int(ndata["dim"])
+                elif branch == "cb":
                     dims[nid] = int(self.theory_store[nid].dim_cb)
                 else:
                     hb_v = _dim_hb(self.theory_store[nid], warn=False)
@@ -2189,7 +2271,12 @@ class BaseDiagram:
             x, y = pos[nid]
             q = self.theory_store[nid]
             if show_dim:
-                if layout == "dim_hb":
+                ndata = self.graph.nodes[nid]
+                if bool(self.graph.graph.get("use_node_dim")) and (
+                    "dim" in ndata
+                ):
+                    d_str = str(int(ndata["dim"]))
+                elif layout == "dim_hb":
                     hb_v = _dim_hb(q, warn=False)
                     d_str = "N/A" if hb_v is None else str(hb_v)
                 else:
@@ -2243,11 +2330,15 @@ class BaseDiagram:
                 else:
                     lines.append(f"    \\draw[{q_style}] (Q{u}) to (Q{v});")
                 continue
-            style_str = (
-                "->, >=stealth, thick, dashed"
-                if edge_style == "dashed"
-                else "->, >=stealth, thick"
-            )
+            if edge_style == "dashed":
+                style_str = "->, >=stealth, thick, dashed"
+            elif edge_style == "dotted":
+                style_str = "->, >=stealth, thick, dotted"
+            else:
+                style_str = "->, >=stealth, thick"
+            tikz_ecol = d.get("tikz_color")
+            if tikz_ecol:
+                style_str = f"{style_str}, draw={tikz_ecol}"
             raw_types = sort_algebra_labels(d.get("types", []))
             lbl_tex = ", ".join(
                 _format_diagram_edge_label_latex(t) for t in raw_types
@@ -2350,7 +2441,7 @@ class BaseDiagram:
         cls_name = self.__class__.__name__
         if not self._built and len(self.theory_store) == 0:
             return (
-                f"{cls_name} (unbuilt — call .build(), .plot(), or index "
+                f"{cls_name} (unbuilt -- call .build(), .plot(), or index "
                 f"diagram['Q0'] to construct)\nRoot: {self.quiver!r}"
             )
         n_nodes = self.graph.number_of_nodes()

@@ -300,7 +300,7 @@ LaTeX: z_{1}^{2} z_{2} + z_{2} + 4 + \frac{1}{z_{2}} + \frac{1}{z_{1}^{2} z_{2}}
 
 ```python
 mqtools.hilbert_series(
-    quiver: Quiver,
+    quiver: Quiver | QuiverUnion,
     branch: str = "coulomb",
     order: int | float | None = 10,
     refined: bool | Sequence[int] | set[int] | None = None,
@@ -331,13 +331,13 @@ mqtools.hilbert_series(
 ) -> list | SeriesResult | tuple | None
 ```
 
-`hilbert_series` computes unwreathed or wreathed Hilbert series on $\mathcal{M}_C(Q)$ and $\mathcal{M}_H(Q)$ for a 3d $\mathcal{N}=4$ quiver $Q$. Keyword arguments override any defaults stored in `quiver.hs_kwargs`. Passing `branch="both"` returns the pair `(hs_coulomb, hs_higgs)` with a shared convention for $\mathrm{U}(1)_{\text{diag}}$ decoupling on unframed quivers of unitary nodes, so that three-dimensional mirror relations $\mathrm{HS}_C(Q) = \mathrm{HS}_H(Q^\vee)$ can be checked at once. Magnetic-lattice options apply only to the Coulomb sum, whereas monomial limits apply only to the Higgs integral.
+`hilbert_series` computes unwreathed or wreathed Hilbert series on $\mathcal{M}_C(Q)$ and $\mathcal{M}_H(Q)$ for a 3d $\mathcal{N}=4$ quiver $Q$ (or by inclusion-exclusion over cone intersections when `quiver` is a [`QuiverUnion`](core.md#mqtools.QuiverUnion)). Keyword arguments override any defaults stored in `quiver.hs_kwargs`. Passing `branch="both"` returns the pair `(hs_coulomb, hs_higgs)` with a shared convention for $\mathrm{U}(1)_{\text{diag}}$ decoupling on unframed quivers of unitary nodes, so that three-dimensional mirror relations $\mathrm{HS}_C(Q) = \mathrm{HS}_H(Q^\vee)$ can be checked at once. Magnetic-lattice options apply only to the Coulomb sum, whereas monomial limits apply only to the Higgs integral.
 
 Whenever a Higgs branch is non-Lagrangian or suffers from incomplete Higgsing, its component is `None`. Unless `warn=False` is set, an [`MqtoolsWarning`](core.md#mqtools.MqtoolsWarning) also flags $\mathbb{Z}_2$ parity anomalies on half-hypermultiplets, bad balance, or $c_0 > 1$.
 
 ##### Parameters
 
-- **`quiver`** (`Quiver`): Input [`Quiver`](quiver.md#mqtools.Quiver).
+- **`quiver`** (`Quiver | QuiverUnion`): Input [`Quiver`](quiver.md#mqtools.Quiver) or multi-cone [`QuiverUnion`](core.md#mqtools.QuiverUnion).
 - **`branch`** (`str`, default `"coulomb"`): Moduli-space branch: `"coulomb"` (`"cb"`), `"wreathed_coulomb"` (`"wreathed_cb"`), `"higgs"` (`"hb"`), `"wreathed_higgs"` (`"wreathed_hb"`), or `"both"` (`"all"`, `"wreathed_both"`).
 - **`order`** (`int | float | None`, default `10`): Maximum truncation degree in $t$.
 - **`refined`** (`bool | Sequence[int] | set[int] | None`, default `None`): Keep topological fugacities $z_v$ (Coulomb) or flavor fugacities (Higgs) on all nodes (`True`) or on selected node indices (`None` defaults to `False` unless `fugacities` is given).
@@ -394,7 +394,7 @@ HB: 1 + 8*t + 35*t**2 + 111*t**3 | Mirror: True
 
 ```python
 mqtools.hilbert_series_coulomb_branch(
-    quiver: Quiver,
+    quiver: Quiver | QuiverUnion,
     order: int | float | None = 10,
     refined: bool | Sequence[int] | set[int] | None = None,
     as_list: bool = False,
@@ -433,7 +433,7 @@ Shifted magnetic cosets implement center quotients of the gauge group. Whenever 
 
 ##### Parameters
 
-- **`quiver`** (`Quiver`): Input [`Quiver`](quiver.md#mqtools.Quiver) (inheriting defaults from `quiver.hs_kwargs`).
+- **`quiver`** (`Quiver | QuiverUnion`): Input [`Quiver`](quiver.md#mqtools.Quiver) (inheriting defaults from `quiver.hs_kwargs`) or multi-cone [`QuiverUnion`](core.md#mqtools.QuiverUnion) evaluated by inclusion-exclusion over pairwise and higher-order cone intersections.
 - **`order`** (`int | float | None`, default `10`): Maximum conformal-dimension truncation order $N$ in $t$ (reaching $t^{2N}$ when `double_charge=True`).
 - **`refined`** (`bool | Sequence[int] | set[int] | None`, default `None`): Keep topological fugacities (`z0, z1, ...` on unitary nodes, or $\mathbb{Z}_2$ fugacity `w` on orthosymplectic quivers) on all or selected gauge nodes; refinement uses multivariate depth-first search.
 - **`as_list`** (`bool`, default `False`): Return the half-step coefficient list rather than a [`SeriesResult`](series_result.md#mqtools.SeriesResult).
@@ -563,7 +563,7 @@ Z2-wreathed CB:       1 + 21*t + 195*t**2
 
 ```python
 mqtools.hilbert_series_higgs_branch(
-    quiver: Quiver,
+    quiver: Quiver | QuiverUnion,
     order: int = 10,
     refined: bool | list[int] | set[int] | tuple[int, ...] | None = None,
     unrefine_nodes: list[int] | set[int] | tuple[int, ...] | None = None,
@@ -587,7 +587,7 @@ mqtools.hilbert_series_higgs_branch(
 ) -> list | SeriesResult | None
 ```
 
-On the Higgs branch $\mathcal{M}_H(Q) = \mu_\mathbb{C}^{-1}(0) \sslash G_\mathbb{C}$, `hilbert_series_higgs_branch` computes the Molien--Weyl contour integral over the maximal torus $T_G$, which takes the form
+On the Higgs branch $\mathcal{M}_H(Q) = \mu_\mathbb{C}^{-1}(0) \sslash G_\mathbb{C}$ (or on a multi-cone [`QuiverUnion`](core.md#mqtools.QuiverUnion) summed by inclusion-exclusion over intersecting cones), `hilbert_series_higgs_branch` computes the Molien--Weyl contour integral over the maximal torus $T_G$, which takes the form
 
 $$
 \mathrm{HS}_H(Q; t, \boldsymbol{x}) = \oint_{T_G} \prod_{v \in V_{\text{gauge}}} \left(\prod_{i=1}^{r_v} \frac{dw_{v,i}}{2\pi i w_{v,i}}\, \Delta_{+, G_v}(\boldsymbol{w}_v)\right) \mathrm{PE}\!\Big[\chi_{\mathcal{R}_{\text{half}}}(\boldsymbol{w}, \boldsymbol{x})\, t^{1/2} - \chi_{\text{adj}(G)}(\boldsymbol{w})\, t\Big] \, ,

@@ -31,7 +31,9 @@ class mqtools.NilpotentOrbit(
 | `.weighted_dynkin` | Bourbaki weighted Dynkin labels $[d_1, \dots, d_r]$ with $d_i \in \{0, 1, 2\}$ |
 | `.centralizer` / `.centralizer_dim` | Reductive centralizer subalgebra $\mathfrak{f} \subset \mathfrak{c}_{\mathfrak{g}}(e)$ and total dimension $\dim\mathfrak{g} - \dim_{\mathbb{C}}\mathcal{O}_e$ |
 | `.partition` / `.spinor` | Classical Jordan partition $\lambda$ and very-even $D_{2m}$ spinor label (`"I"`, `"II"`, or `None`) |
-| `.is_even` / `.is_special` | Test whether $d_i \in \{0, 2\}$ for all $i$ (`.is_even`) and whether the orbit is special in the sense of Lusztig (`.is_special`) |
+| `.is_even` / `.is_special` / `.is_normal` | Test whether $d_i \in \{0, 2\}$ for all $i$ (`.is_even`), whether the orbit is special in Lusztig's sense (`.is_special`), and whether $\overline{\mathcal{O}}_e$ is a normal variety (`.is_normal`) |
+| `.special_piece_parent` / `.lusztig_quotient` | Smallest special orbit $\mathcal{O}_{\text{sp}}$ containing $\mathcal{O}_e$ in its closure, and Lusztig's quotient group $\bar{A}(\mathcal{O}_{\text{sp}})$ |
+| `.component_group` | Subgroup pair $(A(\mathcal{O}_e), C(\mathcal{O}_e))$ inside the special piece of $\mathcal{O}_e$ |
 | `.plot_dynkin(...)` / `.save(path, format=None)` | Plot the weighted Dynkin diagram or save the orbit to disk |
 
 ##### Parameters
@@ -118,6 +120,56 @@ Fund -> sl(2): {'3': 1, '1': 1} dim: 10
 Dominates [2,2]: True Dual: [2, 1, 1]
 ```
 
+#### 1.1.2 Special Pieces, Lusztig Quotients & Slodowy Quivers
+
+```python
+NilpotentOrbit.special_piece() -> NilpotentOrbitList
+
+NilpotentOrbit.special_dual(*, strict: bool = False) -> NilpotentOrbit | None
+
+NilpotentOrbit.magnetic_quiver(**kwargs: Any) -> Quiver
+
+NilpotentOrbit.slodowy_quiver(
+    bottom: str | Sequence[int] | NilpotentOrbit | None = None,
+    *,
+    quiver_type: str = "magnetic",
+    **kwargs: Any,
+) -> Quiver
+
+NilpotentOrbit.hasse_diagram(*, min_dim: int = 0) -> OrbitHasseDiagram
+
+NilpotentOrbit.closure_hasse_diagram(
+    *,
+    min_dim: int = 0,
+    as_diagram: bool = False,
+) -> nx.DiGraph | OrbitHasseDiagram
+```
+
+The nilpotent cone decomposes into disjoint special pieces, each headed by a special orbit $\mathcal{O}_{\text{sp}}$ (stored in `.special_piece_parent`) and collected by `special_piece()`. Here, $\bar{A}(\mathcal{O}_{\text{sp}})$ denotes Lusztig's quotient group in `.lusztig_quotient`, taking values in $(S_2)^k$ ($k \ge 0$) for classical algebras and $\{1, S_2, S_3, S_4, S_5\}$ for exceptional algebras. Inside dual special pieces of matching cardinality $\lvert\mathcal{P}(\mathcal{O}_{\text{sp}})\rvert = \lvert\mathcal{P}(\mathcal{O}_{\text{sp}}^\vee)\rvert$, `special_dual()` computes the order-reversing special-duality involution $d_{\text{SD}}$ mapping subgroup pairs $(A(\mathcal{O}), C(\mathcal{O}))$ in `.component_group` to their duals, returning `None` when the dual special piece has a different size (unless `strict=True`). Let us also connect orbit closures to $3\text{d}\ \mathcal{N}=4$ quivers. Whenever a single-cone realization is available (all pairs in $A_r$; special $\mathcal{O}_{\text{top}}$, minimal orbits, and single-cone covering slices in $B_r, C_r, D_r$; and minimal, $G_2$, $F_4:\tilde{A}_1$, height-$2$ $2A_1$ or $E_7:(3A_1)''$, and single-cone covering slices in exceptional algebras, returning the normalization on non-normal closures), `magnetic_quiver()` constructs the magnetic quiver of $\overline{\mathcal{O}}_e$ and `slodowy_quiver(bottom)` builds the magnetic or electric quiver for $\overline{\mathcal{O}}_e \cap \mathcal{S}_{\text{bottom}}$. In addition, `hasse_diagram()` and `closure_hasse_diagram()` construct the closure poset below $\mathcal{O}_e$ under transitive reduction as an [`OrbitHasseDiagram`](#mqtools.OrbitHasseDiagram) or `networkx.DiGraph`.
+
+```python
+import mqtools as mq
+
+orb_f4 = mq.get_nilpotent_orbit("F4", "~A1")
+orb_sp = mq.get_nilpotent_orbit("F4", "F4(a3)")
+mq_a3 = mq.get_nilpotent_orbit("A3", [3, 1]).magnetic_quiver()
+ohd_g2 = mq.get_nilpotent_orbit("G2", "G2(a1)").hasse_diagram()
+print(
+    "Piece:",
+    orb_f4.special_piece().labels,
+    "d_SD:",
+    orb_sp.special_dual().label,
+    "CB:",
+    int(mq_a3.dim_cb),
+    "poset:",
+    len(ohd_g2),
+)
+```
+
+```text
+Piece: ['~A1', 'A1'] d_SD: F4(a3) CB: 5 poset: 4
+```
+
 ---
 
 <a id="mqtools.NilpotentOrbitList"></a>
@@ -172,7 +224,7 @@ class mqtools.NilpotentOrbitCatalog()
 | Method Group | Methods & Role |
 | :--- | :--- |
 | Orbit listing & dimensions | `.get_orbits(algebra)`, `.get_orbit(algebra, label_or_partition, spinor=None)`, `.get_classical_partitions(n)`, `.get_exceptional_orbits()`, `.dim_su(...)`, `.dim_so(...)`, `.dim_usp(...)` |
-| Dimension matching & closure Hasse diagrams | `.identify_orbit(...)`, `.identify_classical(...)`, `.identify_exceptional(...)`, `.closure_hasse_diagram(algebra, root_orbit=None, min_dim=0)` (`networkx.DiGraph` with type-$A$ Kraft--Procesi `slice` edge labels) |
+| Dimension matching & closure Hasse diagrams | `.identify_orbit(...)`, `.identify_classical(...)`, `.identify_exceptional(...)`, `.closure_hasse_diagram(algebra, root_orbit=None, min_dim=0)` (`networkx.DiGraph` annotated with Kraft--Procesi and FJLS transverse slice labels) |
 | Jacobson--Morozov branching | `.weighted_dynkin_diagram(...)`, `.sl2_projection_matrix(...)`, `.branch_sl2_irrep(...)` |
 
 ```python
@@ -530,6 +582,78 @@ print(
 
 ```text
 usp(6) [4,2]: 16 usp(6) [2,2,2]: 12
+```
+
+---
+
+<a id="mqtools.OrbitHasseDiagram"></a>
+### 1.13 `OrbitHasseDiagram`
+
+```python
+class mqtools.OrbitHasseDiagram(
+    algebra: str | RootSpace,
+    *,
+    root_orbit: str | Sequence[int] | NilpotentOrbit | None = None,
+    min_dim: int = 0,
+    auto_build: bool = True,
+)
+```
+
+`OrbitHasseDiagram` constructs the closure Hasse diagram of the nilpotent cone $\mathcal{N}(\mathfrak{g})$ (or of $\overline{\mathcal{O}}_{\text{root}}$ when `root_orbit` is specified) for any classical or exceptional simple Lie algebra $\mathfrak{g}$. Cover edges $\mathcal{O}_1 \to \mathcal{O}_2$ are annotated in `.edges` and `.edge_data` with Kraft--Procesi and FJLS minimal degenerations—including Kleinian singularities $A_m, D_m$, minimal nilpotent orbit closures $a_n, b_n, c_n, d_n, e_n, f_4, g_2$, non-normal varieties $m$ and $\mu$, and exotic slices such as $ag_2, cg_2, af_4, cf_4, ac_n, ae_6$—and can be compared against magnetic-quiver stratifications via [`HasseDiagram.is_isomorphic`](diagrams.md#mqtools.HasseDiagram.is_isomorphic) or exported through `.plot()` and `.to_tikz()`.
+
+##### Parameters
+
+- **`algebra`** (`str | RootSpace`): Simple Lie algebra label or [`RootSpace`](lie_algebras.md#mqtools.RootSpace).
+- **`root_orbit`** (`str | Sequence[int] | NilpotentOrbit | None`, default `None`): Optional top orbit restricting the diagram to $\overline{\mathcal{O}}_{\text{root}}$ (defaults to the principal orbit when `None`).
+- **`min_dim`** (`int`, default `0`): Lower bound on complex orbit dimension $\dim_{\mathbb{C}}\mathcal{O} \ge \texttt{min\_dim}$.
+- **`auto_build`** (`bool`, default `True`): If `True`, populates the closure poset upon initialization.
+
+```python
+import mqtools as mq
+
+ohd = mq.OrbitHasseDiagram("G2")
+print("Orbits:", len(ohd), "Slices:", ohd.edges)
+```
+
+```text
+Orbits: 5 Slices: [('G2', 'G2(a1)', 'G2'), ('G2(a1)', '~A1', 'A1'), ('~A1', 'A1', 'm'), ('A1', '0', 'g2')]
+```
+
+---
+
+<a id="mqtools.nilpotent_orbit_hasse_diagram"></a>
+### 1.14 `nilpotent_orbit_hasse_diagram`
+
+```python
+mqtools.nilpotent_orbit_hasse_diagram(
+    algebra: str | RootSpace,
+    *,
+    root_orbit: str | Sequence[int] | NilpotentOrbit | None = None,
+    min_dim: int = 0,
+) -> OrbitHasseDiagram
+```
+
+`nilpotent_orbit_hasse_diagram` builds and returns the [`OrbitHasseDiagram`](#mqtools.OrbitHasseDiagram) of nilpotent orbit closures in `algebra`, optionally rooted at `root_orbit` and truncated below complex dimension `min_dim`.
+
+##### Parameters
+
+- **`algebra`** (`str | RootSpace`): Simple Lie algebra label or [`RootSpace`](lie_algebras.md#mqtools.RootSpace).
+- **`root_orbit`** (`str | Sequence[int] | NilpotentOrbit | None`, default `None`): Optional top orbit $\mathcal{O}_{\text{root}}$.
+- **`min_dim`** (`int`, default `0`): Minimum complex orbit dimension retained.
+
+##### Returns
+
+- **[`OrbitHasseDiagram`](#mqtools.OrbitHasseDiagram)**: Closure Hasse diagram with FJLS and Kraft--Procesi transverse slice labels.
+
+```python
+import mqtools as mq
+
+ohd = mq.nilpotent_orbit_hasse_diagram("B2")
+print("Count:", len(ohd), "Labels:", ohd.orbits.labels)
+```
+
+```text
+Count: 4 Labels: ['[5]', '[3, 1, 1]', '[2, 2, 1]', '[1, 1, 1, 1, 1]']
 ```
 
 ---
@@ -1171,5 +1295,47 @@ print(
 ['O+(1)', 'USp(2)', '[SO(2)]', 'O+(3)', '[USp(2)]'] status: Good dim_CB: 2 dim_HB: 3
 ```
 
-!!! note "Deprecated `t_*_ranks` Helpers"
-    The rank-tuple helpers `t_*_ranks` in `mqtools.generation` are deprecated and issue a `DeprecationWarning`; use [`t_rho_sigma`](#mqtools.t_rho_sigma) or the group-specific functions in Section 3 to build [`Quiver`](quiver.md#mqtools.Quiver) objects.
+---
+
+<a id="mqtools.slodowy_quiver"></a>
+### 3.7 `slodowy_quiver`
+
+```python
+mqtools.slodowy_quiver(
+    algebra: Any,
+    orbit_top: Any = None,
+    orbit_bottom: Any = None,
+    *,
+    quiver_type: str = "magnetic",
+    ortho_global_form: OrthoGlobalFormSpec = None,
+    flavor_global_form: OrthoGlobalFormSpec = None,
+) -> Quiver
+```
+
+`slodowy_quiver` constructs a $3\text{d}\ \mathcal{N}=4$ quiver whose Coulomb branch (`quiver_type="magnetic"`) or Higgs branch (`quiver_type="electric"`) realizes the Slodowy slice intersection $\mathcal{S}_{\text{top},\text{bottom}} = \overline{\mathcal{O}}_{\text{top}} \cap \mathcal{S}_{\text{bottom}}$ inside `algebra` (defaulting `orbit_top` to the principal orbit and `orbit_bottom` to the zero orbit when omitted, and returning the normalization on non-normal closures). For `quiver_type="magnetic"`, single-cone realizations cover all dominating pairs in $A_r$ through $T_\rho^\sigma[\mathrm{SU}(r+1)]$; special $\mathcal{O}_{\text{top}}$ pairs (mapped to $T_\rho^\sigma[G^\vee]$ by Spaltenstein duality), minimal orbits, and single-cone covering slices in $B_r, C_r, D_r$; and minimal orbits, all $G_2$ orbits, $F_4:\tilde{A}_1$, height-$2$ orbits ($2A_1$ in $E_{6,7,8}$ and $(3A_1)''$ in $E_7$), and single-cone covering slices in exceptional algebras. For `quiver_type="electric"`, single-quiver Higgs-branch realizations cover all pairs in $A_r$, special $\mathcal{O}_{\text{top}}$ pairs in $B_r, C_r, D_r$, and principal-to-subregular slices in $E_{6,7,8}$.
+
+##### Parameters
+
+- **`algebra`** (`str | RootSpace`): Lie algebra or classical group label (`"SU(4)"`, `"A3"`, `"SO(7)"`, `"E6"`, etc.).
+- **`orbit_top`** (`str | Sequence[int] | NilpotentOrbit | None`, default `None`): Ambient orbit closure $\overline{\mathcal{O}}_{\text{top}}$ (`None` selects the principal orbit).
+- **`orbit_bottom`** (`str | Sequence[int] | NilpotentOrbit | None`, default `None`): Base orbit $\mathcal{O}_{\text{bottom}}$ defining the transverse Slodowy slice (`None` selects the zero orbit).
+- **`quiver_type`** (`str`, default `"magnetic"`): Select `"magnetic"` (realizing $\mathcal{S}_{\text{top},\text{bottom}}$ on $\mathcal{M}_C$) or `"electric"` (realizing $\mathcal{S}_{\text{top},\text{bottom}}$ on $\mathcal{M}_H$).
+- **`ortho_global_form`**, **`flavor_global_form`** (`OrthoGlobalFormSpec`, default `None`): Orthogonal global group forms forwarded to orthosymplectic $T_\rho^\sigma[G]$ chains.
+
+##### Returns
+
+- **[`Quiver`](quiver.md#mqtools.Quiver)**: Magnetic or electric quiver for $\overline{\mathcal{O}}_{\text{top}} \cap \mathcal{S}_{\text{bottom}}$.
+
+```python
+import mqtools as mq
+
+sq = mq.slodowy_quiver("SU(4)", [3, 1], [2, 1, 1])
+print([str(n) for n in sq.nodes], "dim_CB:", int(sq.dim_cb), "dim_HB:", int(sq.dim_hb))
+```
+
+```text
+['U(1)', '[U(1)]', 'U(1)', '[U(2)]'] dim_CB: 2 dim_HB: 2
+```
+
+!!! note "Deprecated `t_*_ranks` Functions"
+    The rank-tuple functions `t_*_ranks` in `mqtools.generation` are deprecated and issue a `DeprecationWarning`; use [`t_rho_sigma`](#mqtools.t_rho_sigma) or the group-specific functions in Section 3 to build [`Quiver`](quiver.md#mqtools.Quiver) objects.

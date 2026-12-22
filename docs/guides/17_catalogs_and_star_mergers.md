@@ -67,6 +67,62 @@ Quotient C3 (k=1) : nodes=6, dim_CB=20
 OS quotients      : ['SU(2)', 'SU(3)', 'G2', 'SO(7)']
 ```
 
+### 1.3 Twisted Affine Quivers & Elementary Transverse Slices
+
+We also include twisted Kac--Moody algebras and non-nilpotent transverse slices in our quiver catalogs. Passing `include_twisted=True` to [`AffineDynkinQuivers`](../reference/generation.md#mqtools.AffineDynkinQuivers) (or setting the twist order $\ell \in \{2, 3\}$ on [`Quiver.affine`](../reference/quiver.md#mqtools.Quiver.affine)) adds the twisted diagrams from $A_{2n}^{(2)}$ to $D_4^{(3)}$, where weighting each vertex by its dual comark $a_i^\vee$ keeps every node balanced and gives Coulomb dimension $\sum_{i=0}^r a_i^\vee - 1$ (five for $D_4^{(3)}$).
+
+```python
+import mqtools as mq
+
+tw_cat = mq.AffineDynkinQuivers(rank_limit=4, include_twisted=True)
+tw_only = [nm for nm in tw_cat.names if not nm.endswith("^(1)")]
+q_d4_3 = mq.Quiver.affine("D4", twist=3)
+print("Twisted affine (r<=4):", tw_only)
+print("D4^(3):", str(q_d4_3).splitlines()[0], f"(dim_CB={q_d4_3.dim_cb})")
+```
+
+```text
+Twisted affine (r<=4): ['A2^(2)', 'A3^(2)', 'A4^(2)', 'D4^(2)', 'D4^(3)']
+D4^(3): (1) - (2) =(1,3)= (3) (dim_CB=5)
+```
+
+An **isolated conical symplectic singularity (ICSS)** is a normal affine cone carrying a $\mathbb{C}^\times$-graded holomorphic symplectic form whose singular locus consists only of the cone apex $\{0\}$, so its Hasse diagram reduces to a single step. Beyond Kleinian surfaces ($A_m$, $D_m$) and minimal-orbit closures ($a_n, \dots, g_2$), [`ElementarySliceQuivers`](../reference/generation.md#mqtools.ElementarySliceQuivers) and [`elementary_slice_quivers`](../reference/generation.md#mqtools.elementary_slice_quivers) collect the slice families with unitary, non-simply-laced, and $(p, q)$-charged edges tabulated below:
+
+| Slice Family | Representative Keys | Slice $\dim_{\mathbb{H}}$ | Realization & References |
+| :--- | :--- | :---: | :--- |
+| Non-normal & loop slices ($m$, $h_{k,\ell}$) | `"m"`, `"h_{2,3}"` | $1$, $k$ | Jordan loop `(1)@` normalizing to $\mathbb{C}^2$ and looped NSL slices ([arXiv:2010.05889](https://arxiv.org/abs/2010.05889)) |
+| Quasi-minimal & twisted ICSS ($a\mathfrak{g}_2$, $c\mathfrak{g}_2$, $a\mathfrak{c}_n$, $c\mathfrak{f}_4$, $a\mathfrak{e}_6$, $a\mathfrak{f}_4$) | `"ag2"`, `"ac_3"`, `"ae6"`, `"af4"` | $2$, $n$, $5$, $11$ | Abelian cyclic/chain slices and twisted $A_4^{(2)}$, $D_4^{(3)}$, $E_6^{(2)}$ ([arXiv:2312.05304](https://arxiv.org/abs/2312.05304); [arXiv:2504.05373](https://arxiv.org/abs/2504.05373)) |
+| Non-abelian ICSS ($gb_n \equiv \mathfrak{g}\mathrm{SO}(2n+1)$, $gc_n$, $gd_n \equiv \mathfrak{g}\mathrm{SO}(2n)$) | `"gb_2"`, `"gc_1"`, `"gd_3"` | $2n$, $2n+1$, $2n-1$ | Non-simply-laced and $(3,2)$-edge non-abelian ICSS quivers ([arXiv:2504.05373](https://arxiv.org/abs/2504.05373); [arXiv:2608.06451](https://arxiv.org/abs/2608.06451)) |
+| Four-dimensional $\mathbb{C}^4/\Gamma$ & tri-node ICSS ($\mathcal{Y}(d)$, $\mathcal{J}_{k_1,k_2}$) | `"Y(4)"`, `"J_{2,3}"` | $2$, $3$ | Cyclic $\mathbb{C}^4/\mathbb{Z}_d$ ($d \ge 4$) and $(1)\Leftarrow(2)\Rightarrow(1)$ slices ([arXiv:2312.05304](https://arxiv.org/abs/2312.05304); [arXiv:2504.05373](https://arxiv.org/abs/2504.05373)) |
+
+[`identify_elementary_slice`](../reference/generation.md#mqtools.identify_elementary_slice) recovers the slice label of any quiver up to isomorphism and $(k + 1)S$ unions. Alternating $\mathrm{SO}$--$\mathrm{USp}$ slices live in [`OrthosymplecticSliceQuivers`](../reference/generation.md#mqtools.OrthosymplecticSliceQuivers), where `subtraction_chains=True` appends gauge-difference chains without framing (`b2_sub`, `b3_sub`, `c1_sub`, `c2_sub`, `c3_sub`) for linear orthosymplectic `QuiverSubtraction`.
+
+```python
+import mqtools as mq
+
+esq = mq.elementary_slice_quivers(rank_limit=3)
+icss_sample = [
+    (
+        lbl,
+        mq.elementary_slice_quiver(lbl).dim_cb,
+        mq.identify_elementary_slice(mq.elementary_slice_quiver(lbl)),
+    )
+    for lbl in ("gc_1", "gb_2", "gd_3", "Y(4)", "J_{2,3}")
+]
+os_base = mq.OrthosymplecticSliceQuivers(rank_limit=3, subtraction_chains=False)
+os_cat = mq.OrthosymplecticSliceQuivers(rank_limit=3, subtraction_chains=True)
+print("ICSS slices:", icss_sample)
+print(
+    f"Elementary catalog (r<=3): {len(esq)} slices | "
+    f"OS templates: {len(os_base)} -> {len(os_cat)} with subtraction_chains=True"
+)
+```
+
+```text
+ICSS slices: [('gc_1', 3, 'gc_1'), ('gb_2', 4, 'gb_2'), ('gd_3', 5, 'gd_3'), ('Y(4)', 2, 'Y(4)'), ('J_{2,3}', 3, 'J_{2,3}')]
+Elementary catalog (r<=3): 28 slices | OS templates: 16 -> 21 with subtraction_chains=True
+```
+
 ---
 
 ## 2. Class $\mathcal{S}$ Star Mergers, Framed Stars & Multigraph Catalogs
@@ -200,6 +256,55 @@ print(
 ```text
 n=8 unlabeled trees: 23 topologies -> 16 good unitary quivers
 n=4 canonical framed (r<=2, w<=2): 406 good unitary quivers
+```
+
+### 2.5 Spinor Magnetic Quivers & Hyperkähler Implosion
+
+Free-spinor blocks $Q_{n_s}$ ($n_s \in \{2, 4, 8, 16\}$) built by [`spinor_free_quiver`](../reference/generation.md#mqtools.spinor_free_quiver) realize flat space $\mathbb{H}^{n_s}$ on $\mathcal{M}_C(Q_{n_s})$ while embedding the spinor symmetry into $\mathrm{USp}(2n_s)$ ([arXiv:2608.11482](https://arxiv.org/abs/2608.11482)). We build pure-spinor SQCD quivers ($n_v = 0$) for $\mathrm{Spin}(N)$ with $N \in \{0, 2, 3, 4, 5, 6, 7\}$ ($N \neq 1$, accepting a chiral pair $(n_S, n_C)$ on $\mathrm{Spin}(4)$) through [`spin_magnetic_quiver`](../reference/generation.md#mqtools.spin_magnetic_quiver), which returns a [`Quiver`](../reference/quiver.md#mqtools.Quiver) or multi-cone [`QuiverUnion`](../reference/core.md#mqtools.QuiverUnion) at finite coupling. It also implements 5d UV fixed points (`infinite_coupling=True`) for $\mathrm{Spin}(5)$ ($n_s \in \{4, 5, 6\}$) and $\mathrm{Spin}(7)$ ($n_s \in \{3, 4\}$). In particular, $\mathrm{Spin}(7)$ with $n_s = 4$ splits into two cones of dimension $11$ at finite coupling (lifted to $12$ at infinite coupling) meeting along a ten-dimensional intersection.
+
+```python
+import mqtools as mq
+
+q_free4 = mq.spinor_free_quiver(4)
+q_spin6 = mq.spin_magnetic_quiver(6, 8)
+u_spin7_fc = mq.spin_magnetic_quiver(7, 4, infinite_coupling=False)
+u_spin7_ic = mq.spin_magnetic_quiver(7, 4, infinite_coupling=True)
+print(
+    f"Free spinor Q_4: CB={q_free4.dim_cb}, HS={q_free4.coulomb_hs(order=1)} | "
+    f"Spin(6) n_s=8: CB={q_spin6.dim_cb}"
+)
+print(
+    f"Spin(7) n_s=4: FC={u_spin7_fc.n_cones} cones (CB={u_spin7_fc.dim_cb}), "
+    f"IC={u_spin7_ic.n_cones} cones (CB={u_spin7_ic.dim_cb})"
+)
+```
+
+```text
+Free spinor Q_4: CB=4, HS=1 + 8*t**(1/2) + 36*t | Spin(6) n_s=8: CB=17
+Spin(7) n_s=4: FC=2 cones (CB=11), IC=2 cones (CB=12)
+```
+
+[`implosion_quiver`](../reference/generation.md#mqtools.implosion_quiver) constructs magnetic quivers in two regimes: `"SU(n)"` or `"SO(2n)"` ($n \ge 2$) builds the universal imploded cotangent bundle $T^*G_{\mathbb{C}} \sslash_{\text{imp}} U_{\max}$ by a maximal unipotent subgroup $U_{\max} \subset G_{\mathbb{C}}$ ([arXiv:2004.09620](https://arxiv.org/abs/2004.09620); [arXiv:2103.05458](https://arxiv.org/abs/2103.05458)) of Coulomb dimension $(n^2 + n - 2)/2$ or $n^2$, whereas an input [`Quiver`](../reference/quiver.md#mqtools.Quiver) replaces a full unitary leg $(1) - (2) - \dots - (n)$ by a bouquet of $n$ gauge nodes $\mathrm{U}(1)$ ([arXiv:2112.10825](https://arxiv.org/abs/2112.10825)) with $\Delta\dim_{\mathbb{H}}\mathcal{M}_C = -n(n - 1)/2$ ($11 \to 8$ on $E_6^{(1)}$).
+
+```python
+import mqtools as mq
+
+q_imp_su3 = mq.implosion_quiver("SU(3)")
+q_imp_so6 = mq.implosion_quiver("SO(6)")
+q_imp_e6 = mq.implosion_quiver(mq.affine_dynkin_quiver("E6"))
+print(
+    f"Universal SU(3): CB={q_imp_su3.dim_cb} | "
+    f"Universal SO(6): CB={q_imp_so6.dim_cb}"
+)
+print(
+    f"E6^(1) leg implosion: CB 11 -> {q_imp_e6.dim_cb} "
+    f"(nodes={q_imp_e6.n}, status={q_imp_e6.status})"
+)
+```
+
+```text
+Universal SU(3): CB=5 | Universal SO(6): CB=9
+E6^(1) leg implosion: CB 11 -> 8 (nodes=7, status=Good)
 ```
 
 ---

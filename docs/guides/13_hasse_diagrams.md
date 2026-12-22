@@ -10,7 +10,7 @@ $$
 
 Solid arrows in (1) subtract good slices (either an affine quiver $\mathfrak{g}^{(1)}$ of untwisted type with $e_i = 0$ or a Kleinian slice $A_{k-1} = \mathfrak{u}(1) \stackrel{k}{=} \mathfrak{u}(1)$ with $k \ge 3$ and $e_i = k - 2 \ge 1$) (`arXiv:1908.04245`, `arXiv:2004.01675`), whereas dashed arrows represent leg subtractions from hyperkähler quotients. Moving down this stratification lowers $\dim_{\mathbb{H}}\mathcal{M}_C$ and shifts $\dim_{\mathbb{H}}\mathcal{M}_H$ in general.
 
-Activating Fayet--Iliopoulos (FI) parameters satisfying $\sum_{i \in \mathcal{A}} \zeta_i N_i = 0$ instead drives RG flows between distinct SCFTs. We map these flows into a [`DeformerDiagram`](../reference/diagrams.md#mqtools.DeformerDiagram) with [`mq.deformation_diagram`](../reference/diagrams.md#mqtools.deformation_diagram) (or [`mq.deformer_diagram`](../reference/diagrams.md#mqtools.deformer_diagram) when controlling unit-rank $D_\ell$ and $E_\ell$ options). Each vertex expands by single-step subtractions $m \cdot T$ of finite Dynkin quivers such as $A_2 = (1)-(1)$ or $D_4$ (together with affine quivers) rebalanced with $\mathfrak{u}(m)$, keeping only connected good quivers in the infrared (excluding $k\,\mathfrak{g}^{(1)}$ with $k \ge 2$) and preserve $\Delta \dim_{\mathbb{H}} \mathcal{M}_H(Q) = 0$.
+Activating Fayet--Iliopoulos (FI) parameters satisfying $\sum_{i \in \mathcal{A}} \zeta_i N_i = 0$ instead drives RG flows between distinct SCFTs. We map these flows into a [`DeformerDiagram`](../reference/diagrams.md#mqtools.DeformerDiagram) with [`mq.deformation_diagram`](../reference/diagrams.md#mqtools.deformation_diagram) (or [`mq.deformer_diagram`](../reference/diagrams.md#mqtools.deformer_diagram) when controlling unit-rank $D_\ell$ and $E_\ell$ options). Each vertex expands by single-step subtractions $m \cdot T$ of finite Dynkin quivers such as $A_2 = (1)-(1)$ or $D_4$ (together with affine quivers) rebalanced with $\mathfrak{u}(m)$, keeping only connected good quivers in the infrared (excluding $k\,\mathfrak{g}^{(1)}$ with $k \ge 2$) while preserving $\Delta \dim_{\mathbb{H}} \mathcal{M}_H(Q) = 0$.
 
 ---
 
@@ -67,37 +67,148 @@ F4^(1) minimal orbit slices: ['F4^(1)'] | root dim_CB: 8
 Depth-2 T[SU(4)] truncation: theories=3, minimal_ids=[2]
 ```
 
-### 1.3 Hasse-Diagram Disambiguation of Equidimensional Nilpotent Orbits
+### 1.3 Slice-Aware Disambiguation of Equidimensional Nilpotent Orbits
 
-Dimension matching alone cannot identify a nilpotent orbit closure once $\mathrm{rk}(\mathfrak{g})$ grows. In $\mathfrak{a}_7 = \mathfrak{sl}_8$, the partitions $[4, 2, 1, 1]$ and $[3, 3, 2]$ both define orbits of complex dimension $42$ ($d = 21$). [`HasseDiagram.identify_nilpotent_orbit`](../reference/diagrams.md#mqtools.HasseDiagram.identify_nilpotent_orbit) first narrows [`NilpotentOrbitCatalog`](../reference/nilpotent_orbits.md#mqtools.NilpotentOrbitCatalog) to orbits matching $2\dim_{\mathbb{H}}\mathcal{M}_C(Q_0)$. Same-dimension candidates must then be separated by their singular stratification. When `check_poset=True` is set (the default), `mqtools` compares the leaf dimensions and $A_r$ slice labels against the orbit-closure Hasse diagram of each candidate: $\overline{\mathcal{O}}_{[4, 2, 1, 1]}$ has $11$ leaves and branches at $d = 21$ into $d = 20$ and $d = 18$ with a Kleinian $A_2$ slice, whereas $\overline{\mathcal{O}}_{[3, 3, 2]}$ has $10$ leaves with no $d = 18$ stratum and descends through $d = 21 \to 20 \to 19$ before branching. Each magnetic quiver therefore identifies its partition without ambiguity.
+Dimension matching alone cannot identify a nilpotent orbit closure once $\mathrm{rk}(\mathfrak{g})$ grows. In $\mathfrak{a}_7 = \mathfrak{sl}_8$, the partitions $[4, 2, 1, 1]$ and $[3, 3, 2]$ both define orbits of complex dimension $42$ ($d = 21$). [`HasseDiagram.identify_nilpotent_orbit`](../reference/diagrams.md#mqtools.HasseDiagram.identify_nilpotent_orbit) first narrows [`NilpotentOrbitCatalog`](../reference/nilpotent_orbits.md#mqtools.NilpotentOrbitCatalog) to orbits matching $2\dim_{\mathbb{H}}\mathcal{M}_C(Q_0)$ and then runs a two-stage isomorphism test for all classical ($A, B, C, D$) and exceptional ($G_2, F_4, E_{6,7,8}$) Lie algebras ([arXiv:1502.05770](https://arxiv.org/abs/1502.05770); [arXiv:1711.02378](https://arxiv.org/abs/1711.02378)). Stage 1 compares the covering graphs together with the labels of their transverse slices, falling back to Stage 2 dimension-graded isomorphism without slice labels only when Stage 1 finds no match. Even equidimensional pairs whose closure chains coincide as bare graphs (such as $[4, 1, 1, 1]$ versus $[3, 2, 2]$ in $A_6$ with $A_2$ vs. $A_1^{(1)}$ at the top, $A_4$ versus $D_4$ in $E_6$ with $3C_2$ vs. $G_2$ into $D_4(a_1)$, or $B_3$ versus $C_3$ in $F_4$ with $G_2$ vs. $4G_2$ into $F_4(a_3)$; see [Guide 11](11_nilpotent_orbits.md) for the slice labels of non-simply-laced and multi-branch Kleinian covers) are separated once covering slices are matched.
 
-Let us verify this check on $T[\mathrm{SU}(4)]$ and on the $\mathfrak{sl}_8$ pair. Each diagram returns a single label.
+When `NilpotentOrbitCatalog` contains only a single orbit of dimension $2\dim_{\mathbb{H}}\mathcal{M}_C(Q_0)$, passing `strict_poset=True` forces the slice-labeled covering-graph check instead of accepting the candidate by dimension alone. We verify this below on $A_7$ and $A_6$, together with the subregular orbit $G_2(a_1)$ (built using `mode="decorated"`, introduced in Section 1.4).
 
 ```python
 import mqtools as mq
 
-hd_a3 = mq.hasse_diagram(mq.t_su(4))
-print("T[SU(4)] A3 orbit:", [o.label for o in hd_a3.identify_nilpotent_orbit("A3")])
 hd_4211 = mq.hasse_diagram(mq.t_su([1] * 8, mq.dual_partition([4, 2, 1, 1])))
 hd_332 = mq.hasse_diagram(mq.t_su([1] * 8, mq.dual_partition([3, 3, 2])))
+hd_4111 = mq.hasse_diagram(
+    mq.get_nilpotent_orbit("A6", [4, 1, 1, 1]).magnetic_quiver()
+)
+hd_322 = mq.hasse_diagram(
+    mq.get_nilpotent_orbit("A6", [3, 2, 2]).magnetic_quiver()
+)
+hd_g2 = mq.hasse_diagram(
+    mq.get_nilpotent_orbit("G2", "G2(a1)").magnetic_quiver(), mode="decorated"
+)
 print(
-    "Equidimensional A7 (dim_C=42):",
-    [o.label for o in hd_4211.identify_nilpotent_orbit("A7")],
+    "A7 dim_C=42:",
+    hd_4211.identify_nilpotent_orbit("A7").labels,
     "vs",
-    [o.label for o in hd_332.identify_nilpotent_orbit("A7")],
+    hd_332.identify_nilpotent_orbit("A7").labels,
+)
+print(
+    "A6 slice-aware:",
+    hd_4111.identify_nilpotent_orbit("A6").labels,
+    "vs",
+    hd_322.identify_nilpotent_orbit("A6").labels,
+    "| unlabeled:",
+    hd_4111.identify_nilpotent_orbit(
+        "A6", match_slices=False, warn=False
+    ).labels,
+)
+print(
+    "G2(a1) decorated match:",
+    hd_g2.identify_nilpotent_orbit("G2", strict_poset=True).labels,
 )
 ```
 
 ```text
-T[SU(4)] A3 orbit: ['[4]']
-Equidimensional A7 (dim_C=42): ['[4, 2, 1, 1]'] vs ['[3, 3, 2]']
+A7 dim_C=42: ['[4, 2, 1, 1]'] vs ['[3, 3, 2]']
+A6 slice-aware: ['[4, 1, 1, 1]'] vs ['[3, 2, 2]'] | unlabeled: ['[4, 1, 1, 1]', '[3, 2, 2]']
+G2(a1) decorated match: ['G2(a1)']
 ```
 
-> **Scope & Limitations (`HasseDiagram` & Orbit Matching)**:
+### 1.4 Decorated, Decay-and-Fission, Mixed-Branch & Symplectic-Dual Stratifications
+
+When a quiver contains adjoint matter or repeated affine slices, undecorated rebalancing misses the discrete identifications acting on residual vertices. In [`mq.hasse_diagram`](../reference/diagrams.md#mqtools.hasse_diagram), `mode="decorated"` tracks decorated subtractions and node mergings ([arXiv:2010.05889](https://arxiv.org/abs/2010.05889); [arXiv:2202.01218](https://arxiv.org/abs/2202.01218)), whereas `mode="decay_fission"` decomposes $\mathcal{M}_C(Q_0)$ without rebalancing nodes through rank decay and multi-cone fission ([arXiv:2312.05304](https://arxiv.org/abs/2312.05304); [arXiv:2401.08757](https://arxiv.org/abs/2401.08757); see [Guide 20](20_polymerization_and_decay_fission.md)). Multi-step shortcut edges are then removed by `.transitive_reduction()` to leave covering relations $\mathcal{L}_1 \lessdot \mathcal{L}_2$.
+
+```python
+import mqtools as mq
+
+hd_sym4 = mq.hasse_diagram("U(4)@-(1)", mode="decorated")
+sym4_slices = sorted({d["types"][0] for _, _, d in hd_sym4.edges})
+q_2d4 = mq.Quiver.star(4, [[2], [2], [2], [2]])
+hd_2d4 = mq.hasse_diagram(q_2d4, mode="decay_fission")
+print(f"Sym^4(C^2) decorated: {len(hd_sym4)} leaves, slices={sym4_slices}")
+print(
+    "2*D4^(1) decay_fission chain:",
+    [d["types"][0] for _, _, d in hd_2d4.edges],
+)
+```
+
+```text
+Sym^4(C^2) decorated: 5 leaves, slices=['2A1', 'A1', 'm']
+2*D4^(1) decay_fission chain: ['A1', '2d4', 'd4']
+```
+
+On simply-laced quivers of unitary nodes, `branch="higgs"` stratifies $\mathcal{M}_H(Q_0)$ without passing to a 3d mirror ([arXiv:2409.16356](https://arxiv.org/abs/2409.16356)), whereas `branch="full"` fibers the Coulomb stratification of each unbroken gauge theory over the Higgs leaves to build the phase diagram $\mathcal{M}_{\text{tot}}(Q_0) = \bigcup_\alpha \mathcal{M}_C^{(\alpha)} \times \mathcal{M}_H^{(\alpha)}$ ([arXiv:2004.01675](https://arxiv.org/abs/2004.01675)), grading every mixed stratum by $d_C^{(\alpha)} + d_H^{(\alpha)}$. Care is needed to separate 3d mirror symmetry from symplectic duality: 3d mirror symmetry gives an isomorphism $\mathcal{M}_C(Q) \cong \mathcal{M}_H(Q^\vee)$ with the **same** unreversed Hasse diagram, whereas symplectic duality between $\mathcal{M}_C(Q)$ and $\mathcal{M}_C(Q^\vee) \cong \mathcal{M}_H(Q)$ reverses the partial order and swaps Kleinian slices with Langlands-dual minimal-orbit slices ($A_k \leftrightarrow a_k$, $B_k \leftrightarrow c_k$, $C_k \leftrightarrow b_k$), as implemented by `.dual_diagram()`. Testing on the non-self-mirror quiver $Q = T_{[2, 1, 1]}^{[1^4]}[\mathrm{SU}(4)]$ and its mirror $Q^\vee = T_{[1^4]}^{[2, 1, 1]}[\mathrm{SU}(4)]$ separates both relations.
+
+```python
+import mqtools as mq
+
+q_sub = mq.t_su([2, 1, 1], [1, 1, 1, 1])
+q_mir = mq.t_su([1, 1, 1, 1], [2, 1, 1])
+hd_cb = mq.hasse_diagram(q_sub).transitive_reduction()
+hd_mir_hb = q_mir.hasse_diagram(branch="higgs").transitive_reduction()
+hd_sub_hb = q_sub.hasse_diagram(branch="higgs").transitive_reduction()
+hd_full = mq.hasse_diagram("(2)-[4]", branch="full")
+print(
+    "3d mirror CB(Q) ~= HB(Q^v)   :",
+    hd_cb.is_isomorphic(hd_mir_hb),
+    [d["types"][0] for _, _, d in hd_cb.edges],
+)
+print(
+    "Symplectic dual CB(Q)^v~=HB(Q):",
+    hd_cb.dual_diagram().is_isomorphic(hd_sub_hb),
+    [d["types"][0] for _, _, d in hd_sub_hb.edges],
+)
+print(
+    f"SQCD (2)-[4] full phase diagram: {len(hd_full)} strata, "
+    f"{len(hd_full.edges)} edges"
+)
+```
+
+```text
+3d mirror CB(Q) ~= HB(Q^v)   : True ['A3', 'A1^(1)', 'A1^(1)']
+Symplectic dual CB(Q)^v~=HB(Q): True ['A1', 'A1', 'a3']
+SQCD (2)-[4] full phase diagram: 6 strata, 6 edges
+```
+
+![Unified Hasse Diagram Modes and Symplectic Duality](../assets/images/unified_hasse_modes_and_duality.png)
+
+### 1.5 Discrete Wreathing & Twin-Leg Symmetry Mitosis
+
+Let us now turn to discrete symmetries acting on the legs of $Q_0$. Gauging an automorphism subgroup $\Gamma \subseteq \mathrm{Aut}(Q_0)$ folds the leaf diagram onto $\mathcal{M}_C(Q_0 \rtimes \Gamma)$ ([arXiv:2410.12906](https://arxiv.org/abs/2410.12906); [arXiv:2504.03830](https://arxiv.org/abs/2504.03830)), so `wreathing="S2"` and `"S3"` on $D_4^{(1)}$ fold two or three legs of $\overline{\mathcal{O}}_{\min}(\mathfrak{so}_8)$ and give the chains $A_1 \to b_3$ and $A_1 \to m \to g_2$. By contrast, magnetic quivers engineered on an $\mathrm{ON}^0$-plane such as `[4]-(2)-(2)-[4]` carry twin symmetric tails meeting a shared spine ([arXiv:2601.10826](https://arxiv.org/abs/2601.10826)): isomorphism merging (`mitosis=False`) identifies subtractions on either twin tail (`6` leaves, `6` edges), whereas `mitosis=True` keeps the two leg degenerations distinct so each bifurcated step opens a reconverging diamond (`8` leaves, `11` edges).
+
+```python
+import mqtools as mq
+
+d4 = mq.affine_dynkin_quiver("D4")
+hd_s2 = mq.hasse_diagram(d4, wreathing="S2")
+hd_s3 = mq.hasse_diagram(d4, wreathing="S3")
+q_on0 = mq.Quiver("[4]-(2)-(2)-[4]")
+hd_nomit = mq.hasse_diagram(q_on0, mitosis=False)
+hd_mit = mq.hasse_diagram(q_on0, mitosis=True)
+print("D4^(1) S2 slices:", [d["types"][0] for _, _, d in hd_s2.edges])
+print("D4^(1) S3 slices:", [d["types"][0] for _, _, d in hd_s3.edges])
+print(
+    f"[4]-(2)-(2)-[4] mitosis=False: {len(hd_nomit)} leaves, "
+    f"{len(hd_nomit.edges)} edges"
+)
+print(
+    f"[4]-(2)-(2)-[4] mitosis=True : {len(hd_mit)} leaves, "
+    f"{len(hd_mit.edges)} edges"
+)
+```
+
+```text
+D4^(1) S2 slices: ['A1', 'b3']
+D4^(1) S3 slices: ['A1', 'm', 'g2']
+[4]-(2)-(2)-[4] mitosis=False: 6 leaves, 6 edges
+[4]-(2)-(2)-[4] mitosis=True : 8 leaves, 11 edges
+```
+
+> **Scope & Options (`HasseDiagram` & Orbit Matching)**:
 >
-> - **Auto-detection of Kleinian slices (`include_kleinian`)**: In `HasseDiagram.build(..., include_kleinian=None)`, Kleinian slices $A_{k-1} = \mathfrak{u}(1) \stackrel{k}{=} \mathfrak{u}(1)$ on two nodes ($\Delta\dim_{\mathbb{H}}\mathcal{M}_C = 1$) are enabled whenever a quiver of unitary nodes is framed or contains multi-edges of weight $w \ge 3$ (since $w = 2$ is $A_1^{(1)}$). Affine slices with oriented bonds are kept whenever unequal root lengths appear.
-> - **Orbit-closure Hasse matching (`check_poset=True` & `MqtoolsWarning`)**: Whenever distinct orbits share the same dimension in `algebra` (such as $[4, 2, 1, 1]$ versus $[3, 3, 2]$ in $\mathfrak{sl}_8$ or `D5(a1)` versus `A5` in $E_6$), `identify_nilpotent_orbit` compares the computed diagram against `NilpotentOrbitCatalog.closure_hasse_diagram`. An [`MqtoolsWarning`](../reference/core.md#mqtools.MqtoolsWarning) is issued only when `check_poset=False`, or when the computed diagram is trivial or matches equidimensional orbits whose orbit-closure Hasse diagrams are isomorphic (such as $[4, 1, 1]$ and $[3, 3]$ in $\mathfrak{sl}_6$, or $D_{2m}$ spinor pairs).
-> - **Unimplemented extensions**: `HasseDiagram` uses single-node rebalancing without decorations (`QuiverSubtraction`); decorated quiver subtraction (`arXiv:2010.05889`, `arXiv:2202.01218`, `arXiv:2209.15016`) and the decay and fission algorithm (`arXiv:2312.05304`, `arXiv:2401.08757`, `arXiv:2412.15202`) are left for future releases.
+> - **Auto-detection of Kleinian slices (`include_kleinian`)**: In `HasseDiagram.build(..., include_kleinian=None)`, Kleinian slices $A_{k-1} = \mathfrak{u}(1) \stackrel{k}{=} \mathfrak{u}(1)$ on two nodes ($\Delta\dim_{\mathbb{H}}\mathcal{M}_C = 1$) are enabled whenever a quiver of unitary nodes is framed or contains multi-edges of weight $w \ge 3$ (since $w = 2$ is $A_1^{(1)}$). Affine slices with oriented edges are kept whenever unequal root lengths appear.
+> - **Slice-labeled orbit matching (`check_poset=True` & `match_slices=True`)**: Whenever distinct orbits share the same dimension in `algebra`, `identify_nilpotent_orbit` tests covering-graph isomorphism with slice labels (`match_slices=True`) against `NilpotentOrbitCatalog.closure_hasse_diagram` in all Cartan types $A$--$G$ before falling back to graph matching without slice labels. An [`MqtoolsWarning`](../reference/core.md#mqtools.MqtoolsWarning) is issued only when `check_poset=False`, when the computed diagram is truncated above $\{0\}$, or when distinct candidates share isomorphic diagrams of closures with the same slice labels (such as $[4, 1, 1]$ and $[3, 3]$ in $\mathfrak{sl}_6$, or $D_{2m}$ spinor pairs).
 
 ---
 
@@ -179,7 +290,7 @@ Side-by-side panels: 2 | Longest spine axes: 1
 
 ### 3.1 Higgs-Branch-Preserving RG-Flow Diagrams (`DeformerDiagram`)
 
-We now construct an RG-flow diagram of FI deformations with [`mq.deformation_diagram`](../reference/diagrams.md#mqtools.deformation_diagram) (or [`mq.deformer_diagram`](../reference/diagrams.md#mqtools.deformer_diagram) when setting `unit_ranks`). For $2 \cdot E_6^{(1)}$, this builds a [`DeformerDiagram`](../reference/diagrams.md#mqtools.DeformerDiagram) of nine connected good quivers in the infrared (excluding $k\,\mathfrak{g}^{(1)}$ with $k \ge 2$) and preserve $\dim_{\mathbb{H}}\mathcal{M}_H = 1$ over all $20$ transitions, converging onto the unique sink $Q_4 = A_1^{(1)}$.
+We now construct an RG-flow diagram of FI deformations with [`mq.deformation_diagram`](../reference/diagrams.md#mqtools.deformation_diagram) (or [`mq.deformer_diagram`](../reference/diagrams.md#mqtools.deformer_diagram) when setting `unit_ranks`). For $2 \cdot E_6^{(1)}$, this builds a [`DeformerDiagram`](../reference/diagrams.md#mqtools.DeformerDiagram) of nine connected good quivers in the infrared (excluding $k\,\mathfrak{g}^{(1)}$ with $k \ge 2$) that preserve $\dim_{\mathbb{H}}\mathcal{M}_H = 1$ over all $20$ transitions, converging onto the unique sink $Q_4 = A_1^{(1)}$.
 
 ```python
 import mqtools as mq

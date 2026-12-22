@@ -163,7 +163,7 @@ class DeformerDiagram(BaseDiagram):
     def plot(self, **kwargs: Any) -> Any:
         """Plot the directed graph of valid quiver deformations.
 
-        Nodes are labelled by their respective quiver geometries and connected
+        Nodes are labeled by their respective quiver geometries and connected
         by directed edges that correspond to the applied scaled Dynkin
         subtractions.
 

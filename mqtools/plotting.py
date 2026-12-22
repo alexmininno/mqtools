@@ -56,6 +56,13 @@ _DEFAULT_MPL_EXC_RGBA: tuple[float, float, float, float] = (
     0.35,
 )
 _OPAQUE_BLACK_RGBA: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 1.0)
+_DECORATION_HALO_PALETTE: tuple[str, ...] = (
+    "#d97706",
+    "#7c3aed",
+    "#059669",
+    "#dc2626",
+    "#2563eb",
+)
 
 
 def _validate_node_alpha(node_alpha: float | None) -> float | None:
@@ -1021,6 +1028,9 @@ def _resolve_quiver_layout(
             "'kamada_kawai', 'spring', 'spectral', 'circular', or a dict."
         )
 
+    if hasattr(quiver, "to_packed_quiver"):
+        quiver = quiver.to_packed_quiver()
+
     if quiver.n == 0:
         return {}
     if quiver.n == 1:
@@ -1413,15 +1423,44 @@ def plot_quiver(
         Figure | None: The Matplotlib `Figure` if `return_fig=True`, else
         None.
     """
-    if isinstance(quiver, (str, Mapping)):
-        from .quiver import Quiver as _Quiver
+    from .union import QuiverUnion as _QuiverUnion
 
-        quiver = _Quiver(quiver)
     if filename is None and save_to is not None:
         filename = save_to
     if isinstance(ax, str):
         label = ax
         ax = None
+
+    if isinstance(quiver, _QuiverUnion):
+        if ax is None:
+            return plot_quivers(
+                list(quiver.cones),
+                titles=[f"Cone {idx}" for idx in range(len(quiver.cones))],
+                layout=layout,
+                label=label,
+                show_legend=show_legend,
+                title=title,
+                figsize=figsize,
+                filename=filename,
+                dpi=dpi,
+                show=show,
+                return_fig=return_fig,
+                layout_seed=layout_seed,
+                node_size=380 if node_size == 900 else node_size,
+                flavor_node_size=flavor_node_size,
+                font_size=8 if font_size == 10 else font_size,
+                gauge_shape=gauge_shape,
+                flavor_shape=flavor_shape,
+                edge_color=edge_color,
+                edge_width=edge_width,
+                node_color=node_color,
+                node_alpha=node_alpha,
+            )
+        quiver = quiver.to_packed_quiver()
+    elif isinstance(quiver, (str, Mapping)):
+        from .quiver import Quiver as _Quiver
+
+        quiver = _Quiver(quiver)
 
     alpha_val = _validate_node_alpha(node_alpha)
     overrides = _resolve_node_color_overrides(quiver, node_color)
@@ -1435,6 +1474,9 @@ def plot_quiver(
 
     created_fig = ax is None
     fh_count = int(getattr(quiver, "free_hypers", 0))
+    if hasattr(quiver, "to_packed_quiver"):
+        quiver = quiver.to_packed_quiver()
+
     if quiver.n == 0:
         if created_fig:
             fig, ax = plt.subplots(figsize=figsize or (8, 6))
@@ -1660,6 +1702,71 @@ def plot_quiver(
         )
         f_coll.set_edgecolor(_OPAQUE_BLACK_RGBA)
         f_coll.set_zorder(3)
+
+    decorated_map: dict[int, str] = getattr(quiver, "decorations", {})
+    if decorated_map:
+        dec_group_cols: dict[str, tuple[float, float, float, float]] = {}
+        for grp in getattr(quiver, "decoration_groups", []):
+            gid = grp.get("id")
+            gcol = grp.get("color")
+            if gid is not None and gcol:
+                dec_group_cols[str(gid)] = _parse_color_spec(gcol)[0]
+        distinct_tags = sorted(set(decorated_map.values()))
+        tag_rgba_map: dict[str, tuple[float, float, float, float]] = {}
+        for t_idx, tag in enumerate(distinct_tags):
+            if tag in dec_group_cols:
+                tag_rgba_map[tag] = dec_group_cols[tag]
+            else:
+                hex_pal = _DECORATION_HALO_PALETTE[
+                    t_idx % len(_DECORATION_HALO_PALETTE)
+                ]
+                rgba_p = mcolors.to_rgba(hex_pal)
+                tag_rgba_map[tag] = (
+                    float(rgba_p[0]),
+                    float(rgba_p[1]),
+                    float(rgba_p[2]),
+                    1.0,
+                )
+        for nid, dec_tag in sorted(decorated_map.items()):
+            if nid not in pos:
+                continue
+            nd_dec = quiver.graph.nodes[nid]["data"]
+            area_dec = node_area_map.get(nid, 900.0)
+            shape_dec = flavor_shape if nd_dec.is_flavor else gauge_shape
+            halo_rgba = tag_rgba_map[dec_tag]
+            halo_coll = nx.draw_networkx_nodes(
+                quiver.graph,
+                pos,
+                nodelist=[nid],
+                node_color="none",
+                node_shape=shape_dec,
+                node_size=area_dec * 1.52,
+                edgecolors=[halo_rgba],
+                linewidths=1.6,
+                ax=ax,
+            )
+            halo_coll.set_linestyle("--")
+            halo_coll.set_zorder(2.9)
+            r_pt_dec = max(0.5 * math.sqrt(max(area_dec, 16.0)), 2.0)
+            badge_fs = max(min(float(font_size) * 0.72, 8.5), 5.5)
+            ax.annotate(
+                str(dec_tag),
+                xy=pos[nid],
+                xytext=(0.82 * r_pt_dec, 0.82 * r_pt_dec),
+                textcoords="offset points",
+                ha="center",
+                va="center",
+                fontsize=badge_fs,
+                fontweight="bold",
+                color=mcolors.to_hex(halo_rgba, keep_alpha=False),
+                bbox={
+                    "boxstyle": "round,pad=0.15",
+                    "fc": (1.0, 1.0, 1.0, 0.92),
+                    "ec": halo_rgba,
+                    "lw": 0.8,
+                },
+                zorder=4.5,
+            )
 
     from .physics import _unpack_edge_channels
 

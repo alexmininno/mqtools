@@ -6,9 +6,7 @@ In this guide, we show how `mqtools.io` writes and reads [`Quiver`](../reference
 
 ## 1. Stored `hs_kwargs` Options & the `.mqdb` Archive Format
 
-Let us first describe how quivers are stored on disk. In `mqtools.io`, each `.mqdb` file stores gzip-compressed JSON that reconstructs every quiver $Q$ (including edge multiplicities, gauge or flavor groups, and `hs_kwargs`) from its algebraic data without running Python code. Rational coefficients stay symbolic without numerical rounding. Half-integer powers of $t$, moreover, remain independent of the Python version.
-
-Every [`Quiver`](../reference/quiver.md#mqtools.Quiver) (and [`CoreQuiver`](../reference/core.md#mqtools.CoreQuiver)) also carries an `hs_kwargs` dictionary of default options for Hilbert series, where one can fix refinement settings, `half_integer` fluxes, or wreathing subgroups once so that any keyword passed when computing a series overrides the stored entry of the same name without modifying $Q$.
+Let us first describe how quivers are stored on disk. In `mqtools.io`, each `.mqdb` file stores gzip-compressed JSON that reconstructs every quiver $Q$ (including edge multiplicities, gauge or flavor groups, and `hs_kwargs`) from its algebraic data without running Python code. Rational coefficients stay symbolic without numerical rounding, while half-integer powers of $t$ remain independent of the Python version. Every [`Quiver`](../reference/quiver.md#mqtools.Quiver) (and [`CoreQuiver`](../reference/core.md#mqtools.CoreQuiver)) also carries an `hs_kwargs` dictionary of default options for Hilbert series, where one can fix refinement settings, `half_integer` fluxes, or wreathing subgroups once. Any keyword passed when computing a series overrides the stored entry of the same name without modifying $Q$.
 
 ### 1.1 Default `hs_kwargs` Options & Keyword Overrides
 
@@ -58,14 +56,14 @@ Wreathed Higgs HS : 1 + t + 3*t**2 + 3*t**3
 
 ## 2. Saving and Loading `mqtools` Objects
 
-[`save`](../reference/core.md#mqtools.save) and [`load`](../reference/core.md#mqtools.load) (together with [`read_mqdb`](../reference/core.md#mqtools.read_mqdb)) write and restore all $37$ data and catalog classes in the package (listed in the table below), including Bala--Carter nilpotent-orbit tables, Kac automorphisms with Stiefel--Whitney lifting obstructions, and Hasse or RG-flow diagrams, as well as SymPy matrices and NumPy arrays.
+[`save`](../reference/core.md#mqtools.save) and [`load`](../reference/core.md#mqtools.load) (together with [`read_mqdb`](../reference/core.md#mqtools.read_mqdb)) write and restore all $44$ data and catalog classes in `mqtools` (listed in the table below), including multi-cone `QuiverUnion` moduli spaces, Bala--Carter nilpotent-orbit tables and `OrbitHasseDiagram` stratifications, Kac automorphisms with Stiefel--Whitney lifting obstructions, and Hasse or RG-flow diagrams, as well as SymPy matrices and NumPy arrays.
 
 | Module Family | Supported `mqtools` Classes |
 | :--- | :--- |
-| Quivers & Series | `Quiver`, `CoreQuiver`, `SubQuiver`, `QuiverNode`, `EdgeList`, `SeriesResult`, `PolySeries`, `ResPoly` |
-| Diagrams & Subtractions | `HasseDiagram`, `DeformerDiagram`, `DatabaseGraph`, `SubtractionMatch`, `SubtractionMatchList`, `SymmetryGroup`, `SubgroupList` |
+| Quivers & Series | `Quiver`, `CoreQuiver`, `QuiverUnion`, `SubQuiver`, `QuiverNode`, `EdgeList`, `SeriesResult`, `PolySeries`, `ResPoly` |
+| Diagrams & Subtractions | `BaseDiagram`, `HasseDiagram`, `DeformerDiagram`, `OrbitHasseDiagram`, `DatabaseGraph`, `SubtractionMatch`, `SubtractionMatchList`, `DecayTransition`, `PolymerizationLeg`, `SymmetryGroup`, `SubgroupList` |
 | Lie Algebras & Groups | `RootSpace`, `HighestWeight`, `Representation`, `RepresentationList`, `RepSum`, `AlgebraMatch`, `NilpotentOrbit`, `NilpotentOrbitList`, `LieGroupCenter`, `GlobalLieGroup`, `KacAutomorphism`, `AffineDiagramHomomorphism`, `LiftingObstruction` |
-| Catalogs & Databases | `DynkinDiagram`, `AffineDynkinQuivers`, `QuotientQuivers`, `ConnectedQuiverDatabase`, `StarQuiverDatabase`, `E7QuiverDatabase`, `E8QuiverDatabase`, `QuiverRecord`, `QuiverDatabase` |
+| Catalogs & Databases | `DynkinDiagram`, `AffineDynkinQuivers`, `ElementarySliceQuivers`, `OrthosymplecticSliceQuivers`, `QuotientQuivers`, `ConnectedQuiverDatabase`, `StarQuiverDatabase`, `E7QuiverDatabase`, `E8QuiverDatabase`, `QuiverRecord`, `QuiverDatabase` |
 
 In a single `.mqdb` file, a Python dictionary can group a [`Quiver`](../reference/quiver.md#mqtools.Quiver) and its character-decomposed [`SeriesResult`](../reference/series_result.md#mqtools.SeriesResult) together with the [`identify_algebra`](../reference/lie_algebras.md#mqtools.identify_algebra) result and the [`HasseDiagram`](../reference/diagrams.md#mqtools.HasseDiagram) of the Coulomb branch. Cached decompositions into highest-weight representations survive on reload.
 
@@ -96,6 +94,36 @@ print("A2 decomposition :", loaded["hs_decomposed"].decompositions)
 Quiver & algebra : (1) - (2) - [U(3)] | A2
 Hasse leaves     : 3
 A2 decomposition : {0: 1*(0, 0), 1: 1*(1, 1), 2: 1*(2, 2) + 1*(1, 1)}
+```
+
+Let us check `.mqdb` persistence for the classes added in Section 2. Saving a quiver with `{dec=...}` vertex tags, a [`QuiverUnion`](../reference/core.md#mqtools.QuiverUnion), or an [`OrbitHasseDiagram`](../reference/nilpotent_orbits.md#mqtools.OrbitHasseDiagram) writes cone intersections and transverse slice labels into the archive, so `mq.load` restores them without recomputing any diagram.
+
+```python
+from pathlib import Path
+import tempfile
+import mqtools as mq
+
+with tempfile.TemporaryDirectory() as tmpdir:
+    archive = Path(tmpdir) / "decorated_union_orbits.mqdb"
+    payload = {
+        "dec_quiver": mq.Quiver("(1){dec=a} - (2) - (1){dec=a}"),
+        "union": mq.quotient_subtract(mq.affine_dynkin_quiver("D4"), "SU(2)"),
+        "orbits": mq.nilpotent_orbit_hasse_diagram("G2"),
+    }
+    mq.save(payload, archive)
+    restored = mq.load(archive)
+print("Restored decorations :", restored["dec_quiver"].decorations)
+print(
+    f"Restored QuiverUnion : {restored['union'].n_cones} cones, "
+    f"dim_CB={restored['union'].dim_cb}"
+)
+print("Restored G2 orbit DAG:", restored["orbits"].edges)
+```
+
+```text
+Restored decorations : {0: 'a', 2: 'a'}
+Restored QuiverUnion : 3 cones, dim_CB=2
+Restored G2 orbit DAG: [('G2', 'G2(a1)', 'G2'), ('G2(a1)', '~A1', 'A1'), ('~A1', 'A1', 'm'), ('A1', '0', 'g2')]
 ```
 
 ---

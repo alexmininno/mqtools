@@ -1,7 +1,8 @@
 """Generation and database of affine Dynkin quivers.
 
-Constructs simply laced and non-simply laced affine Dynkin diagrams across
-infinite families (A, B, C, D) and exceptional algebras (E6, E7, E8, F4, G2).
+Constructs simply laced, non-simply laced, and twisted affine Dynkin diagrams
+across infinite families (A, B, C, D) and exceptional algebras (E6, E7, E8,
+F4, G2).
 """
 
 import copy
@@ -13,23 +14,68 @@ from typing import Any
 
 import networkx as nx
 
-from ..liealgebras.properties import canonicalize_algebra
+from ..liealgebras.properties import (
+    canonicalize_algebra,
+    kac_marks,
+    valid_affine_twists,
+)
+from ..liealgebras.root_space import RootSpace
 from ..physics import dim_hb as _dim_hb
 from ..quiver import Quiver, QuiverNode
 
 
-def _normalize_algebra_filter_token(token: str) -> str:
+def _extract_affine_twist_suffix(token: str) -> tuple[str, int | None]:
+    """Split an optional trailing `^(twist)` superscript from an algebra token.
+
+    Args:
+        token (str): Raw algebra or template identifier string.
+
+    Returns:
+        tuple[str, int | None]: Base algebra token and integer twist order
+            (`1`, `2`, or `3`), or `None` if no superscript was supplied.
+
+    Raises:
+        ValueError: If a trailing superscript specifies an invalid twist order
+            or malformed `^(` syntax.
+    """
+    stripped = token.strip()
+    match = re.match(r"^(.*?)\^\((\d+)\)\s*$", stripped)
+    if match:
+        base = match.group(1).strip()
+        tw = int(match.group(2))
+        if tw not in (1, 2, 3):
+            raise ValueError(
+                f"Unsupported affine twist {tw} in {token!r}; "
+                "expected 1, 2, or 3."
+            )
+        if not base:
+            raise ValueError(f"Empty algebra base in {token!r}.")
+        return base, tw
+    if "^(" in stripped:
+        raise ValueError(
+            f"Malformed affine twist superscript in {token!r}; "
+            "expected '^(1)', '^(2)', or '^(3)'."
+        )
+    return stripped, None
+
+
+def _normalize_algebra_filter_token(
+    token: str, *, preserve_d3: bool = False
+) -> str:
     """Normalize a family or specific algebra filter token to Cartan form.
 
     Args:
         token (str): Algebra family letter, physics group prefix, or Cartan
             string.
+        preserve_d3 (bool, optional): If `True`, keep `"D3"` instead of
+            collapsing to `"A3"` (used for twisted `D3^(2)` matching).
+            Defaults to `False`.
 
     Returns:
         str: Normalized Cartan family letter or canonical simple algebra
             string.
     """
-    clean = token.replace("^(1)", "").strip()
+    clean, _ = _extract_affine_twist_suffix(token)
     upper = clean.upper()
     family_map = {
         "A": "A",
@@ -49,6 +95,8 @@ def _normalize_algebra_filter_token(token: str) -> str:
     }
     if upper in family_map:
         return family_map[upper]
+    if preserve_d3 and upper == "D3":
+        return "D3"
     try:
         canon = canonicalize_algebra(clean)
     except ValueError:
@@ -56,12 +104,14 @@ def _normalize_algebra_filter_token(token: str) -> str:
         return upper
     if canon == "B2":
         return "C2"
-    if canon == "D3":
+    if canon == "D3" and not preserve_d3:
         return "A3"
     return canon
 
 
-def _expand_algebra_filter_token(token: str) -> list[str]:
+def _expand_algebra_filter_token(
+    token: str, *, preserve_d3: bool = False
+) -> list[str]:
     """Expand a filter token into one or more normalized Cartan tokens.
 
     Maps orthogonal group prefixes `"SO"` and `"O"` to both odd and even
@@ -70,15 +120,17 @@ def _expand_algebra_filter_token(token: str) -> list[str]:
     Args:
         token (str): Algebra family letter, physics group prefix, or Cartan
             string.
+        preserve_d3 (bool, optional): If `True`, keep `"D3"` distinct from
+            `"A3"`. Defaults to `False`.
 
     Returns:
         list[str]: Normalized Cartan family letters or canonical algebra
             strings.
     """
-    clean = token.replace("^(1)", "").strip().upper()
-    if clean in ("SO", "O", "SPIN"):
+    clean, _ = _extract_affine_twist_suffix(token)
+    if clean.upper() in ("SO", "O", "SPIN"):
         return ["B", "D"]
-    return [_normalize_algebra_filter_token(token)]
+    return [_normalize_algebra_filter_token(clean, preserve_d3=preserve_d3)]
 
 
 def _scale_quiver_ranks(quiver: Quiver, k: int) -> Quiver:
@@ -220,28 +272,44 @@ def _format_catalog_html(
     return "".join(rows)
 
 
-def _resolve_dynkin_spec(
-    algebra: str | tuple[str, int], n: int | None = None, k: int = 1
-) -> tuple[str, int, int]:
-    """Resolve `(algebra, n, k)` into `(cartan_series, cartan_rank, scale)`.
+def _resolve_affine_dynkin_spec(
+    algebra: str | tuple[str, int],
+    n: int | None = None,
+    k: int = 1,
+    *,
+    twist: int = 1,
+) -> tuple[str, int, int, int]:
+    """Resolve `(algebra, n, k, twist)` for untwisted or twisted affine quivers.
 
     Args:
-        algebra (str | tuple[str, int]): Lie algebra or group name, Cartan
-            series letter when `n` is supplied, or `(series, rank)` tuple.
+        algebra (str | tuple[str, int]): Lie algebra or group name (optionally
+            carrying `"^(1)"`, `"^(2)"`, or `"^(3)"`), Cartan series letter
+            when `n` is supplied, or `(series, rank)` tuple.
         n (int | None, optional): Cartan rank or group parameter. Defaults to
             `None`.
         k (int, optional): Multiplicative rank scaling factor. Defaults to `1`.
+        twist (int, optional): Kac outer-automorphism twist order (`1`, `2`,
+            or `3`). Defaults to `1`.
 
     Returns:
-        tuple[str, int, int]: Resolved `(cartan_series, cartan_rank, scale)`
-            tuple.
+        tuple[str, int, int, int]: Resolved `(cartan_series, cartan_rank,
+        scale, eff_twist)` tuple.
 
     Raises:
-        ValueError: If `algebra`, `n`, or `k` does not specify a connected
-            simple Dynkin quiver.
+        TypeError: If `twist` is a boolean or non-integer.
+        ValueError: If `algebra`, `n`, `k`, or `twist` is invalid or if an
+            explicit `twist != 1` conflicts with a superscript on `algebra`.
     """
     if not isinstance(k, int) or isinstance(k, bool) or k < 1:
         raise ValueError(f"Rank scaling factor k must be >= 1, got {k!r}.")
+    if isinstance(twist, bool) or not isinstance(twist, int):
+        raise TypeError(
+            f"twist must be an integer in (1, 2, 3), "
+            f"got {type(twist).__name__}: {twist!r}."
+        )
+    if twist not in (1, 2, 3):
+        raise ValueError(f"twist must be 1, 2, or 3, got {twist}.")
+
     if isinstance(algebra, tuple):
         if n is not None or len(algebra) != 2:
             raise ValueError(
@@ -251,9 +319,18 @@ def _resolve_dynkin_spec(
     if not isinstance(algebra, str) or not algebra.strip():
         raise ValueError(f"Invalid Dynkin algebra specification: {algebra!r}.")
 
-    clean = algebra.replace("^(1)", "").strip()
-    upper = clean.upper()
+    clean, suffix_tw = _extract_affine_twist_suffix(algebra)
+    if suffix_tw is not None:
+        if twist != 1 and twist != suffix_tw:
+            raise ValueError(
+                f"Conflicting affine twist={twist} for algebra={algebra!r} "
+                f"(superscript specifies twist={suffix_tw})."
+            )
+        eff_twist = suffix_tw
+    else:
+        eff_twist = twist
 
+    upper = clean.upper()
     if n is not None:
         if not isinstance(n, int) or isinstance(n, bool) or n < 1:
             raise ValueError(f"Rank parameter n must be >= 1, got {n!r}.")
@@ -287,10 +364,18 @@ def _resolve_dynkin_spec(
             f"Algebra {algebra!r} (canonicalized to {canon!r}) does not "
             "define a simple connected Dynkin quiver."
         )
-    if canon == "B2":
-        canon = "C2"
-    elif canon == "D3":
-        canon = "A3"
+    if eff_twist == 1:
+        if canon == "B2":
+            canon = "C2"
+        elif canon == "D3":
+            canon = "A3"
+    else:
+        allowed_twists = valid_affine_twists(canon)
+        if eff_twist not in allowed_twists:
+            raise ValueError(
+                f"Twist {eff_twist} is not valid for algebra {canon!r}; "
+                f"valid affine twists are {allowed_twists}."
+            )
 
     m = re.match(r"^([A-G])(\d+)$", canon)
     if not m:
@@ -309,7 +394,38 @@ def _resolve_dynkin_spec(
         raise ValueError(
             f"Unsupported exceptional Dynkin algebra {f'{series}{rk}'!r}."
         )
-    return series, rk, k
+    return series, rk, k, eff_twist
+
+
+def _resolve_dynkin_spec(
+    algebra: str | tuple[str, int], n: int | None = None, k: int = 1
+) -> tuple[str, int, int]:
+    """Resolve `(algebra, n, k)` into `(cartan_series, cartan_rank, scale)`.
+
+    Args:
+        algebra (str | tuple[str, int]): Lie algebra or group name, Cartan
+            series letter when `n` is supplied, or `(series, rank)` tuple.
+        n (int | None, optional): Cartan rank or group parameter. Defaults to
+            `None`.
+        k (int, optional): Multiplicative rank scaling factor. Defaults to `1`.
+
+    Returns:
+        tuple[str, int, int]: Resolved `(cartan_series, cartan_rank, scale)`
+            tuple.
+
+    Raises:
+        ValueError: If `algebra`, `n`, or `k` does not specify a connected
+            untwisted simple Dynkin quiver.
+    """
+    series, rk, scale, eff_twist = _resolve_affine_dynkin_spec(
+        algebra, n=n, k=k, twist=1
+    )
+    if eff_twist != 1:
+        raise ValueError(
+            f"Twisted affine algebra {algebra!r} is not valid for finite "
+            "Dynkin diagrams."
+        )
+    return series, rk, scale
 
 
 def _validate_catalog_init_args(
@@ -475,10 +591,11 @@ def _validate_catalog_init_args(
 
 
 class AffineDynkinQuivers:
-    """Database of Affine Dynkin Quivers up to a given algebra rank.
+    """Database of untwisted and twisted Affine Dynkin Quivers.
 
-    This class generates `Quiver` objects representing affine Dynkin diagrams
-    for families A, B, C, D, E, F, and G.
+    Generates `Quiver` objects representing untwisted (`g^(1)`) and twisted
+    (`g^(2)`, `g^(3)`) affine Dynkin diagrams across families A, B, C, D, E,
+    F, and G with dual Kac comarks as balanced `U(N)` node ranks.
     """
 
     def __init__(
@@ -493,7 +610,8 @@ class AffineDynkinQuivers:
         *,
         rank_algebra: int | None = None,
         k: int = 1,
-    ):
+        include_twisted: bool = False,
+    ) -> None:
         """Initialize the affine Dynkin quiver generator.
 
         Args:
@@ -516,6 +634,9 @@ class AffineDynkinQuivers:
             rank_algebra (int | None, optional): Alias for `rank_limit`.
             k (int, optional): Positive integer rank scaling multiplier applied
                 to all dual Kac comarks. Defaults to `1`.
+            include_twisted (bool, optional): If `True`, includes twisted
+                affine Dynkin quivers (`A_{2n}^(2)`, `A_{2n-1}^(2)`,
+                `D_{n+1}^(2)`, `E_6^(2)`, `D_4^(3)`). Defaults to `False`.
         """
         (
             self.rank_limit,
@@ -537,6 +658,7 @@ class AffineDynkinQuivers:
             k=k,
         )
         self.unique = bool(unique)
+        self.include_twisted = bool(include_twisted)
 
     @property
     def rank_algebra(self) -> int:
@@ -749,45 +871,95 @@ class AffineDynkinQuivers:
         edges = [(0, 1, 1), (1, 2, (1, 3, 1))]
         return Quiver(nodes, edges)
 
-    @classmethod
-    def get(cls, algebra: str, n: int | None = None, *, k: int = 1) -> Quiver:
-        """Construct the affine Dynkin quiver `g^(1)`.
+    @staticmethod
+    def _build_twisted(canon: str, twist: int) -> Quiver:
+        """Build a balanced twisted affine Dynkin quiver `g^(twist)`.
 
-        Supports both Cartan identifiers (`"A3"`, `"D4"`, `"E6"`,
-        `"E6^(1)"`, or `("A", 3)`) and physics group names (`"SU(4)"`,
-        `"SO(8)"`, `"USp(4)"`, `"SO(7)"`). Low-rank classical
-        isomorphisms (`B_1 ~= C_1 ~= A_1`, `B_2 ~= C_2`,
-        `D_3 ~= A_3`) are resolved automatically.
+        Assigns dual Kac comarks `a_i^v = kac_marks(canon, twist=twist,
+        dual=True)` as `U(N)` node ranks and reads directed non-simply-laced
+        charges `(1, -C_{ij}, -C_{ji})` from `RootSpace(canon)
+        .affine_cartan_matrix(twist=twist)` so `C @ a^v == 0` enforces exact
+        zero excess (`e_i == 0`) on every gauge node.
 
         Args:
-            algebra (str): Lie algebra or group name, or Cartan series letter
-                when `n` is supplied.
+            canon (str): Canonical simple Lie algebra label (`"A2"`, `"A3"`,
+                `"A4"`, `"D3"`, `"D4"`, `"E6"`, etc.).
+            twist (int): Kac outer-automorphism twist order (`2` or `3`).
+
+        Returns:
+            Quiver: Balanced twisted affine Dynkin quiver.
+        """
+        cartan = RootSpace(canon).affine_cartan_matrix(twist=twist)
+        comarks = kac_marks(canon, twist=twist, dual=True)
+        nodes = [QuiverNode(rank=int(r)) for r in comarks]
+        n_nodes = len(nodes)
+        edges: list[tuple[int, int, int | tuple[int, int, int]]] = []
+        for i in range(n_nodes):
+            for j in range(i + 1, n_nodes):
+                cij = int(cartan[i, j])
+                cji = int(cartan[j, i])
+                if cij == 0 and cji == 0:
+                    continue
+                p = -cij
+                q = -cji
+                w: int | tuple[int, int, int] = (
+                    1 if (p == 1 and q == 1) else (1, p, q)
+                )
+                edges.append((i, j, w))
+        return Quiver(nodes, edges)
+
+    @classmethod
+    def get(
+        cls,
+        algebra: str | tuple[str, int],
+        n: int | None = None,
+        k: int = 1,
+        *,
+        twist: int = 1,
+    ) -> Quiver:
+        """Construct an untwisted or twisted affine Dynkin quiver `g^(twist)`.
+
+        Supports Cartan identifiers (`"A3"`, `"D4"`, `"E6"`, `"E6^(1)"`,
+        `"A4^(2)"`, `"D4^(2)"`, `"E6^(2)"`, `"D4^(3)"`, or `("A", 3)`) and
+        physics group names (`"SU(4)"`, `"SO(8)"`, `"USp(4)"`, `"SO(7)"`).
+        Explicit twisted superscripts (`"^(2)"`, `"^(3)"`) are parsed
+        automatically even when `twist=1`.
+
+        Args:
+            algebra (str | tuple[str, int]): Lie algebra or group name,
+                Cartan series letter when `n` is supplied, or `(series, rank)`
+                tuple.
             n (int | None, optional): Cartan rank (or group parameter when
                 `algebra` is a group prefix). Defaults to `None`.
-            k (int, optional): Multiplicative rank scaling factor applied to all
-                dual Coxeter marks. Defaults to `1`.
+            k (int, optional): Multiplicative rank scaling factor applied to
+                all dual Kac comarks. Defaults to `1`.
+            twist (int, optional): Kac outer-automorphism twist order (`1`,
+                `2`, or `3`). Defaults to `1`.
 
         Returns:
             Quiver: The corresponding affine Dynkin quiver.
 
         Raises:
-            ValueError: If the algebra specification or rank scaling factor `k`
-                is invalid.
+            TypeError: If `twist` is not an integer.
+            ValueError: If the algebra specification, rank scaling factor `k`,
+                or twist order is invalid.
         """
-        series, rk, scale = _resolve_dynkin_spec(algebra, n=n, k=k)
-        if series in ("A", "B", "C", "D"):
-            q = getattr(cls, f"get_{series.lower()}n")(rk)
+        series, rk, scale, eff_twist = _resolve_affine_dynkin_spec(
+            algebra, n=n, k=k, twist=twist
+        )
+        if eff_twist == 1:
+            if series in ("A", "B", "C", "D"):
+                q = getattr(cls, f"get_{series.lower()}n")(rk)
+            else:
+                q = getattr(cls, f"get_{series.lower()}{rk}")()
+            if q is None:
+                raise ValueError(
+                    "Invalid affine Dynkin rank for "
+                    f"algebra={algebra!r} (n={n})."
+                )
         else:
-            q = getattr(cls, f"get_{series.lower()}{rk}")()
-        if q is None:
-            raise ValueError(
-                f"Invalid affine Dynkin rank for algebra={algebra!r} (n={n})."
-            )
-        if scale > 1:
-            for node in q.nodes:
-                node.rank *= scale
-            q.compute_excess()
-        return q
+            q = cls._build_twisted(f"{series}{rk}", eff_twist)
+        return _scale_quiver_ranks(q, scale)
 
     def _get_quiver_hash(self, quiver: Quiver) -> str:
         """Computes the Weisfeiler--Lehman graph hash for a quiver.
@@ -840,10 +1012,11 @@ class AffineDynkinQuivers:
         yield quiver
 
     def _matches_algebra(self, algebra: str) -> bool:
-        """Checks whether a Cartan label matches the configured algebra filter.
+        """Checks whether an affine template label matches `self.algebra`.
 
         Args:
-            algebra (str): Candidate Cartan algebra label (e.g., `"A3"`).
+            algebra (str): Candidate Cartan or affine template label (e.g.,
+                `"A3"`, `"A3^(1)"`, `"A4^(2)"`, `"D4^(3)"`).
 
         Returns:
             bool: True if the candidate matches `self.algebra` (or if no
@@ -854,9 +1027,20 @@ class AffineDynkinQuivers:
         raw_algs = (
             [self.algebra] if isinstance(self.algebra, str) else self.algebra
         )
-        cand = algebra.replace("^(1)", "").strip().upper()
+        cand_base, cand_tw = _extract_affine_twist_suffix(algebra)
+        cand = cand_base.upper()
+        keep_d3 = cand_tw == 2 and cand == "D3"
         for a in raw_algs:
-            for norm in _expand_algebra_filter_token(a):
+            tok_base, tok_tw = _extract_affine_twist_suffix(a)
+            if (
+                tok_tw is not None
+                and cand_tw is not None
+                and tok_tw != cand_tw
+            ):
+                continue
+            for norm in _expand_algebra_filter_token(
+                tok_base, preserve_d3=keep_d3
+            ):
                 if len(norm) == 1:
                     if cand.startswith(norm):
                         return True
@@ -872,7 +1056,10 @@ class AffineDynkinQuivers:
         """
         seen_hashes: set[str] | None = set() if self.unique else None
         for name, q in self.get_templates(
-            rank_limit=self.rank_limit, algebra=self.algebra, k=self.k
+            rank_limit=self.rank_limit,
+            algebra=self.algebra,
+            k=self.k,
+            include_twisted=self.include_twisted,
         ):
             for filtered_q in self._filter(q, seen_hashes):
                 yield name, filtered_q
@@ -911,6 +1098,7 @@ class AffineDynkinQuivers:
         algebra: str | list[str] | None = None,
         *,
         k: int = 1,
+        include_twisted: bool = False,
     ) -> Generator[tuple[str, Quiver]]:
         """Generate `(name, quiver)` pairs for affine Dynkin templates.
 
@@ -921,50 +1109,87 @@ class AffineDynkinQuivers:
                 or Cartan label filter. Defaults to None.
             k (int, optional): Positive integer rank scaling multiplier applied
                 to all dual Kac comarks. Defaults to `1`.
+            include_twisted (bool, optional): If `True`, appends twisted
+                affine Dynkin quivers (`A_r^(2)` for `r >= 2`, `D_r^(2)` for
+                `r >= 3`, `E_6^(2)`, and `D_4^(3)`). Defaults to `False`.
 
         Yields:
             tuple[str, Quiver]: Pair `(name, quiver)` for each matching
                 affine Dynkin diagram.
         """
         eff_k = _validate_positive_k(k)
-        temp_db = cls(rank_limit=rank_limit, algebra=algebra, unique=True)
+        temp_db = cls(
+            rank_limit=rank_limit,
+            algebra=algebra,
+            unique=True,
+            include_twisted=include_twisted,
+        )
 
-        # Priority order: A, D, E, C, B, F, G
-        # 1. A
+        # Priority order (untwisted): A, D, E, C, B, F, G
+        # 1. A^(1)
         for r in range(1, rank_limit + 1):
-            if temp_db._matches_algebra(f"A{r}"):
+            if temp_db._matches_algebra(f"A{r}^(1)"):
                 yield f"A{r}^(1)", _scale_quiver_ranks(cls.get_an(r), eff_k)
 
-        # 2. D
+        # 2. D^(1)
         for r in range(4, rank_limit + 1):
-            if temp_db._matches_algebra(f"D{r}"):
+            if temp_db._matches_algebra(f"D{r}^(1)"):
                 yield f"D{r}^(1)", _scale_quiver_ranks(cls.get_dn(r), eff_k)
 
-        # 3. E
-        if rank_limit >= 6 and temp_db._matches_algebra("E6"):
+        # 3. E^(1)
+        if rank_limit >= 6 and temp_db._matches_algebra("E6^(1)"):
             yield "E6^(1)", _scale_quiver_ranks(cls.get_e6(), eff_k)
-        if rank_limit >= 7 and temp_db._matches_algebra("E7"):
+        if rank_limit >= 7 and temp_db._matches_algebra("E7^(1)"):
             yield "E7^(1)", _scale_quiver_ranks(cls.get_e7(), eff_k)
-        if rank_limit >= 8 and temp_db._matches_algebra("E8"):
+        if rank_limit >= 8 and temp_db._matches_algebra("E8^(1)"):
             yield "E8^(1)", _scale_quiver_ranks(cls.get_e8(), eff_k)
 
-        # 4. C
+        # 4. C^(1)
         for r in range(2, rank_limit + 1):
-            if temp_db._matches_algebra(f"C{r}"):
+            if temp_db._matches_algebra(f"C{r}^(1)"):
                 yield f"C{r}^(1)", _scale_quiver_ranks(cls.get_cn(r), eff_k)
 
-        # 5. B
+        # 5. B^(1)
         for r in range(3, rank_limit + 1):
-            if temp_db._matches_algebra(f"B{r}"):
+            if temp_db._matches_algebra(f"B{r}^(1)"):
                 yield f"B{r}^(1)", _scale_quiver_ranks(cls.get_bn(r), eff_k)
 
-        # 6. F
-        if rank_limit >= 4 and temp_db._matches_algebra("F4"):
+        # 6. F^(1)
+        if rank_limit >= 4 and temp_db._matches_algebra("F4^(1)"):
             yield "F4^(1)", _scale_quiver_ranks(cls.get_f4(), eff_k)
 
-        # 7. G
-        if rank_limit >= 2 and temp_db._matches_algebra("G2"):
+        # 7. G^(1)
+        if rank_limit >= 2 and temp_db._matches_algebra("G2^(1)"):
             yield "G2^(1)", _scale_quiver_ranks(cls.get_g2(), eff_k)
+
+        if include_twisted:
+            # 8. A_r^(2) (r >= 2: A_{2n}^(2) and A_{2n-1}^(2))
+            for r in range(2, rank_limit + 1):
+                t_name = f"A{r}^(2)"
+                if temp_db._matches_algebra(t_name):
+                    yield t_name, _scale_quiver_ranks(
+                        cls._build_twisted(f"A{r}", 2), eff_k
+                    )
+
+            # 9. D_r^(2) (r >= 3: D_{n+1}^(2))
+            for r in range(3, rank_limit + 1):
+                t_name = f"D{r}^(2)"
+                if temp_db._matches_algebra(t_name):
+                    yield t_name, _scale_quiver_ranks(
+                        cls._build_twisted(f"D{r}", 2), eff_k
+                    )
+
+            # 10. E6^(2)
+            if rank_limit >= 6 and temp_db._matches_algebra("E6^(2)"):
+                yield "E6^(2)", _scale_quiver_ranks(
+                    cls._build_twisted("E6", 2), eff_k
+                )
+
+            # 11. D4^(3)
+            if rank_limit >= 4 and temp_db._matches_algebra("D4^(3)"):
+                yield "D4^(3)", _scale_quiver_ranks(
+                    cls._build_twisted("D4", 3), eff_k
+                )
 
     def count(self) -> int:
         """Count the total number of quivers in the database.
@@ -995,7 +1220,8 @@ class AffineDynkinQuivers:
 
         Args:
             index (int | slice | str): Integer position, slice object, or
-                algebra identifier (e.g. `"E7^(1)"`, `"E7"`, `"SO(8)"`).
+                algebra identifier (e.g. `"E7^(1)"`, `"E7"`, `"SO(8)"`,
+                `"A4^(2)"`, `"D4^(3)"`).
 
         Returns:
             Quiver | list[Quiver]: Indexed `Quiver` or sliced list of `Quiver`
@@ -1005,17 +1231,22 @@ class AffineDynkinQuivers:
             KeyError: If a string key does not match any quiver in the catalog.
         """
         if isinstance(index, str):
-            by_name = dict(self._iter_named())
+            entries = self.items()
+            by_name = dict(entries)
             key = index.strip()
             if key in by_name:
                 return by_name[key]
+            if key.upper() in by_name:
+                return by_name[key.upper()]
             if f"{key.upper()}^(1)" in by_name:
                 return by_name[f"{key.upper()}^(1)"]
             try:
-                ser, rk, _ = _resolve_dynkin_spec(key)
-                cand = f"{ser}{rk}^(1)"
+                ser, rk, _, eff_tw = _resolve_affine_dynkin_spec(key)
+                cand = f"{ser}{rk}^({eff_tw})"
                 if cand in by_name:
                     return by_name[cand]
+                if eff_tw == 2 and f"{ser}{rk}" == "D3" and "A3^(2)" in by_name:
+                    return by_name["A3^(2)"]
             except ValueError:
                 # Unparseable Dynkin token falls through to KeyError below
                 cand = None
@@ -1071,10 +1302,12 @@ class AffineDynkinQuivers:
         Returns:
             str: String representation of `AffineDynkinQuivers`.
         """
+        tw_str = ", include_twisted=True" if self.include_twisted else ""
         k_str = f", k={self.k}" if self.k != 1 else ""
         return (
             f"AffineDynkinQuivers(rank_limit={self.rank_limit}, "
-            f"algebra={self.algebra!r}, unique={self.unique}{k_str})"
+            f"algebra={self.algebra!r}, unique={self.unique}"
+            f"{tw_str}{k_str})"
         )
 
 
@@ -1098,7 +1331,7 @@ class DynkinDiagram:
         rank_algebra: int | None = None,
         unit_ranks: bool = False,
         k: int = 1,
-    ):
+    ) -> None:
         """Initialize the finite Dynkin quiver catalog.
 
         Args:
@@ -1699,12 +1932,13 @@ def dynkin_quiver(
     affine: bool = False,
     k: int = 1,
     unit_ranks: bool = False,
+    twist: int = 1,
 ) -> Quiver:
     """Construct a finite or affine Dynkin quiver by algebra name.
 
-    Supports both Cartan strings (`"A3"`, `"D4"`, `"E6"`, or
-    `("A", 3)`) and physics group names (`"SU(4)"`, `"SO(8)"`,
-    `"USp(4)"`, `"SO(7)"`).
+    Supports both Cartan strings (`"A3"`, `"D4"`, `"E6"`, `"A4^(2)"`,
+    `"D4^(3)"`, or `("A", 3)`) and physics group names (`"SU(4)"`,
+    `"SO(8)"`, `"USp(4)"`, `"SO(7)"`).
 
     Args:
         algebra (str | tuple[str, int]): Lie algebra or group identifier,
@@ -1713,19 +1947,22 @@ def dynkin_quiver(
         n (int | None, optional): Cartan rank when `algebra` is a series letter.
             Defaults to `None`.
         affine (bool, optional): If `True`, constructs the extended affine
-            Dynkin quiver `g^(1)`; if `False`, constructs the
-            finite Dynkin quiver `g`. Defaults to `False`.
+            Dynkin quiver `g^(twist)`; if `False`, constructs the finite
+            Dynkin quiver `g`. Defaults to `False`.
         k (int, optional): Multiplicative rank scaling factor applied to all
             node ranks. Defaults to `1`.
         unit_ranks (bool, optional): If `True` (with `affine=False`), assigns
             unit rank `1` (scaled by `k`) to every node of the finite Dynkin
             quiver instead of dual Kac comarks. Defaults to `False`.
+        twist (int, optional): Kac outer-automorphism twist order (`1`, `2`,
+            or `3`) when `affine=True`. Defaults to `1`.
 
     Returns:
         Quiver: The constructed finite or affine Dynkin quiver.
 
     Raises:
-        ValueError: If `unit_ranks=True` is passed with `affine=True`.
+        ValueError: If `unit_ranks=True` is passed with `affine=True` or
+            `twist != 1` is passed with `affine=False`.
     """
     if affine:
         if unit_ranks:
@@ -1733,28 +1970,40 @@ def dynkin_quiver(
                 "unit_ranks=True is only supported for finite Dynkin quivers "
                 "(affine=False)."
             )
-        return AffineDynkinQuivers.get(algebra, n=n, k=k)
+        return AffineDynkinQuivers.get(algebra, n=n, k=k, twist=twist)
+    if twist != 1:
+        raise ValueError(
+            "twist != 1 is only supported for affine Dynkin quivers "
+            "(affine=True)."
+        )
     return DynkinDiagram.get(algebra, n=n, k=k, unit_ranks=unit_ranks)
 
 
 def affine_dynkin_quiver(
-    algebra: str | tuple[str, int], n: int | None = None, *, k: int = 1
+    algebra: str | tuple[str, int],
+    n: int | None = None,
+    k: int = 1,
+    *,
+    twist: int = 1,
 ) -> Quiver:
-    """Construct an affine Dynkin quiver `g^(1)` by algebra name.
+    """Construct an untwisted or twisted affine Dynkin quiver `g^(twist)`.
 
     Args:
         algebra (str | tuple[str, int]): Lie algebra or group identifier (e.g.
-            `"A3"`, `"E6"`, `"E6^(1)"`, `"SU(4)"`, `"SO(8)"`), Cartan series
-            letter when `n` is supplied, or `(series, rank)` tuple.
+            `"A3"`, `"E6"`, `"E6^(1)"`, `"A4^(2)"`, `"D4^(3)"`, `"SU(4)"`,
+            `"SO(8)"`), Cartan series letter when `n` is supplied, or
+            `(series, rank)` tuple.
         n (int | None, optional): Cartan rank when `algebra` is a series letter.
             Defaults to `None`.
         k (int, optional): Multiplicative rank scaling factor applied to all
-            dual Coxeter marks. Defaults to `1`.
+            dual Kac comarks. Defaults to `1`.
+        twist (int, optional): Kac outer-automorphism twist order (`1`, `2`,
+            or `3`). Defaults to `1`.
 
     Returns:
         Quiver: The constructed affine Dynkin quiver.
     """
-    return AffineDynkinQuivers.get(algebra, n=n, k=k)
+    return AffineDynkinQuivers.get(algebra, n=n, k=k, twist=twist)
 
 
 def dynkin_quivers(
@@ -1823,8 +2072,9 @@ def affine_dynkin_quivers(
     *,
     rank_algebra: int | None = None,
     k: int = 1,
+    include_twisted: bool = False,
 ) -> AffineDynkinQuivers:
-    """Create a filterable, sliceable catalog of affine Dynkin quivers `g^(1)`.
+    """Create a filterable, sliceable catalog of affine Dynkin quivers.
 
     Args:
         rank_limit (int | None, optional): Maximum Cartan rank to generate.
@@ -1845,6 +2095,9 @@ def affine_dynkin_quivers(
         rank_algebra (int | None, optional): Legacy alias for `rank_limit`.
         k (int, optional): Positive integer rank scaling multiplier applied to
             all dual Kac comarks. Defaults to `1`.
+        include_twisted (bool, optional): If `True`, includes twisted affine
+            Dynkin quivers (`A_r^(2)`, `D_r^(2)`, `E_6^(2)`, `D_4^(3)`).
+            Defaults to `False`.
 
     Returns:
         AffineDynkinQuivers: Iterable and sliceable catalog of affine Dynkin
@@ -1860,4 +2113,5 @@ def affine_dynkin_quivers(
         unique=unique,
         rank_algebra=rank_algebra,
         k=k,
+        include_twisted=include_twisted,
     )

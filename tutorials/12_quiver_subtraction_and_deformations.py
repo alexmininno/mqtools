@@ -6,12 +6,15 @@
 # Rank-decreasing operations on a $3\text{d}\ \mathcal{N}=4$ quiver $Q$ split
 # into two classes depending on whether the couplings remain fixed or vary.
 # Suppose first that all mass and Fayet--Iliopoulos (FI) couplings vanish. In
-# this regime (Sections 2--6), $Q$ defines a fixed SCFT whose Coulomb branch
-# $\mathcal{M}_C(Q)$ we probe with two operations. Kraft--Procesi quiver
-# subtraction isolates the symplectic leaves of $\mathcal{M}_C(Q)$, whereas
-# hyperkähler quotients gauge a flavor subgroup $G_F$ along legs to form
-# $\mathcal{M}_C(Q) \mathbin{///} G_F$. Neither operation preserves
-# $\dim_{\mathbb{H}}\mathcal{M}_H(Q)$ in general. Turning on FI parameters on
+# this fixed-coupling regime (Sections 2--6 and 11--13), $Q$ defines a fixed
+# SCFT whose Coulomb branch $\mathcal{M}_C(Q)$ and Higgs branch
+# $\mathcal{M}_H(Q)$ we probe at the conformal point. Standard and decorated
+# quiver subtractions (together with inverse slice addition and affine
+# Grassmannian slices) decompose $\mathcal{M}_C(Q)$ or $\mathcal{M}_H(Q)$ into
+# symplectic leaves, whereas hyperkähler quotients at single or multiple
+# junctions gauge a flavor subgroup $G_F$ along legs to form
+# $\mathcal{M}_C(Q) \mathbin{///} G_F$. Neither operation preserves the
+# dimension of the opposite branch in general. Turning on FI parameters on
 # unitary gauge nodes (Sections 7--10) instead shifts the moment-map equations
 # on $\mathcal{M}_H(Q)$ and drives a renormalization-group (RG) flow
 # $Q \to Q_{\text{IR}}$ with `QuiverDeformer`. Along every step of that flow,
@@ -173,8 +176,8 @@ rat_leaf_a1  # noqa: B018
 # $\Delta\dim_{\mathbb{H}}\mathcal{M}_C = -1$) representing
 # $\mathbb{C}^2 / \mathbb{Z}_k$, which we enable with `include_kleinian=True`.
 # Here, `QuiverSubtraction` uses single-node rebalancing without decorations,
-# in contrast to the decorated prescriptions of `arXiv:2010.05889` and
-# `arXiv:2202.01218`.
+# whereas `decorated_subtract` (Section 11) tracks decorated overlaps following
+# `arXiv:2010.05889` and `arXiv:2202.01218`.
 
 # %%
 framed_a2 = mq.Quiver("(1)-(2)([1])-(2)([1])-(1)")
@@ -234,8 +237,9 @@ kp_framed_a2  # noqa: B018
 # $r(t_v)$ is the rank of the chain vertex aligned with any multivalent
 # junction $v$, and $\{Q_\alpha\}$ labels inequivalent continuations past $v$.
 #
-# Setting `return_all=True` returns one quiver per cone instead of a
-# disconnected union, while `keep_connected=True` keeps single-cone quotients.
+# By default, `quotient_subtract` returns a `QuiverUnion` recording all cones
+# and their intersections; setting `return_all=True` returns one quiver per
+# cone, while `keep_connected=True` keeps single-cone quotients.
 
 # %%
 d4_aff = mq.affine_dynkin_quiver("D4")
@@ -361,11 +365,11 @@ mixed_cat  # noqa: B018
 # \mathfrak{g}_{\text{reb}}^{\text{OS}} = \mathfrak{usp}(2) \, . \tag{6}
 # $$
 # Leg quivers for $G_F \in \{\mathrm{SU}(2), \mathrm{SU}(3), G_2,
-# \mathrm{SO}(7)\}$ match the algebra parity along the subtracted leg. On
-# framed tails such as $T[\mathrm{SO}(8)] \mathbin{///} \mathrm{SU}(2)$, we
-# preserve the flavor boxes and subtract the leg from the gauge subquiver,
-# whereas `arXiv:2503.19954` subtracts framed chains of total rank $\dim G_F$
-# and rebalances with flavor nodes.
+# \mathrm{SO}(7)\}$ match the algebra parity along the subtracted leg. On framed
+# tails such as $T[\mathrm{SO}(8)] \mathbin{///} \mathrm{SU}(2)$, quotient
+# subtraction preserves the flavor boxes and removes the leg from the gauge
+# subquiver, whereas `arXiv:2503.19954` subtracts a chain with flavor framing of
+# total rank $\dim G_F$.
 #
 # We compute $\mathrm{SU}(2)$ and $\mathrm{SU}(3)$ quotients as well as the
 # two-cone $G_2$ quotient on the orthosymplectic $E_8$ star quiver below,
@@ -707,3 +711,247 @@ mq.plot_quivers(
     title="Non-Isomorphic Extremal FI Vacua on 2*A4^(1) (return_all=True)",
 )
 defs_2e6  # noqa: B018
+
+# %% [markdown]
+# ## 11. Decorated Quiver Subtraction and Built-In Orthosymplectic Slices
+#
+# We need node decorations whenever an adjoint loop or repeated subtraction
+# creates identical $\mathrm{U}(1)$ rebalancing nodes, since overlapping cones
+# ($2A_1$, $2a_2$) and non-normal slices ($m$) otherwise overcount leaves
+# (arXiv:2010.05889, arXiv:2202.01218, arXiv:2209.15016). Two standard Coulomb
+# branches are the $k$-$\mathrm{SU}(N)$ instanton space and the symmetric
+# product of $\mathbb{C}^2$, namely
+# $$
+# \mathcal{M}_C\!\left(Q_{k,\mathrm{SU}(N)}\right)
+# = \mathcal{M}_{k,\mathrm{SU}(N)} \, , \qquad
+# \mathcal{M}_C\!\left(\mathrm{U}(k)^{\text{adj}}-[\mathrm{U}(1)]\right)
+# = \operatorname{Sym}^k(\mathbb{C}^2) \, . \tag{10}
+# $$
+# Whenever two vertices carry the same decoration tag $\{\alpha\}$,
+# `decorated_subtract` also merges $\mathrm{U}(1)^{\{\alpha\}} \oplus
+# \mathrm{U}(1)^{\{\alpha\}} \to \mathrm{U}(1)$, recording $(k+1)A_1$ when both
+# nodes have equal root shortness and $(k+1)m$ when their shortnesses differ.
+# On $\operatorname{Sym}^4(\mathbb{C}^2)$, subtracting $A_1$ branches into
+# $\{2A_1, m\}$ before node merging closes onto $A_1$, while
+# $\mathcal{M}_{2,\mathrm{SU}(3)}$ descends through $a_2 \to 2a_2 \to A_1$.
+#
+# On `t_so_even(6)`, `.subtract(...)` removes the built-in orthosymplectic
+# chains `b3_sub` and then `b2_sub` ($\dim_{\mathbb{H}}\mathcal{M}_C: 6 \to 2
+# \to 0$) without external templates.
+
+# %%
+q_sym4 = mq.Quiver("(4)@1-([1])")
+q_sym4_s1 = mq.decorated_subtract(q_sym4, "A1")
+q_sym4_2a1 = mq.decorated_subtract(q_sym4_s1, "2A1")
+q_sym4_merged = mq.decorated_subtract(q_sym4_2a1, "A1")
+
+q_m2_su3 = mq.Quiver(
+    ["U(2)", "U(2)", "U(2)", "[U(1)]"],
+    [(0, 1, 1), (1, 2, 1), (2, 0, 1), (0, 3, 1)],
+)
+q_m2_s1 = mq.decorated_subtract(q_m2_su3, "a2")
+q_m2_s2 = mq.decorated_subtract(q_m2_s1, "2a2")
+
+q_tso6 = mq.t_so_even(6)
+q_tso6_s1 = q_tso6.subtract("b3_sub")
+q_tso6_s2 = q_tso6_s1.subtract("b2_sub")
+
+print(
+    f"Sym^4(C^2) -A1 -> {mq.available_decorated_subtractions(q_sym4_s1).names}"
+    f" | -2A1 dec={q_sym4_2a1.decorations} -> "
+    f"merged={q_sym4_merged.decorations}"
+)
+print(
+    f"M_{{2,SU(3)}} CB: {q_m2_su3.dim_cb}->{q_m2_s1.dim_cb}->{q_m2_s2.dim_cb}"
+    f" | T[SO(6)] -b3_sub -b2_sub CB: "
+    f"{q_tso6.dim_cb}->{q_tso6_s1.dim_cb}->{q_tso6_s2.dim_cb}"
+)
+
+mq.plot_quivers(
+    {
+        "Sym^4(C^2) After -A1 -2A1": q_sym4_2a1,
+        "M_{2,SU(3)} After -a2": q_m2_s1,
+        "T[SO(6)] After -b3_sub": q_tso6_s1,
+    },
+    node_size=340,
+    font_size=7,
+    title="Decorated Subtractions and Built-In Orthosymplectic Subtraction",
+)
+
+# %% [markdown]
+# ## 12. Direct Higgs Subtraction, Inverse Addition, and BFN Slices
+#
+# Let us now stratify $\mathcal{M}_H(Q)$ on a framed or unframed simply-laced
+# unitary quiver $Q$ without passing to a 3d mirror (arXiv:2409.16356). After
+# Crawley--Boevey unframing when flavor nodes are present, `higgs_subtract`
+# either splits an adjoint self-loop or contracts a subtracted multi-edge or
+# scaled affine subquiver $m \cdot \Gamma^{(1)}$ of ADE type into an
+# adjoint-looped $\mathrm{U}(m)$ vertex. From the codimension-$1$ Kleinian
+# leaves at the top of $\mathcal{M}_H(Q)$, `namikawa_weyl_group` determines the
+# Namikawa--Weyl reflection group (arXiv:2409.16356).
+
+# %%
+q_tsu4 = mq.t_su(4)
+hb_tsu4_m = mq.available_higgs_subtractions(q_tsu4)
+q_tsu4_hb1 = mq.higgs_subtract(q_tsu4, "a3")
+nam_tsu4 = mq.namikawa_weyl_group(q_tsu4)
+
+q_3a2 = mq.affine_dynkin_quiver("A2", k=3)
+m_3a2_m2 = [
+    m for m in mq.available_higgs_subtractions(q_3a2) if m.multiplicity == 2
+][0]
+q_3a2_hb = m_3a2_m2.apply()
+
+print(
+    f"T[SU(4)] Higgs slices={hb_tsu4_m.transitions}, "
+    f"HB {q_tsu4.dim_hb}->{q_tsu4_hb1.dim_hb}, "
+    f"W_Nam={nam_tsu4['label']} (order={nam_tsu4['order']})"
+)
+print(
+    f"Unframed 3*A2^(1) - 2*A2^(1): nodes={q_3a2_hb.nodes}, "
+    f"edges={q_3a2_hb.edges}"
+)
+
+mq.plot_quivers(
+    {
+        "T[SU(4)] Higgs -a3 (HB=3)": q_tsu4_hb1,
+        "3*A2^(1) Higgs -2*A2^(1) (U(2) Loop)": q_3a2_hb,
+    },
+    node_size=360,
+    font_size=7,
+    title="Direct Higgs-Branch Subtraction on Framed and Unframed Quivers",
+)
+
+# %% [markdown]
+# Conversely, `add_slice` inverts Coulomb-branch subtraction from the bottom up
+# by attaching an elementary slice (arXiv:2109.07237). Given dominant coweights
+# $\lambda$ and $\mu$ specified by their fundamental-coweight Dynkin labels,
+# `affine_grassmannian_quiver` constructs the Braverman--Finkelberg--Nakajima
+# quiver for the affine Grassmannian slice
+# $\overline{\mathcal{W}}_G^{\lambda,\mu}$ (arXiv:1604.03625, arXiv:2102.06190)
+# of Coulomb-branch dimension
+# $$
+# \dim_{\mathbb{H}}\overline{\mathcal{W}}_G^{\lambda,\mu}
+# = \langle \rho,\, \lambda - \mu \rangle \, , \qquad
+# \lambda - \mu \in Q^\vee_+ \, , \tag{11}
+# $$
+# where $2\rho$ denotes the sum of positive roots of $G$.
+
+# %%
+q_grown_a2 = mq.add_slice(mq.affine_dynkin_quiver("A2"), "a1")
+q_bfn_a2 = mq.affine_grassmannian_quiver("A2", [2, 2], [1, 1])
+
+print(
+    f"add_slice(A2^(1), a1): CB={q_grown_a2.dim_cb}, status={q_grown_a2.status}"
+)
+print(
+    f"BFN W_A2^([2,2],[1,1]): CB={q_bfn_a2.dim_cb}, "
+    f"HS={q_bfn_a2.coulomb_hs(order=2)}"
+)
+
+mq.plot_quivers(
+    {
+        "A2^(1) + a1 Grown (CB=3)": q_grown_a2,
+        "BFN Slice A2 [2,2]/[1,1] (CB=2)": q_bfn_a2,
+    },
+    node_size=360,
+    font_size=7,
+    title="Bottom-Up Slice Addition and BFN Affine Grassmannian Quiver",
+)
+
+# %% [markdown]
+# ## 13. Multi-Junction, Half-Flavor, and Product-Group Quotients
+#
+# Let us next consider quotients whose Coulomb branch splits into several cones
+# $\bigcup_{\alpha=1}^s \mathcal{C}_\alpha$ inside a `QuiverUnion`. Taking
+# intersections $\mathcal{C}_I = \bigcap_{\alpha \in I}\mathcal{C}_\alpha$ over
+# all non-empty subsets $I \subseteq \{1,\dots,s\}$, we compute the
+# Coulomb-branch Hilbert series of the union by inclusion--exclusion
+# $$
+# \mathrm{HS}_{\mathcal{M}_C}\!\left(
+# \bigcup_{\alpha=1}^{s}\mathcal{C}_\alpha;\, t\right)
+# = \sum_{\varnothing \neq I \subseteq \{1,\dots,s\}} (-1)^{|I|-1}\,
+# \mathrm{HS}_{\mathcal{M}_C}\!\left(\mathcal{C}_I;\, t\right) \, . \tag{12}
+# $$
+# In addition, when a quotient chain crosses two consecutive $\mathrm{U}(2)$
+# hubs, the subtraction remains admissible provided every branch beyond the
+# second junction is sufficiently long (arXiv:2308.05853).
+
+# %%
+u_d4_su2 = d4_aff.quotient("SU(2)")
+hs_u_d4 = u_d4_su2.coulomb_hs(order=3)
+hs_cone = u_d4_su2.cones[0].coulomb_hs(order=3)
+inter_d4_01 = u_d4_su2.intersections()[frozenset({0, 1})]
+hs_pair = inter_d4_01.coulomb_hs(order=3)
+
+t_plateau = mq.Quiver("(1)-(2)-(2)-(1)")
+q_two_junc = mq.Quiver("(1)-(2)-(2)-(1)")
+leaf_j2 = q_two_junc.add_node(1)
+q_two_junc.add_edge(2, leaf_j2)
+mid_j1 = q_two_junc.add_node(2)
+leaf_j1 = q_two_junc.add_node(1)
+flav_j1 = q_two_junc.add_node("[1]")
+q_two_junc.add_edge(1, mid_j1)
+q_two_junc.add_edge(mid_j1, leaf_j1)
+q_two_junc.add_edge(mid_j1, flav_j1)
+mj_matches = [
+    m
+    for m in mq.UnitaryQuotientSubtraction(
+        q_two_junc, allow_multi_junction=True
+    ).find_subtractions([("T4", t_plateau)])
+    if m.subquivers[0].node_indices[0] == 0
+]
+
+print(
+    f"D4^(1) /// SU(2) HS={hs_u_d4} "
+    f"(incl-excl match={hs_u_d4 == 3 * hs_cone - 3 * hs_pair + 1}) | "
+    f"2-junction T4 cones={len(mj_matches[0].subquivers)}"
+)
+mq.plot_quivers(
+    {
+        "D4^(1) /// SU(2) Cone 0 (CB=2)": u_d4_su2.cones[0],
+        "Pairwise Intersection (CB=1)": inter_d4_01,
+        "Two-Junction Parent": q_two_junc,
+    },
+    node_size=310,
+    font_size=7,
+    title="Multi-Cone Inclusion-Exclusion and Two-Junction Unitary Quotient",
+)
+
+# %% [markdown]
+# Two further quotient families modify the terminal junction vertex in place.
+# Gauging $\mathrm{USp}(2n) + \tfrac{1}{2}F$ (arXiv:2603.08774) halves the
+# terminal $\mathrm{U}(2n)$ node into a short-root $\mathrm{U}(n)$ node and
+# shifts the Coulomb dimension by
+# $\Delta\dim_{\mathbb{H}}\mathcal{M}_C = n - \dim\mathrm{USp}(2n) = -2n^2$,
+# sending $11 \to 9$ on
+# $E_6^{(1)} \mathbin{///} (\mathrm{USp}(2)+\tfrac{1}{2}F)$.
+# Product-group quotients by $\mathrm{SU}(n) \times \mathrm{SU}(n')$
+# ($n \ge n' \ge 1$, arXiv:2610.38052) subtract the asymmetric chain
+# $[1, 2, \dots, n+n'-1, n-n', \dots, 1]$ up to $\mathrm{U}(2n)$, symplectize
+# the residual $\mathrm{U}(2n')$ vertex into $\mathrm{USp}(2n')$, and rebalance
+# with one $\mathrm{U}(1)$ gauge node so that
+# $\Delta\dim_{\mathbb{H}}\mathcal{M}_C = -(n^2 - 1) - (n'^2 - 1)$.
+
+# %%
+q_e6_half = e6_aff.quotient("USp(2)+1/2F")
+q_e7_prod = e7_aff.quotient("SU(2)xSU(2)")
+
+print(
+    f"E6^(1) /// USp(2)+1/2F: CB {e6_aff.dim_cb}->{q_e6_half.dim_cb} "
+    f"(type={q_e6_half.graph_type!r})"
+)
+print(
+    f"E7^(1) /// SU(2)xSU(2): CB {e7_aff.dim_cb}->{q_e7_prod.dim_cb} "
+    f"(symplectized hub={q_e7_prod.nodes[0].label})"
+)
+
+mq.plot_quivers(
+    {
+        "E6^(1) /// USp(2)+1/2F (CB=9)": q_e6_half,
+        "E7^(1) /// SU(2)xSU(2) (CB=11)": q_e7_prod,
+    },
+    node_size=330,
+    font_size=7,
+    title="Half-Flavor USp(2)+1/2F and Product SU(2)xSU(2) Quotients",
+)

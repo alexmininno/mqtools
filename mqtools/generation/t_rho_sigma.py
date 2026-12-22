@@ -7,6 +7,7 @@ symplectic gauge groups parametrized by pairs of dual partitions.
 import re
 import warnings
 from collections.abc import Mapping, Sequence
+from typing import Any
 
 from ..quiver import Quiver, QuiverNode
 from ..utils import dual_partition
@@ -1760,3 +1761,400 @@ def t_rho_sigma(
             flavor_global_form=flavor_global_form,
         )
     return q if framed else q.unframe()
+
+
+def _framed_simply_laced_dynkin_quiver(
+    canon: str,
+    gauge_ranks: Sequence[int],
+    flavor_ranks: Sequence[int],
+) -> Quiver:
+    """Build a framed E6, E7, or E8 Dynkin quiver in Bourbaki order.
+
+    Args:
+        canon (str): Canonical exceptional Cartan label (`"E6"`, `"E7"`, or
+            `"E8"`).
+        gauge_ranks (Sequence[int]): Positive unitary gauge ranks ordered by
+            1-based Bourbaki simple-root index.
+        flavor_ranks (Sequence[int]): Non-negative unitary flavor ranks ordered
+            by 1-based Bourbaki simple-root index.
+
+    Returns:
+        Quiver: Constructed framed unitary Dynkin quiver.
+    """
+    bourbaki_edges: dict[str, tuple[tuple[int, int], ...]] = {
+        "E6": ((0, 2), (2, 3), (3, 1), (3, 4), (4, 5)),
+        "E7": ((0, 2), (2, 3), (3, 1), (3, 4), (4, 5), (5, 6)),
+        "E8": ((0, 2), (2, 3), (3, 1), (3, 4), (4, 5), (5, 6), (6, 7)),
+    }
+    nodes: list[QuiverNode] = [
+        QuiverNode(rank=int(r), algebra="U") for r in gauge_ranks
+    ]
+    edges: list[tuple[int, int, int]] = [
+        (u, v, 1) for u, v in bourbaki_edges[canon]
+    ]
+    for idx, f_rk in enumerate(flavor_ranks):
+        if int(f_rk) > 0:
+            f_idx = len(nodes)
+            nodes.append(
+                QuiverNode(rank=int(f_rk), is_flavor=True, algebra="U")
+            )
+            edges.append((idx, f_idx, 1))
+    return Quiver(nodes, edges)
+
+
+def _elementary_slice_magnetic_quiver(slice_label: str) -> Quiver | None:
+    """Return a single-cone magnetic quiver for an elementary transverse slice.
+
+    Supports normal Kleinian surface singularities `A_k` (`k >= 1`) and `D_k`
+    (`k >= 3`), as well as minimal nilpotent orbit closures `a_k`, `b_k`,
+    `c_k`, `d_k`, `e_6`, `e_7`, `e_8`, `f_4`, and `g_2`.
+
+    Args:
+        slice_label (str): Canonical slice label from a closure Hasse diagram
+            covering edge.
+
+    Returns:
+        Quiver | None: Magnetic quiver whose Coulomb branch realizes the slice,
+        or `None` if no single-cone Lagrangian/affine quiver applies.
+    """
+    from .dynkin import AffineDynkinQuivers
+
+    s = slice_label.strip()
+    if s == "A1^(1)":
+        return Quiver(
+            [QuiverNode(rank=1, algebra="U"), QuiverNode(2, is_flavor=True)],
+            [(0, 1, 1)],
+        )
+    m_aff_a = re.match(r"^A(\d+)\^\(1\)$", s)
+    if m_aff_a:
+        rk = int(m_aff_a.group(1))
+        return AffineDynkinQuivers.get(f"A{rk}")
+    m_surf_a = re.match(r"^A(\d+)$", s)
+    if m_surf_a:
+        rk = int(m_surf_a.group(1))
+        return Quiver(
+            [
+                QuiverNode(rank=1, algebra="U"),
+                QuiverNode(rank=rk + 1, is_flavor=True, algebra="U"),
+            ],
+            [(0, 1, 1)],
+        )
+    m_surf_d = re.match(r"^D(\d+)$", s)
+    if m_surf_d:
+        rk = int(m_surf_d.group(1))
+        if rk == 3:
+            return Quiver(
+                [
+                    QuiverNode(rank=1, algebra="U"),
+                    QuiverNode(rank=4, is_flavor=True, algebra="U"),
+                ],
+                [(0, 1, 1)],
+            )
+        if rk >= 4:
+            return Quiver(
+                [
+                    QuiverNode(rank=1, algebra="USp"),
+                    QuiverNode(rank=rk, is_flavor=True, algebra="SO"),
+                ],
+                [(0, 1, 1)],
+                graph_type="OS",
+            )
+    m_min = re.match(r"^([a-g])(\d+)$", s)
+    if m_min:
+        fam_up = m_min.group(1).upper()
+        rk = int(m_min.group(2))
+        if (
+            (fam_up == "A" and rk >= 1)
+            or (fam_up in ("B", "C") and rk >= 2)
+            or (fam_up == "D" and rk >= 3)
+            or f"{fam_up}{rk}" in ("E6", "E7", "E8", "F4", "G2")
+        ):
+            return AffineDynkinQuivers.get(f"{fam_up}{rk}")
+    return None
+
+
+def _exceptional_orbit_magnetic_quiver(
+    canon: str, orbit_label: str
+) -> Quiver | None:
+    """Return tabulated single-cone magnetic quivers for exceptional orbits.
+
+    Covers minimal nilpotent orbits (`A1` via `AffineDynkinQuivers.get`),
+    characteristic-height-2 simply-laced orbits (`E6: 2A1`, `E7: 2A1` and
+    `(3A1)''`, `E8: 2A1`), `F4: ~A1`, and all `G2` nilpotent orbits
+    (`A1`, normalization of `~A1`, `G2(a1)`, and `G2`).
+
+    Args:
+        canon (str): Canonical exceptional Lie algebra (`"G2"`, `"F4"`, `"E6"`,
+            `"E7"`, or `"E8"`).
+        orbit_label (str): Canonical Bala--Carter label in `canon`.
+
+    Returns:
+        Quiver | None: Verified magnetic `Quiver`, or `None` if untabulated.
+    """
+    from .dynkin import AffineDynkinQuivers
+
+    if orbit_label == "A1":
+        return AffineDynkinQuivers.get(canon)
+    if canon == "G2":
+        if orbit_label == "~A1":
+            return Quiver(
+                [1, 2, 1, 1],
+                [(0, 1, 1), (1, 3, 1), (1, 2, (1, 2, 1))],
+            )
+        if orbit_label == "G2(a1)":
+            return Quiver([1, 2, 3], [(0, 1, 1), (1, 2, 1), (2, 2, 1)])
+        if orbit_label == "G2":
+            return Quiver(
+                [
+                    QuiverNode(rank=2, algebra="U"),
+                    QuiverNode(rank=4, algebra="U"),
+                    QuiverNode(rank=2, is_flavor=True, algebra="U"),
+                ],
+                [(0, 1, (1, 3, 1)), (1, 2, 1)],
+            )
+    if canon == "F4" and orbit_label == "~A1":
+        return Quiver(
+            [1, 2, 3, 4, 2],
+            [(0, 1, 1), (1, 2, 1), (2, 3, (1, 2, 1)), (3, 4, 1)],
+        )
+    if canon == "E6" and orbit_label == "2A1":
+        return _framed_simply_laced_dynkin_quiver(
+            "E6", (2, 2, 3, 4, 3, 2), (1, 0, 0, 0, 0, 1)
+        )
+    if canon == "E7":
+        if orbit_label == "2A1":
+            return _framed_simply_laced_dynkin_quiver(
+                "E7", (2, 3, 4, 6, 5, 4, 2), (0, 0, 0, 0, 0, 1, 0)
+            )
+        if orbit_label == "(3A1)''":
+            return _framed_simply_laced_dynkin_quiver(
+                "E7", (2, 3, 4, 6, 5, 4, 3), (0, 0, 0, 0, 0, 0, 2)
+            )
+    if canon == "E8" and orbit_label == "2A1":
+        return _framed_simply_laced_dynkin_quiver(
+            "E8", (4, 5, 7, 10, 8, 6, 4, 2), (1, 0, 0, 0, 0, 0, 0, 0)
+        )
+    return None
+
+
+def slodowy_quiver(
+    algebra: Any,
+    orbit_top: Any = None,
+    orbit_bottom: Any = None,
+    *,
+    quiver_type: str = "magnetic",
+    ortho_global_form: OrthoGlobalFormSpec = None,
+    flavor_global_form: OrthoGlobalFormSpec = None,
+) -> Quiver:
+    """Construct a 3d N=4 quiver for a Slodowy intersection `S_{top, bottom}`.
+
+    Builds a magnetic quiver (whose Coulomb branch realizes the Slodowy slice
+    intersection `closure(O_top) cap S_{O_bottom}` of quaternionic dimension
+    `(dim(O_top) - dim(O_bottom)) // 2`) or an electric quiver (whose Higgs
+    branch realizes the intersection) when a single-quiver construction exists:
+
+    - **Classical `A_r`**: Uses `T_rho^sigma[SU(r + 1)]` via Young-transpose
+      duality for all dominating pairs `O_top >= O_bottom`.
+    - **Classical `B_r`, `C_r`, `D_r`**: Maps special `O_top` pairs through
+      Barbasch--Vogan / Spaltenstein duality into `t_usp`, `t_so_odd`, or
+      `t_so_even` (Cabrera, Hanany, and Kalveks, arXiv:1807.02521; Hanany and
+      Kalveks, arXiv:1909.12793), and handles non-special minimal nilpotent
+      orbits and elementary Kraft--Procesi covering slices directly.
+    - **Exceptional `G2`, `F4`, `E6`, `E7`, `E8`**: Returns `g^(1)` for minimal
+      nilpotent orbit closures, characteristic-height-2 framed Dynkin magnetic
+      quivers (arXiv:1709.05818), all `G2` nilpotent orbit magnetic quivers
+      (arXiv:2603.22433), and single-cone elementary covering slices.
+
+    Args:
+        algebra (str | RootSpace): Classical or exceptional Lie algebra
+            identifier (or unranked classical series `"SU"`, `"SO"`, `"USp"`
+            when partition arguments determine the rank).
+        orbit_top (str | Sequence[int] | NilpotentOrbit | None, optional):
+            Superior nilpotent orbit `O_top`. Defaults to `None` (the
+            principal / regular orbit of `algebra`).
+        orbit_bottom (str | Sequence[int] | NilpotentOrbit | None, optional):
+            Inferior nilpotent orbit `O_bottom` defining the transverse
+            Slodowy slice. Defaults to `None` (the trivial zero orbit).
+        quiver_type (str, optional): Target moduli-space realization mode:
+            `"magnetic"` (aliases `"coulomb"`, `"cb"`) or `"electric"`
+            (aliases `"higgs"`, `"hb"`). Defaults to `"magnetic"`.
+        ortho_global_form (OrthoGlobalFormSpec, optional): Global group form
+            forwarded to orthosymplectic `T_rho^sigma` builders. Defaults to
+            `None`.
+        flavor_global_form (OrthoGlobalFormSpec, optional): Orthogonal flavor
+            global form forwarded to orthosymplectic `T_rho^sigma` builders.
+            Defaults to `None`.
+
+    Returns:
+        Quiver: Constructed magnetic or electric `Quiver` realizing the
+        Slodowy intersection (or its normalization when `O_top` is non-normal).
+
+    Raises:
+        ValueError: If `quiver_type` is unrecognized, `O_top` does not
+            dominate `O_bottom`, or no single-quiver realization exists.
+    """
+    from ..liealgebras.nilpotent_orbits import (
+        NilpotentOrbit,
+        NilpotentOrbitCatalog,
+        _resolve_classical_orbit_algebra,
+    )
+    from ..physics import dim_hb as _dim_hb
+    from .dynkin import AffineDynkinQuivers
+
+    qmode = quiver_type.strip().lower()
+    if qmode in ("magnetic", "coulomb", "cb"):
+        is_magnetic = True
+    elif qmode in ("electric", "higgs", "hb"):
+        is_magnetic = False
+    else:
+        raise ValueError(
+            f"Unsupported quiver_type={quiver_type!r}; expected 'magnetic' "
+            "or 'electric'."
+        )
+
+    inferred_tot: int | None = None
+    for cand in (orbit_top, orbit_bottom):
+        if isinstance(cand, NilpotentOrbit) and cand.partition is not None:
+            inferred_tot = sum(cand.partition)
+            break
+        if (
+            isinstance(cand, Sequence)
+            and not isinstance(cand, (str, bytes))
+            and cand
+            and all(
+                isinstance(x, int) and not isinstance(x, bool) for x in cand
+            )
+        ):
+            inferred_tot = sum(cand)
+            break
+
+    canon = _resolve_classical_orbit_algebra(algebra, total=inferred_tot)
+    orbs = NilpotentOrbitCatalog.get_orbits(canon)
+    top = (
+        orbs.principal
+        if orbit_top is None
+        else NilpotentOrbitCatalog.get_orbit(canon, orbit_top)
+    )
+    bot = (
+        orbs.zero
+        if orbit_bottom is None
+        else NilpotentOrbitCatalog.get_orbit(canon, orbit_bottom)
+    )
+
+    if not top.dominates(bot):
+        raise ValueError(
+            f"Empty Slodowy intersection in {canon}: orbit_top={top.label!r} "
+            f"(dim={top.dim}) does not dominate orbit_bottom={bot.label!r} "
+            f"(dim={bot.dim})."
+        )
+    if top == bot:
+        return Quiver([])
+
+    target_dim_h = (top.dim - bot.dim) // 2
+    fam = canon[0].upper()
+
+    if fam == "A":
+        if top.partition is None or bot.partition is None:
+            raise ValueError(
+                f"Classical orbits in {canon} require integer partitions."
+            )
+        if ortho_global_form is not None or flavor_global_form is not None:
+            raise ValueError(
+                "ortho_global_form and flavor_global_form are only supported "
+                "for orthosymplectic Slodowy quivers, not type 'A'."
+            )
+        if is_magnetic:
+            return t_su(bot.partition, dual_partition(top.partition))
+        return t_su(dual_partition(top.partition), bot.partition)
+
+    if fam in ("B", "C", "D"):
+        if top.partition is None or bot.partition is None:
+            raise ValueError(
+                f"Classical orbits in {canon} require integer partitions."
+            )
+        if is_magnetic:
+            if bot.dim == 0 and top == orbs.minimal and fam in ("B", "C"):
+                aff_alg = "A1" if canon in ("B1", "C1") else canon
+                return AffineDynkinQuivers.get(aff_alg)
+            if top.is_special:
+                dual_top = spaltenstein_dual(top.partition, fam)
+                builder = {
+                    "B": t_usp,
+                    "C": t_so_odd,
+                    "D": t_so_even,
+                }[fam]
+                q = builder(
+                    bot.partition,
+                    dual_top,
+                    ortho_global_form=ortho_global_form,
+                    flavor_global_form=flavor_global_form,
+                )
+                if int(q.dim_cb) == target_dim_h and len(q.nodes) > 0:
+                    return q
+            dag = NilpotentOrbitCatalog.closure_hasse_diagram(
+                canon, root_orbit=top, min_dim=bot.dim
+            )
+            if dag.has_edge(top.label, bot.label):
+                sl = dag.edges[top.label, bot.label].get("slice")
+                if isinstance(sl, str):
+                    q_sl = _elementary_slice_magnetic_quiver(sl)
+                    if q_sl is not None and int(q_sl.dim_cb) == target_dim_h:
+                        return q_sl
+            raise ValueError(
+                f"No single-cone magnetic quiver realization exists for "
+                f"Slodowy intersection ({top.label!r}, {bot.label!r}) in "
+                f"{canon} (target dim_H={target_dim_h})."
+            )
+
+        if top.is_special:
+            dual_top = spaltenstein_dual(top.partition, fam)
+            e_builder = {
+                "B": t_so_odd,
+                "C": t_usp,
+                "D": t_so_even,
+            }[fam]
+            q_e = e_builder(
+                dual_top,
+                bot.partition,
+                ortho_global_form=ortho_global_form,
+                flavor_global_form=flavor_global_form,
+            )
+            hb_val = _dim_hb(q_e, warn=False)
+            if hb_val == target_dim_h and len(q_e.nodes) > 0:
+                return q_e
+        raise ValueError(
+            f"No single-quiver electric Higgs-branch realization exists via "
+            f"T_rho^sigma for ({top.label!r}, {bot.label!r}) in {canon}."
+        )
+
+    if is_magnetic:
+        if bot.dim == 0:
+            q_exc = _exceptional_orbit_magnetic_quiver(canon, top.label)
+            if q_exc is not None and int(q_exc.dim_cb) == target_dim_h:
+                return q_exc
+        dag_exc = NilpotentOrbitCatalog.closure_hasse_diagram(
+            canon, root_orbit=top, min_dim=bot.dim
+        )
+        if dag_exc.has_edge(top.label, bot.label):
+            sl_exc = dag_exc.edges[top.label, bot.label].get("slice")
+            if isinstance(sl_exc, str):
+                q_sl = _elementary_slice_magnetic_quiver(sl_exc)
+                if q_sl is not None and int(q_sl.dim_cb) == target_dim_h:
+                    return q_sl
+        raise ValueError(
+            f"No single-cone magnetic quiver realization is tabulated for "
+            f"exceptional Slodowy intersection ({top.label!r}, {bot.label!r}) "
+            f"in {canon} (target dim_H={target_dim_h})."
+        )
+
+    if (
+        canon in ("E6", "E7", "E8")
+        and top == orbs.principal
+        and bot == orbs.subregular
+    ):
+        return AffineDynkinQuivers.get(canon)
+    raise ValueError(
+        f"No single-quiver electric Higgs-branch realization is tabulated for "
+        f"exceptional Slodowy intersection ({top.label!r}, {bot.label!r}) in "
+        f"{canon}."
+    )

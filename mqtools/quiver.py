@@ -311,8 +311,7 @@ class Quiver(CoreQuiver):
         Returns:
             Quiver: Deep copy of `self` with `free_hypers == 0`.
         """
-        q_int = self.copy()
-        assert isinstance(q_int, Quiver)
+        q_int = copy.deepcopy(self)
         q_int.free_hypers = 0
         q_int.graph.graph.pop("_component_free_hypers", None)
         return q_int
@@ -729,47 +728,81 @@ class Quiver(CoreQuiver):
     @classmethod
     def affine(
         cls,
-        label: str,
-        rank_or_scale: int = 1,
+        label: str | tuple[str, int],
+        rank_or_scale: int | None = None,
         scale: int | None = None,
         *,
+        n: int | None = None,
         k: int | None = None,
+        twist: int = 1,
     ) -> Quiver:
-        """Construct an affine Dynkin quiver with optional rank scaling.
+        """Construct an untwisted or twisted affine Dynkin quiver.
 
-        Supports both `Quiver.affine("D4", scale=2)` and
-        `Quiver.affine("D", 4, scale=2)`, as well as physics group names
-        such as `Quiver.affine("SU(4)")`.
+        Supports `Quiver.affine("D4", scale=2)`, `Quiver.affine("D", 4, k=2)`,
+        `Quiver.affine("D4", twist=2)`, `Quiver.affine("D4^(2)")`, and physics
+        group names such as `Quiver.affine("SU(4)")`.
 
         Args:
-            label (str): Affine Dynkin label (e.g. `"A3"`, `"D4"`,
-                `"E6"`, `"E6^(1)"`, `"SU(4)"`) or Cartan series letter
-                (`"A"`, `"D"`, `"E"`).
-            rank_or_scale (int): Either the Cartan rank (when `label` is a
-                series letter like `"D"`) or the multiplicative scale factor
-                (when `label` includes the rank like `"D4"`). Defaults to 1.
-            scale (int | None): Explicit multiplicative scale factor applied to
-                all node ranks. Defaults to None.
-            k (int | None): Alias for `scale`. Defaults to None.
+            label (str | tuple[str, int]): Affine Dynkin label (e.g. `"A3"`,
+                `"D4"`, `"E6"`, `"E6^(1)"`, `"D4^(2)"`, `"SU(4)"`), Cartan
+                series letter (`"A"`, `"D"`, `"E"`), or `(family, rank)` pair.
+            rank_or_scale (int | None, optional): Either the Cartan rank (when
+                `label` is a bare series letter like `"D"`) or the
+                multiplicative scale factor (when `label` includes the rank
+                like `"D4"`). Defaults to `None` (`1` when scale).
+            scale (int | None, optional): Explicit multiplicative scale factor
+                applied to all node ranks. Defaults to `None`.
+            n (int | None, optional): Explicit Cartan rank override when
+                `label` is a series letter. Defaults to `None`.
+            k (int | None, optional): Alias for `scale`. Defaults to `None`.
+            twist (int, optional): Affine Kac diagram twist `r in {1, 2, 3}`.
+                Defaults to `1`.
 
         Returns:
             Quiver: Affine Dynkin magnetic quiver.
 
         Raises:
-            ValueError: If the scale factor or Dynkin label is invalid.
+            ValueError: If the scale factor, twist, or Dynkin label is invalid.
         """
         from .generation.dynkin import AffineDynkinQuivers
 
         if k is not None:
             scale = k
-        clean = label.replace("^(1)", "").strip()
-        if re.match(r"^[A-Za-z_]+$", clean):
-            n_val: int | None = rank_or_scale
+        if isinstance(label, tuple):
+            n_val = n
+            eff_scale = (
+                (1 if rank_or_scale is None else rank_or_scale)
+                if scale is None
+                else scale
+            )
+            return AffineDynkinQuivers.get(
+                label, n=n_val, k=eff_scale, twist=twist
+            )
+        clean = re.sub(r"\^\(\d+\)$", "", label.strip()).strip()
+        if n is not None:
+            n_val = n
+            eff_scale = (
+                (1 if rank_or_scale is None else rank_or_scale)
+                if scale is None
+                else scale
+            )
+        elif re.match(r"^[A-Za-z_]+$", clean):
+            if rank_or_scale is None:
+                raise ValueError(
+                    f"Cartan rank must be provided for series label {label!r}."
+                )
+            n_val = rank_or_scale
             eff_scale = 1 if scale is None else scale
         else:
             n_val = None
-            eff_scale = rank_or_scale if scale is None else scale
-        return AffineDynkinQuivers.get(label, n=n_val, k=eff_scale)
+            eff_scale = (
+                (1 if rank_or_scale is None else rank_or_scale)
+                if scale is None
+                else scale
+            )
+        return AffineDynkinQuivers.get(
+            label, n=n_val, k=eff_scale, twist=twist
+        )
 
     @classmethod
     def from_dynkin(
@@ -1314,6 +1347,30 @@ class Quiver(CoreQuiver):
         return self.classify_quiver() == "Bad"
 
     @property
+    def is_stable(self) -> bool:
+        """Return True if the quiver has no valid decays or fissions.
+
+        Delegates to `mqtools.deformation.decay_fission.is_quiver_stable`,
+        identifying isolated Coulomb-branch singularities (`arXiv:2404.14480`).
+
+        Returns:
+            bool: True when `self` admits neither decays nor fissions.
+        """
+        from .deformation.decay_fission import is_quiver_stable
+
+        return is_quiver_stable(self)
+
+    def is_isolated_singularity(self) -> bool:
+        """Return True if the Coulomb branch is an isolated singularity.
+
+        Returns:
+            bool: True when `self` admits neither decays nor fissions.
+        """
+        from .deformation.decay_fission import is_isolated_singularity
+
+        return is_isolated_singularity(self)
+
+    @property
     def dim_hb(self) -> _CallableInt | None:
         """Return the quaternionic dimension of the Higgs branch.
 
@@ -1569,8 +1626,8 @@ class Quiver(CoreQuiver):
         Returns:
             Quiver: The pruned quiver with updated excess and connectivity.
         """
-        target = super().drop_zeros(inplace=inplace)
-        assert isinstance(target, Quiver)
+        target = self if inplace else copy.deepcopy(self)
+        super(Quiver, target).drop_zeros(inplace=True)
         target.compute_excess()
         target.compute_connection()
         return target
@@ -1590,14 +1647,66 @@ class Quiver(CoreQuiver):
         Raises:
             KeyError: If any specified node index is not found in the quiver.
         """
-        target = self if inplace else self.copy()
-        assert isinstance(target, Quiver)
+        target = self if inplace else copy.deepcopy(self)
         ids = [node_ids] if isinstance(node_ids, int) else list(node_ids)
         for nid in ids:
             if nid not in target.graph:
                 raise KeyError(f"Node index {nid} not found in quiver.")
             target.graph.nodes[nid]["data"].is_flavor = True
             target.graph.nodes[nid]["data"].excess_number = None
+        target.compute_excess()
+        target.compute_connection()
+        return target
+
+    def gauge_node(self, node_id: int) -> Quiver:
+        """Promote a flavor node `node_id` (`[G] -> (G)`) on a copy of `self`.
+
+        Args:
+            node_id (int): Vertex identifier of the flavor node to gauge.
+
+        Returns:
+            Quiver: Deep copy of `self` with `node_id` promoted to a dynamical
+            gauge node and updated excess and connectivity.
+
+        Raises:
+            TypeError: If `node_id` is not an integer.
+            KeyError: If `node_id` is not present in `self.graph`.
+            ValueError: If `node_id` is already a gauge node.
+        """
+        nid = _require_int_not_bool(node_id, "node_id")
+        if nid not in self.graph:
+            raise KeyError(f"Node index {nid} not found in quiver.")
+        if not self.graph.nodes[nid]["data"].is_flavor:
+            raise ValueError(f"Node {nid} is already a gauge node.")
+        target = copy.deepcopy(self)
+        target.graph.nodes[nid]["data"].is_flavor = False
+        target.compute_excess()
+        target.compute_connection()
+        return target
+
+    def ungauge_node(self, node_id: int) -> Quiver:
+        """Convert a gauge node `node_id` (`(G) -> [G]`) into a flavor node.
+
+        Args:
+            node_id (int): Vertex identifier of the gauge node to ungauge.
+
+        Returns:
+            Quiver: Deep copy of `self` with `node_id` converted to a flavor
+            node and updated excess and connectivity.
+
+        Raises:
+            TypeError: If `node_id` is not an integer.
+            KeyError: If `node_id` is not present in `self.graph`.
+            ValueError: If `node_id` is already a flavor node.
+        """
+        nid = _require_int_not_bool(node_id, "node_id")
+        if nid not in self.graph:
+            raise KeyError(f"Node index {nid} not found in quiver.")
+        if self.graph.nodes[nid]["data"].is_flavor:
+            raise ValueError(f"Node {nid} is already a flavor node.")
+        target = copy.deepcopy(self)
+        target.graph.nodes[nid]["data"].is_flavor = True
+        target.graph.nodes[nid]["data"].excess_number = None
         target.compute_excess()
         target.compute_connection()
         return target
@@ -2194,6 +2303,7 @@ class Quiver(CoreQuiver):
         self,
         include_rebalancing: bool = True,
         include_free_hypers: bool = True,
+        include_decoration: bool = True,
     ) -> str:
         """Computes the Weisfeiler--Lehman graph hash of the quiver.
 
@@ -2202,6 +2312,8 @@ class Quiver(CoreQuiver):
                 `is_rebalancing` in node labels. Defaults to True.
             include_free_hypers (bool, optional): Whether to include non-zero
                 `self.free_hypers` in the graph hash. Defaults to True.
+            include_decoration (bool, optional): Whether to include non-`None`
+                node `decoration` labels in the graph hash. Defaults to True.
 
         Returns:
             str: Hexadecimal Weisfeiler--Lehman graph hash string.
@@ -2210,6 +2322,7 @@ class Quiver(CoreQuiver):
             self,
             include_rebalancing=include_rebalancing,
             include_free_hypers=include_free_hypers,
+            include_decoration=include_decoration,
         )
 
     def is_isomorphic(
@@ -2217,6 +2330,7 @@ class Quiver(CoreQuiver):
         other: Quiver,
         include_rebalancing: bool = True,
         include_free_hypers: bool = True,
+        include_decoration: bool = True,
     ) -> bool:
         """Checks whether this quiver is graph-isomorphic to `other`.
 
@@ -2226,6 +2340,8 @@ class Quiver(CoreQuiver):
                 on `is_rebalancing`. Defaults to True.
             include_free_hypers (bool, optional): Whether the two quivers must
                 also match on `free_hypers`. Defaults to True.
+            include_decoration (bool, optional): Whether nodes must also match
+                on `decoration`. Defaults to True.
 
         Returns:
             bool: True if the quivers are isomorphic, False otherwise.
@@ -2235,6 +2351,7 @@ class Quiver(CoreQuiver):
             other,
             include_rebalancing=include_rebalancing,
             include_free_hypers=include_free_hypers,
+            include_decoration=include_decoration,
         )
 
     def equals(self, other: Quiver, up_to_isomorphism: bool = True) -> bool:
@@ -2457,22 +2574,56 @@ class Quiver(CoreQuiver):
         """
         return (group, order, refined, branch, subgroup, warn, kwargs)
 
-    def hasse_diagram(self, build: bool = True, **kwargs: Any) -> Any:
+    def hasse_diagram(
+        self,
+        build: bool = True,
+        *,
+        mode: str | None = None,
+        branch: str | None = None,
+        wreathing: Any = None,
+        mitosis: bool | None = None,
+        transitive_reduction: bool | None = None,
+        **kwargs: Any,
+    ) -> Any:
         """Construct and build the `HasseDiagram` of this quiver.
 
         Args:
-            build (bool): If True, immediately run `hd.build(**kwargs)`.
-                Defaults to True.
-            **kwargs (Any): Keyword arguments forwarded to `hd.build()`.
+            build (bool, optional): If True, immediately run `hd.build(...)`.
+                Defaults to `True`.
+            mode (str | None, optional): Hasse construction mode
+                (`"subtraction"`, `"decorated"`, `"decay_fission"`,
+                `"addition"`). Defaults to `None` (`"subtraction"`).
+            branch (str | None, optional): Moduli branch selector (`"coulomb"`
+                or `"higgs"`). Defaults to `None` (`"coulomb"`).
+            wreathing (Any, optional): Optional symmetry group or permutation
+                specification for wreathed Hasse diagrams. Defaults to `None`.
+            mitosis (bool | None, optional): Enable mitosis intersection
+                reduction when supported. Defaults to `None`.
+            transitive_reduction (bool | None, optional): Apply DAG transitive
+                reduction to covering edges. Defaults to `None`.
+            **kwargs (Any): Additional keyword arguments forwarded to
+                `HasseDiagram` and `hd.build()`.
 
         Returns:
             HasseDiagram: Hasse diagram instance for this quiver.
         """
         from .diagrams.hasse import HasseDiagram
 
-        hd = HasseDiagram(self, auto_build=False, **kwargs)
+        call_kw = dict(kwargs)
+        if mode is not None:
+            call_kw["mode"] = mode
+        if branch is not None:
+            call_kw["branch"] = branch
+        if wreathing is not None:
+            call_kw["wreathing"] = wreathing
+        if mitosis is not None:
+            call_kw["mitosis"] = mitosis
+        if transitive_reduction is not None:
+            call_kw["transitive_reduction"] = transitive_reduction
+
+        hd = HasseDiagram(self, auto_build=False, **call_kw)
         if build:
-            hd.build(**kwargs)
+            hd.build(**call_kw)
         return hd
 
     def deformer_diagram(self, build: bool = True, **kwargs: Any) -> Any:
@@ -2659,33 +2810,120 @@ class Quiver(CoreQuiver):
         *,
         templates: Any = None,
         include_kleinian: bool = False,
+        include_submultiplicity: bool | None = None,
+        include_exotic_slices: bool | None = None,
         allow_bad_quivers: bool = False,
+        decorated: bool = False,
+        branch: str = "coulomb",
+        keep_free_loops: bool = False,
+        reframe: bool | None = None,
+        include_node_merging: bool = True,
+        rebalancing_mode: str = "unitary",
         warn: bool = True,
     ) -> Any:
-        """Return a `SubtractionMatchList` of valid affine subtractions.
+        """Return a `SubtractionMatchList` of valid quiver subtractions.
+
+        Routes automatically to Higgs-branch subtraction when
+        `branch == "higgs"` and to decorated Coulomb-branch subtraction when
+        `decorated=True` or `self.decorations` is non-empty.
 
         Args:
-            rank_limit (int | None): Maximum rank of affine templates to
+            rank_limit (int | None, optional): Maximum rank of templates to
                 consider. If `None`, scales to `max(10, self.n)`. Defaults to
-                None.
-            algebra (str | list[str] | None): Optional algebra filter. Defaults
-                to None.
-            keep_connected (bool): If True, retain only subtractions that leave
-                the parent graph connected. Defaults to False.
-            templates (Any): Optional custom template `Quiver` or list of
-                `(name, Quiver)` pairs. Defaults to None.
-            include_kleinian (bool): If True, include two-node multi-edge
-                Kleinian surface singularity slices `A_{k-1}`
-                (`U(1) =k= U(1)` for `k >= 3`). Defaults to False.
-            allow_bad_quivers (bool): If False, exclude subtractions when the
-                parent or resulting child quiver is classified as `"Bad"`.
-                Defaults to False.
-            warn (bool, optional): If `True`, emit diagnostic
-                `MqtoolsWarning` (`UserWarning`) notices. Defaults to `True`.
+                `None`.
+            algebra (str | list[str] | None, optional): Optional algebra or
+                slice filter. Defaults to `None`.
+            keep_connected (bool, optional): If True, retain only subtractions
+                that leave the parent graph connected. Defaults to `False`.
+            templates (Any, optional): Optional custom template `Quiver` or
+                list of `(name, Quiver)` pairs. Defaults to `None`.
+            include_kleinian (bool, optional): If True, include two-node
+                multi-edge Kleinian surface singularity slices `A_{k-1}`.
+                Defaults to `False`.
+            include_submultiplicity (bool | None, optional): Enable
+                loop-tolerant `U(1)` and NSL multi-edge matching. Defaults to
+                `None` (`True` in decorated mode, `False` otherwise).
+            include_exotic_slices (bool | None, optional): Include twisted
+                affine and ICSS elementary slices. Defaults to `None` (`True`
+                in decorated mode, `False` otherwise).
+            allow_bad_quivers (bool, optional): If False, exclude subtractions
+                when the parent or resulting child quiver is classified as
+                `"Bad"`. Defaults to `False`.
+            decorated (bool, optional): If True (or if `self.decorations` is
+                non-empty on the Coulomb branch), dispatch to
+                `available_decorated_subtractions`. Defaults to `False`.
+            branch (str, optional): Target moduli space branch (`"coulomb"` or
+                `"higgs"`). Defaults to `"coulomb"`.
+            keep_free_loops (bool, optional): Forwarded when `branch == "higgs"`
+                to preserve free hypermultiplet loops. Defaults to `False`.
+            reframe (bool | None, optional): Forwarded when `branch == "higgs"`
+                to control post-subtraction unframing/reframing. Defaults to
+                `None`.
+            include_node_merging (bool, optional): Forwarded to decorated
+                subtraction to include Rule 3 decorated node merges. Defaults
+                to `True`.
+            rebalancing_mode (str, optional): Rebalancing convention
+                (`"unitary"`, `"orthosymplectic"`, or `"flavor"`). Defaults to
+                `"unitary"`.
+            warn (bool, optional): If `True`, emit diagnostic `MqtoolsWarning`
+                (`UserWarning`) notices. Defaults to `True`.
 
         Returns:
             SubtractionMatchList: List of `SubtractionMatch` objects.
+
+        Raises:
+            ValueError: If `branch` is neither `"coulomb"` nor `"higgs"`.
         """
+        b_norm = branch.strip().lower()
+        if b_norm in ("higgs", "hb"):
+            return self.available_higgs_subtractions(
+                rank_limit=rank_limit,
+                algebra=algebra,
+                keep_connected=keep_connected,
+                keep_free_loops=keep_free_loops,
+                reframe=reframe,
+                warn=warn,
+            )
+        if b_norm not in ("coulomb", "cb"):
+            raise ValueError(
+                f"Unsupported branch={branch!r}; expected 'coulomb' or 'higgs'."
+            )
+        if decorated or bool(self.decorations):
+            eff_submult = (
+                True
+                if include_submultiplicity is None
+                else bool(include_submultiplicity)
+            )
+            eff_exotic = (
+                True
+                if include_exotic_slices is None
+                else bool(include_exotic_slices)
+            )
+            return self.available_decorated_subtractions(
+                rank_limit=rank_limit,
+                algebra=algebra,
+                keep_connected=keep_connected,
+                templates=templates,
+                include_kleinian=True,
+                include_submultiplicity=eff_submult,
+                include_exotic_slices=eff_exotic,
+                include_node_merging=include_node_merging,
+                allow_bad_quivers=allow_bad_quivers,
+                rebalancing_mode=rebalancing_mode,
+                warn=warn,
+            )
+
+        eff_submult = (
+            False
+            if include_submultiplicity is None
+            else bool(include_submultiplicity)
+        )
+        eff_exotic = (
+            False
+            if include_exotic_slices is None
+            else bool(include_exotic_slices)
+        )
+
         from contextlib import nullcontext
 
         from .deformation.subtraction import QuiverSubtraction
@@ -2693,7 +2931,9 @@ class Quiver(CoreQuiver):
         ctx = nullcontext() if warn else utils.mute_warnings()
         with ctx:
             engine = QuiverSubtraction(
-                self._prepare_for_deformation(), warn=warn
+                self._prepare_for_deformation(),
+                rebalancing_mode=rebalancing_mode,
+                warn=warn,
             )
             return engine.find_subtractions(
                 rank_limit=rank_limit,
@@ -2701,8 +2941,137 @@ class Quiver(CoreQuiver):
                 keep_connected=keep_connected,
                 templates=templates,
                 include_kleinian=include_kleinian,
+                include_submultiplicity=eff_submult,
+                include_exotic_slices=eff_exotic,
                 allow_bad_quivers=allow_bad_quivers,
             )
+
+    def available_decorated_subtractions(
+        self,
+        rank_limit: int | None = None,
+        algebra: str | list[str] | None = None,
+        keep_connected: bool = False,
+        *,
+        templates: Any = None,
+        include_kleinian: bool = True,
+        include_submultiplicity: bool = True,
+        include_exotic_slices: bool = True,
+        include_node_merging: bool = True,
+        allow_bad_quivers: bool = False,
+        rebalancing_mode: str = "unitary",
+        warn: bool = True,
+    ) -> Any:
+        """Return valid decorated Coulomb-branch subtractions and node merges.
+
+        Args:
+            rank_limit (int | None, optional): Maximum Cartan rank bound.
+                Defaults to `None`.
+            algebra (str | list[str] | None, optional): Optional slice or
+                algebra filter. Defaults to `None`.
+            keep_connected (bool, optional): Retain only connected results.
+                Defaults to `False`.
+            templates (Any, optional): Custom template `Quiver` or list of
+                `(name, Quiver)` pairs. Defaults to `None`.
+            include_kleinian (bool, optional): Include Kleinian slices.
+                Defaults to `True`.
+            include_submultiplicity (bool, optional): Enable loop-tolerant
+                `U(1)` and NSL multi-edge matching. Defaults to `True`.
+            include_exotic_slices (bool, optional): Include twisted affine and
+                ICSS elementary slices. Defaults to `True`.
+            include_node_merging (bool, optional): Include Rule 3 decorated
+                node merges. Defaults to `True`.
+            allow_bad_quivers (bool, optional): Exclude `"Bad"` quivers when
+                `False`. Defaults to `False`.
+            rebalancing_mode (str, optional): Rebalancing convention. Defaults
+                to `"unitary"`.
+            warn (bool, optional): Emit diagnostic `MqtoolsWarning` notices.
+                Defaults to `True`.
+
+        Returns:
+            SubtractionMatchList: Valid decorated `SubtractionMatch` objects.
+        """
+        from .deformation.decorated_subtraction import (
+            available_decorated_subtractions,
+        )
+
+        return available_decorated_subtractions(
+            self,
+            rank_limit=rank_limit,
+            algebra=algebra,
+            keep_connected=keep_connected,
+            templates=templates,
+            include_kleinian=include_kleinian,
+            include_submultiplicity=include_submultiplicity,
+            include_exotic_slices=include_exotic_slices,
+            include_node_merging=include_node_merging,
+            allow_bad_quivers=allow_bad_quivers,
+            rebalancing_mode=rebalancing_mode,
+            warn=warn,
+        )
+
+    def available_higgs_subtractions(
+        self,
+        rank_limit: int | None = None,
+        algebra: str | list[str] | None = None,
+        keep_connected: bool = False,
+        *,
+        keep_free_loops: bool = False,
+        reframe: bool | None = None,
+        warn: bool = True,
+    ) -> Any:
+        """Return valid Higgs-branch minimal-degeneration subtractions.
+
+        Args:
+            rank_limit (int | None, optional): Maximum Cartan rank bound.
+                Defaults to `None`.
+            algebra (str | list[str] | None, optional): Optional slice filter.
+                Defaults to `None`.
+            keep_connected (bool, optional): Retain only connected results.
+                Defaults to `False`.
+            keep_free_loops (bool, optional): Retain free hypermultiplet loops
+                instead of stripping them into `free_hypers`. Defaults to
+                `False`.
+            reframe (bool | None, optional): Reframe child quivers when input
+                was framed. Defaults to `None` (matches input framing).
+            warn (bool, optional): Emit diagnostic `MqtoolsWarning` notices.
+                Defaults to `True`.
+
+        Returns:
+            SubtractionMatchList: Valid Higgs-branch `SubtractionMatch` items.
+        """
+        from .deformation.higgs_subtraction import available_higgs_subtractions
+
+        return available_higgs_subtractions(
+            self,
+            rank_limit=rank_limit,
+            algebra=algebra,
+            keep_connected=keep_connected,
+            keep_free_loops=keep_free_loops,
+            reframe=reframe,
+            warn=warn,
+        )
+
+    def namikawa_weyl_group(
+        self,
+        *,
+        branch: str = "higgs",
+        rank_limit: int | None = None,
+    ) -> dict[str, Any]:
+        """Compute the Namikawa Weyl group from codimension-1 top slices.
+
+        Args:
+            branch (str, optional): Target moduli branch (`"higgs"` or
+                `"coulomb"`). Defaults to `"higgs"`.
+            rank_limit (int | None, optional): Maximum template Cartan rank.
+                Defaults to `None`.
+
+        Returns:
+            dict[str, Any]: Dictionary describing `factors`, `label`, `order`,
+            and codimension-1 slice multiplicities.
+        """
+        from .deformation.higgs_subtraction import namikawa_weyl_group
+
+        return namikawa_weyl_group(self, branch=branch, rank_limit=rank_limit)
 
     def available_deformations(
         self,
@@ -2782,7 +3151,12 @@ class Quiver(CoreQuiver):
 
     @staticmethod
     def _classify_quotient_token(token: str) -> str:
-        """Classify a quotient label into `'OS'`, `'USp'`, `'SO'`, or `'SU'`.
+        """Classify a quotient group token into its engine family identifier.
+
+        Recognizes `'OS'` (including `'_framed'`, `'G2'`, `'Spin(...)'`),
+        `'U_product'` (`'U(n)xU(n')'`), `'SU_product'` (`'SU(n)xSU(n')'`),
+        `'USp_half'` (`'USp(2n)+1/2F'`, `'Sp(n)+1/2F'`), `'U'` (`'U(1)'`,
+        `'U(n)'`), `'USp'`, `'SO'`, and `'SU'`.
 
         Args:
             token (str): Quotient group or Cartan series identifier.
@@ -2790,12 +3164,54 @@ class Quiver(CoreQuiver):
         Returns:
             str: Canonical quotient engine family key.
         """
-        u = token.strip().upper()
-        if u.endswith("_OS") or u in ("G2", "G_2"):
+        compact = re.sub(r"\s+", "", token.strip())
+        u_comp = compact.upper()
+        if (
+            u_comp.endswith(("_OS", "_FRAMED"))
+            or u_comp in ("G2", "G_2")
+            or u_comp.startswith("SPIN")
+        ):
             return "OS"
-        if u.startswith(("USP", "SP", "C")):
+        norm_prod = re.sub(r"\\times", "x", compact, flags=re.IGNORECASE)
+        if u_comp in ("UXU", "U*U", "U_PRODUCT") or re.match(
+            r"^U\(\d+\)(?:x|\*)U\(\d+\)$", norm_prod, re.IGNORECASE
+        ):
+            return "U_product"
+        if (
+            u_comp in ("SUXSU", "SU*SU", "SU_PRODUCT", "AXA")
+            or re.match(
+                r"^(?:SU|SL)\(\d+\)(?:x|\*)(?:SU|SL)\(\d+\)$",
+                norm_prod,
+                re.IGNORECASE,
+            )
+            or re.match(
+                r"^A_?\d+(?:x|\*)A_?\d+$",
+                norm_prod,
+                re.IGNORECASE,
+            )
+        ):
+            return "SU_product"
+        if u_comp in (
+            "USP_HALF",
+            "USP+1/2F",
+            "SP+1/2F",
+            "C+1/2F",
+            "USP+1/2",
+            "SP+1/2",
+            "C+1/2",
+            "USP(2N)+1/2F",
+            "SP(N)+1/2F",
+            "C_N+1/2F",
+        ) or re.match(
+            r"^(?:USP|SP|C_?)\(?\d+\)?\+(?:1/2|0\.5)F?$",
+            u_comp,
+        ):
+            return "USp_half"
+        if u_comp in ("U", "U(N)") or re.match(r"^U\(\d+\)$", u_comp):
+            return "U"
+        if u_comp.startswith(("USP", "SP", "C")):
             return "USp"
-        if u.startswith(("SO", "B", "D")):
+        if u_comp.startswith(("SO", "O(", "B", "D")):
             return "SO"
         return "SU"
 
@@ -2806,29 +3222,36 @@ class Quiver(CoreQuiver):
         keep_connected: bool = False,
         *,
         algebra: str | list[str] | None = None,
+        allow_bad_quivers: bool = False,
+        framed: bool | None = None,
         warn: bool = True,
     ) -> Any:
         """Return a `SubtractionMatchList` of quotient subtractions.
 
         Automatically dispatches to `OrthosymplecticQuotientSubtraction` on
-        orthosymplectic quivers, and routes `SU(n)`, `USp(2n)`, and `SO(m)`
+        orthosymplectic quivers, and routes `SU(n)`, `U(1)`/`U(n)`,
+        `U(n)xU(n')`/`SU(n)xSU(n')`, `USp(2n)`, `USp(2n)+1/2F`, and `SO(m)`
         quotient specifications on unitary quivers to
-        `UnitaryQuotientSubtraction` and `ClassicalQuotientSubtraction`
-        respectively.
+        `UnitaryQuotientSubtraction`, `ProductGroupQuotientSubtraction`, and
+        `ClassicalQuotientSubtraction`.
 
         Args:
-            templates (Any): Optional template specification (`None`, a slice
-                name `str`, a `list[str]`, a single `Quiver`, or a
-                `list[tuple[str, Quiver]]`). Defaults to None.
-            rank_limit (int): Maximum template rank when `templates` is None.
-                Defaults to 10.
-            keep_connected (bool): If True, keep only connected results.
-                Defaults to False.
-            algebra (str | list[str] | None): Optional algebra family filter
-                (e.g. `"SU"`, `"USp"`, `"SO"`, or `["SU", "USp", "SO"]`).
-                Defaults to None.
-            warn (bool, optional): If `True`, emit diagnostic
-                `MqtoolsWarning` (`UserWarning`) notices. Defaults to `True`.
+            templates (Any, optional): Optional template specification (`None`,
+                a slice name `str`, a `list[str]`, a single `Quiver`, or a
+                `list[tuple[str, Quiver]]`). Defaults to `None`.
+            rank_limit (int, optional): Maximum template rank when `templates`
+                is `None`. Defaults to `10`.
+            keep_connected (bool, optional): If True, keep only connected
+                results. Defaults to `False`.
+            algebra (str | list[str] | None, optional): Optional algebra family
+                filter (e.g. `"SU"`, `"U"`, `"USp"`, `"USp_half"`, `"SO"`,
+                `"UxU"`, `"SUxSU"`). Defaults to `None`.
+            allow_bad_quivers (bool, optional): If False, discard matches whose
+                resulting branch quiver is `"Bad"`. Defaults to `False`.
+            framed (bool | None, optional): Optional framed-OS template flag
+                override. Defaults to `None`.
+            warn (bool, optional): If `True`, emit diagnostic `MqtoolsWarning`
+                (`UserWarning`) notices. Defaults to `True`.
 
         Returns:
             SubtractionMatchList: List of `SubtractionMatch` objects.
@@ -2839,12 +3262,14 @@ class Quiver(CoreQuiver):
         from .deformation.quotient import (
             ClassicalQuotientSubtraction,
             OrthosymplecticQuotientSubtraction,
+            ProductGroupQuotientSubtraction,
             UnitaryQuotientSubtraction,
         )
 
         ctx = nullcontext() if warn else utils.mute_warnings()
         with ctx:
             prepared = self._prepare_for_deformation()
+            raw_copy = copy.deepcopy(self)
             is_os = prepared.graph_type == "OS" or any(
                 n.algebra in ("SO", "USp") for n in prepared.nodes
             )
@@ -2853,28 +3278,35 @@ class Quiver(CoreQuiver):
                 """Instantiate the quotient subtraction engine for family `fam`.
 
                 Args:
-                    fam (str): Quotient family token (`"SU"`, `"USp"`, `"SO"`,
-                        or `"OS"`).
+                    fam (str): Quotient family token (`"SU"`, `"U"`,
+                        `"U_product"`, `"SU_product"`, `"USp"`, `"USp_half"`,
+                        `"SO"`, or `"OS"`).
 
                 Returns:
                     Any: Configured `BaseQuotientSubtraction` subclass instance.
                 """
                 if is_os or fam == "OS":
                     return OrthosymplecticQuotientSubtraction(
-                        prepared, warn=warn
+                        prepared,
+                        warn=warn,
+                        framed=bool(framed),
                     )
-                if fam == "USp":
-                    eng_usp = ClassicalQuotientSubtraction(
-                        prepared, subtraction_type="USp"
+                if fam in ("USp", "USp_half", "SO"):
+                    eng_cl = ClassicalQuotientSubtraction(
+                        prepared, subtraction_type=fam
                     )
-                    eng_usp.warn = warn
-                    return eng_usp
-                if fam == "SO":
-                    eng_so = ClassicalQuotientSubtraction(
-                        prepared, subtraction_type="SO"
+                    eng_cl.warn = warn
+                    return eng_cl
+                if fam == "U_product":
+                    return ProductGroupQuotientSubtraction(
+                        raw_copy, product_family="U", warn=warn
                     )
-                    eng_so.warn = warn
-                    return eng_so
+                if fam == "SU_product":
+                    return ProductGroupQuotientSubtraction(
+                        prepared, product_family="SU", warn=warn
+                    )
+                if fam == "U":
+                    return UnitaryQuotientSubtraction(raw_copy, warn=warn)
                 return UnitaryQuotientSubtraction(prepared, warn=warn)
 
             if is_os:
@@ -2883,6 +3315,8 @@ class Quiver(CoreQuiver):
                     keep_connected=keep_connected,
                     rank_limit=rank_limit,
                     algebra=algebra,
+                    allow_bad_quivers=allow_bad_quivers,
+                    framed=framed,
                 )
 
             if isinstance(templates, str):
@@ -2891,6 +3325,8 @@ class Quiver(CoreQuiver):
                     templates=templates,
                     keep_connected=keep_connected,
                     rank_limit=rank_limit,
+                    allow_bad_quivers=allow_bad_quivers,
+                    framed=framed,
                 )
 
             if isinstance(templates, list) and templates:
@@ -2906,6 +3342,8 @@ class Quiver(CoreQuiver):
                                 templates=toks,
                                 keep_connected=keep_connected,
                                 rank_limit=rank_limit,
+                                allow_bad_quivers=allow_bad_quivers,
+                                framed=framed,
                             )
                         )
                     return SubtractionMatchList(combined)
@@ -2927,6 +3365,8 @@ class Quiver(CoreQuiver):
                                 templates=pairs,
                                 keep_connected=keep_connected,
                                 rank_limit=rank_limit,
+                                allow_bad_quivers=allow_bad_quivers,
+                                framed=framed,
                             )
                         )
                     return SubtractionMatchList(combined)
@@ -2935,8 +3375,18 @@ class Quiver(CoreQuiver):
                 t_os = templates.graph_type == "OS" or any(
                     n.algebra in ("SO", "USp") for n in templates.nodes
                 )
+                t_kind = templates.graph.graph.get("quotient_kind")
                 if t_os:
                     fam = "OS"
+                elif t_kind in (
+                    "U_product",
+                    "SU_product",
+                    "USp_half",
+                    "U",
+                ):
+                    fam = str(t_kind)
+                elif t_kind == "U(1)":
+                    fam = "U"
                 elif isinstance(algebra, str):
                     fam = self._classify_quotient_token(algebra)
                 else:
@@ -2945,6 +3395,8 @@ class Quiver(CoreQuiver):
                     templates=templates,
                     keep_connected=keep_connected,
                     rank_limit=rank_limit,
+                    allow_bad_quivers=allow_bad_quivers,
+                    framed=framed,
                 )
 
             if isinstance(algebra, str):
@@ -2954,6 +3406,8 @@ class Quiver(CoreQuiver):
                     keep_connected=keep_connected,
                     rank_limit=rank_limit,
                     algebra=algebra,
+                    allow_bad_quivers=allow_bad_quivers,
+                    framed=framed,
                 )
 
             if isinstance(algebra, list) and algebra:
@@ -2969,6 +3423,8 @@ class Quiver(CoreQuiver):
                             keep_connected=keep_connected,
                             rank_limit=rank_limit,
                             algebra=toks,
+                            allow_bad_quivers=allow_bad_quivers,
+                            framed=framed,
                         )
                     )
                 return SubtractionMatchList(combined_alg)
@@ -2978,6 +3434,8 @@ class Quiver(CoreQuiver):
                 keep_connected=keep_connected,
                 rank_limit=rank_limit,
                 algebra=algebra,
+                allow_bad_quivers=allow_bad_quivers,
+                framed=framed,
             )
 
     def subquivers(
@@ -3040,44 +3498,137 @@ class Quiver(CoreQuiver):
         mapping: dict[int, int] | None = None,
         templates: Any = None,
         include_kleinian: bool = False,
+        include_submultiplicity: bool | None = None,
+        include_exotic_slices: bool | None = None,
         allow_bad_quivers: bool = False,
+        decorated: bool = False,
+        branch: str = "coulomb",
+        keep_free_loops: bool = False,
+        reframe: bool | None = None,
+        include_node_merging: bool = True,
+        rebalancing_mode: str = "unitary",
         warn: bool = True,
     ) -> Any:
-        """Apply a single affine subtraction or return all valid subtractions.
+        """Apply a quiver subtraction or return all valid subtractions.
+
+        Dispatches to `higgs_subtract` when `branch == "higgs"` and to
+        `decorated_subtract` when `decorated=True` or `self.decorations` is
+        non-empty on the Coulomb branch.
 
         Args:
             target (str | int | Quiver | SubtractionMatch | dict | None):
-                Optional slice name (e.g. `"e8"`, `"D6^(1)"`), match index,
-                template `Quiver`, mapping `dict`, or `SubtractionMatch`. If
-                None, returns all valid `(slice_name, child_quiver)` pairs.
-            rank_limit (int | None): Maximum rank of affine templates to
+                Optional slice name (e.g. `"e8"`, `"D6^(1)"`, `"2a2"`, `"m"`),
+                match index, template `Quiver`, mapping `dict`, or
+                `SubtractionMatch`. If `None`, returns all valid
+                `(slice_name, child_quiver)` pairs.
+            rank_limit (int | None, optional): Maximum rank of templates to
                 consider. If `None`, scales to `max(10, self.n)`. Defaults to
-                None.
-            algebra (str | list[str] | None): Optional algebra filter. Defaults
-                to None.
-            keep_connected (bool): If True, retain only subtractions that leave
-                the parent graph connected. Defaults to False.
-            template (Quiver | None): Explicit template quiver when `target` is
-                a mapping `dict` or `SubQuiver`. Defaults to None.
-            mapping (dict[int, int] | None): Explicit node mapping
+                `None`.
+            algebra (str | list[str] | None, optional): Optional algebra or
+                slice filter. Defaults to `None`.
+            keep_connected (bool, optional): If True, retain only subtractions
+                that leave the parent graph connected. Defaults to `False`.
+            template (Quiver | None, optional): Explicit template quiver when
+                `target` is a mapping `dict` or `SubQuiver`. Defaults to
+                `None`.
+            mapping (dict[int, int] | None, optional): Explicit node mapping
                 `{q_idx: t_idx}` when `target` is a template `Quiver`. Defaults
-                to None.
-            templates (Any): Optional custom template catalog when `target` is
-                None. Defaults to None.
-            include_kleinian (bool): If True, include two-node multi-edge
-                Kleinian surface singularity slices `A_{k-1}`
-                (`U(1) =k= U(1)` for `k >= 3`). Defaults to False.
-            allow_bad_quivers (bool): If False, reject subtractions when the
-                parent or resulting child quiver is classified as `"Bad"`.
-                Defaults to False.
-            warn (bool, optional): If `True`, emit diagnostic
-                `MqtoolsWarning` (`UserWarning`) notices. Defaults to `True`.
+                to `None`.
+            templates (Any, optional): Optional custom template catalog when
+                `target` is `None`. Defaults to `None`.
+            include_kleinian (bool, optional): If True, include two-node
+                multi-edge Kleinian surface singularity slices `A_{k-1}`.
+                Defaults to `False`.
+            include_submultiplicity (bool | None, optional): Enable
+                loop-tolerant `U(1)` and NSL multi-edge matching. Defaults to
+                `None` (`True` in decorated mode, `False` otherwise).
+            include_exotic_slices (bool | None, optional): Include twisted
+                affine and ICSS elementary slices. Defaults to `None` (`True`
+                in decorated mode, `False` otherwise).
+            allow_bad_quivers (bool, optional): If False, reject subtractions
+                when the parent or resulting child quiver is classified as
+                `"Bad"`. Defaults to `False`.
+            decorated (bool, optional): If True (or if `self.decorations` is
+                non-empty on the Coulomb branch), dispatch to
+                `decorated_subtract`. Defaults to `False`.
+            branch (str, optional): Target moduli space branch (`"coulomb"` or
+                `"higgs"`). Defaults to `"coulomb"`.
+            keep_free_loops (bool, optional): Forwarded when `branch == "higgs"`
+                to preserve free hypermultiplet loops. Defaults to `False`.
+            reframe (bool | None, optional): Forwarded when `branch == "higgs"`
+                to control post-subtraction unframing/reframing. Defaults to
+                `None`.
+            include_node_merging (bool, optional): Forwarded to decorated
+                subtraction to include Rule 3 decorated node merges. Defaults
+                to `True`.
+            rebalancing_mode (str, optional): Rebalancing convention
+                (`"unitary"`, `"orthosymplectic"`, or `"flavor"`). Defaults to
+                `"unitary"`.
+            warn (bool, optional): If `True`, emit diagnostic `MqtoolsWarning`
+                (`UserWarning`) notices. Defaults to `True`.
 
         Returns:
             Quiver | list[tuple[str, Quiver]]: Residual `Quiver` when `target`
             is provided, or list of `(slice_name, child_quiver)` pairs when
-            `target` is None.
+            `target` is `None`.
+
+        Raises:
+            ValueError: If `branch` is neither `"coulomb"` nor `"higgs"`.
         """
+        b_norm = branch.strip().lower()
+        if b_norm in ("higgs", "hb"):
+            return self.higgs_subtract(
+                target=target,
+                rank_limit=rank_limit,
+                algebra=algebra,
+                keep_connected=keep_connected,
+                keep_free_loops=keep_free_loops,
+                reframe=reframe,
+                warn=warn,
+            )
+        if b_norm not in ("coulomb", "cb"):
+            raise ValueError(
+                f"Unsupported branch={branch!r}; expected 'coulomb' or 'higgs'."
+            )
+        if decorated or bool(self.decorations):
+            eff_submult = (
+                True
+                if include_submultiplicity is None
+                else bool(include_submultiplicity)
+            )
+            eff_exotic = (
+                True
+                if include_exotic_slices is None
+                else bool(include_exotic_slices)
+            )
+            return self.decorated_subtract(
+                target=target,
+                rank_limit=rank_limit,
+                algebra=algebra,
+                keep_connected=keep_connected,
+                template=template,
+                mapping=mapping,
+                templates=templates,
+                include_kleinian=True,
+                include_submultiplicity=eff_submult,
+                include_exotic_slices=eff_exotic,
+                include_node_merging=include_node_merging,
+                allow_bad_quivers=allow_bad_quivers,
+                rebalancing_mode=rebalancing_mode,
+                warn=warn,
+            )
+
+        eff_submult = (
+            False
+            if include_submultiplicity is None
+            else bool(include_submultiplicity)
+        )
+        eff_exotic = (
+            False
+            if include_exotic_slices is None
+            else bool(include_exotic_slices)
+        )
+
         from contextlib import nullcontext
 
         from .deformation.subtraction import QuiverSubtraction
@@ -3088,7 +3639,9 @@ class Quiver(CoreQuiver):
             remapped_map, _, remapped_target = self._remap_deformation_indices(
                 idx_map, mapping=mapping, target=target
             )
-            engine = QuiverSubtraction(prepared, warn=warn)
+            engine = QuiverSubtraction(
+                prepared, rebalancing_mode=rebalancing_mode, warn=warn
+            )
             eff_target = (
                 remapped_target if remapped_target is not None else template
             )
@@ -3100,6 +3653,8 @@ class Quiver(CoreQuiver):
                     rank_limit=rank_limit,
                     keep_connected=keep_connected,
                     include_kleinian=include_kleinian,
+                    include_submultiplicity=eff_submult,
+                    include_exotic_slices=eff_exotic,
                     allow_bad_quivers=allow_bad_quivers,
                 )
             return [
@@ -3110,9 +3665,134 @@ class Quiver(CoreQuiver):
                     keep_connected=keep_connected,
                     templates=templates,
                     include_kleinian=include_kleinian,
+                    include_submultiplicity=eff_submult,
+                    include_exotic_slices=eff_exotic,
                     allow_bad_quivers=allow_bad_quivers,
                 )
             ]
+
+    def decorated_subtract(
+        self,
+        target: Any = None,
+        rank_limit: int | None = None,
+        algebra: str | list[str] | None = None,
+        keep_connected: bool = False,
+        *,
+        template: Quiver | None = None,
+        mapping: dict[int, int] | None = None,
+        templates: Any = None,
+        include_kleinian: bool = True,
+        include_submultiplicity: bool = True,
+        include_exotic_slices: bool = True,
+        include_node_merging: bool = True,
+        allow_bad_quivers: bool = False,
+        rebalancing_mode: str = "unitary",
+        warn: bool = True,
+    ) -> Any:
+        """Apply a decorated quiver subtraction or decorated node merge.
+
+        Args:
+            target (Any, optional): Target slice name, match index, template
+                `Quiver`, mapping `dict`, or `SubtractionMatch`. Defaults to
+                `None`.
+            rank_limit (int | None, optional): Maximum Cartan rank bound.
+                Defaults to `None`.
+            algebra (str | list[str] | None, optional): Optional slice filter
+                when `target` is `None`. Defaults to `None`.
+            keep_connected (bool, optional): Retain only connected results.
+                Defaults to `False`.
+            template (Quiver | None, optional): Explicit template `Quiver`.
+                Defaults to `None`.
+            mapping (dict[int, int] | None, optional): Explicit node mapping
+                `{q_idx: t_idx}`. Defaults to `None`.
+            templates (Any, optional): Custom template catalog when `target` is
+                `None`. Defaults to `None`.
+            include_kleinian (bool, optional): Include Kleinian slices.
+                Defaults to `True`.
+            include_submultiplicity (bool, optional): Enable loop-tolerant
+                `U(1)` and NSL multi-edge matching. Defaults to `True`.
+            include_exotic_slices (bool, optional): Include twisted affine and
+                ICSS elementary slices. Defaults to `True`.
+            include_node_merging (bool, optional): Include Rule 3 decorated
+                node merges. Defaults to `True`.
+            allow_bad_quivers (bool, optional): Reject `"Bad"` quivers when
+                `False`. Defaults to `False`.
+            rebalancing_mode (str, optional): Rebalancing convention. Defaults
+                to `"unitary"`.
+            warn (bool, optional): Emit diagnostic `MqtoolsWarning` notices.
+                Defaults to `True`.
+
+        Returns:
+            Quiver | list[tuple[str, Quiver]]: Residual `Quiver` when `target`
+            is provided, or list of `(transition_name, child_quiver)` pairs.
+        """
+        from .deformation.decorated_subtraction import decorated_subtract
+
+        return decorated_subtract(
+            self,
+            target=target,
+            rank_limit=rank_limit,
+            algebra=algebra,
+            keep_connected=keep_connected,
+            template=template,
+            mapping=mapping,
+            templates=templates,
+            include_kleinian=include_kleinian,
+            include_submultiplicity=include_submultiplicity,
+            include_exotic_slices=include_exotic_slices,
+            include_node_merging=include_node_merging,
+            allow_bad_quivers=allow_bad_quivers,
+            rebalancing_mode=rebalancing_mode,
+            warn=warn,
+        )
+
+    def higgs_subtract(
+        self,
+        target: Any = None,
+        rank_limit: int | None = None,
+        algebra: str | list[str] | None = None,
+        keep_connected: bool = False,
+        *,
+        keep_free_loops: bool = False,
+        reframe: bool | None = None,
+        warn: bool = True,
+    ) -> Any:
+        """Apply a Higgs-branch subtraction via Crawley--Boevey rank reduction.
+
+        Args:
+            target (SubtractionMatch | str | int | None, optional): Target
+                slice name, match index, or `SubtractionMatch`. Defaults to
+                `None`.
+            rank_limit (int | None, optional): Maximum Cartan rank bound.
+                Defaults to `None`.
+            algebra (str | list[str] | None, optional): Optional slice filter
+                when `target` is `None`. Defaults to `None`.
+            keep_connected (bool, optional): Retain only connected results.
+                Defaults to `False`.
+            keep_free_loops (bool, optional): Retain free hypermultiplet loops
+                instead of stripping them into `free_hypers`. Defaults to
+                `False`.
+            reframe (bool | None, optional): Reframe child quivers when input
+                was framed. Defaults to `None`.
+            warn (bool, optional): Emit diagnostic `MqtoolsWarning` notices.
+                Defaults to `True`.
+
+        Returns:
+            Quiver | list[tuple[str, Quiver]]: Residual `Quiver` when `target`
+            is provided, or list of `(slice_name, child_quiver)` pairs.
+        """
+        from .deformation.higgs_subtraction import higgs_subtract
+
+        return higgs_subtract(
+            self,
+            target=target,
+            rank_limit=rank_limit,
+            algebra=algebra,
+            keep_connected=keep_connected,
+            keep_free_loops=keep_free_loops,
+            reframe=reframe,
+            warn=warn,
+        )
 
     def deform(
         self,
@@ -3271,38 +3951,48 @@ class Quiver(CoreQuiver):
         algebra: str | list[str] | None = None,
         mapping: dict[int, int] | None = None,
         return_all: bool = False,
+        return_union: bool = True,
+        framed: bool | None = None,
         warn: bool = True,
     ) -> Any:
         """Apply a single quotient subtraction or return all valid quotients.
 
         Args:
-            templates (Any): Optional quotient slice name (e.g. `"SU(2)"`,
-                `"USp(4)"`, `"SO(2)"`), match index, `SubtractionMatch`,
-                template `Quiver`, or explicit template list
-                `list[tuple[str, Quiver]]`. If None and `target` is None,
-                evaluates standard quotient templates up to `rank_limit`.
-            rank_limit (int): Maximum template rank when `templates` is None.
-                Defaults to 10.
-            keep_connected (bool): If True, keep only connected results.
-                Defaults to False.
-            target (str | int | Quiver | SubtractionMatch | None): Explicit
-                single-step target selector.
-            algebra (str | list[str] | None): Optional algebra family filter
-                (e.g. `"USp"`, `"SO"`, `"SU"`). Defaults to None.
-            mapping (dict[int, int] | None): Explicit node mapping when
-                subtracting a standalone template `Quiver`. Defaults to None.
-            return_all (bool): When a single `str` or `Quiver` target yields
-                multiple non-isomorphic branches, if True, return
-                `list[Quiver]` of individual cones instead of packing them into
-                a disjoint union. Defaults to False.
-            warn (bool, optional): If `True`, emit diagnostic
-                `MqtoolsWarning` (`UserWarning`) notices. Defaults to `True`.
+            templates (Any, optional): Optional quotient group or slice name
+                (e.g. `"SU(2)"`, `"U(1)"`, `"U(2)"`, `"USp(4)"`,
+                `"USp(2)+1/2F"`, `"SO(2)"`, `"U(2)xU(1)"`, `"SU(3)xSU(2)"`,
+                `"SO(3)_framed"`), match index, `SubtractionMatch`, template
+                `Quiver`, or explicit template list
+                `list[tuple[str, Quiver]]`. Defaults to `None`.
+            rank_limit (int, optional): Maximum template rank when `templates`
+                is `None`. Defaults to `10`.
+            keep_connected (bool, optional): If True, keep only connected
+                results. Defaults to `False`.
+            target (str | int | Quiver | SubtractionMatch | None, optional):
+                Explicit single-step target selector. Defaults to `None`.
+            algebra (str | list[str] | None, optional): Optional algebra family
+                filter (e.g. `"USp"`, `"SO"`, `"SU"`, `"U"`, `"UxU"`,
+                `"SUxSU"`). Defaults to `None`.
+            mapping (dict[int, int] | None, optional): Explicit node mapping
+                when subtracting a standalone template `Quiver`. Defaults to
+                `None`.
+            return_all (bool, optional): When a single target yields multiple
+                non-isomorphic branches, if True, return `list[Quiver]` of
+                individual cones. Defaults to `False`.
+            return_union (bool, optional): When `return_all=False` and two or
+                more cones are produced, if True, return a `QuiverUnion`
+                container; if False, pack cones into a disjoint `Quiver`.
+                Defaults to `True`.
+            framed (bool | None, optional): Optional framed-OS template flag
+                override. Defaults to `None`.
+            warn (bool, optional): If `True`, emit diagnostic `MqtoolsWarning`
+                (`UserWarning`) notices. Defaults to `True`.
 
         Returns:
-            Quiver | list[Quiver] | list[tuple[str, Quiver]]: Quotiented
-            `Quiver` (or `list[Quiver]` when `return_all=True`) when a single
-            target (`str`, `int`, `Quiver`, or `SubtractionMatch`) is supplied,
-            or list of `(quotient_name, child_quiver)` pairs otherwise.
+            Quiver | QuiverUnion | list[Quiver] | list[tuple[str, Any]]:
+            Quotiented `Quiver` or `QuiverUnion` (or `list[Quiver]` when
+            `return_all=True`) when a single target is supplied, or list of
+            `(quotient_name, child_result)` pairs otherwise.
         """
         from contextlib import nullcontext
 
@@ -3316,7 +4006,65 @@ class Quiver(CoreQuiver):
                 algebra=algebra,
                 mapping=mapping,
                 return_all=return_all,
+                return_union=return_union,
+                framed=framed,
             )
+
+    def quotient_subtract(
+        self,
+        templates: Any = None,
+        rank_limit: int = 10,
+        keep_connected: bool = False,
+        *,
+        target: Any = None,
+        algebra: str | list[str] | None = None,
+        mapping: dict[int, int] | None = None,
+        return_all: bool = False,
+        return_union: bool = True,
+        framed: bool | None = None,
+        warn: bool = True,
+    ) -> Any:
+        """Alias for `quotient` mirroring `mqtools.quotient_subtract`.
+
+        Args:
+            templates (Any, optional): Target quotient group name, index,
+                `SubtractionMatch`, template `Quiver`, or template list.
+                Defaults to `None`.
+            rank_limit (int, optional): Maximum template rank. Defaults to
+                `10`.
+            keep_connected (bool, optional): Retain only connected results.
+                Defaults to `False`.
+            target (Any, optional): Explicit single-step target selector.
+                Defaults to `None`.
+            algebra (str | list[str] | None, optional): Optional algebra family
+                filter. Defaults to `None`.
+            mapping (dict[int, int] | None, optional): Explicit node mapping.
+                Defaults to `None`.
+            return_all (bool, optional): Return `list[Quiver]` of cones when
+                `True`. Defaults to `False`.
+            return_union (bool, optional): Return `QuiverUnion` when `>= 2`
+                cones are produced. Defaults to `True`.
+            framed (bool | None, optional): Optional framed-OS template flag
+                override. Defaults to `None`.
+            warn (bool, optional): Emit diagnostic `MqtoolsWarning` notices.
+                Defaults to `True`.
+
+        Returns:
+            Quiver | QuiverUnion | list[Quiver] | list[tuple[str, Any]]:
+            Evaluated quotient result or list of `(name, result)` pairs.
+        """
+        return self.quotient(
+            templates=templates,
+            rank_limit=rank_limit,
+            keep_connected=keep_connected,
+            target=target,
+            algebra=algebra,
+            mapping=mapping,
+            return_all=return_all,
+            return_union=return_union,
+            framed=framed,
+            warn=warn,
+        )
 
     def _quotient_impl(
         self,
@@ -3328,6 +4076,8 @@ class Quiver(CoreQuiver):
         algebra: str | list[str] | None,
         mapping: dict[int, int] | None,
         return_all: bool = False,
+        return_union: bool = True,
+        framed: bool | None = None,
     ) -> Any:
         """Internal implementation helper for `Quiver.quotient`.
 
@@ -3338,27 +4088,51 @@ class Quiver(CoreQuiver):
             target (Any): Explicit single-step target selector.
             algebra (str | list[str] | None): Algebra family filter.
             mapping (dict[int, int] | None): Explicit node mapping.
-            return_all (bool): Whether to return all branches as a list when a
-                single target yields multiple cones. Defaults to False.
+            return_all (bool, optional): Return all branches as `list[Quiver]`.
+                Defaults to `False`.
+            return_union (bool, optional): Return `QuiverUnion` for multi-cone
+                unions when `return_all=False`. Defaults to `True`.
+            framed (bool | None, optional): Optional framed-OS flag override.
+                Defaults to `None`.
 
         Returns:
-            Any: Quotiented `Quiver`, `list[Quiver]`, or list of `(name,
-            Quiver)` pairs.
+            Any: Quotiented `Quiver`, `QuiverUnion`, `list[Quiver]`, or list
+            of `(name, result)` pairs.
         """
-        from .deformation.base import SubtractionMatch
+        from .deformation.base import SubtractionMatch, pack_disjoint_quivers
         from .deformation.quotient import (
             ClassicalQuotientSubtraction,
             OrthosymplecticQuotientSubtraction,
+            ProductGroupQuotientSubtraction,
             UnitaryQuotientSubtraction,
         )
 
         prepared, idx_map = self._prepare_for_deformation_with_map()
-        remapped_map, _, _ = self._remap_deformation_indices(
-            idx_map, mapping=mapping
-        )
+        raw_copy = copy.deepcopy(self)
         is_os = prepared.graph_type == "OS" or any(
             n.algebra in ("SO", "USp") for n in prepared.nodes
         )
+
+        def _apply_match_with_flags(match_obj: SubtractionMatch) -> Any:
+            """Apply `match_obj` honoring `return_all` and `return_union`.
+
+            Args:
+                match_obj (SubtractionMatch): Matched quotient transition.
+
+            Returns:
+                Any: `list[Quiver]`, `QuiverUnion`, or `Quiver`.
+            """
+            if return_all:
+                return match_obj.branches()
+            if not return_union:
+                if match_obj._deformer is not None and hasattr(
+                    match_obj._deformer, "apply_branches"
+                ):
+                    return match_obj.apply(return_union=False)
+                brs = match_obj.branches()
+                return pack_disjoint_quivers(brs) if brs else match_obj.apply()
+            return match_obj.apply()
+
         single_target = (
             target
             if target is not None
@@ -3371,9 +4145,7 @@ class Quiver(CoreQuiver):
         )
         if single_target is not None:
             if isinstance(single_target, SubtractionMatch):
-                if return_all:
-                    return single_target.branches()
-                res = single_target.apply()
+                res = _apply_match_with_flags(single_target)
                 if res is not None:
                     return res
             if isinstance(single_target, int):
@@ -3381,47 +4153,111 @@ class Quiver(CoreQuiver):
                     rank_limit=rank_limit,
                     keep_connected=keep_connected,
                     algebra=algebra,
+                    framed=framed,
                 )
-                return (
-                    matches[single_target].branches()
-                    if return_all
-                    else matches[single_target].apply()
-                )
+                return _apply_match_with_flags(matches[single_target])
+
+            keep_raw_framing = False
             if is_os:
-                engine: Any = OrthosymplecticQuotientSubtraction(prepared)
+                eff_fr = bool(framed) or (
+                    isinstance(single_target, str)
+                    and single_target.strip().upper().endswith("_FRAMED")
+                )
+                engine: Any = OrthosymplecticQuotientSubtraction(
+                    prepared, framed=eff_fr
+                )
             elif isinstance(single_target, str):
                 fam = self._classify_quotient_token(single_target)
                 if fam == "OS":
-                    engine = OrthosymplecticQuotientSubtraction(prepared)
-                elif fam in ("USp", "SO"):
+                    eff_fr = bool(
+                        framed
+                    ) or single_target.strip().upper().endswith("_FRAMED")
+                    engine = OrthosymplecticQuotientSubtraction(
+                        prepared, framed=eff_fr
+                    )
+                elif fam in ("USp", "USp_half", "SO"):
                     engine = ClassicalQuotientSubtraction(
                         prepared, subtraction_type=fam
                     )
+                elif fam == "U_product":
+                    keep_raw_framing = True
+                    engine = ProductGroupQuotientSubtraction(
+                        raw_copy, product_family="U"
+                    )
+                elif fam == "SU_product":
+                    engine = ProductGroupQuotientSubtraction(
+                        prepared, product_family="SU"
+                    )
+                elif fam == "U":
+                    keep_raw_framing = True
+                    engine = UnitaryQuotientSubtraction(raw_copy)
                 else:
                     engine = UnitaryQuotientSubtraction(prepared)
             elif isinstance(single_target, Quiver):
                 t_os = single_target.graph_type == "OS" or any(
                     n.algebra in ("SO", "USp") for n in single_target.nodes
                 )
+                t_kind = single_target.graph.graph.get("quotient_kind")
                 if t_os:
-                    engine = OrthosymplecticQuotientSubtraction(prepared)
-                elif isinstance(algebra, str) and self._classify_quotient_token(
-                    algebra
-                ) in ("USp", "SO"):
-                    engine = ClassicalQuotientSubtraction(
+                    engine = OrthosymplecticQuotientSubtraction(
                         prepared,
-                        subtraction_type=self._classify_quotient_token(algebra),
+                        framed=bool(framed) or t_kind == "OS_framed",
                     )
+                elif t_kind == "U_product":
+                    keep_raw_framing = True
+                    engine = ProductGroupQuotientSubtraction(
+                        raw_copy, product_family="U"
+                    )
+                elif t_kind == "SU_product":
+                    engine = ProductGroupQuotientSubtraction(
+                        prepared, product_family="SU"
+                    )
+                elif t_kind in ("U", "U(1)"):
+                    keep_raw_framing = True
+                    engine = UnitaryQuotientSubtraction(raw_copy)
+                elif t_kind == "USp_half":
+                    engine = ClassicalQuotientSubtraction(
+                        prepared, subtraction_type="USp_half"
+                    )
+                elif isinstance(algebra, str):
+                    alg_fam = self._classify_quotient_token(algebra)
+                    if alg_fam in ("USp", "USp_half", "SO"):
+                        engine = ClassicalQuotientSubtraction(
+                            prepared, subtraction_type=alg_fam
+                        )
+                    elif alg_fam == "U_product":
+                        keep_raw_framing = True
+                        engine = ProductGroupQuotientSubtraction(
+                            raw_copy, product_family="U"
+                        )
+                    elif alg_fam == "SU_product":
+                        engine = ProductGroupQuotientSubtraction(
+                            prepared, product_family="SU"
+                        )
+                    elif alg_fam == "U":
+                        keep_raw_framing = True
+                        engine = UnitaryQuotientSubtraction(raw_copy)
+                    else:
+                        engine = UnitaryQuotientSubtraction(prepared)
                 else:
                     engine = UnitaryQuotientSubtraction(prepared)
             else:
                 engine = UnitaryQuotientSubtraction(prepared)
+
+            if keep_raw_framing:
+                eff_map = dict(mapping) if mapping is not None else None
+            else:
+                eff_map, _, _ = self._remap_deformation_indices(
+                    idx_map, mapping=mapping
+                )
             return engine.apply_subtraction(
                 single_target,
-                mapping=remapped_map,
+                mapping=eff_map,
                 rank_limit=rank_limit,
                 keep_connected=keep_connected,
                 return_all=return_all,
+                return_union=return_union,
+                framed=framed,
             )
 
         matches = self.available_quotients(
@@ -3429,8 +4265,376 @@ class Quiver(CoreQuiver):
             rank_limit=rank_limit,
             keep_connected=keep_connected,
             algebra=algebra,
+            framed=framed,
         )
-        return [(m.name, m.apply()) for m in matches]
+        return [(m.name, _apply_match_with_flags(m)) for m in matches]
+
+    def decay_and_fission(
+        self,
+        *,
+        max_depth: int | None = None,
+        **kwargs: Any,
+    ) -> Any:
+        """Build the Coulomb-branch decay and fission `HasseDiagram` of `self`.
+
+        Args:
+            max_depth (int | None, optional): Optional maximum transition depth.
+                Defaults to `None`.
+            **kwargs (Any): Additional keyword arguments forwarded to
+                `mqtools.deformation.decay_fission.decay_and_fission`.
+
+        Returns:
+            HasseDiagram: Decay and fission Hasse diagram rooted at `self`.
+        """
+        from .deformation.decay_fission import decay_and_fission
+
+        return decay_and_fission(self, max_depth=max_depth, **kwargs)
+
+    def decay_fission(
+        self,
+        *,
+        max_depth: int | None = None,
+        **kwargs: Any,
+    ) -> Any:
+        """Alias for `decay_and_fission`.
+
+        Args:
+            max_depth (int | None, optional): Optional maximum transition depth.
+                Defaults to `None`.
+            **kwargs (Any): Additional keyword arguments forwarded to
+                `decay_and_fission`.
+
+        Returns:
+            HasseDiagram: Decay and fission Hasse diagram rooted at `self`.
+        """
+        return self.decay_and_fission(max_depth=max_depth, **kwargs)
+
+    def available_decays(self, **kwargs: Any) -> list[Any]:
+        """Return all valid single-step single-component decays of `self`.
+
+        Args:
+            **kwargs (Any): Optional keyword arguments forwarded to
+                `mqtools.deformation.decay_fission.available_decays`.
+
+        Returns:
+            list[DecayTransition]: Available decay transitions.
+        """
+        from .deformation.decay_fission import available_decays
+
+        return available_decays(self, **kwargs)
+
+    def available_fissions(self, **kwargs: Any) -> list[Any]:
+        """Return all valid single-step multi-component fissions of `self`.
+
+        Args:
+            **kwargs (Any): Optional keyword arguments forwarded to
+                `mqtools.deformation.decay_fission.available_fissions`.
+
+        Returns:
+            list[DecayTransition]: Available fission transitions.
+        """
+        from .deformation.decay_fission import available_fissions
+
+        return available_fissions(self, **kwargs)
+
+    def polymerize(
+        self,
+        other: Quiver | str | None = None,
+        group: str | None = None,
+        **kwargs: Any,
+    ) -> Quiver:
+        """Polymerize `self` with `other` (chain) or self-cyclically (`None`).
+
+        Args:
+            other (Quiver | str | None, optional): Second quiver for chain
+                polymerization, or `None` for cyclic self-polymerization.
+                Defaults to `None`.
+            group (str | None, optional): Target Lie group (`"SU(k)"`,
+                `"U(k)"`, `"SO(N)"`, `"USp(2r)"`, `"Spin(K)"`). Defaults to
+                `None`.
+            **kwargs (Any): Additional keyword options (`leg1`, `leg2`, `mode`,
+                `extend`).
+
+        Returns:
+            Quiver: Polymerized magnetic quiver.
+        """
+        from .deformation.polymerization import polymerize_quivers
+
+        return polymerize_quivers(self, other, group=group, **kwargs)
+
+    def chain_polymerize(
+        self,
+        other: Quiver | str,
+        group: str | None = None,
+        **kwargs: Any,
+    ) -> Quiver:
+        """Chain-polymerize `self` and `other` along compatible external legs.
+
+        Args:
+            other (Quiver | str): Second magnetic quiver or quiver string.
+            group (str | None, optional): Target Lie group specification.
+                Defaults to `None`.
+            **kwargs (Any): Additional keyword options (`leg1`, `leg2`, `mode`)
+                forwarded to `chain_polymerize`.
+
+        Returns:
+            Quiver: Chain-polymerized magnetic quiver.
+        """
+        from .deformation.polymerization import chain_polymerize
+
+        return chain_polymerize(self, other, group=group, **kwargs)
+
+    def cyclic_polymerize(
+        self,
+        group: str | None = None,
+        **kwargs: Any,
+    ) -> Quiver:
+        """Cyclic-polymerize two distinct external legs on `self`.
+
+        Args:
+            group (str | None, optional): Target Lie group specification.
+                Defaults to `None`.
+            **kwargs (Any): Additional keyword options (`leg1`, `leg2`,
+                `extend`) forwarded to `cyclic_polymerize`.
+
+        Returns:
+            Quiver: Cyclic-polymerized magnetic quiver.
+        """
+        from .deformation.polymerization import cyclic_polymerize
+
+        return cyclic_polymerize(self, group=group, **kwargs)
+
+    def available_polymerizations(
+        self,
+        other: Quiver | str | None = None,
+    ) -> list[dict[str, Any]]:
+        """Enumerate valid chain (`other != None`) or cyclic polymerizations.
+
+        Args:
+            other (Quiver | str | None, optional): Optional second quiver for
+                chain mode. Defaults to `None` (cyclic mode).
+
+        Returns:
+            list[dict[str, Any]]: Discovered polymerization match descriptors.
+        """
+        from .deformation.polymerization import available_polymerizations
+
+        return available_polymerizations(self, other)
+
+    def maximal_legs(self, group: str | None = None) -> list[Any]:
+        """Find maximal external balanced legs on `self`.
+
+        Args:
+            group (str | None, optional): Optional Lie group filter. Defaults
+                to `None`.
+
+        Returns:
+            list[PolymerizationLeg]: Discovered `PolymerizationLeg` instances.
+        """
+        from .deformation.polymerization import find_maximal_legs
+
+        return find_maximal_legs(self, group=group)
+
+    def quiver_extend(
+        self,
+        peak_node: int | None = None,
+        **kwargs: Any,
+    ) -> Quiver:
+        """Extend a shared central `U(k)` hub into a `U(k) - U(k)` bond.
+
+        Args:
+            peak_node (int | None, optional): Target `U(k)` hub node index.
+                Defaults to `None`.
+            **kwargs (Any): Additional keyword arguments (`split_legs`,
+                `split_loops`) forwarded to `quiver_extend`.
+
+        Returns:
+            Quiver: Extended `Quiver` ready for cyclic polymerization.
+        """
+        from .deformation.polymerization import quiver_extend
+
+        return quiver_extend(self, peak_node=peak_node, **kwargs)
+
+    def hk_quotient(
+        self,
+        group: str,
+        other: Quiver | str | None = None,
+        *,
+        mode: str = "auto",
+        **kwargs: Any,
+    ) -> Any:
+        """Compute a unified Coulomb-branch hyper-Kahler quotient by `group`.
+
+        Args:
+            group (str): Quotient Lie group specification.
+            other (Quiver | str | None, optional): Optional second quiver for
+                diagonal chain polymerization. Defaults to `None`.
+            mode (str, optional): Dispatch selector (`"auto"`, `"quotient"`,
+                `"cyclic"`, or `"chain"`). Defaults to `"auto"`.
+            **kwargs (Any): Mode-specific keyword options forwarded to
+                `hk_quotient`.
+
+        Returns:
+            Any: Quotiented `Quiver`, `QuiverUnion`, or `list[Quiver]`.
+        """
+        from .deformation.polymerization import hk_quotient
+
+        return hk_quotient(self, group, other=other, mode=mode, **kwargs)
+
+    def fold(
+        self,
+        orbits: Sequence[Sequence[int]],
+        *,
+        copy_quiver: bool = True,
+        clear_folded_decoration: bool = False,
+    ) -> Quiver:
+        """Diagrammatically fold node orbits into a non-simply-laced quiver.
+
+        Args:
+            orbits (Sequence[Sequence[int]]): Disjoint symmetry orbits of node
+                indices to fold.
+            copy_quiver (bool, optional): If True, return a folded copy; if
+                False, mutate `self` in place. Defaults to `True`.
+            clear_folded_decoration (bool, optional): Clear shared decoration
+                tags on folded orbit nodes when True. Defaults to `False`.
+
+        Returns:
+            Quiver: Folded `Quiver` instance.
+        """
+        return analysis.fold_quiver(
+            self,
+            orbits,
+            copy_quiver=copy_quiver,
+            clear_folded_decoration=clear_folded_decoration,
+        )
+
+    def fuse(
+        self,
+        other: Quiver | str,
+        flavor_node_self: int,
+        flavor_node_other: int,
+    ) -> Quiver:
+        """Fuse `self` and `other` by gauging a shared flavor node `[G] -> (G)`.
+
+        Args:
+            other (Quiver | str): Second quiver or linear quiver string.
+            flavor_node_self (int): Node index of `[G]` in `self`.
+            flavor_node_other (int): Node index of `[G]` in `other`.
+
+        Returns:
+            Quiver: Fused `Quiver` with `(G)` promoted to a gauge node.
+        """
+        from .deformation.polymerization import fuse_quivers
+
+        return fuse_quivers(self, other, flavor_node_self, flavor_node_other)
+
+    def add_slice(
+        self,
+        slice_name: str | Quiver,
+        *,
+        rebalancing_node: int | None = None,
+        return_all: bool = False,
+    ) -> Quiver | list[Quiver]:
+        """Grow `self` bottom-up by adding an elementary slice `slice_name`.
+
+        Args:
+            slice_name (str | Quiver): Elementary slice label or template
+                `Quiver`.
+            rebalancing_node (int | None, optional): Target `U(1)` anchor node
+                index. Defaults to `None`.
+            return_all (bool, optional): Return all non-isomorphic grown
+                quivers when True. Defaults to `False`.
+
+        Returns:
+            Quiver | list[Quiver]: Grown parent `Quiver` or list of candidates.
+        """
+        from .deformation.addition import add_slice
+
+        return add_slice(
+            self,
+            slice_name,
+            rebalancing_node=rebalancing_node,
+            return_all=return_all,
+        )
+
+    def available_additions(
+        self,
+        slice_name: str | Sequence[str] | None = None,
+        *,
+        rebalancing_node: int | None = None,
+        rank_limit: int = 8,
+    ) -> list[tuple[str, Quiver]]:
+        """Enumerate valid bottom-up elementary slice additions on `self`.
+
+        Args:
+            slice_name (str | Sequence[str] | None, optional): Optional slice
+                filter. Defaults to `None`.
+            rebalancing_node (int | None, optional): Optional `U(1)` anchor
+                node index. Defaults to `None`.
+            rank_limit (int, optional): Maximum template Cartan rank. Defaults
+                to `8`.
+
+        Returns:
+            list[tuple[str, Quiver]]: Valid `(slice_label, grown_quiver)` pairs.
+        """
+        from .deformation.addition import available_additions
+
+        return available_additions(
+            self,
+            slice_name=slice_name,
+            rebalancing_node=rebalancing_node,
+            rank_limit=rank_limit,
+        )
+
+    def identify_slice(self) -> str | None:
+        """Identify `self` if it is isomorphic to an elementary slice quiver.
+
+        Returns:
+            str | None: Canonical slice label (e.g. `"a2"`, `"e6"`, `"c3"`) or
+            `None` if `self` is not a cataloged elementary slice.
+        """
+        from .generation.slices import identify_elementary_slice
+
+        return identify_elementary_slice(self)
+
+    def brane_lock_cones(
+        self,
+        lock_sets: Sequence[Sequence[int]] | None = None,
+    ) -> Any:
+        """Construct the multi-cone `QuiverUnion` from NS5/D3 brane locking.
+
+        Args:
+            lock_sets (Sequence[Sequence[int]] | None, optional): Explicit node
+                sets to lock into merged `U(N)` nodes. Defaults to `None`.
+
+        Returns:
+            QuiverUnion: Multi-cone Coulomb-branch union across lock patterns.
+        """
+        from .deformation.orbifolds import brane_lock_cones
+
+        return brane_lock_cones(self, lock_sets=lock_sets)
+
+    def coulomb_orbifold(
+        self,
+        quotient_order: int,
+        *,
+        cycle_nodes: Sequence[int] | None = None,
+    ) -> Quiver:
+        """Apply a discrete `Z_q` orbifold quotient on a quiver cycle.
+
+        Args:
+            quotient_order (int): Positive integer cyclic quotient order `q`.
+            cycle_nodes (Sequence[int] | None, optional): Explicit cycle node
+                indices. Defaults to `None`.
+
+        Returns:
+            Quiver: Orbifolded magnetic quiver.
+        """
+        from .deformation.orbifolds import coulomb_orbifold_quiver
+
+        return coulomb_orbifold_quiver(
+            self, quotient_order, cycle_nodes=cycle_nodes
+        )
 
     def to_tikz(
         self,

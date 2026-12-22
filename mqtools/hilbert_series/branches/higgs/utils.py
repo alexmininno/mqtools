@@ -28,7 +28,7 @@ from mqtools.liealgebras.characters import irrep_character
 
 # IEEE-754 float64 tolerances scaled above Newton--Girard plethystic exponential
 # accumulation noise (~1e-15..1e-13):
-#   _ZERO_PRUNE_TOL : prune cancelled floating-point coefficients near 0
+#   _ZERO_PRUNE_TOL : prune canceled floating-point coefficients near 0
 #   _IMAG_TOL       : strip negligible imaginary parts after root-of-unity sums
 #   _INT_ROUND_TOL  : snap near-integer Molien--Weyl residues to exact int
 #   _NEG_SYZYGY_TOL : flag genuinely negative F-term over-subtraction (< -1e-7)

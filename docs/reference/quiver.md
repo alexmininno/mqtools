@@ -82,6 +82,9 @@ Quiver(nodes=[0:U(1), 1:U(2), 2:U(3), 3:[U(4)]], edges=[0-1, 1-2, 2-3], dim_cb=6
 | `dim_cb` / `coulomb_dim` | `int` | Quaternionic Coulomb-branch dimension $\dim_{\mathbb{H}}\mathcal{M}_C(Q)$ (`dim_cb` can also be called as `q.dim_cb()`). |
 | `dim_hb` / `higgs_dim` | `int \| None` | Quaternionic Higgs-branch dimension $\dim_{\mathbb{H}}\mathcal{M}_H(Q)$, or `None` when undefined (`dim_hb` can also be called as `q.dim_hb()` when integer-valued). |
 | `generating_partitions` | `list[list[int]]` | Partitions $\rho^{(a)}$ recovered along the legs of an unframed star quiver (`[]` if framed or non-star). |
+| `decorations` | `dict[int, str]` | Mapping `{node_id: label}` of decorated vertices tracked during decorated quiver subtraction. |
+| `decoration_groups` | `list[dict[str, Any]]` | Group dictionaries recording vertex sets and optional colors for decorated node orbits. |
+| `is_stable` | `bool` | `True` if the quiver admits no non-trivial decays or fissions (an isolated conical singularity on $\mathcal{M}_C$). |
 | `symmetries` | `SymmetryGroup` | Diagram automorphism group $\mathrm{Aut}(Q)$ in disjoint-cycle notation. |
 | `subgroups` | `SubgroupList` | Subgroups $\Gamma \subseteq \mathrm{Aut}(Q)$ ordered by $\lvert \Gamma \rvert$. |
 
@@ -304,15 +307,17 @@ n: 7 legs: [2, 2, 2] dim_cb: 11
 
 ```python
 Quiver.affine(
-    label: str,
-    rank_or_scale: int = 1,
+    label: str | tuple[str, int],
+    rank_or_scale: int | None = None,
     scale: int | None = None,
     *,
+    n: int | None = None,
     k: int | None = None,
+    twist: int = 1,
 ) -> Quiver
 ```
 
-We construct the affine Dynkin quiver $k \cdot \mathfrak{g}^{(1)}$ with comark ranks $N_i = k a_i^\vee$ using `Quiver.affine`, which accepts either a single label such as `"E7"` or a Cartan series letter and rank passed separately. Unrecognized labels or scale factors $k \le 0$ raise a `ValueError`.
+We construct the untwisted ($\ell = 1$) or twisted ($\ell \in \{2, 3\}$, `twist`) affine Dynkin quiver $k \cdot \mathfrak{g}^{(\ell)}$ with comark ranks $N_i = k a_i^\vee$ using `Quiver.affine`, which accepts either a single label such as `"E7"` or a Cartan series letter and rank passed separately. Unrecognized labels or scale factors $k \le 0$ raise a `ValueError`.
 
 ```python
 import mqtools as mq
@@ -886,6 +891,159 @@ full dim_hb: 5 | interacting dim_hb: 1 free_hypers: 0
 
 ---
 
+<a id="mqtools.Quiver.set_decoration"></a>
+
+### 3.12 `Quiver.set_decoration`
+
+```python
+Quiver.set_decoration(
+    nodes: int | Sequence[int],
+    label: str | int | None = "1",
+    *,
+    color: str | None = None,
+) -> Quiver
+```
+
+`Quiver.set_decoration` assigns a decoration identifier `label` (or clears it when `label=None`) and optional highlight `color` to one or more equal-rank vertices in `nodes`, updating `.decorations` and `.decoration_groups`.
+
+```python
+import mqtools as mq
+
+q = mq.Quiver("(1)-(2)-(1)").set_decoration([0, 2], label="1")
+print("decorations:", q.decorations, "groups:", len(q.decoration_groups))
+```
+
+```text
+decorations: {0: '1', 2: '1'} groups: 1
+```
+
+---
+
+<a id="mqtools.Quiver.clear_decorations"></a>
+
+### 3.13 `Quiver.clear_decorations`
+
+```python
+Quiver.clear_decorations() -> Quiver
+```
+
+`Quiver.clear_decorations` removes all vertex and subgraph decoration markers in place and returns `self`.
+
+```python
+import mqtools as mq
+
+q = mq.Quiver("(1)-(2)-(1)").set_decoration([0, 2], label="1")
+q.clear_decorations()
+print("decorations:", q.decorations)
+```
+
+```text
+decorations: {}
+```
+
+---
+
+<a id="mqtools.Quiver.gauge_node"></a>
+
+### 3.14 `Quiver.gauge_node`
+
+```python
+Quiver.gauge_node(node_id: int) -> Quiver
+```
+
+`Quiver.gauge_node` promotes flavor vertex `node_id` into a gauge node (`[G] -> (G)`) on a copy of `self` and recomputes node excesses.
+
+```python
+import mqtools as mq
+
+q_gauged = mq.Quiver("(1)-(2)-[1]").gauge_node(2)
+print([nd.label for nd in q_gauged.nodes], "dim_cb:", int(q_gauged.dim_cb))
+```
+
+```text
+['U(1)', 'U(2)', 'U(1)'] dim_cb: 3
+```
+
+---
+
+<a id="mqtools.Quiver.ungauge_node"></a>
+
+### 3.15 `Quiver.ungauge_node`
+
+```python
+Quiver.ungauge_node(node_id: int) -> Quiver
+```
+
+`Quiver.ungauge_node` turns gauge vertex `node_id` into a flavor node (`(G) -> [G]`) on a copy of `self` and refreshes `.excess`.
+
+```python
+import mqtools as mq
+
+q_ung = mq.Quiver("(1)-(2)").ungauge_node(1)
+print([nd.label for nd in q_ung.nodes], "flavor ids:", list(q_ung.flavor_nodes))
+```
+
+```text
+['U(1)', '[U(2)]'] flavor ids: [1]
+```
+
+---
+
+<a id="mqtools.Quiver.fold"></a>
+
+### 3.16 `Quiver.fold`
+
+```python
+Quiver.fold(
+    orbits: Sequence[Sequence[int]],
+    *,
+    copy_quiver: bool = True,
+    clear_folded_decoration: bool = False,
+) -> Quiver
+```
+
+`Quiver.fold` performs diagrammatic folding along disjoint vertex orbits in `orbits`, identifying equal-rank legs into short-root non-simply-laced vertices; see [`fold_quiver`](core.md#mqtools.fold_quiver).
+
+```python
+import mqtools as mq
+
+qf = mq.Quiver.affine("D4").fold([[0, 1, 3]])
+print("n:", qf.n, "edges:", qf.edges)
+```
+
+```text
+n: 3 edges: [(0, 1, (1, 1, 3)), (1, 2, 1)]
+```
+
+---
+
+<a id="mqtools.Quiver.fuse"></a>
+
+### 3.17 `Quiver.fuse`
+
+```python
+Quiver.fuse(
+    other: Quiver | str,
+    flavor_node_self: int,
+    flavor_node_other: int,
+) -> Quiver
+```
+
+`Quiver.fuse` identifies compatible flavor vertices `flavor_node_self` on `self` and `flavor_node_other` on `other` and gauges their common flavor group (`[G] -> (G)`); see [`fuse_quivers`](deformations.md#mqtools.fuse_quivers).
+
+```python
+import mqtools as mq
+
+qf = mq.Quiver("1-[2]").fuse("1-[2]", 1, 1)
+print([nd.label for nd in qf.nodes], "dim_cb:", int(qf.dim_cb))
+```
+
+```text
+['U(1)', 'U(2)', 'U(1)'] dim_cb: 3
+```
+
+---
+
 ## 4. Balance Classification, Node Excess & Connectivity
 
 <a id="mqtools.Quiver.classify_quiver"></a>
@@ -1337,10 +1495,11 @@ classes: 1 copies in class 0: 4
 Quiver.get_wl_hash(
     include_rebalancing: bool = True,
     include_free_hypers: bool = True,
+    include_decoration: bool = True,
 ) -> str
 ```
 
-`Quiver.get_wl_hash` computes the $32$-character Weisfeiler--Lehman hash of the quiver in hexadecimal form (including rebalancing nodes and `free_hypers` unless disabled).
+`Quiver.get_wl_hash` computes the $32$-character Weisfeiler--Lehman hash of the quiver in hexadecimal form (including rebalancing nodes, `free_hypers`, and node decorations unless disabled).
 
 ```python
 import mqtools as mq
@@ -1370,10 +1529,11 @@ Quiver.is_isomorphic(
     other: Quiver,
     include_rebalancing: bool = True,
     include_free_hypers: bool = True,
+    include_decoration: bool = True,
 ) -> bool
 ```
 
-`Quiver.is_isomorphic` checks whether `self` and `other` are isomorphic as labeled quivers (matching Lie groups and global forms together with bond multiplicities and directed charges, as well as rebalancing nodes and `free_hypers` when enabled).
+`Quiver.is_isomorphic` checks whether `self` and `other` are isomorphic as labeled quivers (matching Lie groups and global forms together with bond multiplicities and directed charges, as well as rebalancing nodes, `free_hypers`, and decoration groups when enabled).
 
 ```python
 import mqtools as mq
@@ -1690,12 +1850,20 @@ Quiver.available_subtractions(
     *,
     templates: Any = None,
     include_kleinian: bool = False,
+    include_submultiplicity: bool | None = None,
+    include_exotic_slices: bool | None = None,
     allow_bad_quivers: bool = False,
+    decorated: bool = False,
+    branch: str = "coulomb",
+    keep_free_loops: bool = False,
+    reframe: bool | None = None,
+    include_node_merging: bool = True,
+    rebalancing_mode: str = "unitary",
     warn: bool = True,
 ) -> Any
 ```
 
-After unframing any framed unitary components by Crawley--Boevey addition, `Quiver.available_subtractions` finds all Kraft--Procesi subtractions by affine Dynkin slices $\mathfrak{g}^{(1)}$ (together with Kleinian slices $\mathfrak{u}(1) \stackrel{k}{=} \mathfrak{u}(1)$ for $k \ge 3$ when `include_kleinian=True`) and returns a [`SubtractionMatchList`](deformations.md#mqtools.SubtractionMatchList).
+After unframing any framed unitary components by Crawley--Boevey addition on the Coulomb branch, `Quiver.available_subtractions` finds all Kraft--Procesi, decorated, or Higgs-branch subtractions (controlled by `decorated` and `branch`) and returns a [`SubtractionMatchList`](deformations.md#mqtools.SubtractionMatchList).
 
 ```python
 import mqtools as mq
@@ -1726,12 +1894,20 @@ Quiver.subtract(
     mapping: dict[int, int] | None = None,
     templates: Any = None,
     include_kleinian: bool = False,
+    include_submultiplicity: bool | None = None,
+    include_exotic_slices: bool | None = None,
     allow_bad_quivers: bool = False,
+    decorated: bool = False,
+    branch: str = "coulomb",
+    keep_free_loops: bool = False,
+    reframe: bool | None = None,
+    include_node_merging: bool = True,
+    rebalancing_mode: str = "unitary",
     warn: bool = True,
 ) -> Any
 ```
 
-Given a slice label or match object in `target` (or a slice quiver in `template`), `Quiver.subtract` performs Kraft--Procesi subtraction and rebalances the remaining gauge nodes with a $\mathfrak{u}(1)$ or $\mathfrak{usp}(2)$ node without self-loops. When neither argument is provided, it returns all `(slice_name, child_quiver)` pairs.
+Given a slice label or match object in `target` (or a slice quiver in `template`), `Quiver.subtract` performs Kraft--Procesi, decorated (`decorated=True`), or Higgs-branch (`branch="higgs"`) subtraction. When neither argument is provided, it returns all `(slice_name, child_quiver)` pairs.
 
 ```python
 import mqtools as mq
@@ -1843,11 +2019,13 @@ Quiver.available_quotients(
     keep_connected: bool = False,
     *,
     algebra: str | list[str] | None = None,
+    allow_bad_quivers: bool = False,
+    framed: bool | None = None,
     warn: bool = True,
 ) -> Any
 ```
 
-`Quiver.available_quotients` finds all hyperkähler quotients $\mathcal{M}_C(Q) /\!\!/\!\!/ G_F$ along legs obeying the External Leg and Junction rules on unitary or orthosymplectic quivers.
+`Quiver.available_quotients` finds all hyperkähler quotients $\mathcal{M}_C(Q) /\!\!/\!\!/ G_F$ along legs obeying the External Leg and Junction rules on unitary or orthosymplectic quivers (including product-group and framed orthosymplectic quotients).
 
 ```python
 import mqtools as mq
@@ -1876,11 +2054,13 @@ Quiver.quotient(
     algebra: str | list[str] | None = None,
     mapping: dict[int, int] | None = None,
     return_all: bool = False,
+    return_union: bool = True,
+    framed: bool | None = None,
     warn: bool = True,
 ) -> Any
 ```
 
-When a flavor group label or match index is passed through `templates` or `target`, `Quiver.quotient` constructs the hyperkähler quotient $\mathcal{M}_C(Q) /\!\!/\!\!/ G_F$ of quaternionic dimension $\dim_{\mathbb{H}}\mathcal{M}_C(Q) - \dim G_F$ (returning all `(group_name, quotient_quiver)` pairs when no single target is specified).
+When a flavor group label or match index is passed through `templates` or `target`, `Quiver.quotient` constructs the hyperkähler quotient $\mathcal{M}_C(Q) /\!\!/\!\!/ G_F$ of quaternionic dimension $\dim_{\mathbb{H}}\mathcal{M}_C(Q) - \dim G_F$, returning a [`QuiverUnion`](core.md#mqtools.QuiverUnion) on multi-cone outcomes when `return_union=True` (or all `(group_name, result)` pairs when no single target is specified).
 
 ```python
 import mqtools as mq
@@ -1903,11 +2083,17 @@ Quiver(nodes=[0:U(2), 1:U(2), 2:U(1), 3:U(2), 4:U(1), 5:U(1)], edges=[0-1, 0-3, 
 ```python
 Quiver.hasse_diagram(
     build: bool = True,
+    *,
+    mode: str | None = None,
+    branch: str | None = None,
+    wreathing: Any = None,
+    mitosis: bool | None = None,
+    transitive_reduction: bool | None = None,
     **kwargs: Any,
 ) -> Any
 ```
 
-`Quiver.hasse_diagram` iterates Kraft--Procesi subtraction (and hyperkähler quotients when `quotients=True`) to construct the Coulomb-branch [`HasseDiagram`](diagrams.md#mqtools.HasseDiagram) of symplectic leaves up to isomorphism. In the case of $T[\mathrm{SU}(4)]$, the nilpotent cone $\mathcal{N}_{\mathfrak{sl}_4}$ stratifies into $5$ leaves ordered by the partitions of $4$.
+`Quiver.hasse_diagram` stratifies the Coulomb or Higgs branch (`branch`, choosing Kraft--Procesi subtraction, decorated subtraction, decay and fission, or Higgs subtraction through `mode`, together with optional wreathing, mitosis, or quotients) to construct the [`HasseDiagram`](diagrams.md#mqtools.HasseDiagram) of symplectic leaves up to isomorphism. In the case of $T[\mathrm{SU}(4)]$, the nilpotent cone $\mathcal{N}_{\mathfrak{sl}_4}$ stratifies into $5$ leaves ordered by the partitions of $4$.
 
 ```python
 import mqtools as mq
@@ -1970,6 +2156,640 @@ print("theories:", len(dd), "edges:", len(dd.edges))
 
 ```text
 theories: 2 edges: 1
+```
+
+---
+
+<a id="mqtools.Quiver.available_decorated_subtractions"></a>
+
+### 8.11 `Quiver.available_decorated_subtractions`
+
+```python
+Quiver.available_decorated_subtractions(
+    rank_limit: int | None = None,
+    algebra: str | list[str] | None = None,
+    keep_connected: bool = False,
+    *,
+    templates: Any = None,
+    include_kleinian: bool = True,
+    include_submultiplicity: bool = True,
+    include_exotic_slices: bool = True,
+    include_node_merging: bool = True,
+    allow_bad_quivers: bool = False,
+    rebalancing_mode: str = "unitary",
+    warn: bool = True,
+) -> Any
+```
+
+`Quiver.available_decorated_subtractions` finds all decorated Coulomb-branch subtractions and node-merging transitions on `self`; see [`available_decorated_subtractions`](deformations.md#mqtools.available_decorated_subtractions).
+
+```python
+import mqtools as mq
+
+q_c2 = mq.Quiver.affine("C2", scale=2)
+print(q_c2.available_decorated_subtractions().transitions)
+```
+
+```text
+['c2']
+```
+
+---
+
+<a id="mqtools.Quiver.decorated_subtract"></a>
+
+### 8.12 `Quiver.decorated_subtract`
+
+```python
+Quiver.decorated_subtract(
+    target: Any = None,
+    rank_limit: int | None = None,
+    algebra: str | list[str] | None = None,
+    keep_connected: bool = False,
+    *,
+    template: Quiver | None = None,
+    mapping: dict[int, int] | None = None,
+    templates: Any = None,
+    include_kleinian: bool = True,
+    include_submultiplicity: bool = True,
+    include_exotic_slices: bool = True,
+    include_node_merging: bool = True,
+    allow_bad_quivers: bool = False,
+    rebalancing_mode: str = "unitary",
+    warn: bool = True,
+) -> Any
+```
+
+`Quiver.decorated_subtract` performs a decorated Coulomb-branch subtraction or decorated node merge on `self`; see [`decorated_subtract`](deformations.md#mqtools.decorated_subtract).
+
+```python
+import mqtools as mq
+
+q_c2 = mq.Quiver.affine("C2", scale=2)
+print(q_c2.decorated_subtract("c2").ranks)
+```
+
+```text
+{0: 1, 1: 1, 2: 1}
+```
+
+---
+
+<a id="mqtools.Quiver.available_higgs_subtractions"></a>
+
+### 8.13 `Quiver.available_higgs_subtractions`
+
+```python
+Quiver.available_higgs_subtractions(
+    rank_limit: int | None = None,
+    algebra: str | list[str] | None = None,
+    keep_connected: bool = False,
+    *,
+    keep_free_loops: bool = False,
+    reframe: bool | None = None,
+    warn: bool = True,
+) -> Any
+```
+
+`Quiver.available_higgs_subtractions` returns all minimal Higgs-branch degenerations on a unitary quiver; see [`available_higgs_subtractions`](deformations.md#mqtools.available_higgs_subtractions).
+
+```python
+import mqtools as mq
+
+print(mq.t_su(3).available_higgs_subtractions().transitions)
+```
+
+```text
+['a2']
+```
+
+---
+
+<a id="mqtools.Quiver.higgs_subtract"></a>
+
+### 8.14 `Quiver.higgs_subtract`
+
+```python
+Quiver.higgs_subtract(
+    target: Any = None,
+    rank_limit: int | None = None,
+    algebra: str | list[str] | None = None,
+    keep_connected: bool = False,
+    *,
+    keep_free_loops: bool = False,
+    reframe: bool | None = None,
+    warn: bool = True,
+) -> Any
+```
+
+`Quiver.higgs_subtract` subtracts a minimal root subquiver on the Crawley--Boevey graph to stratify $\mathcal{M}_H(Q)$; see [`higgs_subtract`](deformations.md#mqtools.higgs_subtract).
+
+```python
+import mqtools as mq
+
+child = mq.t_su(3).higgs_subtract("a2")
+print("child dim_hb:", int(child.dim_hb))
+```
+
+```text
+child dim_hb: 1
+```
+
+---
+
+<a id="mqtools.Quiver.namikawa_weyl_group"></a>
+
+### 8.15 `Quiver.namikawa_weyl_group`
+
+```python
+Quiver.namikawa_weyl_group(
+    *,
+    branch: str = "higgs",
+    rank_limit: int | None = None,
+) -> dict[str, Any]
+```
+
+`Quiver.namikawa_weyl_group` computes the Namikawa--Weyl reflection group $W_{\text{Nam}}$ from the codimension-$1$ Kleinian surface slices at the top of the Hasse diagram on `branch`; see [`namikawa_weyl_group`](deformations.md#mqtools.namikawa_weyl_group).
+
+```python
+import mqtools as mq
+
+info = mq.t_su(3).namikawa_weyl_group()
+print(info["label"], "order:", info["order"])
+```
+
+```text
+S3 order: 6
+```
+
+---
+
+<a id="mqtools.Quiver.quotient_subtract"></a>
+
+### 8.16 `Quiver.quotient_subtract`
+
+```python
+Quiver.quotient_subtract(
+    templates: Any = None,
+    rank_limit: int = 10,
+    keep_connected: bool = False,
+    *,
+    target: Any = None,
+    algebra: str | list[str] | None = None,
+    mapping: dict[int, int] | None = None,
+    return_all: bool = False,
+    return_union: bool = True,
+    framed: bool | None = None,
+    warn: bool = True,
+) -> Any
+```
+
+`Quiver.quotient_subtract` is an alias for [`Quiver.quotient`](#mqtools.Quiver.quotient) matching [`quotient_subtract`](deformations.md#mqtools.quotient_subtract).
+
+```python
+import mqtools as mq
+
+q_sub = mq.Quiver.affine("E6").quotient_subtract("SU(2)")
+print("dim_cb:", int(q_sub.dim_cb))
+```
+
+```text
+dim_cb: 8
+```
+
+---
+
+<a id="mqtools.Quiver.hk_quotient"></a>
+
+### 8.17 `Quiver.hk_quotient`
+
+```python
+Quiver.hk_quotient(
+    group: str,
+    other: Quiver | str | None = None,
+    *,
+    mode: str = "auto",
+    **kwargs: Any,
+) -> Any
+```
+
+`Quiver.hk_quotient` forms the hyperkähler quotient by `group` on $\mathcal{M}_C$ for `self` (or diagonally between `self` and `other` when `other` is given); see [`hk_quotient`](deformations.md#mqtools.hk_quotient).
+
+```python
+import mqtools as mq
+
+q_hk = mq.Quiver.affine("E6").hk_quotient("SU(2)")
+print("dim_cb:", int(q_hk.dim_cb))
+```
+
+```text
+dim_cb: 8
+```
+
+---
+
+<a id="mqtools.Quiver.decay_and_fission"></a>
+
+### 8.18 `Quiver.decay_and_fission`
+
+```python
+Quiver.decay_and_fission(
+    *,
+    max_depth: int | None = None,
+    **kwargs: Any,
+) -> Any
+```
+
+`Quiver.decay_and_fission` constructs the Coulomb-branch [`HasseDiagram`](diagrams.md#mqtools.HasseDiagram) of `self` without rebalancing nodes through [`decay_and_fission`](deformations.md#mqtools.decay_and_fission).
+
+```python
+import mqtools as mq
+
+hd = mq.t_su(3).decay_and_fission()
+print("leaves:", len(hd), "edges:", len(hd.edges))
+```
+
+```text
+leaves: 3 edges: 2
+```
+
+---
+
+<a id="mqtools.Quiver.decay_fission"></a>
+
+### 8.19 `Quiver.decay_fission`
+
+```python
+Quiver.decay_fission(
+    *,
+    max_depth: int | None = None,
+    **kwargs: Any,
+) -> Any
+```
+
+`Quiver.decay_fission` is a shorthand alias for [`Quiver.decay_and_fission`](#mqtools.Quiver.decay_and_fission).
+
+```python
+import mqtools as mq
+
+print("leaves:", len(mq.t_su(3).decay_fission()))
+```
+
+```text
+leaves: 3
+```
+
+---
+
+<a id="mqtools.Quiver.available_decays"></a>
+
+### 8.20 `Quiver.available_decays`
+
+```python
+Quiver.available_decays(**kwargs: Any) -> list[Any]
+```
+
+`Quiver.available_decays` returns all elementary single-component decays $Q \to Q'$ on `self` as [`DecayTransition`](deformations.md#mqtools.DecayTransition) objects.
+
+```python
+import mqtools as mq
+
+print([d.slice for d in mq.t_su(3).available_decays()])
+```
+
+```text
+['a2']
+```
+
+---
+
+<a id="mqtools.Quiver.available_fissions"></a>
+
+### 8.21 `Quiver.available_fissions`
+
+```python
+Quiver.available_fissions(**kwargs: Any) -> list[Any]
+```
+
+`Quiver.available_fissions` returns all elementary rank-conserving fissions $Q \to Q_1 \otimes Q_2$ on `self` as [`DecayTransition`](deformations.md#mqtools.DecayTransition) objects.
+
+```python
+import mqtools as mq
+
+fs = mq.Quiver.affine("A1", scale=2).available_fissions()
+print([(f.slice, len(f.children)) for f in fs])
+```
+
+```text
+[('A1', 2)]
+```
+
+---
+
+<a id="mqtools.Quiver.is_isolated_singularity"></a>
+
+### 8.22 `Quiver.is_isolated_singularity`
+
+```python
+Quiver.is_isolated_singularity() -> bool
+```
+
+`Quiver.is_isolated_singularity` checks whether $\mathcal{M}_C(Q)$ is an isolated conical symplectic singularity (agreeing with `.is_stable` and [`is_isolated_singularity`](deformations.md#mqtools.is_isolated_singularity)).
+
+```python
+import mqtools as mq
+
+q_e6 = mq.Quiver.affine("E6")
+print("stable:", q_e6.is_stable, "isolated:", q_e6.is_isolated_singularity())
+```
+
+```text
+stable: True isolated: True
+```
+
+---
+
+<a id="mqtools.Quiver.maximal_legs"></a>
+
+### 8.23 `Quiver.maximal_legs`
+
+```python
+Quiver.maximal_legs(group: str | None = None) -> list[Any]
+```
+
+`Quiver.maximal_legs` returns all external balanced [`PolymerizationLeg`](deformations.md#mqtools.PolymerizationLeg) tails on `self` (filtered by `group` when given).
+
+```python
+import mqtools as mq
+
+legs = mq.Quiver.affine("E6").maximal_legs()
+print(len(legs), [leg.group for leg in legs])
+```
+
+```text
+3 ['SU(3)', 'SU(3)', 'SU(3)']
+```
+
+---
+
+<a id="mqtools.Quiver.available_polymerizations"></a>
+
+### 8.24 `Quiver.available_polymerizations`
+
+```python
+Quiver.available_polymerizations(
+    other: Quiver | str | None = None,
+) -> list[dict[str, Any]]
+```
+
+`Quiver.available_polymerizations` lists all valid leg pairings for chain polymerization with `other` (`other is not None`) or cyclic polymerization on `self` (`other is None`).
+
+```python
+import mqtools as mq
+
+q_e6 = mq.Quiver.affine("E6")
+print("chain pairings:", len(q_e6.available_polymerizations(q_e6)))
+```
+
+```text
+chain pairings: 18
+```
+
+---
+
+<a id="mqtools.Quiver.polymerize"></a>
+
+### 8.25 `Quiver.polymerize`
+
+```python
+Quiver.polymerize(
+    other: Quiver | str | None = None,
+    group: str | None = None,
+    **kwargs: Any,
+) -> Quiver
+```
+
+`Quiver.polymerize` performs chain polymerization with `other` when `other` is provided and cyclic polymerization on `self` when `other` is `None`; see [`polymerize_quivers`](deformations.md#mqtools.polymerize_quivers).
+
+```python
+import mqtools as mq
+
+q_e6 = mq.Quiver.affine("E6")
+print("dim_cb:", int(q_e6.polymerize(q_e6, "SU(3)").dim_cb))
+```
+
+```text
+dim_cb: 14
+```
+
+---
+
+<a id="mqtools.Quiver.chain_polymerize"></a>
+
+### 8.26 `Quiver.chain_polymerize`
+
+```python
+Quiver.chain_polymerize(
+    other: Quiver | str,
+    group: str | None = None,
+    **kwargs: Any,
+) -> Quiver
+```
+
+`Quiver.chain_polymerize` gauges the diagonal subgroup of `group` between compatible external legs of `self` and `other`; see [`chain_polymerize`](deformations.md#mqtools.chain_polymerize).
+
+```python
+import mqtools as mq
+
+q_e6 = mq.Quiver.affine("E6")
+print("dim_cb:", int(q_e6.chain_polymerize(q_e6, "SU(3)").dim_cb))
+```
+
+```text
+dim_cb: 14
+```
+
+---
+
+<a id="mqtools.Quiver.cyclic_polymerize"></a>
+
+### 8.27 `Quiver.cyclic_polymerize`
+
+```python
+Quiver.cyclic_polymerize(
+    group: str | None = None,
+    **kwargs: Any,
+) -> Quiver
+```
+
+`Quiver.cyclic_polymerize` gauges the diagonal subgroup of `group` on two disjoint balanced legs of `self`; see [`cyclic_polymerize`](deformations.md#mqtools.cyclic_polymerize).
+
+```python
+import mqtools as mq
+
+q_s4 = mq.Quiver.star_quiver([[1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1]])
+print("dim_cb:", int(q_s4.cyclic_polymerize("SU(3)", extend=True).dim_cb))
+```
+
+```text
+dim_cb: 8
+```
+
+---
+
+<a id="mqtools.Quiver.quiver_extend"></a>
+
+### 8.28 `Quiver.quiver_extend`
+
+```python
+Quiver.quiver_extend(
+    peak_node: int | None = None,
+    **kwargs: Any,
+) -> Quiver
+```
+
+`Quiver.quiver_extend` splits a shared central $\mathrm{U}(k)$ node (`peak_node`) into a $\mathrm{U}(k) - \mathrm{U}(k)$ bond; see [`quiver_extend`](deformations.md#mqtools.quiver_extend).
+
+```python
+import mqtools as mq
+
+q_ext = mq.Quiver.affine("E6").quiver_extend()
+print("n:", q_ext.n, "dim_cb:", int(q_ext.dim_cb))
+```
+
+```text
+n: 8 dim_cb: 14
+```
+
+---
+
+<a id="mqtools.Quiver.available_additions"></a>
+
+### 8.29 `Quiver.available_additions`
+
+```python
+Quiver.available_additions(
+    slice_name: str | Sequence[str] | None = None,
+    *,
+    rebalancing_node: int | None = None,
+    rank_limit: int = 8,
+) -> list[tuple[str, Quiver]]
+```
+
+`Quiver.available_additions` enumerates bottom-up Kraft--Procesi additions `(slice_label, parent_quiver)` on `self`; see [`available_additions`](deformations.md#mqtools.available_additions).
+
+```python
+import mqtools as mq
+
+adds = mq.Quiver.affine("A2").available_additions("A1^(1)")
+print("count:", len(adds))
+```
+
+```text
+count: 2
+```
+
+---
+
+<a id="mqtools.Quiver.add_slice"></a>
+
+### 8.30 `Quiver.add_slice`
+
+```python
+Quiver.add_slice(
+    slice_name: str | Quiver,
+    *,
+    rebalancing_node: int | None = None,
+    return_all: bool = False,
+) -> Quiver | list[Quiver]
+```
+
+`Quiver.add_slice` grows `self` upward by adding the elementary slice `slice_name` onto a $\mathrm{U}(1)$ vertex; see [`add_slice`](deformations.md#mqtools.add_slice).
+
+```python
+import mqtools as mq
+
+grown = mq.Quiver.affine("A2").add_slice("A1^(1)")
+print("grown dim_cb:", int(grown.dim_cb))
+```
+
+```text
+grown dim_cb: 3
+```
+
+---
+
+<a id="mqtools.Quiver.identify_slice"></a>
+
+### 8.31 `Quiver.identify_slice`
+
+```python
+Quiver.identify_slice() -> str | None
+```
+
+`Quiver.identify_slice` returns the elementary slice symbol (such as `"a2"`, `"c2"`, or `"ag2"`) if `self` is isomorphic to an elementary slice quiver, or `None` otherwise; see [`identify_elementary_slice`](generation.md#mqtools.identify_elementary_slice).
+
+```python
+import mqtools as mq
+
+print(mq.Quiver.affine("A2").identify_slice())
+```
+
+```text
+a2
+```
+
+---
+
+<a id="mqtools.Quiver.brane_lock_cones"></a>
+
+### 8.32 `Quiver.brane_lock_cones`
+
+```python
+Quiver.brane_lock_cones(
+    lock_sets: Sequence[Sequence[int]] | None = None,
+) -> Any
+```
+
+`Quiver.brane_lock_cones` decomposes the Higgs branch of a linear $\mathrm{U}/\mathrm{SU}$ quiver into a [`QuiverUnion`](core.md#mqtools.QuiverUnion) by NS5-brane locking; see [`brane_lock_cones`](deformations.md#mqtools.brane_lock_cones).
+
+```python
+import mqtools as mq
+
+q_lin = mq.Quiver.linear(["SU(2)", "SU(2)"], flavors={0: 2, 1: 2})
+qu = q_lin.brane_lock_cones()
+print("cones:", qu.n_cones, "dim_cb:", qu.dim_cb)
+```
+
+```text
+cones: 1 dim_cb: 6
+```
+
+---
+
+<a id="mqtools.Quiver.coulomb_orbifold"></a>
+
+### 8.33 `Quiver.coulomb_orbifold`
+
+```python
+Quiver.coulomb_orbifold(
+    quotient_order: int,
+    *,
+    cycle_nodes: Sequence[int] | None = None,
+) -> Quiver
+```
+
+`Quiver.coulomb_orbifold` applies a diagrammatic cyclic $\mathbb{Z}_q$ (`quotient_order = q`) Coulomb-branch orbifold on an active subset `cycle_nodes` of $\mathrm{U}(1)$ gauge nodes (scaling internal or flavor bonds by $q$ and directed lace factors into neighboring gauge nodes by $q_u \mapsto q\,q_u$, without requiring a graph cycle); see [`coulomb_orbifold_quiver`](deformations.md#mqtools.coulomb_orbifold_quiver).
+
+```python
+import mqtools as mq
+
+q_orb = mq.Quiver.affine("A3").coulomb_orbifold(2)
+print("n:", q_orb.n, "dim_cb:", int(q_orb.dim_cb))
+```
+
+```text
+n: 4 dim_cb: 3
 ```
 
 ---

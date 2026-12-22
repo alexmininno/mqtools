@@ -36,6 +36,7 @@
 
 # %%
 import importlib.util
+import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -502,3 +503,64 @@ mq.plot_quivers(
     title="Representative Quivers from Custom Recipes and Literature Archive",
 )
 prod_db  # noqa: B018
+
+# %% [markdown]
+# ## 11. Saving Decorated Quivers, Multi-Cone Unions, and Orbit Hasse Diagrams
+#
+# We also store decorated quivers and multi-cone `QuiverUnion` quotients on
+# disk using `mq.save` and `mq.load`, together with `OrbitHasseDiagram` closure
+# diagrams. Node decoration groups from decorated subtraction on
+# $\operatorname{Sym}^4(\mathbb{C}^2)$ and cone intersections inside
+# $D_4^{(1)} \mathbin{///} \mathrm{SU}(2)$ remain intact between sessions, as do
+# the transverse-slice labels on $\mathcal{N}(\mathfrak{f}_4)$.
+#
+# Both `.mqdb` and `.json` envelopes preserve the slice catalogs
+# (`ElementarySliceQuivers` and `OrthosymplecticSliceQuivers`) as well as
+# single-step decay transitions and leg descriptors. Let us check these
+# round-trips inside a temporary directory below.
+
+# %%
+q_dec_sym4 = mq.decorated_subtract(mq.Quiver("(4)@1-([1])"), "A1")
+u_d4_quot = mq.affine_dynkin_quiver("D4").quotient("SU(2)")
+ohd_f4_top = mq.nilpotent_orbit_hasse_diagram("F4", min_dim=36)
+es_cat_io = mq.ElementarySliceQuivers(rank_limit=2)
+os_cat_io = mq.OrthosymplecticSliceQuivers(rank_limit=2)
+decay_tr_io = mq.available_decays(mq.t_su(3).unframe())[0]
+poly_leg_io = mq.find_maximal_legs(mq.affine_dynkin_quiver("E6"))[0]
+hs_d4_ref = u_d4_quot.coulomb_hs(order=2)
+
+with tempfile.TemporaryDirectory() as tmp_io_dir:
+    tmp_root = Path(tmp_io_dir)
+    for ext in ("mqdb", "json"):
+        p_dec = tmp_root / f"sym4_dec.{ext}"
+        p_uni = tmp_root / f"d4_union.{ext}"
+        p_ohd = tmp_root / f"f4_orbits.{ext}"
+        p_v09 = tmp_root / f"v09_bundle.{ext}"
+        mq.save(q_dec_sym4, p_dec)
+        mq.save(u_d4_quot, p_uni)
+        mq.save(ohd_f4_top, p_ohd)
+        mq.save(
+            {
+                "es": es_cat_io,
+                "os": os_cat_io,
+                "dt": decay_tr_io,
+                "leg": poly_leg_io,
+            },
+            p_v09,
+        )
+        rq_dec = mq.load(p_dec)
+        ru_uni = mq.load(p_uni)
+        ro_ohd = mq.load(p_ohd)
+        rv_b = mq.load(p_v09)
+        v09_ok = (
+            rv_b["es"].names == es_cat_io.names
+            and rv_b["os"].names == os_cat_io.names
+            and rv_b["dt"].slice == decay_tr_io.slice
+            and rv_b["leg"].lacing_ratio == poly_leg_io.lacing_ratio
+        )
+        print(
+            f".{ext:4s}: dec={rq_dec.decorations == q_dec_sym4.decorations}, "
+            f"union_hs={ru_uni.coulomb_hs(order=2) == hs_d4_ref}, "
+            f"orbit_edges={ro_ohd.edges == ohd_f4_top.edges}, v09={v09_ok}"
+        )
+print("Reloaded F4 top transitions:", ro_ohd.edges[:4])

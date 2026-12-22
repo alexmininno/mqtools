@@ -14,6 +14,7 @@ import io
 import math
 import sys
 from pathlib import Path
+from typing import Any
 
 import matplotlib.pyplot as plt
 import networkx as nx
@@ -162,7 +163,7 @@ class TestHasseDiagramAndNilpotentOrbits:
         )
         assert (
             NilpotentOrbitCatalog.closure_hasse_diagram("E8").number_of_edges()
-            == 104
+            == 100
         )
         e8_orbs = {o.label: o for o in NilpotentOrbitCatalog.get_orbits("E8")}
         assert e8_orbs["E6"].dominates(e8_orbs["E6(a1)"])
@@ -238,11 +239,20 @@ class TestHasseDiagramAndNilpotentOrbits:
         hd_e8_os = e8_os.hasse_diagram(
             quotients=["SU(2)", "G2"], max_depth=1
         )
-        assert len(hd_e8_os) == 4
+        assert len(hd_e8_os) == 5
         edge_styles = {
             d["types"][0]: d["style"] for _, _, d in hd_e8_os.edges
         }
-        assert edge_styles == {"SU(2)": "dashed", "G2": "dashed"}
+        assert edge_styles == {
+            "e8": "solid",
+            "SU(2)": "dashed",
+            "G2": "dashed",
+        }
+        kp_targets = [
+            v for _, v, d in hd_e8_os.edges if d["types"] == ["e8"]
+        ]
+        assert len(kp_targets) == 1
+        assert int(hd_e8_os[kp_targets[0]].dim_cb) == 0
 
         e8 = mq.affine_dynkin_quiver("E8")
         hd_e8_usp = e8.hasse_diagram(quotients="USp(4)")
@@ -987,11 +997,18 @@ class TestDiagramsSpineCLI:
                 simulating interactive TTY input.
         """
         hd = mq.hasse_diagram(mq.t_su(4))
-        for bad_choice in (99, "nonexistent_spine", True, "99", [1]):
+        bad_choices: tuple[Any, ...] = (
+            99,
+            "nonexistent_spine",
+            True,
+            "99",
+            [1],
+        )
+        for bad_choice in bad_choices:
             with pytest.raises(ValueError, match="Invalid spine_choice"):
                 mq.interactive_spine_plot(
                     hd,
-                    spine_choice=bad_choice,  # type: ignore[arg-type]
+                    spine_choice=bad_choice,
                     show=False,
                 )
 

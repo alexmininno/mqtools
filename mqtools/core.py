@@ -52,6 +52,78 @@ _NODE_SPEC_RE = re.compile(
     r")"
     r"\s*(?P<flavor_close>\])?\s*$"
 )
+_NODE_DEC_SUFFIX_RE = re.compile(
+    r"\s*\{\s*dec\s*=\s*(?P<dec>[^{}]*?)\s*\}\s*(?P<close>\])?\s*$",
+    re.IGNORECASE,
+)
+
+
+def _normalize_decoration(decoration: str | int | None) -> str | None:
+    """Normalize an optional node or subgraph decoration tag to `str` or `None`.
+
+    Args:
+        decoration (str | int | None): Raw decoration identifier (`None`,
+            empty string `""`, non-boolean integer, or non-empty tag string).
+
+    Returns:
+        str | None: Canonical stripped string tag (e.g. `"1"`, `"A"`), or
+        `None` when undecorated.
+
+    Raises:
+        TypeError: If `decoration` is a boolean or unsupported type.
+    """
+    if decoration is None:
+        return None
+    if isinstance(decoration, bool):
+        raise TypeError(
+            f"decoration must be a str, int, or None, got bool: {decoration!r}"
+        )
+    if isinstance(decoration, (int, np.integer)):
+        return str(int(decoration))
+    if isinstance(decoration, str):
+        clean = decoration.strip()
+        return clean if clean else None
+    raise TypeError(
+        f"decoration must be a str, int, or None, got "
+        f"{type(decoration).__name__}: {decoration!r}"
+    )
+
+
+def _extract_node_decoration_suffix(spec: str) -> tuple[str, str | None]:
+    """Strip an optional `{dec=<tag>}` suffix from a node specification string.
+
+    Args:
+        spec (str): Raw node specification string.
+
+    Returns:
+        tuple[str, str | None]: Pair `(base_spec, normalized_decoration)`.
+
+    Raises:
+        ValueError: If `{dec=...}` is present with an empty tag.
+    """
+    match = _NODE_DEC_SUFFIX_RE.search(spec)
+    if match is None:
+        return spec, None
+    raw_dec = match.group("dec").strip()
+    if not raw_dec:
+        raise ValueError(
+            f"Empty decoration tag in QuiverNode specification {spec!r}."
+        )
+    close_br = match.group("close") or ""
+    base_spec = spec[: match.start()] + close_br
+    return base_spec, raw_dec
+
+
+class _CallableInt(int):
+    """Integer value that can also be called as a zero-argument method."""
+
+    def __call__(self) -> int:
+        """Return the integer value when called as a method.
+
+        Returns:
+            int: Evaluated integer value.
+        """
+        return int(self)
 
 
 def _normalize_discrete_theta(
@@ -354,7 +426,8 @@ def _resolve_algebra_rank_n(
     elif rank is None and N is None:
         raise ValueError("Either 'rank' or 'N' must be provided to QuiverNode.")
 
-    assert rank is not None
+    if rank is None:
+        raise ValueError("Either 'rank' or 'N' must be provided to QuiverNode.")
     if rank < 0:
         raise ValueError(f"rank must be non-negative, got {rank}")
     if (
@@ -410,6 +483,8 @@ class QuiverNode:
             `"O-"`, `"Pin+"`, `"Pin-"`, `"Ad"`, or `None`).
         discrete_theta (str | None): Discrete theta angle (`"+"`, `"-"`, or
             `None`) for disconnected orthogonal or Pin nodes.
+        decoration (str | None): Optional decoration identifier (`"1"`, `"A"`,
+            etc.) marking decorated nodes or groups (`None` if undecorated).
     """
 
     rank: int
@@ -421,6 +496,7 @@ class QuiverNode:
     epsilon: int = 0
     global_form: str | None = None
     discrete_theta: str | None = None
+    decoration: str | None = None
 
     def __init__(
         self,
@@ -435,6 +511,7 @@ class QuiverNode:
         N: int | None = None,
         global_form: str | None = None,
         discrete_theta: str | int | bool | None = None,
+        decoration: str | int | None = None,
         label: str | None = None,
     ) -> None:
         """Initialize a QuiverNode from rank, defining dimension N, or string.
@@ -443,7 +520,7 @@ class QuiverNode:
             rank (int | str | None): Cartan rank r, or a string specification
                 such as `"U(2)"`, `"[SU(3)]"`, `"SO(5)"`, `"Spin(7)"`,
                 `"O(2)"`, `"O+(4)"`, `"O-(4)"`, `"Pin+(4)"`, `"USp(4)"`,
-                `"G2"`, `"F4"`, `"E6"`, `"E7"`, or `"E8"`.
+                `"G2"`, `"F4"`, `"E6"`, `"E7"`, `"E8"`, or `"U(2){dec=1}"`.
             is_flavor (bool): Whether the node is a flavor node. Defaults to
                 False.
             is_rebalancing (bool): Whether the node is a rebalancing node.
@@ -466,19 +543,34 @@ class QuiverNode:
             discrete_theta (str | int | bool | None, optional): Discrete theta
                 angle (`"+"`, `"-"`, or `None`) for disconnected orthogonal or
                 Pin nodes. Defaults to `None`.
+            decoration (str | int | None, optional): Optional decoration label
+                (normalized to canonical `str`, or `None` when empty/omitted)
+                identifying decorated quiver nodes. Defaults to `None`.
             label (str | None, optional): Ignored display label accepted for
                 JSON dictionary deserialization compatibility. Defaults to
                 `None`.
 
         Raises:
-            TypeError: If `rank`, `N`, or `epsilon` is a `bool` or non-integer.
+            TypeError: If `rank`, `N`, or `epsilon` is a `bool` or non-integer,
+                or if `decoration` has an invalid type.
             ValueError: If explicit `algebra`, `N`, `epsilon`, `global_form`,
-                or `discrete_theta` arguments conflict with a string `rank`
-                token or with one another.
+                `discrete_theta`, or `decoration` arguments conflict with a
+                string `rank` token or with one another.
         """
         del label
+        norm_dec = _normalize_decoration(decoration)
         if isinstance(rank, str):
             parsed = self.from_str(rank)
+            if (
+                decoration is not None
+                and parsed.decoration is not None
+                and norm_dec != parsed.decoration
+            ):
+                raise ValueError(
+                    f"Explicit decoration={decoration!r} conflicts with "
+                    f"string specification {rank!r} "
+                    f"(decoration={parsed.decoration!r})."
+                )
             if N is not None:
                 n_chk = _require_int_not_bool(N, "N")
                 if n_chk != parsed.N:
@@ -589,6 +681,9 @@ class QuiverNode:
             self.epsilon = eps
             self.global_form = resolved_gf
             self.discrete_theta = resolved_theta
+            self.decoration = (
+                norm_dec if decoration is not None else parsed.decoration
+            )
             return
 
         eff_algebra = "U" if algebra is None else algebra
@@ -611,6 +706,7 @@ class QuiverNode:
         self.epsilon = eps
         self.global_form = resolved_gf
         self.discrete_theta = resolved_theta
+        self.decoration = norm_dec
 
     @classmethod
     def from_str(cls, spec: str) -> QuiverNode:
@@ -619,8 +715,10 @@ class QuiverNode:
         Supports gauge strings such as `"U(2)"`, `"SU(3)"`, `"SO(5)"`,
         `"Spin(6)"`, `"O(2)"`, `"O+(4)"`, `"O-(4)"`, `"Pin+(4)"`, `"Pin-(6)"`,
         `"USp(4)"`, `"G2"`, `"F4"`, `"E6"`, `"E7"`, `"E8"`, or bare integer
-        strings `"2"`, and bracketed flavor strings such as `"[U(3)]"`,
-        `"[SO(8)]"`, `"[Spin(7)]"`, `"[G2]"`, or `"[4]"`.
+        strings `"2"`, bracketed flavor strings such as `"[U(3)]"`,
+        `"[SO(8)]"`, `"[Spin(7)]"`, `"[G2]"`, or `"[4]"`, and optional
+        decoration suffixes `{dec=<tag>}` such as `"U(2){dec=1}"` or
+        `"2{dec=A}"`.
 
         Args:
             spec (str): Node specification string.
@@ -632,12 +730,14 @@ class QuiverNode:
             ValueError: If the specification string is malformed or uses an
                 unsupported algebra.
         """
-        match = _NODE_SPEC_RE.match(spec)
+        base_spec, dec_tag = _extract_node_decoration_suffix(spec)
+        match = _NODE_SPEC_RE.match(base_spec)
         if not match:
             raise ValueError(
                 f"Invalid QuiverNode specification {spec!r}. Expected forms "
                 "like 'U(2)', '[SU(3)]', 'SO(5)', 'Spin(7)', 'O+(4)', "
-                "'Pin+(4)', 'USp(4)', 'G2', 'F4', '2', or '[3]'."
+                "'Pin+(4)', 'USp(4)', 'G2', 'F4', '2', '[3]', or "
+                "'U(2){dec=1}'."
             )
         has_open = match.group("flavor") is not None
         has_close = match.group("flavor_close") is not None
@@ -648,16 +748,31 @@ class QuiverNode:
         is_flavor = has_open
         bare_n = match.group("bare_N")
         if bare_n is not None:
-            return cls(N=int(bare_n), algebra="U", is_flavor=is_flavor)
+            return cls(
+                N=int(bare_n),
+                algebra="U",
+                is_flavor=is_flavor,
+                decoration=dec_tag,
+            )
 
         exc_alg = match.group("exc")
         if exc_alg is not None:
             exc_gf = "Ad" if match.group("exc_gf") is not None else None
-            return cls(algebra=exc_alg, is_flavor=is_flavor, global_form=exc_gf)
+            return cls(
+                algebra=exc_alg,
+                is_flavor=is_flavor,
+                global_form=exc_gf,
+                decoration=dec_tag,
+            )
 
         alg = match.group("alg")
         dim_n = int(match.group("N"))
-        return cls(N=dim_n, algebra=alg, is_flavor=is_flavor)
+        return cls(
+            N=dim_n,
+            algebra=alg,
+            is_flavor=is_flavor,
+            decoration=dec_tag,
+        )
 
     @property
     def N(self) -> int:
@@ -732,6 +847,18 @@ class QuiverNode:
         return f"[{core}]" if self.is_flavor else core
 
     @property
+    def decorated_label(self) -> str:
+        """Return the algebra label annotated with `{dec=...}` when decorated.
+
+        Returns:
+            str: `f"{self.label}{{dec={self.decoration}}}"` if
+            `self.decoration is not None`, else `self.label`.
+        """
+        if self.decoration is not None:
+            return f"{self.label}{{dec={self.decoration}}}"
+        return self.label
+
+    @property
     def latex(self) -> str:
         r"""Return the LaTeX-formatted algebra label of the node.
 
@@ -766,7 +893,7 @@ class QuiverNode:
         Returns:
             dict[str, Any]: Dictionary encoding `label`, `algebra`, `rank`,
             `N`, `epsilon`, `is_flavor`, and optional `global_form`,
-            `discrete_theta`, and `is_rebalancing`.
+            `discrete_theta`, `decoration`, and `is_rebalancing`.
         """
         out: dict[str, Any] = {
             "label": self.label,
@@ -780,6 +907,8 @@ class QuiverNode:
             out["global_form"] = self.global_form
         if self.discrete_theta is not None:
             out["discrete_theta"] = self.discrete_theta
+        if self.decoration is not None:
+            out["decoration"] = self.decoration
         if self.is_rebalancing:
             out["is_rebalancing"] = True
         return out
@@ -804,6 +933,8 @@ class QuiverNode:
             parts.append(f"excess={self.excess_number}")
         if self.is_rebalancing:
             parts.append("rebalancing")
+        if self.decoration is not None:
+            parts.append(f"decoration={self.decoration!r}")
         if self.cluster is not None:
             parts.append(f"cluster={self.cluster!r}")
         return f"QuiverNode({', '.join(parts)})"
@@ -832,6 +963,7 @@ class QuiverNode:
             and self.epsilon == other.epsilon
             and self.global_form == other.global_form
             and self.discrete_theta == other.discrete_theta
+            and self.decoration == other.decoration
         )
         if not intrinsic_eq:
             return False
@@ -1586,6 +1718,7 @@ class CoreQuiver:
                 "CoreQuiver node_list must be a sequence of node "
                 "specifications or a dictionary, not a string or bytes."
             )
+        raw_dec_groups: Any = None
         if isinstance(node_list, dict):
             if "quiver" in node_list and isinstance(node_list["quiver"], dict):
                 node_list = node_list["quiver"]
@@ -1597,6 +1730,8 @@ class CoreQuiver:
                 graph_type = str(node_list["graph_type"])
             if free_hypers == 0 and "free_hypers" in node_list:
                 free_hypers = int(node_list["free_hypers"])
+            if "decoration_groups" in node_list:
+                raw_dec_groups = node_list["decoration_groups"]
             if hs_kwargs is None:
                 raw_kw = node_list.get(
                     "hs_kwargs", node_list.get("coulomb_hs_kwargs")
@@ -1616,6 +1751,7 @@ class CoreQuiver:
         self.graph_type = graph_type
         self.graph = nx.Graph()
         self.graph.graph["hyperedges"] = []
+        self.graph.graph["decoration_groups"] = []
         self.graph.graph["hs_kwargs"] = (
             _restore_hs_kwargs(hs_kwargs) if hs_kwargs else {}
         )
@@ -1637,6 +1773,42 @@ class CoreQuiver:
                     f"Unsupported node specification at index {i}: {node!r}"
                 )
             self.graph.add_node(i, data=qnode)
+
+        if isinstance(raw_dec_groups, Sequence) and not isinstance(
+            raw_dec_groups, (str, bytes)
+        ):
+            for grp in raw_dec_groups:
+                if not isinstance(grp, Mapping):
+                    continue
+                gid = _normalize_decoration(grp.get("id"))
+                raw_gnodes = grp.get("nodes", ())
+                if gid is None or not isinstance(
+                    raw_gnodes, (list, tuple, set, frozenset)
+                ):
+                    continue
+                gnodes = tuple(
+                    sorted(
+                        {
+                            _require_int_not_bool(u, "decoration node")
+                            for u in raw_gnodes
+                            if int(u) in self.graph
+                        }
+                    )
+                )
+                if not gnodes:
+                    continue
+                gcol_raw = grp.get("color")
+                gcol = (
+                    str(gcol_raw).strip() or None
+                    if gcol_raw is not None
+                    else None
+                )
+                self.graph.graph["decoration_groups"].append(
+                    {"id": gid, "nodes": gnodes, "color": gcol}
+                )
+                for u_g in gnodes:
+                    if self.graph.nodes[u_g]["data"].decoration is None:
+                        self.graph.nodes[u_g]["data"].decoration = gid
 
         for edge in edges_list:
             self._add_single_edge_or_hyperedge(edge)
@@ -2444,6 +2616,7 @@ class CoreQuiver:
                 nd.to_dict()
                 if (
                     nd.is_rebalancing
+                    or nd.decoration is not None
                     or (
                         nd.discrete_theta is not None and nd.global_form is None
                     )
@@ -2462,9 +2635,176 @@ class CoreQuiver:
             out["graph_type"] = self.graph_type
         if self.free_hypers > 0:
             out["free_hypers"] = int(self.free_hypers)
+        if self.decoration_groups:
+            out["decoration_groups"] = _json_val(self.decoration_groups)
         if self.hs_kwargs:
             out["hs_kwargs"] = _json_val(self.hs_kwargs)
         return out
+
+    @property
+    def decorations(self) -> dict[int, str]:
+        """Return mapping of decorated node indices to canonical decoration IDs.
+
+        Returns:
+            dict[int, str]: Mapping `{node_id: decoration_label}` for every
+            node carrying a non-`None` `decoration`.
+        """
+        return {
+            nid: nd.decoration
+            for nid in sorted(self.graph.nodes())
+            if (nd := self.graph.nodes[nid].get("data")) is not None
+            and nd.decoration is not None
+        }
+
+    @property
+    def decoration_groups(self) -> list[dict[str, Any]]:
+        """Return graph-level decorated subgraph group metadata dictionaries.
+
+        Returns:
+            list[dict[str, Any]]: List of group dictionaries with keys
+            `"id"` (`str`), `"nodes"` (`tuple[int, ...]`), and `"color"`
+            (`str | None`).
+        """
+        raw = self.graph.graph.get("decoration_groups", [])
+        out: list[dict[str, Any]] = []
+        for grp in raw:
+            if not isinstance(grp, Mapping):
+                continue
+            gid = grp.get("id")
+            gnodes = tuple(
+                int(u) for u in grp.get("nodes", ()) if int(u) in self.graph
+            )
+            if gid is not None and gnodes:
+                out.append(
+                    {
+                        "id": str(gid),
+                        "nodes": gnodes,
+                        "color": grp.get("color"),
+                    }
+                )
+        return out
+
+    def set_decoration(
+        self,
+        nodes: int | Sequence[int],
+        label: str | int | None = "1",
+        *,
+        color: str | None = None,
+    ) -> Self:
+        """Assign or clear a decoration label on one or more quiver nodes.
+
+        Updates `QuiverNode.decoration` on each specified node and synchronizes
+        multi-node or colored entries in `self.graph.graph["decoration_groups"]`
+        for decorated quiver and subgraph constructions.
+
+        Args:
+            nodes (int | Sequence[int]): Single integer vertex index or
+                non-empty sequence of integer vertex indices.
+            label (str | int | None, optional): Decoration identifier (e.g.
+                `"1"`, `1`, `"A"`), or `None` / `""` to clear decorations on
+                `nodes`. Defaults to `"1"`.
+            color (str | None, optional): Optional highlight color associated
+                with the decoration group. Defaults to `None`.
+
+        Returns:
+            Self: `self` for fluent method chaining.
+
+        Raises:
+            TypeError: If `nodes`, `label`, or `color` has an invalid type.
+            ValueError: If `nodes` is an empty sequence.
+            KeyError: If any index in `nodes` is absent from `self.graph`.
+        """
+        if isinstance(nodes, (int, np.integer)) and not isinstance(
+            nodes, bool
+        ):
+            node_ids = [int(nodes)]
+        elif isinstance(nodes, Sequence) and not isinstance(
+            nodes, (str, bytes)
+        ):
+            node_ids = [_require_int_not_bool(u, "node") for u in nodes]
+        else:
+            raise TypeError(
+                "nodes must be an integer node index or sequence of integer "
+                f"node indices, got {type(nodes).__name__}: {nodes!r}"
+            )
+        if not node_ids:
+            raise ValueError(
+                "nodes sequence in set_decoration cannot be empty."
+            )
+        for nid in node_ids:
+            if nid not in self.graph:
+                raise KeyError(f"Node index {nid} not found in quiver.")
+
+        norm_lbl = _normalize_decoration(label)
+        if color is not None and not isinstance(color, str):
+            raise TypeError(
+                f"color must be a str or None, got {type(color).__name__}."
+            )
+        norm_color = color.strip() or None if isinstance(color, str) else None
+
+        for nid in node_ids:
+            self.graph.nodes[nid]["data"].decoration = norm_lbl
+
+        target_set = set(node_ids)
+        raw_groups = list(self.graph.graph.get("decoration_groups", []))
+        updated_groups: list[dict[str, Any]] = []
+        merged_into_existing = False
+
+        for grp in raw_groups:
+            gid = str(grp.get("id", ""))
+            prev_nodes = [
+                int(u) for u in grp.get("nodes", ()) if int(u) in self.graph
+            ]
+            if norm_lbl is not None and gid == norm_lbl:
+                merged_nodes = tuple(sorted(set(prev_nodes) | target_set))
+                eff_col = (
+                    norm_color if norm_color is not None else grp.get("color")
+                )
+                updated_groups.append(
+                    {"id": norm_lbl, "nodes": merged_nodes, "color": eff_col}
+                )
+                merged_into_existing = True
+            else:
+                rem_nodes = tuple(
+                    sorted(u for u in prev_nodes if u not in target_set)
+                )
+                if rem_nodes:
+                    updated_groups.append(
+                        {
+                            "id": gid,
+                            "nodes": rem_nodes,
+                            "color": grp.get("color"),
+                        }
+                    )
+
+        if (
+            norm_lbl is not None
+            and not merged_into_existing
+            and (len(target_set) >= 2 or norm_color is not None)
+        ):
+            updated_groups.append(
+                {
+                    "id": norm_lbl,
+                    "nodes": tuple(sorted(target_set)),
+                    "color": norm_color,
+                }
+            )
+
+        self.graph.graph["decoration_groups"] = updated_groups
+        return self
+
+    def clear_decorations(self) -> Self:
+        """Remove all node and subgraph decorations from this quiver.
+
+        Returns:
+            Self: `self` for fluent method chaining.
+        """
+        for _, data in self.graph.nodes(data=True):
+            nd = data.get("data")
+            if nd is not None:
+                nd.decoration = None
+        self.graph.graph["decoration_groups"] = []
+        return self
 
     @classmethod
     def from_dict(cls, data: dict[str, Any], **kwargs: Any) -> CoreQuiver:
@@ -2682,6 +3022,7 @@ class CoreQuiver:
             raise KeyError(f"Node index {nid} not found in quiver.")
 
         old_hyperedges = list(target.graph.graph.get("hyperedges", []))
+        old_dec_groups = list(target.graph.graph.get("decoration_groups", []))
         old_hs_kw = target.graph.graph.get("hs_kwargs")
         old_comp_fh = target.graph.graph.get("_component_free_hypers")
         target.graph.remove_node(nid)
@@ -2707,6 +3048,21 @@ class CoreQuiver:
                 target.graph.graph["_component_free_hypers"] = rem_comp_fh
             else:
                 target.graph.graph.pop("_component_free_hypers", None)
+
+        new_dec_groups: list[dict[str, Any]] = []
+        for grp in old_dec_groups:
+            mapped_g = tuple(
+                sorted(mapping[u] for u in grp.get("nodes", ()) if u in mapping)
+            )
+            if mapped_g:
+                new_dec_groups.append(
+                    {
+                        "id": str(grp["id"]),
+                        "nodes": mapped_g,
+                        "color": grp.get("color"),
+                    }
+                )
+        target.graph.graph["decoration_groups"] = new_dec_groups
 
         new_hyperedges: list[dict[str, Any]] = []
         for he in old_hyperedges:
@@ -2758,12 +3114,27 @@ class CoreQuiver:
             for new_idx, old_idx in enumerate(sorted(target.graph.nodes()))
         }
         old_hyperedges = list(target.graph.graph.get("hyperedges", []))
+        old_dec_groups = list(target.graph.graph.get("decoration_groups", []))
         old_hs_kw = target.graph.graph.get("hs_kwargs")
         target.graph = nx.relabel_nodes(target.graph, mapping)
         if old_hs_kw:
             target.graph.graph["hs_kwargs"] = _remap_hs_kwargs(
                 old_hs_kw, mapping
             )
+        new_dec_groups_dz: list[dict[str, Any]] = []
+        for grp in old_dec_groups:
+            mapped_g = tuple(
+                sorted(mapping[u] for u in grp.get("nodes", ()) if u in mapping)
+            )
+            if mapped_g:
+                new_dec_groups_dz.append(
+                    {
+                        "id": str(grp["id"]),
+                        "nodes": mapped_g,
+                        "color": grp.get("color"),
+                    }
+                )
+        target.graph.graph["decoration_groups"] = new_dec_groups_dz
         new_hyperedges: list[dict[str, Any]] = []
         for he in old_hyperedges:
             if all(u in mapping for u in he["nodes"]):

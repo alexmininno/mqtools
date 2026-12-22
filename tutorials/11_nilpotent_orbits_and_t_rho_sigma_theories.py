@@ -39,6 +39,8 @@
 # together with $E_6$ below.
 
 # %%
+import matplotlib.pyplot as plt
+
 import mqtools
 
 
@@ -596,3 +598,190 @@ mqtools.plot_quivers(
     title="USp'(6) vs. USp(6) Higgs Branch Equivalence",
 )
 hs_usp6  # noqa: B018
+
+# %% [markdown]
+# ## 13. Closure Hasse Diagrams and Transverse Slices (`OrbitHasseDiagram`)
+#
+# Given a nilpotent element $e' \in \mathcal{O}'$ completed to a
+# Jacobson--Morozov $\mathfrak{sl}_2$-triple $(e', h', f')$, the Slodowy slice
+# transverse to $\mathcal{O}'$ is the affine subspace
+# $\mathcal{S}_{\mathcal{O}'} = e' + \mathfrak{c}_{\mathfrak{g}}(f')$, where
+# $\mathfrak{c}_{\mathfrak{g}}(f') = \ker(\operatorname{ad}_{f'})$. Each
+# covering inclusion $\mathcal{O}' \prec \mathcal{O}$ in the nilpotent cone
+# $\mathcal{N}(\mathfrak{g})$ then cuts out a minimal transverse degeneration
+# $\mathcal{S}_{\mathcal{O},\mathcal{O}'} = \overline{\mathcal{O}} \cap
+# \mathcal{S}_{\mathcal{O}'}$ of quaternionic dimension
+# $$
+# \dim_{\mathbb{H}}\mathcal{S}_{\mathcal{O},\mathcal{O}'}
+# = \frac{1}{2}\!\left(\dim_{\mathbb{C}}\mathcal{O}
+# - \dim_{\mathbb{C}}\mathcal{O}'\right) \, ,
+# \tag{12}
+# $$
+# governed by the Kraft--Procesi classification on classical algebras and by
+# the exceptional minimal-degeneration tables (arXiv:1502.05770; *Adv. Math.*
+# **305**, 2017).
+#
+# Using `nilpotent_orbit_hasse_diagram`, we construct the slice-labeled closure
+# diagram `OrbitHasseDiagram` for any simple Lie algebra. In $F_4$, the
+# equidimensional orbits $B_3$ and $C_3$ at $\dim_{\mathbb{C}} = 42$ descend to
+# $F_4(a_3)$ through $G_2$ and $4 G_2$, whereas in $\mathrm{SO}(8)$ outer $S_3$
+# triality permutes $[5, 1^3]$ with $[4, 4]^{I,II}$ between $[5, 3]$ and
+# $[3, 3, 1^2]$.
+
+# %%
+ohd_f4 = mqtools.nilpotent_orbit_hasse_diagram("F4")
+ohd_so8 = mqtools.nilpotent_orbit_hasse_diagram("SO(8)")
+
+f4_to_a3 = [e for e in ohd_f4.edges if e[1] == "F4(a3)"]
+so8_triality = [e for e in ohd_so8.edges if e[0] == "[5, 3]"]
+print(
+    f"F4 OrbitHasseDiagram   : {len(ohd_f4.nodes)} orbits, "
+    f"{len(ohd_f4.edges)} transitions | into F4(a3): {f4_to_a3}"
+)
+print(
+    f"SO(8) OrbitHasseDiagram: {len(ohd_so8.nodes)} orbits, "
+    f"{len(ohd_so8.edges)} transitions | from [5, 3]: {so8_triality}"
+)
+
+fig_ohd, axes_ohd = plt.subplots(1, 2, figsize=(13.4, 8.8))
+ohd_f4.plot(
+    ax=axes_ohd[0],
+    layout="dimension",
+    node_size=420,
+    title="F4 Nilpotent Cone with Exceptional Slice Labels",
+)
+ohd_so8.plot(
+    ax=axes_ohd[1],
+    layout="dimension",
+    node_size=420,
+    title="SO(8) Nilpotent Cone with Kraft--Procesi Slices",
+)
+fig_ohd.tight_layout()
+plt.show()
+
+# %% [markdown]
+# ## 14. Special Pieces and Lusztig--Spaltenstein Special Duality
+#
+# Let us next partition $\mathcal{N}(\mathfrak{g})$ into Lusztig's special
+# pieces. Every special orbit $\mathcal{O}_{\mathrm{sp}}$ heads a piece
+# (`orb.special_piece()`) formed by $\mathcal{O}_{\mathrm{sp}}$ and all
+# non-special orbits having $\mathcal{O}_{\mathrm{sp}}$ as their smallest
+# dominating special parent. This piece is governed by Lusztig's quotient
+# (`orb.lusztig_quotient`), which takes the form
+# $\bar{A}(\mathcal{O}_{\mathrm{sp}}) \cong (S_2)^k$ ($k \ge 0$) in classical
+# algebras ($k = 0$ throughout $A_r$) and lies in $\{1, S_2, S_3, S_4, S_5\}$ in
+# exceptional algebras. Whereas $d_{\mathrm{BV}}$ collapses the whole piece onto
+# $d_{\mathrm{BV}}(\mathcal{O}_{\mathrm{sp}})$, the special duality map
+# $d_{\mathrm{SD}}$ (`orb.special_dual()`, arXiv:2603.22433) pairs orbits
+# between dual special pieces whenever both pieces have equal cardinality
+# (returning `None` on non-special orbits when the dual piece is smaller),
+# satisfying
+# $$
+# d_{\mathrm{SD}}\!\left(d_{\mathrm{SD}}(\mathcal{O})\right)
+# = \mathcal{O} \, , \qquad
+# \mathcal{O}\text{ special} \implies
+# d_{\mathrm{SD}}(\mathcal{O}) = d_{\mathrm{BV}}(\mathcal{O}) \, .
+# \tag{13}
+# $$
+# In $F_4$, the five-orbit piece of $F_4(a_3)$ has $\bar{A} = S_4$ and maps to
+# itself orbit by orbit. On the other hand, $d_{\mathrm{SD}}$ exchanges
+# $3A_1 \leftrightarrow A_5$ in $E_6$ and maps $[2, 2, 1^3]$ in
+# $\mathrm{SO}(7)$ to $[4, 1, 1]$ in $\mathrm{USp}(6)$, while $[5, 3, 3, 1, 1]$
+# in $\mathrm{SO}(13)$ carries $\bar{A} = S_2 \times S_2$ and $[2, 1^4]$ in
+# $\mathrm{USp}(6)$ returns `None`.
+
+# %%
+orb_f4_a3 = mqtools.get_nilpotent_orbit("F4", "F4(a3)")
+for orb_p in orb_f4_a3.special_piece():
+    sd_p = orb_p.special_dual()
+    print(
+        f"F4 {orb_p.label:8s} (dim={orb_p.dim:2d}, "
+        f"A_bar={orb_p.lusztig_quotient}, comp={orb_p.component_group}) "
+        f"-> d_SD={sd_p.label if sd_p is not None else 'None'}"
+    )
+
+orb_e6_3a1 = mqtools.get_nilpotent_orbit("E6", "3A1")
+sd_e6_3a1 = orb_e6_3a1.special_dual()
+orb_so7_ns = mqtools.get_nilpotent_orbit("SO(7)", [2, 2, 1, 1, 1])
+sd_so7 = orb_so7_ns.special_dual()
+orb_so13_sp = mqtools.get_nilpotent_orbit("SO(13)", [5, 3, 3, 1, 1])
+orb_usp6_unmatched = mqtools.get_nilpotent_orbit("USp(6)", [2, 1, 1, 1, 1])
+print(
+    f"E6 3A1 -> d_BV={orb_e6_3a1.spaltenstein_dual().label}, "
+    f"d_SD={sd_e6_3a1.label if sd_e6_3a1 else None} | "
+    f"SO(13) [5,3^2,1^2] A_bar={orb_so13_sp.lusztig_quotient}"
+)
+print(
+    f"SO(7) {orb_so7_ns.label} -> d_SD={sd_so7.algebra}:"
+    f"{sd_so7.label if sd_so7 else None} | "
+    f"USp(6) [2,1^4] d_SD={orb_usp6_unmatched.special_dual()}"
+)
+mqtools.plot_dynkins(
+    [orb_e6_3a1, sd_e6_3a1, orb_so7_ns, sd_so7],
+    titles=[
+        "E6: 3A1",
+        "E6 d_SD: A5",
+        "SO(7): [2,2,1^3]",
+        "USp(6) d_SD: [4,1^2]",
+    ],
+    cols=4,
+    highlight_nonzero=True,
+    title="Non-Special Nilpotent Orbit Pairs Exchanged by d_SD",
+)
+
+# %% [markdown]
+# ## 15. Slodowy Intersection Quivers (`slodowy_quiver` and `magnetic_quiver`)
+#
+# For supported dominating pairs $\mathcal{O}_{\mathrm{top}} \ge
+# \mathcal{O}_{\mathrm{bot}}$, `slodowy_quiver` constructs a 3d $\mathcal{N}=4$
+# quiver realizing the Slodowy intersection
+# $\mathcal{S}_{\mathrm{top},\mathrm{bot}} =
+# \overline{\mathcal{O}}_{\mathrm{top}} \cap
+# \mathcal{S}_{\mathcal{O}_{\mathrm{bot}}}$ on its Coulomb branch
+# (`quiver_type="magnetic"`) or Higgs branch (`quiver_type="electric"`), while
+# `orb.magnetic_quiver()` specializes to $\mathcal{O}_{\mathrm{bot}} = \{0\}$.
+# In classical algebras, this covers all dominating pairs in $A_r$ through
+# $T_\rho^\sigma[\mathrm{SU}(r+1)]$, together with special
+# $\mathcal{O}_{\mathrm{top}}$ pairs, minimal orbit closures, and elementary
+# covering slices in $B_r$, $C_r$, and $D_r$ (arXiv:1807.02521). In exceptional
+# algebras, it covers minimal nilpotent orbits, all $G_2$ orbits (returning the
+# normalization on the non-normal orbit $\tilde{A}_1$, arXiv:2603.22433),
+# height-$2$ exceptional orbits (arXiv:1709.05818), and single-cone covering
+# slices.
+#
+# We compare the magnetic and electric realizations of
+# $\mathcal{S}_{[3,1],[2,1,1]}(\mathfrak{sl}_4)$ below, together with the
+# magnetic quivers of $G_2(a_1)$ in $G_2$ and $[3, 1^3]$ in $\mathrm{SO}(6)$.
+
+# %%
+q_slod_mag = mqtools.slodowy_quiver("SU(4)", [3, 1], [2, 1, 1])
+q_slod_el = mqtools.slodowy_quiver(
+    "SU(4)", [3, 1], [2, 1, 1], quiver_type="electric"
+)
+q_g2_subreg = mqtools.get_nilpotent_orbit("G2", "G2(a1)").magnetic_quiver()
+q_so6_min = mqtools.get_nilpotent_orbit(
+    "SO(6)", [3, 1, 1, 1]
+).magnetic_quiver()
+
+print(
+    f"SU(4) S_[3,1],[2,1^2] : mag CB={q_slod_mag.dim_cb}, "
+    f"elec HB={q_slod_el.dim_hb}, "
+    f"HS match={q_slod_mag.coulomb_hs(order=3) == q_slod_el.higgs_hs(order=3)}"
+)
+print(
+    f"G2(a1) magnetic quiver: CB={q_g2_subreg.dim_cb}, "
+    f"t^1={q_g2_subreg.coulomb_hs(order=1).coeff(1)} | "
+    f"SO(6) [3,1^3]: CB={q_so6_min.dim_cb}"
+)
+
+mqtools.plot_quivers(
+    {
+        "SU(4) S_[3,1],[2,1^2] (CB=2)": q_slod_mag,
+        "G2 Orbit G2(a1) (CB=5)": q_g2_subreg,
+        "SO(6) Orbit [3,1^3] (CB=4)": q_so6_min,
+    },
+    label="algebra",
+    node_size=430,
+    font_size=7,
+    title="Slodowy Intersection and Orbit-Closure Magnetic Quivers",
+)
