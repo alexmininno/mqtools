@@ -1038,7 +1038,7 @@ class QuiverSubtraction(BaseDeformer):
         use_os_flavor = is_os and mode_low in ("flavor", "framed")
         has_positive_diff = (
             any(d > 0 for d in half_diffs.values())
-            if use_os_flavor
+            if is_os
             else any(d > 0 for d in diffs.values())
         )
 
@@ -1091,19 +1091,28 @@ class QuiverSubtraction(BaseDeformer):
             )
             quiver.graph.add_node(rebalance_idx, data=rebalance_node)
             for i in live_remaining:
-                diff = diffs[i]
-                if diff > 0:
+                h_diff = half_diffs[i]
+                if h_diff > 0:
                     i_alg = quiver.graph.nodes[i]["data"].algebra
-                    edge_w = diff
-                    if i_alg == "USp" and diff % 2 != 0:
-                        edge_w = diff + 1
-                        _emit_user_warning(
-                            f"Orthosymplectic USp(2) rebalancing found an "
-                            f"odd half-hypermultiplet deficit diff={diff} on "
-                            f"surviving USp node {i}; rounding weight up to "
-                            f"{edge_w} to form an integer full hypermultiplet.",
-                            warn=self.warn,
-                        )
+                    if i_alg == "USp":
+                        edge_w = 2 * ((h_diff + 3) // 4)
+                        if h_diff % 4 != 0:
+                            diff_str = (
+                                f"{h_diff // 2}"
+                                if h_diff % 2 == 0
+                                else f"{h_diff / 2:.1f}"
+                            )
+                            _emit_user_warning(
+                                f"Orthosymplectic USp(2) rebalancing found an "
+                                f"odd half-hypermultiplet deficit "
+                                f"diff={diff_str} (half_diff={h_diff}) on "
+                                f"surviving USp node {i}; rounding weight up "
+                                f"to {edge_w} to form an integer full "
+                                f"hypermultiplet.",
+                                warn=self.warn,
+                            )
+                    else:
+                        edge_w = (h_diff + 1) // 2
                     quiver.add_edge(i, rebalance_idx, edge_w)
             return
 

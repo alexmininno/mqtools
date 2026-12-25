@@ -7,6 +7,7 @@ generation.
 
 import collections
 import numbers
+from collections.abc import Sequence
 from fractions import Fraction
 from typing import Any
 
@@ -911,24 +912,35 @@ class RootSpace:
 
     def subalgebras(
         self,
+        include_details: bool = False,
         include_types: (
             list[str] | tuple[str, ...] | set[str] | str | None
         ) = None,
-    ) -> list[dict]:
+    ) -> list:
         """Return maximal subalgebras of this Lie algebra.
 
         Args:
+            include_details (bool, optional): If True, returns detailed
+                dictionaries with keys `"target"`, `"projection_matrix"`,
+                `"projection"`, and `"type"` ordered according to
+                `self.slansky` instead of unique target subalgebra strings.
+                Defaults to False.
             include_types (Sequence[str] | set[str] | str | None, optional):
                 Optional filter for embedding types (`"R"`/`"regular"`,
                 `"S"`/`"special"`, `"D"`/`"diagonal"`). Defaults to None.
 
         Returns:
-            list[dict]: List of maximal subalgebra dictionaries with keys
-            `"target"`, `"projection"`, and `"type"`.
+            list: Sorted list of maximal subalgebra names, or detailed
+            dictionaries when `include_details=True`.
         """
         from .branching_rules import get_subalgebras
 
-        return get_subalgebras(self.algebra, include_types=include_types)
+        return get_subalgebras(
+            self.algebra,
+            include_details=include_details,
+            include_types=include_types,
+            slansky=self.slansky,
+        )
 
     def projection_matrix(
         self,
@@ -971,25 +983,37 @@ class RootSpace:
 
     def decompose_irrep(
         self,
-        target_algebra: "RootSpace | str",
-        highest_weight: tuple[int, ...] | list[int] | str | int,
-        embedding_type: str | None = None,
-        embedding_index: int = 0,
+        target_algebra: "RootSpace | str | Sequence[RootSpace | str]",
+        highest_weight: tuple[int, ...] | list[int] | str | int | Any,
+        embedding_type: str | Sequence[str | None] | None = None,
+        embedding_index: int | Sequence[int] = 0,
         slansky: bool | None = None,
+        *,
+        chain: bool | None = None,
+        factor: int | None = None,
     ):
         """Branch a representation of `self` into `target_algebra`.
 
         Args:
-            target_algebra (RootSpace | str): Target subalgebra specification.
-            highest_weight (tuple[int, ...] | list[int] | str | int): Source
-                irreducible representation specification.
-            embedding_type (str | None, optional): Optional filter (`"R"`,
-                `"S"`, `"D"`, `"regular"`, `"special"`, `"diagonal"`).
+            target_algebra (RootSpace | str | Sequence[RootSpace | str]):
+                Target subalgebra specification or sequential chain.
+            highest_weight (tuple[int, ...] | list[int] | str | int | Any):
+                Source irreducible representation or `RepSum` specification.
+            embedding_type (str | Sequence[str | None] | None, optional):
+                Optional filter (`"R"`, `"S"`, `"D"`, `"regular"`,
+                `"special"`, `"diagonal"`), scalar or per-step sequence.
                 Defaults to None.
-            embedding_index (int, optional): Zero-based index selecting among
-                inequivalent embeddings. Defaults to 0.
+            embedding_index (int | Sequence[int], optional): Zero-based index
+                selecting among inequivalent embeddings, scalar or per-step
+                sequence. Defaults to 0.
             slansky (bool | None, optional): Convention for input/output
                 weights. If `None`, inherits `self.slansky`. Defaults to None.
+            chain (bool | None, optional): Explicit override distinguishing a
+                sequential branching chain (`True`) from a direct-sum sequence
+                (`False`). Auto-detected when `None`. Defaults to None.
+            factor (int | None, optional): Zero-based factor index in a
+                composite source algebra `G_0 + G_1 + ...` to branch while
+                leaving spectator factors unchanged. Defaults to None.
 
         Returns:
             RepSum: Branched representation sum in `target_algebra`.
@@ -1004,6 +1028,8 @@ class RootSpace:
             embedding_type=embedding_type,
             embedding_index=embedding_index,
             slansky=use_slansky,
+            chain=chain,
+            factor=factor,
         )
 
     @property

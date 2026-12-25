@@ -10,7 +10,6 @@ import pytest
 import sympy as sp
 
 import mqtools as mq
-from mqtools.io import _normalize_quiver_dict
 
 
 def test_quiver_compact_dict_hs_kwargs_and_archive_roundtrips(
@@ -40,7 +39,7 @@ def test_quiver_compact_dict_hs_kwargs_and_archive_roundtrips(
     assert q2.hs_kwargs == {"decoupling_node": False, "half_integer": True}
     hs1 = q.hilbert_series(order=3, as_list=True)
     hs2 = q2.hilbert_series(order=3, as_list=True)
-    assert hs1 == hs2
+    assert hs1 == hs2 == [1, 2, 3, 4, 5, 6, 7]
 
     mqdb_file = tmp_path / "q.mqdb"
     json_file = tmp_path / "q.json"
@@ -259,28 +258,30 @@ def test_quiver_database_filtering_dedup_and_conversions(
         assert loaded["sqed_2"].quiver.graph.number_of_nodes() == 2
 
 
-def test_quiver_database_to_dataframe_and_missing_pandas_error(
+def test_quiver_database_to_dataframe() -> None:
+    """Verify `QuiverDatabase.to_dataframe` populates quiver and HS columns."""
+    pytest.importorskip("pandas")
+    db = mq.QuiverDatabase()
+    db.add(mq.Quiver("(1)-[2]"), id="sqed_2", hilbert_series=[1, 0, 3], order=1)
+
+    df = db.to_dataframe()
+    assert len(df) == 1
+    assert df.loc[0, "id"] == "sqed_2"
+    assert df.loc[0, "order"] == 1
+    assert df.loc[0, "coefficients"] == [1, 0, 3]
+    assert df.loc[0, "quiver"].equals(mq.Quiver("(1)-[2]"))
+
+
+def test_quiver_database_missing_pandas_error(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Verify `QuiverDatabase.to_dataframe` and `ImportError` without pandas.
+    """Verify `QuiverDatabase.to_dataframe` raises `ImportError` without pandas.
 
     Args:
         monkeypatch (pytest.MonkeyPatch): Pytest monkeypatch fixture.
     """
     db = mq.QuiverDatabase()
     db.add(mq.Quiver("(1)-[2]"), id="sqed_2", hilbert_series=[1, 0, 3], order=1)
-
-    try:
-        import pandas  # noqa: F401
-    except ImportError:
-        has_pandas = False
-    else:
-        has_pandas = True
-
-    if has_pandas:
-        df = db.to_dataframe()
-        assert len(df) == 1
-        assert list(df["id"]) == ["sqed_2"]
 
     monkeypatch.setitem(sys.modules, "pandas", None)
     with pytest.raises(ImportError, match="pandas is required"):
@@ -312,15 +313,17 @@ def test_universal_hs_kwargs_across_all_branches(tmp_path: Path) -> None:
     assert len(cb_unref.fugacities) == 0
     assert len(hb_unref.fugacities) == 0
 
-    q_wr = mq.Quiver(
-        [2, 1, 1],
-        [(0, 1, 1), (0, 2, 1)],
-        hs_kwargs={"group": "S2"},
-    )
+    # Good S2-symmetric quiver: Sym^2(C^2/Z_2) Polya series 1 + 3*t + 11*t^2
+    q_wr = mq.Quiver.star("[U(2)]", [[1], [1]], hs_kwargs={"group": "S2"})
     w_cb = q_wr.wreathed_hs(branch="coulomb", order=2)
     w_cb_direct = mq.hilbert_series_coulomb_branch_wreathed(q_wr, order=2)
-    assert sp.expand(w_cb.expr - w_cb_direct.expr) == 0
+    t_cb = w_cb.grading_var
+    exp_w_cb = 1 + 3 * t_cb + 11 * t_cb**2
+    assert w_cb.to_list() == [1, 3, 11]
+    assert sp.expand(w_cb.expr - exp_w_cb) == 0
+    assert sp.expand(w_cb_direct.expr - exp_w_cb) == 0
 
+    # Z2 quotient of C^2/Z_2 exchanging the two [U(1)] legs: 1 + t + 3*t^2
     q_hb_wr = mq.Quiver(
         ["U(1)", "[U(1)]", "[U(1)]"],
         [(0, 1, 1), (0, 2, 1)],
@@ -328,14 +331,17 @@ def test_universal_hs_kwargs_across_all_branches(tmp_path: Path) -> None:
     )
     w_hb = q_hb_wr.wreathed_hs(branch="higgs", order=2)
     w_hb_direct = mq.hilbert_series_higgs_branch_wreathed(q_hb_wr, order=2)
-    assert sp.expand(w_hb.expr - w_hb_direct.expr) == 0
+    t_hb = w_hb.grading_var
+    exp_w_hb = 1 + t_hb + 3 * t_hb**2
+    assert sp.expand(w_hb.expr - exp_w_hb) == 0
+    assert sp.expand(w_hb_direct.expr - exp_w_hb) == 0
 
     p = tmp_path / "q_wr.mqdb"
     q_wr.save(p)
     q_wr_loaded = mq.load(p)
     assert q_wr_loaded.hs_kwargs == {"group": "S2"}
     w_cb_loaded = q_wr_loaded.wreathed_hs(branch="coulomb", order=2)
-    assert sp.expand(w_cb_loaded.expr - w_cb.expr) == 0
+    assert sp.expand(w_cb_loaded.expr - exp_w_cb) == 0
 
 
 def test_universal_mqdb_and_json_all_mqtools_objects_roundtrip(
@@ -366,7 +372,10 @@ def test_universal_mqdb_and_json_all_mqtools_objects_roundtrip(
     res_poly = mq.ResPoly({(0,): 1, (1,): 2}, [z0_sym])
 
     hd = mq.hasse_diagram(q)
-    dd = mq.deformation_diagram(mq.Quiver([1, 2], [(0, 1, 2)]), max_depth=1)
+    dd = mq.deformation_diagram(
+        mq.affine_dynkin_quiver("E6", k=2), max_depth=1
+    )
+    assert len(dd) == 2 and len(dd.edges) == 1
     sub_matches = q.available_subtractions(include_kleinian=True)
     sub_match = sub_matches[0]
 
@@ -455,34 +464,70 @@ def test_universal_mqdb_and_json_all_mqtools_objects_roundtrip(
     for p in (mqdb_path, json_path, json_gz_path):
         loaded = mq.load(p)
         assert isinstance(loaded["quiver"], mq.Quiver)
+        assert loaded["quiver"].equals(q, up_to_isomorphism=False)
         assert isinstance(loaded["core_quiver"], mq.CoreQuiver)
+        assert loaded["core_quiver"].to_dict() == core_q.to_dict()
+        assert loaded["core_quiver"].hs_kwargs == {"order": 2}
         assert isinstance(loaded["node"], mq.QuiverNode)
+        assert loaded["node"] == node
         assert isinstance(loaded["edges"], mq.EdgeList)
+        assert loaded["edges"] == edges
         assert isinstance(loaded["subquiver"], mq.SubQuiver)
+        assert loaded["subquiver"].nodes == sub_q.nodes
         assert isinstance(loaded["sr"], mq.SeriesResult)
-        assert loaded["sr"].decompositions is not None
+        assert loaded["sr"].decompositions == sr.decompositions
         assert loaded["sr"].algebra == "A2"
         assert isinstance(loaded["poly_series"], mq.PolySeries)
+        assert (
+            sp.expand(
+                loaded["poly_series"].to_sympy() - poly_series.to_sympy()
+            )
+            == 0
+        )
         assert isinstance(loaded["res_poly"], mq.ResPoly)
+        assert (
+            sp.expand(loaded["res_poly"].to_sympy() - res_poly.to_sympy()) == 0
+        )
         assert isinstance(loaded["alg_match"], mq.AlgebraMatch)
+        assert loaded["alg_match"].algebra == alg_match.algebra == "A2"
         assert isinstance(loaded["hasse"], mq.HasseDiagram)
+        assert loaded["hasse"].edges == hd.edges
         assert isinstance(loaded["deformer"], mq.DeformerDiagram)
+        assert loaded["deformer"].edges == dd.edges and len(dd.edges) == 1
         assert isinstance(loaded["sub_match"], mq.SubtractionMatch)
+        assert loaded["sub_match"].delta_cb == sub_match.delta_cb
         assert isinstance(loaded["sub_matches"], mq.SubtractionMatchList)
+        assert len(loaded["sub_matches"]) == len(sub_matches)
         assert isinstance(loaded["sym_grp"], mq.SymmetryGroup)
+        assert loaded["sym_grp"] == sym_grp
         assert isinstance(loaded["sub_grps"], mq.SubgroupList)
+        assert len(loaded["sub_grps"]) == len(sub_grps)
         assert isinstance(loaded["rs"], mq.RootSpace)
+        assert (
+            loaded["rs"].cartan_matrix.tolist() == rs.cartan_matrix.tolist()
+        )
         assert isinstance(loaded["hw"], mq.HighestWeight)
+        assert loaded["hw"] == hw
         assert isinstance(loaded["rep"], mq.Representation)
+        assert loaded["rep"] == rep
         assert isinstance(loaded["rep_list"], mq.RepresentationList)
+        assert list(loaded["rep_list"]) == list(rep_list)
         assert isinstance(loaded["rep_sum"], mq.RepSum)
+        assert loaded["rep_sum"] == rep_sum
         assert isinstance(loaded["orb"], mq.NilpotentOrbit)
+        assert loaded["orb"] == orb
         assert isinstance(loaded["orbs"], mq.NilpotentOrbitList)
+        assert loaded["orbs"].labels == orbs.labels
         assert isinstance(loaded["center"], mq.LieGroupCenter)
+        assert loaded["center"] == center
         assert isinstance(loaded["glg"], mq.GlobalLieGroup)
+        assert loaded["glg"] == glg
         assert isinstance(loaded["kac"], mq.KacAutomorphism)
+        assert loaded["kac"] == kac
         assert isinstance(loaded["hom"], mq.AffineDiagramHomomorphism)
+        assert loaded["hom"].algebra == hom.algebra
         assert isinstance(loaded["obst"], mq.LiftingObstruction)
+        assert loaded["obst"] == obst
         assert isinstance(loaded["dd_cat"], mq.DynkinDiagram)
         assert isinstance(loaded["aff_cat"], mq.AffineDynkinQuivers)
         assert isinstance(loaded["quot_cat"], mq.QuotientQuivers)
@@ -494,35 +539,37 @@ def test_universal_mqdb_and_json_all_mqtools_objects_roundtrip(
         assert isinstance(loaded["e7_cat"], mq.E7QuiverDatabase)
         assert isinstance(loaded["e8_cat"], mq.E8QuiverDatabase)
         assert isinstance(loaded["db_graph"], mq.DatabaseGraph)
+        assert loaded["db_graph"].number_of_nodes() == 1
         assert loaded["matrix"] == sp.Matrix([[1, 2], [3, 4]])
         assert loaded["symbol"] == t_sym
         assert sp.expand(loaded["expr"] - (t_sym**2 + 1)) == 0
         assert np.array_equal(loaded["ndarray"], np.array([[1, 2], [3, 4]]))
         assert isinstance(loaded["tuple"], tuple)
+        assert loaded["tuple"][2].equals(q, up_to_isomorphism=False)
         assert loaded["set"] == {1, 2, 3}
         assert loaded["frozenset"] == frozenset(["a", "b"])
         assert loaded["int_key_dict"][0] == "zero"
         assert loaded["int_key_dict"][(1, 2)] == "pair"
 
-    for idx, obj in enumerate(
-        [
-            hd,
-            sym_grp,
-            sub_grps,
-            rep_sum,
-            alg_match,
-            orb,
-            orbs,
-            glg,
-            obst,
-            db_graph,
-            conn_cat,
-        ]
-    ):
+    standalone_checks = [
+        (hd, lambda r, o: r.edges == o.edges),
+        (sym_grp, lambda r, o: r == o),
+        (sub_grps, lambda r, o: len(r) == len(o)),
+        (rep_sum, lambda r, o: r == o),
+        (alg_match, lambda r, o: r.algebra == o.algebra),
+        (orb, lambda r, o: r == o),
+        (orbs, lambda r, o: r.labels == o.labels),
+        (glg, lambda r, o: r == o),
+        (obst, lambda r, o: r == o),
+        (db_graph, lambda r, o: r.number_of_nodes() == o.number_of_nodes()),
+        (conn_cat, lambda r, o: r.n_nodes == o.n_nodes),
+    ]
+    for idx, (obj, eq_check) in enumerate(standalone_checks):
         obj_p = tmp_path / f"obj_{idx}.mqdb"
         obj.save(obj_p)
         reloaded = mq.load(obj_p)
         assert type(reloaded) is type(obj)
+        assert eq_check(reloaded, obj)
 
 
 def test_external_schema_ingestion_and_hyperedge_theta_persistence(
@@ -607,8 +654,10 @@ def test_external_schema_ingestion_and_hyperedge_theta_persistence(
         "edges": [],
         "hyperedges": [{"nodes": [0, 1], "mult": 1, "matter": "half"}],
     }
-    q_norm = _normalize_quiver_dict(d_raw)
-    assert len(mq.Quiver.from_dict(q_norm).hyperedges) == 1
+    q_from_raw = mq.Quiver.from_dict(d_raw)
+    assert len(q_from_raw.hyperedges) == 1
+    assert q_from_raw.hyperedges[0]["multiplicity"] == 1
+    assert q_from_raw.hyperedges[0]["matter"] == "half"
 
     node = mq.QuiverNode(N=4, algebra="SO", discrete_theta="-")
     node_path = tmp_path / "node.json"
@@ -627,3 +676,71 @@ def test_external_schema_ingestion_and_hyperedge_theta_persistence(
     cq_loaded = mq.load(cq_path)
     assert cq_loaded.free_hypers == 3
     assert len(cq_loaded.hyperedges) == 1
+
+
+
+def test_catalog_save_class_preservation_csv_and_lazy_match_io(
+    tmp_path: Path,
+) -> None:
+    """Verify catalog `.save()`/CSV, `SymmetryGroup`, and lazy match I/O."""
+    esq = mq.elementary_slice_quivers(rank_limit=3, algebra=["A"])
+    osq = mq.os_slice_quivers(rank_limit=3, framed=False)
+    dyn = mq.dynkin_quivers(rank_limit=3, algebra=["A"])
+
+    for cat, cls in [
+        (esq, mq.ElementarySliceQuivers),
+        (osq, mq.OrthosymplecticSliceQuivers),
+        (dyn, mq.DynkinDiagram),
+    ]:
+        json_p = tmp_path / f"{cls.__name__}.json"
+        csv_p = tmp_path / f"{cls.__name__}.csv"
+        cat.save(json_p)
+        loaded = mq.load(json_p)
+        assert isinstance(loaded, cls)
+        db_coerced = mq.QuiverDatabase.load(json_p)
+        assert isinstance(db_coerced, mq.QuiverDatabase)
+        assert len(db_coerced) == len(list(cat))
+
+        cat.save(csv_p)
+        db_csv = mq.QuiverDatabase.load(csv_p)
+        assert len(db_csv) == len(list(cat))
+
+    aut = mq.affine_diagram_automorphisms("E6", slansky=True)
+    aut_path = tmp_path / "aut_e6.json"
+    aut.save(aut_path)
+    aut_loaded = mq.load(aut_path)
+    assert aut_loaded == aut and aut_loaded.order == 6
+    obs_aut = mq.lifting_obstruction(aut_loaded, warn=False)
+    assert obs_aut.global_group.name == "E6/Z3"
+    assert obs_aut.global_group.slansky is True
+
+    subs = aut.subgroups()
+    subs_path = tmp_path / "subs_e6.mqdb"
+    mq.save(subs, subs_path)
+    subs_loaded = mq.load(subs_path)
+    assert isinstance(subs_loaded, mq.SubgroupList)
+    assert subs_loaded.ambient == aut
+
+    q_e6 = mq.affine_dynkin_quiver("E6")
+    match = mq.available_quotients(q_e6)[0]
+    assert match._result is None
+    m_path = tmp_path / "lazy_match.json"
+    mq.save(match, m_path)
+    m_loaded = mq.load(m_path)
+    assert isinstance(m_loaded, mq.SubtractionMatch)
+    assert m_loaded.result is not None
+    assert m_loaded.apply().is_isomorphic(match.apply())
+    assert m_loaded.apply().dim_cb == q_e6.dim_cb - match.delta_cb == 8
+    assert m_loaded.parent is not None
+    assert m_loaded.delta_cb == match.delta_cb
+    assert "dim_cb" in m_loaded.summary()
+    assert isinstance(m_loaded.color_maps(), tuple)
+
+    sub_lazy = mq.available_subtractions(q_e6, allow_bad_quivers=True)[0]
+    assert sub_lazy._result is None
+    sub_path = tmp_path / "lazy_sub_match.json"
+    mq.save(sub_lazy, sub_path)
+    sub_loaded = mq.load(sub_path)
+    assert (
+        sub_loaded.apply().dim_cb == q_e6.dim_cb - sub_lazy.delta_cb == 0
+    )

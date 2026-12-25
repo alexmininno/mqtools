@@ -357,6 +357,7 @@ class SubtractionMatch(tuple):
 
     _mode: str
     _deformer: BaseDeformer | None
+    _parent: Quiver | None
     _multiplicity: int
     _result: Any
 
@@ -368,6 +369,7 @@ class SubtractionMatch(tuple):
         deformer: BaseDeformer | None = None,
         multiplicity: int | None = None,
         result: Any = None,
+        parent: Quiver | None = None,
     ) -> SubtractionMatch:
         """Construct a SubtractionMatch tuple wrapper.
 
@@ -382,6 +384,9 @@ class SubtractionMatch(tuple):
             result (Quiver | QuiverUnion | None): Pre-evaluated resulting
                 quiver or multi-cone union. Defaults to `items[4]` when
                 present or `None`.
+            parent (Quiver | None, optional): Explicit parent quiver when
+                reconstructing a detached or deserialized match without a
+                `deformer`. Defaults to `None`.
 
         Returns:
             SubtractionMatch: Instantiated match tuple.
@@ -391,6 +396,11 @@ class SubtractionMatch(tuple):
         obj = super().__new__(cls, items)
         obj._mode = mode
         obj._deformer = deformer
+        obj._parent = (
+            parent
+            if parent is not None
+            else (deformer.quiver if deformer is not None else None)
+        )
         if multiplicity is not None:
             obj._multiplicity = multiplicity
         elif len(items) >= 4 and isinstance(items[3], int):
@@ -537,6 +547,19 @@ class SubtractionMatch(tuple):
         return self._deformer
 
     @property
+    def parent(self) -> Quiver | None:
+        """Parent quiver on which this subtraction was matched.
+
+        Returns:
+            Quiver | None: Parent quiver instance, or `None` if unavailable.
+        """
+        if self._parent is not None:
+            return self._parent
+        if self._deformer is not None:
+            return self._deformer.quiver
+        return None
+
+    @property
     def transition(self) -> str:
         """Alias for `name` identifying the transition slice or template.
 
@@ -546,22 +569,24 @@ class SubtractionMatch(tuple):
         return self.name
 
     @property
-    def result(self) -> Quiver | None:
+    def result(self) -> Any:
         """Returns the resulting quiver after applying the subtraction.
 
         Returns:
-            Quiver | None: Resulting quiver after subtraction, or None.
+            Quiver | QuiverUnion | None: Resulting quiver or multi-cone union
+            after subtraction, or None.
         """
         if self._result is None and self._deformer is not None:
             self._result = self.apply()
         return self._result
 
     @property
-    def quiver(self) -> Quiver | None:
+    def quiver(self) -> Any:
         """Alias for `result` returning the child quiver after subtraction.
 
         Returns:
-            Quiver | None: Resulting quiver after subtraction, or None.
+            Quiver | QuiverUnion | None: Resulting quiver or multi-cone union
+            after subtraction, or None.
         """
         return self.result
 
@@ -574,9 +599,10 @@ class SubtractionMatch(tuple):
 
         Returns:
             int | float | None: Quaternionic Coulomb branch dimension drop, or
-                `None` if the parent deformer or resulting quiver is absent.
+                `None` if the parent quiver or resulting quiver is absent.
         """
-        if self._deformer is None:
+        p = self.parent
+        if p is None:
             return None
         if self.mode == "quotient" and len(self.subquivers) > 1:
             brs = self.branches()
@@ -585,7 +611,7 @@ class SubtractionMatch(tuple):
             res = self.result
         if res is None:
             return None
-        diff = self._deformer.quiver.dim_cb - res.dim_cb
+        diff = p.dim_cb - res.dim_cb
         return int(diff) if diff == int(diff) else diff
 
     @property
@@ -597,9 +623,10 @@ class SubtractionMatch(tuple):
 
         Returns:
             int | float | None: Quaternionic Higgs branch dimension drop, or
-                `None` if the parent deformer or resulting quiver is absent.
+                `None` if the parent quiver or resulting quiver is absent.
         """
-        if self._deformer is None:
+        p = self.parent
+        if p is None:
             return None
         if self.mode == "quotient" and len(self.subquivers) > 1:
             brs = self.branches()
@@ -610,7 +637,7 @@ class SubtractionMatch(tuple):
             return None
         from ..union import QuiverUnion
 
-        p_hb = _dim_hb(self._deformer.quiver, warn=False)
+        p_hb = _dim_hb(p, warn=False)
         r_hb = (
             res.dim_hb
             if isinstance(res, QuiverUnion)
@@ -626,15 +653,15 @@ class SubtractionMatch(tuple):
 
         Returns:
             str: Human-readable transition summary including branch dimensions
-                when a parent deformer and resulting quiver are available.
+                when a parent quiver and resulting quiver are available.
         """
         from ..union import QuiverUnion
 
         mult_str = f" (x{self.multiplicity})" if self.multiplicity != 1 else ""
-        if self._deformer is not None:
+        p = self.parent
+        if p is not None:
             res = self.result
             if res is not None:
-                p = self._deformer.quiver
                 p_hb = _dim_hb(p, warn=False)
                 if isinstance(res, QuiverUnion):
                     r_hb = res.dim_hb
@@ -743,9 +770,7 @@ class SubtractionMatch(tuple):
             result_node_color)` dictionaries ready for `plot_quiver`,
             `plot_quivers`, or `to_tikz`.
         """
-        parent_q = (
-            self._deformer.quiver if self._deformer is not None else None
-        )
+        parent_q = self.parent
         sub_parent = (
             getattr(self.subquivers[0], "parent_quiver", None)
             if self.subquivers
@@ -849,22 +874,22 @@ class SubtractionMatch(tuple):
             Any: Matplotlib `Figure` when `return_fig=True`, else `None`.
 
         Raises:
-            ValueError: If no parent deformer is attached or `self.result` is
+            ValueError: If no parent quiver is attached or `self.result` is
                 `None`.
         """
         from ..plotting import plot_quivers
 
-        if self._deformer is None:
+        parent_q = self.parent
+        if parent_q is None:
             raise ValueError(
-                "SubtractionMatch.plot() requires an attached parent deformer."
+                "SubtractionMatch.plot() requires an attached parent quiver "
+                "or parent deformer."
             )
         res = self.result
         if res is None:
             raise ValueError(
                 "SubtractionMatch.plot() requires a non-None result quiver."
             )
-
-        parent_q = self._deformer.quiver
         parent_colors, result_colors = self.color_maps(
             active_color=active_color,
             junction_color=junction_color,
@@ -981,15 +1006,14 @@ class SubtractionMatch(tuple):
         parent_tikz = ""
         result_tikz = ""
         if w_mode in ("both", "parent"):
-            if self._deformer is None:
+            parent_q = self.parent
+            if parent_q is None:
                 raise ValueError(
                     "SubtractionMatch.to_tikz() requires an attached parent "
-                    f"deformer when which={which!r}."
+                    f"quiver or parent deformer when which={which!r}."
                 )
             p_nc = parent_colors if override_nc is None else override_nc
-            parent_tikz = self._deformer.quiver.to_tikz(
-                node_color=p_nc, **kwargs
-            )
+            parent_tikz = parent_q.to_tikz(node_color=p_nc, **kwargs)
         if w_mode in ("both", "result"):
             res = self.result
             if res is None:

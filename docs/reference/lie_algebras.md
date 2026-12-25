@@ -1457,8 +1457,7 @@ print(
 ```python
 mqtools.decompose_product(
     algebra_or_irrep1: Any,
-    irrep2_or_spec1: Any,
-    spec2_or_slansky: Any = None,
+    *reps: Any,
     slansky: bool | None = None,
 ) -> RepSum
 ```
@@ -1528,6 +1527,7 @@ mqtools.get_subalgebras(
     algebra: str | RootSpace,
     include_details: bool = False,
     include_types: list[str] | tuple[str, ...] | set[str] | str | None = None,
+    slansky: bool | None = None,
 ) -> list
 ```
 
@@ -1607,12 +1607,15 @@ print(P.shape, P.tolist())
 ```python
 mqtools.decompose_irrep(
     source_algebra: str | RootSpace | Representation | RepSum,
-    target_algebra: str | RootSpace,
+    target_algebra: str | RootSpace | Sequence[str | RootSpace],
     highest_weight: tuple | list | str | int | RepSum | None = None,
     slansky: bool | None = None,
-    embedding_type: str | None = None,
-    embedding_index: int = 0,
-    rule_index: int | None = None,
+    embedding_type: str | Sequence[str | None] | None = None,
+    embedding_index: int | Sequence[int] = 0,
+    rule_index: int | Sequence[int] | None = None,
+    *,
+    chain: bool | None = None,
+    factor: int | None = None,
 ) -> RepSum
 ```
 

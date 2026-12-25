@@ -819,7 +819,11 @@ name: S3 order: 6 fixed: [3] legs: [(0, 1, 2)]
 ### 5.5 `SubgroupList`
 
 ```python
-class mqtools.SubgroupList(iterable=())
+class mqtools.SubgroupList(
+    iterable: Iterable[SymmetryGroup] = (),
+    *,
+    ambient: SymmetryGroup | None = None,
+)
 ```
 
 `SubgroupList` holds closed `SymmetryGroup` subgroups ordered by ascending cardinality $\lvert H\rvert$. Beyond integer indexing, one can look up subgroups by group label (e.g., `"Z2"` or `"S3"`) or wreathing shorthand and collect conjugacy-class representatives with `.representatives()`.

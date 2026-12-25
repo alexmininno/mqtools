@@ -821,13 +821,18 @@ def _spin5_quiver(
     """
     fc_cone4 = _os_quiver(
         [_d(1), _d(1), _c(1), _c(1), _d(1), _d(1)],
-        [(0, 2, 1), (1, 2, 1), (2, 3, 1), (3, 4, 1), (3, 5, 1)],
+        [(0, 2, 1), (1, 2, 1), (2, 3, 2), (3, 4, 1), (3, 5, 1)],
+    )
+    d4_inter = _os_quiver(
+        [_c(1), _d(1), _d(1), _d(1), _d(1)],
+        [(0, 1, 1), (0, 2, 1), (0, 3, 1), (0, 4, 1)],
     )
     if not infinite_coupling:
         if n_s == 4:
             return _wrap_multi_cone(
                 [fc_cone4, fc_cone4.copy()],
                 return_union=return_union,
+                intersections={frozenset({0, 1}): d4_inter},
                 label="Spin(5)+4S_FC",
             )
         if n_s == 5:
@@ -917,6 +922,7 @@ def _spin5_quiver(
         return _wrap_multi_cone(
             [fc_cone4, ic_cone],
             return_union=return_union,
+            intersections={frozenset({0, 1}): d4_inter},
             label="Spin(5)+4S_IC",
         )
     if n_s == 5:
@@ -995,6 +1001,7 @@ def _spin6_quiver(
         return _wrap_multi_cone(
             [baryonic, mesonic],
             return_union=return_union,
+            intersections={frozenset({0, 1}): _spin2_quiver(5)},
             label="Spin(6)+5S_FC",
         )
     if n_s == 6:
@@ -1008,7 +1015,7 @@ def _spin6_quiver(
                 (2, 5, 1),
                 (5, 6, 1),
                 (6, 7, 1),
-                (7, 3, 1),
+                (7, 3, 2),
             ],
         )
         mesonic = _os_quiver(
@@ -1018,13 +1025,26 @@ def _spin6_quiver(
                 (1, 2, 1),
                 (2, 3, 1),
                 (3, 4, 1),
-                (3, 5, 1),
+                (3, 5, 2),
+                (5, 6, 1),
+            ],
+        )
+        q_inter6 = _os_quiver(
+            [_d(1), _c(1), _d(2), _c(1), _d(1), _c(1), _d(1)],
+            [
+                (0, 1, 1),
+                (1, 2, 1),
+                (2, 3, 1),
+                (3, 4, 1),
+                (2, 5, 1),
+                (5, 4, 1),
                 (5, 6, 1),
             ],
         )
         return _wrap_multi_cone(
             [baryonic, mesonic],
             return_union=return_union,
+            intersections={frozenset({0, 1}): q_inter6},
             label="Spin(6)+6S_FC",
         )
     if n_s == 8:
@@ -1104,10 +1124,23 @@ def _spin7_quiver(
                 (0, 1, 1),
                 (1, 2, 1),
                 (2, 3, 1),
-                (3, 4, 1),
+                (3, 4, 2),
                 (3, 5, 1),
                 (5, 6, 1),
                 (6, 7, 1),
+            ],
+        )
+        q_inter = _os_quiver(
+            [_d(1), _c(1), _d(2), _c(1), _d(2), _c(1), _d(1), _c(1)],
+            [
+                (0, 1, 1),
+                (1, 2, 1),
+                (2, 3, 1),
+                (3, 4, 1),
+                (4, 5, 1),
+                (5, 6, 1),
+                (2, 7, 1),
+                (7, 4, 1),
             ],
         )
         if not infinite_coupling:
@@ -1131,21 +1164,8 @@ def _spin7_quiver(
                     (4, 5, 1),
                     (5, 6, 1),
                     (2, 7, 1),
-                    (7, 8, 1),
+                    (7, 8, 2),
                     (8, 4, 1),
-                ],
-            )
-            q_inter = _os_quiver(
-                [_d(1), _c(1), _d(2), _c(1), _d(2), _c(1), _d(1), _c(1)],
-                [
-                    (0, 1, 1),
-                    (1, 2, 1),
-                    (2, 3, 1),
-                    (3, 4, 1),
-                    (4, 5, 1),
-                    (5, 6, 1),
-                    (2, 7, 1),
-                    (7, 4, 1),
                 ],
             )
             return _wrap_multi_cone(
@@ -1173,6 +1193,7 @@ def _spin7_quiver(
         return _wrap_multi_cone(
             [cone1, ic_cone2],
             return_union=return_union,
+            intersections={frozenset({0, 1}): q_inter},
             label="Spin(7)+4S_IC",
         )
 
@@ -1194,9 +1215,10 @@ def spin_magnetic_quiver(
     Implements the polymerized finite- and infinite-coupling magnetic quivers
     for `Spin(N)` gauge theories with spinor hypermultiplets from
     `arXiv:2608.11482` (`N in {0, 2, 3, 4, 5, 6, 7}`, `n_v == 0`). Multi-cone
-    Higgs branches return a `QuiverUnion` (including explicit intersection
-    quivers where tabulated, e.g. `Spin(7)` with `n_s == 4`) or `list[Quiver]`
-    when `return_union=False`.
+    Higgs branches return a `QuiverUnion` equipped with their explicit
+    intersection quivers (`Spin(5)` with `n_s == 4`, `Spin(6)` with
+    `n_s in {5, 6}`, and `Spin(7)` with `n_s == 4`) or `list[Quiver]` when
+    `return_union=False`.
 
     Args:
         N (int): Defining orthogonal dimension of `Spin(N)`

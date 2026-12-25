@@ -7,7 +7,6 @@ import warnings
 from collections.abc import Callable
 from fractions import Fraction
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 import sympy as sp
@@ -25,11 +24,14 @@ from mqtools import (
 from mqtools.hilbert_series.branches.coulomb.core import (
     _warn_if_unexpected_c0,
 )
+from mqtools.hilbert_series.branches.coulomb.utils import (
+    delta_contribution,
+    local_monopole_dim_2x,
+)
 from mqtools.physics import (
     _classify_non_alternating_os_monopole,
     _compute_abelian_matter_kernel,
     _compute_gauge_lacing_ratios,
-    _compute_node_excess,
     _count_decoupled_u1,
     _diagnose_higgs_branch,
     _find_parity_anomalous_nodes,
@@ -51,17 +53,41 @@ from mqtools.physics import (
 
 
 def test_self_loop_excess_and_charge_scaling() -> None:
-    """Verify self-loop Dynkin indices and charge scaling in node excess."""
+    """Verify self-loop Dynkin indices and single-node L1 monopole status.
+
+    Anchors 3d N=8 simple-group SYM classification (`Delta(m) = 0 <= 0` ->
+    `'Bad'`) and framed/multi-adjoint status against Gaiotto-Witten
+    (`arXiv:0807.3720`) and Cremonesi-Hanany-Zaffaroni (`arXiv:1305.1829`).
+    """
     assert Quiver("(SU(3))@3asym").excess == {0: -2}
     assert Quiver("(SU(3))@3asym").status == "Bad"
     assert Quiver("(SU(2))@asym").excess == {0: -3}
     assert Quiver("(SU(2))@sym").excess == {0: 1}
     assert Quiver("(SU(2))@adj").excess == {0: 1}
     assert Quiver("(SO(3))@adj").excess == {0: -1}
-    assert Quiver("(SO(3))@adj").status == "Bad"
     assert Quiver("(SO(4))@adj").excess == {0: -1}
-    assert Quiver("(SO(4))@adj").status == "Bad"
     assert Quiver("(SO(4))@sym-[USp(4)]").excess == {0: 5}
+
+    for n8_sym_spec in (
+        "(SU(2))@sym",
+        "(SU(2))@adj",
+        "(SU(3))@adj",
+        "(USp(2))@sym",
+        "(USp(2))@adj",
+        "(USp(4))@adj",
+        "(SO(3))@adj",
+        "(SO(4))@adj",
+        "G2@adj",
+        "F4@adj",
+        "E6@adj",
+        "E7@adj",
+        "E8@adj",
+    ):
+        assert Quiver(n8_sym_spec).status == "Bad"
+
+    assert Quiver.from_string("[SO(2)] - USp(4)@adj").status == "Good"
+    assert Quiver.from_string("USp(4)@adj2").status == "Good"
+    assert Quiver.from_string("[SO(1)] - USp(4)@adj").status == "Ugly"
 
     q_su4 = Quiver(["SU(4)"])
     mq.add_matter(q_su4, 0, rep="antisymmetric", count=2)
@@ -153,11 +179,27 @@ def test_frobenius_schur_indicators_and_self_dual_higgs_parity() -> None:
 
     q_even = Quiver(["USp(2)", "USp(2)"], [(0, 1, 4)])
     assert mq.dim_hb(q_even, warn=False) == 2
-    assert q_even.higgs_hs(order=1, warn=False) is not None
+    assert q_even.higgs_hs(order=1, warn=False).to_list(order=1) == [1, 10]
 
     q_so2 = Quiver(["SO(2)", "SO(2)"], [(0, 1, 1)])
     assert mq.dim_hb(q_so2, warn=False) == 0
-    assert q_so2.higgs_hs(order=1, warn=False) is not None
+    assert q_so2.higgs_hs(order=1, warn=False).expr == 1
+
+    for odd_fs_spec in ("[SO(18)]-(F4)", "[USp(6)]-(E7)"):
+        with pytest.warns(
+            mq.MqtoolsWarning, match=r"Frobenius--Schur indicator \+1"
+        ):
+            _ = Quiver(odd_fs_spec).coulomb_hs(order=1)
+
+    with warnings.catch_warnings(record=True) as rec_valid_fs:
+        warnings.simplefilter("always", mq.MqtoolsWarning)
+        for valid_fs_spec in (
+            "[USp(18)]-(F4)",
+            "[SO(18)]=2=(F4)",
+            "SO(2)-[SO(2)]",
+        ):
+            _ = Quiver(valid_fs_spec).coulomb_hs(order=1)
+    assert rec_valid_fs == []
 
 
 def test_node_rep_dim_index_and_exceptional_su_balance() -> None:
@@ -292,73 +334,99 @@ def test_per_component_u1_decoupling_dimensions_and_hs() -> None:
 
 
 def test_hyperedge_lacing_ratios_and_u1_decoupling() -> None:
-    """Verify gauge lacing ratios and `U(1)` decoupling on hyperedges."""
+    """Verify gauge lacing ratios and `U(1)` decoupling on hyperedges.
+
+    Anchors 2-leg hyperedges against charge-equivalent 2-node edges and the
+    exact `C^2 / Z_2` Hilbert series `1 + 3*t + 5*t^2` (`arXiv:1305.1829`).
+    """
     q_hyp = Quiver([1, 1], hyperedges=[([0, 1], 2, [2, -1])])
-    q_edg = Quiver([1, 1], [(0, 1, (2, 2, -1))])
+    q_edg = Quiver([1, 1], [(0, 1, (2, 2, 1))])
     assert mq.dim_cb(q_hyp) == mq.dim_cb(q_edg) == 1
     assert mq.dim_hb(q_hyp) == mq.dim_hb(q_edg) == 1
-    assert q_hyp.coulomb_hs(order=2).expr == q_edg.coulomb_hs(order=2).expr
+    assert q_hyp.coulomb_hs(order=2).to_list() == [1, 3, 5]
+    assert q_edg.coulomb_hs(order=2).to_list() == [1, 3, 5]
+    assert q_hyp.higgs_hs(order=2).to_list() == [1, 3, 5]
 
     q_same_h = Quiver([1, 1], hyperedges=[([0, 1], 2, [1, 1])])
-    q_same_e = Quiver([1, 1], [(0, 1, (2, 1, 1))])
+    q_same_e = Quiver([1, 1], [(0, 1, (2, 1, -1))])
     assert mq.dim_cb(q_same_h) == mq.dim_cb(q_same_e) == 1
     assert mq.dim_hb(q_same_h) == mq.dim_hb(q_same_e) == 1
-    assert q_same_h.coulomb_hs(order=2).expr == (
-        q_same_e.coulomb_hs(order=2).expr
-    )
+    assert q_same_h.coulomb_hs(order=2).to_list() == [1, 3, 5]
+    assert q_same_e.coulomb_hs(order=2).to_list() == [1, 3, 5]
+
+    q_cyc_h = Quiver([1, 1], [(0, 1, 1)], hyperedges=[([0, 1], 1, [1, 1])])
+    q_cyc_e = Quiver([1, 1], [(0, 1, [(1, 1, 1), (1, 1, -1)])])
+    assert mq.dim_cb(q_cyc_h) == mq.dim_cb(q_cyc_e) == 2
+    assert mq.dim_hb(q_cyc_h) == mq.dim_hb(q_cyc_e) == 0
 
     q_tri = Quiver(
         [1, 1, 1], [(0, 1, 1)], hyperedges=[([0, 1, 2], 2, [1, 1, -2])]
     )
     assert mq.dim_cb(q_tri) == 2
     assert mq.dim_hb(q_tri) == 1
+    assert q_tri.coulomb_hs(order=2).to_list() == [1, 0, 4, 4, 11]
 
 
 def test_usp_bare_self_loop_antisymmetric_higgs_branch() -> None:
-    """Verify bare `@` on `USp(2r)` is antisymmetric in `dim_hb`/`higgs_hs`."""
+    """Verify bare `@` on `USp(2r)` is antisymmetric in `dim_hb`/`higgs_hs`.
+
+    Anchors the 2-instanton `SO(8)` ADHM quiver (`dimso(8) + dimsu(2) + 3 = 34`
+    at `t^1`, `arXiv:1403.0585`) and `Z2`-wreathed Higgs branch
+    (`arXiv:2007.04667`).
+    """
     q_bare = Quiver("USp(4)@-[SO(8)]")
     q_asym = Quiver("USp(4)@asym-[SO(8)]")
     q_adj = Quiver("USp(4)@adj-[SO(8)]")
 
     assert mq.dim_hb(q_bare) == mq.dim_hb(q_asym) == 12
     assert mq.dim_hb(q_adj) == 16
-    assert q_bare.higgs_hs(order=2).to_list() == (
-        q_asym.higgs_hs(order=2).to_list()
-    )
+    expected_adhm = [1, 2, 34, 122, 705]
+    assert q_bare.higgs_hs(order=2).to_list() == expected_adhm
+    assert q_asym.higgs_hs(order=2).to_list() == expected_adhm
 
     q_pair_bare = Quiver("USp(2)-[SO(4)]-USp(4)@-[SO(4)]-USp(2)")
     q_pair_asym = Quiver("USp(2)-[SO(4)]-USp(4)@asym-[SO(4)]-USp(2)")
-    assert q_pair_bare.wreathed_hs("Z2", order=2, branch="higgs").to_list() == (
+    expected_wreathed = [1, 2, 24, 70, 588]
+    assert (
+        q_pair_bare.wreathed_hs("Z2", order=2, branch="higgs").to_list()
+        == expected_wreathed
+    )
+    assert (
         q_pair_asym.wreathed_hs("Z2", order=2, branch="higgs").to_list()
+        == expected_wreathed
     )
 
 
 def test_diagnose_higgs_branch_and_unpack_self_loop_validation() -> None:
-    """Verify `_diagnose_higgs_branch` and `_unpack_self_loop_weight` guards."""
-    q_u1 = Quiver([1, "[2]"], [(0, 1, 1)])
-    q_u1.graph.add_edge(0, 0, weight=(1, -2, "symmetric"))
+    """Verify `dim_hb`, `_diagnose_higgs_branch`, and self-loop guards."""
+    q_u1 = Quiver([1, "[2]"], [(0, 1, 1), (0, 0, (1, -2, "symmetric"))])
+    assert mq.dim_hb(q_u1) == 2
     assert _diagnose_higgs_branch(q_u1) == (2, None)
 
-    q_so2 = Quiver(["SO(2)", "[USp(4)]"], [(0, 1, 1)])
-    q_so2.graph.add_edge(0, 0, weight=(1, -2, "symmetric"))
-    val_so2, reason_so2 = _diagnose_higgs_branch(q_so2)
-    assert reason_so2 is None and val_so2 is not None
-
-    q_dict = Quiver([2, "[4]"], [(0, 1, 1)])
-    q_dict.graph.add_edge(
-        0, 0, weight={"multiplicity": 1, "charge": 2, "rep": "adjoint"}
+    q_so2 = Quiver(
+        ["SO(2)", "[USp(4)]"], [(0, 1, 1), (0, 0, (1, -2, "symmetric"))]
     )
-    val_d, reason_d = _diagnose_higgs_branch(q_dict)
-    assert val_d is None
-    assert reason_d is not None
-    assert "non-abelian node 0 (U(2))" in reason_d and "q=2" in reason_d
+    assert mq.dim_hb(q_so2) == 6
+    assert q_so2.higgs_hs(order=1).to_list() == [1, 2, 22]
+
+    q_dict = Quiver(
+        [2, "[4]"],
+        [
+            (0, 1, 1),
+            (0, 0, {"multiplicity": 1, "charge": 2, "rep": "adjoint"}),
+        ],
+    )
+    with pytest.warns(
+        mq.MqtoolsWarning, match=r"non-abelian node 0 \(U\(2\)\).*q=2"
+    ):
+        assert mq.dim_hb(q_dict) is None
 
     q_list = Quiver([2, "[4]"], [(0, 1, 1)])
     q_list.graph.add_edge(0, 0, weight=[(1, -2, "adjoint")])
-    val_l, reason_l = _diagnose_higgs_branch(q_list)
-    assert val_l is None
-    assert reason_l is not None
-    assert "non-abelian node 0 (U(2))" in reason_l and "q=-2" in reason_l
+    with pytest.warns(
+        mq.MqtoolsWarning, match=r"non-abelian node 0 \(U\(2\)\).*q=-2"
+    ):
+        assert mq.dim_hb(q_list) is None
 
     q_zero = Quiver([1, "[2]"], [(0, 1, 1)])
     q_zero.graph.add_edge(0, 0, weight=(1, 0, "symmetric"))
@@ -367,6 +435,8 @@ def test_diagnose_higgs_branch_and_unpack_self_loop_validation() -> None:
     assert reason_z is not None
     assert "zero charge q=0" in reason_z
     assert "non-abelian" not in reason_z
+    with pytest.warns(mq.MqtoolsWarning, match=r"zero charge q=0"):
+        assert mq.dim_hb(q_zero) is None
 
     for bad_w in ((), (1,), (1, 2, 3, 4, 5, 6)):
         with pytest.raises(ValueError, match="Malformed self-loop"):
@@ -376,7 +446,8 @@ def test_diagnose_higgs_branch_and_unpack_self_loop_validation() -> None:
 def test_witten_anomalous_half_hyper_quiver_formatting_and_error() -> None:
     """Verify anomalous half-hypermultiplet count raises in `dim_hb` cleanly."""
     q_usp_so3 = Quiver("USp(2) - [SO(3)]")
-    assert "dim_CB = 1 | dim_HB = 0 | balance = Bad" in str(q_usp_so3)
+    assert "dim_CB = 1 | dim_HB = N/A | balance = Bad" in str(q_usp_so3)
+    assert "dim_cb=1, dim_hb=None, balance='Bad'" in repr(q_usp_so3)
 
     q_anom = Quiver(["USp(2)", "[SO(3)]"], [])
     q_anom.graph.graph["hyperedges"] = [
@@ -553,17 +624,21 @@ def test_parity_anomaly_free_quivers_emit_zero_warnings() -> None:
 
         q_op1 = Quiver("O+(1)-USp(2)-[SO(5)]")
         assert _find_parity_anomalous_nodes(q_op1) == []
-        assert q_op1.coulomb_hs(order=2) is not None
-        assert q_op1.higgs_hs(order=2, refined=False) is not None
+        assert q_op1.coulomb_hs(order=2).to_list() == [1, 0, 2]
+        assert q_op1.higgs_hs(order=2, refined=False).to_list() == [1, 10, 49]
 
         q_so2 = Quiver("SO(2)-[SO(5)]")
         assert _find_parity_anomalous_nodes(q_so2) == []
-        assert q_so2.coulomb_hs(order=2) is not None
-        assert q_so2.higgs_hs(order=2, refined=False) is not None
+        assert q_so2.coulomb_hs(order=2).to_list() == [1, 1, 1]
+        assert q_so2.higgs_hs(order=2, refined=False).to_list() == [
+            1,
+            24,
+            200,
+        ]
 
         q_e7 = Quiver("E7-[SO(6)]")
         assert _find_parity_anomalous_nodes(q_e7) == []
-        assert q_e7.coulomb_hs(order=1) is not None
+        assert q_e7.coulomb_hs(order=1).to_list() == [1, 0]
 
         q_e7_single = Quiver(
             [QuiverNode("E7"), QuiverNode("[SO(1)]")],
@@ -580,7 +655,7 @@ def test_parity_anomaly_free_quivers_emit_zero_warnings() -> None:
             ],
         )
         assert _find_parity_anomalous_nodes(q_e7_bal) == []
-        assert q_e7_bal.coulomb_hs(order=1) is not None
+        assert q_e7_bal.coulomb_hs(order=1).to_list() == [1, 0]
 
     with warnings.catch_warnings(record=True) as rec_e7_single:
         warnings.simplefilter("always", mq.MqtoolsWarning)
@@ -603,12 +678,16 @@ def test_non_alternating_os_diagonal_monopole_classification() -> None:
         q_over = Quiver("(SO(2))-(USp(2))=4=(USp(2))-(SO(2))")
         assert q_over.classify_quiver() == "Good"
         hs_over = q_over.coulomb_hs(order=2, as_list=True)
-        assert hs_over[0] == 1
+        assert hs_over == [1, 0, 10, 0, 54]
 
         q_ab = Quiver("(SO(2))-(SO(2))")
         assert q_ab.classify_quiver() == "Good"
-        hs_ab = q_ab.coulomb_hs(order=2, as_list=True)
-        assert hs_ab[0] == 1
+        assert q_ab.coulomb_hs(
+            order=2, half_integer=False, as_list=True
+        ) == [1, 0, 10, 0, 35]
+        assert q_ab.coulomb_hs(
+            order=2, half_integer=True, as_list=True
+        ) == [1, 4, 10, 20, 35]
 
     # 7-gauge-node USp(2) chain whose 3-node sub-cluster {4, 5, 6} has 2*Delta=0
     q_subcluster = Quiver(
@@ -798,35 +877,56 @@ def test_symmetries_subgroups_klein_aliases_and_wreath_products() -> None:
     sgs_d5 = q_d5.get_subgroups()
     assert sgs_d5["klein_double"].is_normal_in(q_d5.symmetries) is True
     assert sgs_d5["klein_fork"].is_normal_in(q_d5.symmetries) is True
-    with pytest.raises(KeyError):
+    with pytest.raises(
+        KeyError, match=r"Subgroup 'non_normal_klein' not found"
+    ):
         _ = sgs_d5["non_normal_klein"]
-    with pytest.raises(ValueError):
-        mq.analysis._resolve_wreathing_group(q_d5, "non_normal_klein")
-    assert list(sgs_d5["normal_klein"]) == mq.analysis._resolve_wreathing_group(
-        q_d5, "normal_klein"
-    )
+    with pytest.raises(
+        ValueError,
+        match=r"Unknown or unavailable wreathing subgroup 'non_normal_klein'",
+    ):
+        q_d5.wreathed_hs("non_normal_klein", order=1)
+    assert sgs_d5["normal_klein"].cycle_strings() == [
+        "id",
+        "(0 1)(4 5)",
+        "(0 4)(1 5)(2 3)",
+        "(0 5)(1 4)(2 3)",
+    ]
 
-    elems_v4 = mq.analysis._resolve_wreathing_group(
-        q_d5, generators=[(0, 1), (4, 5)]
-    )
-    assert len(elems_v4) == 4
-    elems_z2_double = mq.analysis._resolve_wreathing_group(
-        q_d5, generators=[[(0, 1), (4, 5)]]
-    )
-    assert len(elems_z2_double) == 2
+    sg_v4 = mq.generate_subgroup([(0, 1), (4, 5)], q_d5)
+    assert sg_v4.order == 4
+    assert sg_v4.cycle_strings() == [
+        "id",
+        "(0 1)",
+        "(4 5)",
+        "(0 1)(4 5)",
+    ]
+    sg_z2_double = mq.generate_subgroup([[(0, 1), (4, 5)]], q_d5)
+    assert sg_z2_double.order == 2
+    assert sg_z2_double.cycle_strings() == ["id", "(0 1)(4 5)"]
 
     q_d4 = Quiver.affine("D4")
-    assert len(q_d4.subtract()) > 0
-    assert len(q_d4.deform()) > 0
+    subs_d4 = q_d4.subtract()
+    assert len(subs_d4) == 1
+    assert subs_d4[0][1].n == 0 and subs_d4[0][1].dim_cb == 0
+    assert [
+        m.name for m in q_d4.available_deformations() if m.delta_cb > 0
+    ] == ["A3"] * 6 + ["D4"] * 4
     sgs_d4 = q_d4.get_subgroups()
     assert sgs_d4["normal_klein"].is_normal_in(q_d4.symmetries) is True
     assert sgs_d4["non_normal_klein"].is_normal_in(q_d4.symmetries) is False
-    assert list(sgs_d4["normal_klein"]) == mq.analysis._resolve_wreathing_group(
-        q_d4, "normal_klein"
-    )
-    assert list(
-        sgs_d4["non_normal_klein"]
-    ) == mq.analysis._resolve_wreathing_group(q_d4, "non_normal_klein")
+    assert sgs_d4["normal_klein"].cycle_strings() == [
+        "id",
+        "(0 1)(3 4)",
+        "(0 3)(1 4)",
+        "(0 4)(1 3)",
+    ]
+    assert sgs_d4["non_normal_klein"].cycle_strings() == [
+        "id",
+        "(0 1)",
+        "(3 4)",
+        "(0 1)(3 4)",
+    ]
 
     q_empty = Quiver([])
     sgs_empty = q_empty.symmetries.subgroups()
@@ -973,24 +1073,27 @@ def test_scaled_affine_e_shaped_and_generating_partitions(
     assert mq.get_generating_partitions(Quiver("(1)-(2)-[3]")) == []
 
     q_non_mono = Quiver("(2)-(1)-(3)-(1)-(2)")
-    with pytest.raises(ValueError):
+    q_plateau = Quiver.star(3, [[1, 1], [2, 1], [2, 1]])
+    q_non_convex = Quiver.star(5, [[4, 1], [2, 1], [2, 1]])
+    q_bad_os = Quiver.star(
+        "SO(6)",
+        [
+            ["USp(4)", "SO(4)", "USp(2)"],
+            ["USp(4)", "SO(2)"],
+            ["USp(4)", "SO(2)"],
+        ],
+        graph_type="OS",
+    )
+    with pytest.raises(ValueError, match="Non-decreasing or plateau leg ranks"):
         mq.get_generating_partitions(q_non_mono)
-    with pytest.raises(ValueError):
-        mq.get_generating_partitions(Quiver.star(3, [[1, 1], [2, 1], [2, 1]]))
-    with pytest.raises(ValueError):
-        mq.get_generating_partitions(Quiver.star(5, [[4, 1], [2, 1], [2, 1]]))
-    with pytest.raises(ValueError):
-        mq.get_generating_partitions(
-            Quiver.star(
-                "SO(6)",
-                [
-                    ["USp(4)", "SO(4)", "USp(2)"],
-                    ["USp(4)", "SO(2)"],
-                    ["USp(4)", "SO(2)"],
-                ],
-                graph_type="OS",
-            )
-        )
+    with pytest.raises(ValueError, match="Non-decreasing or plateau leg ranks"):
+        mq.get_generating_partitions(q_plateau)
+    with pytest.raises(ValueError, match="Non-convex leg rank drops"):
+        mq.get_generating_partitions(q_non_convex)
+    with pytest.raises(
+        ValueError, match=r"Orthosymplectic leg .* cannot be inverted"
+    ):
+        mq.get_generating_partitions(q_bad_os)
 
     q_u_cls = Quiver.star(4, [[3, 2, 1], [2, 1], [2]])
     assert sorted(mq.get_generating_partitions(q_u_cls)) == [
@@ -1122,15 +1225,15 @@ def test_node_rep_dim_and_index_across_algebras_and_charges() -> None:
     assert _node_rep_dim_and_index(su3_g, "determinant", 2) == (1, 2, 0)
     assert _node_rep_dim_and_index(so4_g, "determinant", 2) == (1, 0, 0)
 
-    # Adjoint across exceptional, U(1), U(N), SU(1), SU(N), SO(N), USp(2r)
+    # Adjoint across exceptional, U(1), U(N), SU(0), SU(N), SO(N), USp(2r)
     assert _node_rep_dim_and_index(g2_g, "adjoint", 2) == (14, 8, 0)
     u1_g = QuiverNode(algebra="U", N=1, is_flavor=False)
     assert _node_rep_dim_and_index(u1_g, "adjoint", 1) == (1, 0, 0)
     assert _node_rep_dim_and_index(u1_g, "adjoint", 2) == (1, 4, 0)
     assert _node_rep_dim_and_index(u3_g, "adjoint", 2) == (9, 12, 0)
 
-    su1_mock = SimpleNamespace(algebra="SU", N=1, is_flavor=False)
-    assert _node_rep_dim_and_index(su1_mock, "adjoint", 2) == (0, 0, 0)
+    su0_g = QuiverNode(algebra="SU", N=0, is_flavor=False)
+    assert _node_rep_dim_and_index(su0_g, "adjoint", 2) == (0, 0, 0)
     assert _node_rep_dim_and_index(su3_g, "adjoint", 2) == (8, 12, 0)
     assert _node_rep_dim_and_index(so4_g, "adjoint", 2) == (6, 4, 0)
     assert _node_rep_dim_and_index(usp4_g, "adjoint", 2) == (10, 12, 0)
@@ -1189,47 +1292,28 @@ def test_compute_gauge_lacing_ratios_edges_and_hyperedges() -> None:
     assert comps_zq == [([0, 1], False)]
 
     # Hyperedge with multiplicity 0 or N=0 node is skipped
-    q_he_m0 = Quiver([1, 1])
-    q_he_m0.graph.graph["hyperedges"] = [
-        {
-            "nodes": (0, 1),
-            "charges": (2, 1),
-            "reps": ("fundamental", "fundamental"),
-            "multiplicity": 0,
-            "matter": "full",
-        }
-    ]
+    q_he_m0 = Quiver(
+        [1, 1], [], hyperedges=[{"nodes": (0, 1), "charges": (2, 1), "mult": 0}]
+    )
     assert _compute_gauge_lacing_ratios(q_he_m0)[2] == [
         ([0], True),
         ([1], True),
     ]
 
-    q_he_n0 = Quiver([1, 0])
-    q_he_n0.graph.graph["hyperedges"] = [
-        {
-            "nodes": (0, 1),
-            "charges": (2, 1),
-            "reps": ("fundamental", "fundamental"),
-            "multiplicity": 1,
-            "matter": "full",
-        }
-    ]
+    q_he_n0 = Quiver(
+        [1, 0], [], hyperedges=[{"nodes": (0, 1), "charges": (2, 1), "mult": 1}]
+    )
     assert _compute_gauge_lacing_ratios(q_he_n0)[2] == [
         ([0], True),
         ([1], True),
     ]
 
     # Pure U(N) 2-node hyperedge induces exact lacing ratio 2:1
-    q_he_u2 = Quiver([2, 2])
-    q_he_u2.graph.graph["hyperedges"] = [
-        {
-            "nodes": (0, 1),
-            "charges": (2, -1),
-            "reps": ("fundamental", "fundamental"),
-            "multiplicity": 1,
-            "matter": "full",
-        }
-    ]
+    q_he_u2 = Quiver(
+        [2, 2],
+        [],
+        hyperedges=[{"nodes": (0, 1), "charges": (2, -1), "mult": 1}],
+    )
     assert _compute_gauge_lacing_ratios(q_he_u2) == (
         {0: Fraction(1, 1), 1: Fraction(2, 1)},
         {0: 1, 1: 2},
@@ -1237,16 +1321,18 @@ def test_compute_gauge_lacing_ratios_edges_and_hyperedges() -> None:
     )
 
     # 3-node U hyperedge with one adjoint leg (ab_s == 0) filters nz_shifts
-    q_he_adj_leg = Quiver([2, 2, 2])
-    q_he_adj_leg.graph.graph["hyperedges"] = [
-        {
-            "nodes": (0, 1, 2),
-            "charges": (2, -1, 1),
-            "reps": ("fundamental", "fundamental", "adjoint"),
-            "multiplicity": 1,
-            "matter": "full",
-        }
-    ]
+    q_he_adj_leg = Quiver(
+        [2, 2, 2],
+        [],
+        hyperedges=[
+            {
+                "nodes": (0, 1, 2),
+                "charges": (2, -1, 1),
+                "reps": ("fundamental", "fundamental", "adjoint"),
+                "mult": 1,
+            }
+        ],
+    )
     abs_adj, _, comps_adj = _compute_gauge_lacing_ratios(q_he_adj_leg)
     assert comps_adj == [([0, 1, 2], True)]
     assert abs_adj == {
@@ -1256,31 +1342,21 @@ def test_compute_gauge_lacing_ratios_edges_and_hyperedges() -> None:
     }
 
     # Mixed gauge+flavor hyperedge on inconsistent comp updates max_edge_q
-    q_he_flav = Quiver(["U(2)", "U(2)", "[2]"], [(0, 0, (1, 1, "sym", False))])
-    q_he_flav.graph.graph["hyperedges"] = [
-        {
-            "nodes": (0, 1, 2),
-            "charges": (5, 1, 1),
-            "reps": ("fundamental", "fundamental", "fundamental"),
-            "multiplicity": 1,
-            "matter": "full",
-        }
-    ]
+    q_he_flav = Quiver(
+        ["U(2)", "U(2)", "[2]"],
+        [(0, 0, (1, 1, "sym", False))],
+        hyperedges=[{"nodes": (0, 1, 2), "charges": (5, 1, 1), "mult": 1}],
+    )
     abs_f, _, comps_f = _compute_gauge_lacing_ratios(q_he_flav)
     assert comps_f == [([0, 1], False)]
     assert abs_f == {0: Fraction(5, 1), 1: Fraction(5, 1)}
 
     # 3-node U(1) hyperedge + fractional 2-node edge exercises Gaussian solver
-    q_he3 = Quiver([1, 1, 1], [(0, 1, (1, 1, 2))])
-    q_he3.graph.graph["hyperedges"] = [
-        {
-            "nodes": (0, 1, 2),
-            "charges": (1, 2, -1),
-            "reps": ("fundamental", "fundamental", "fundamental"),
-            "multiplicity": 1,
-            "matter": "full",
-        }
-    ]
+    q_he3 = Quiver(
+        [1, 1, 1],
+        [(0, 1, (1, 1, 2))],
+        hyperedges=[{"nodes": (0, 1, 2), "charges": (1, 2, -1), "mult": 1}],
+    )
     assert _compute_gauge_lacing_ratios(q_he3) == (
         {0: Fraction(2, 1), 1: Fraction(1, 1), 2: Fraction(4, 1)},
         {0: 2, 1: 1, 2: 4},
@@ -1288,123 +1364,72 @@ def test_compute_gauge_lacing_ratios_edges_and_hyperedges() -> None:
     )
 
     # Single sub_tree + incompatible 3-node hyperedge -> inconsistent
-    q_he_1tree = Quiver([1, 1, 1], [(0, 1, 1), (1, 2, 1)])
-    q_he_1tree.graph.graph["hyperedges"] = [
-        {
-            "nodes": (0, 1, 2),
-            "charges": (1, 1, 1),
-            "reps": ("fundamental", "fundamental", "fundamental"),
-            "multiplicity": 1,
-            "matter": "full",
-        }
-    ]
+    q_he_1tree = Quiver(
+        [1, 1, 1],
+        [(0, 1, 1), (1, 2, 1)],
+        hyperedges=[{"nodes": (0, 1, 2), "charges": (1, 1, 1), "mult": 1}],
+    )
     assert _compute_gauge_lacing_ratios(q_he_1tree)[2] == [([0, 1, 2], False)]
 
     # Overdetermined 2-hyperedge system (null_dim == 0)
-    q_he_over = Quiver([1, 1, 1], [(0, 1, 1)])
-    q_he_over.graph.graph["hyperedges"] = [
-        {
-            "nodes": (0, 1, 2),
-            "charges": (1, 1, -1),
-            "reps": ("fundamental", "fundamental", "fundamental"),
-            "multiplicity": 1,
-            "matter": "full",
-        },
-        {
-            "nodes": (0, 1, 2),
-            "charges": (1, 1, 1),
-            "reps": ("fundamental", "fundamental", "fundamental"),
-            "multiplicity": 1,
-            "matter": "full",
-        },
-    ]
+    q_he_over = Quiver(
+        [1, 1, 1],
+        [(0, 1, 1)],
+        hyperedges=[
+            {"nodes": (0, 1, 2), "charges": (1, 1, -1), "mult": 1},
+            {"nodes": (0, 1, 2), "charges": (1, 1, 1), "mult": 1},
+        ],
+    )
     assert _compute_gauge_lacing_ratios(q_he_over)[2] == [([0, 1, 2], False)]
 
 
 def test_compute_gauge_lacing_ratios_pivoting_and_free_rescaling() -> None:
-    """Verify row pivoting and multi-free-column zero-avoidance in RREF."""
-    # 4-node single hyperedge: len(free_cols) == 3 > 1 with non-zero c_scales
-    q_4_1he = Quiver([1, 1, 1, 1])
-    q_4_1he.graph.graph["hyperedges"] = [
-        {
-            "nodes": (0, 1, 2, 3),
-            "charges": (1, 1, 1, 1),
-            "reps": (
-                "fundamental",
-                "fundamental",
-                "fundamental",
-                "fundamental",
-            ),
-            "multiplicity": 1,
-            "matter": "full",
-        }
-    ]
-    assert _compute_gauge_lacing_ratios(q_4_1he) == (
-        {
-            0: Fraction(3, 1),
-            1: Fraction(1, 1),
-            2: Fraction(1, 1),
-            3: Fraction(1, 1),
-        },
-        {0: 3, 1: -1, 2: -1, 3: -1},
-        [([0, 1, 2, 3], True)],
+    """Verify multi-hyperedge RREF neutrality invariants and public dims."""
+    # 4-node single 4-leg hyperedge: 3D decoupled U(1)^3 kernel -> dim_cb == 1
+    q_4_1he = Quiver(
+        [1, 1, 1, 1],
+        hyperedges=[([0, 1, 2, 3], 1, [1, 1, 1, 1])],
     )
+    assert mq.dim_cb(q_4_1he) == 1
+    assert mq.dim_hb(q_4_1he) == 0
+    assert q_4_1he.status == "Ugly"
+    assert q_4_1he.coulomb_hs(order=2, warn=False).to_list() == [1, 2, 3, 4, 5]
+    _, l_1he, comps_1he = _compute_gauge_lacing_ratios(q_4_1he)
+    assert comps_1he == [([0, 1, 2, 3], True)]
+    assert sum(l_1he.values()) == 0 and all(v != 0 for v in l_1he.values())
 
-    # 4-node 2-hyperedge system requiring row swap and base_m rescaling
-    # row0: c1 + c2 - c3 = 0; row1: c0 + c2 - c3 = 0 -> c2=c3=1 gives c0=c1=0
-    q_4_2he = Quiver([1, 1, 1, 1])
-    q_4_2he.graph.graph["hyperedges"] = [
-        {
-            "nodes": (1, 2, 3),
-            "charges": (1, 1, -1),
-            "reps": ("fundamental", "fundamental", "fundamental"),
-            "multiplicity": 1,
-            "matter": "full",
-        },
-        {
-            "nodes": (0, 2, 3),
-            "charges": (1, 1, -1),
-            "reps": ("fundamental", "fundamental", "fundamental"),
-            "multiplicity": 1,
-            "matter": "full",
-        },
-    ]
-    assert _compute_gauge_lacing_ratios(q_4_2he) == (
-        {
-            0: Fraction(9, 1),
-            1: Fraction(9, 1),
-            2: Fraction(1, 1),
-            3: Fraction(10, 1),
-        },
-        {0: 9, 1: 9, 2: 1, 3: 10},
-        [([0, 1, 2, 3], True)],
+    # 4-node 2-hyperedge system: 2 decoupled U(1)s and 2 free twisted hypers
+    q_4_2he = Quiver(
+        [1, 1, 1, 1],
+        hyperedges=[([1, 2, 3], 1, [1, 1, -1]), ([0, 2, 3], 1, [1, 1, -1])],
     )
-
-    # 3-row elimination with non-zero off-diagonal entries below pivot
-    q_4_3he = Quiver([1, 1, 1, 1])
-    q_4_3he.graph.graph["hyperedges"] = [
-        {
-            "nodes": (1, 2, 3),
-            "charges": (1, 1, -2),
-            "reps": ("fundamental", "fundamental", "fundamental"),
-            "multiplicity": 1,
-            "matter": "full",
-        },
-        {
-            "nodes": (0, 1, 2),
-            "charges": (1, 1, -2),
-            "reps": ("fundamental", "fundamental", "fundamental"),
-            "multiplicity": 1,
-            "matter": "full",
-        },
-        {
-            "nodes": (0, 1, 3),
-            "charges": (1, -2, 1),
-            "reps": ("fundamental", "fundamental", "fundamental"),
-            "multiplicity": 1,
-            "matter": "full",
-        },
+    assert mq.dim_cb(q_4_2he) == 2
+    assert mq.dim_hb(q_4_2he) == 0
+    assert q_4_2he.status == "Ugly"
+    assert q_4_2he.coulomb_hs(order=2, warn=False).to_list() == [
+        1,
+        4,
+        10,
+        20,
+        35,
     ]
+    _, l_2he, comps_2he = _compute_gauge_lacing_ratios(q_4_2he)
+    assert comps_2he == [([0, 1, 2, 3], True)]
+    assert l_2he[1] + l_2he[2] - l_2he[3] == 0
+    assert l_2he[0] + l_2he[2] - l_2he[3] == 0
+    assert all(v != 0 for v in l_2he.values())
+
+    # 3-row elimination with unique uniform (1, 1, 1, 1) nullspace ray
+    q_4_3he = Quiver(
+        [1, 1, 1, 1],
+        hyperedges=[
+            ([1, 2, 3], 1, [1, 1, -2]),
+            ([0, 1, 2], 1, [1, 1, -2]),
+            ([0, 1, 3], 1, [1, -2, 1]),
+        ],
+    )
+    assert mq.dim_cb(q_4_3he) == 3
+    assert mq.dim_hb(q_4_3he) == 0
     assert _compute_gauge_lacing_ratios(q_4_3he) == (
         {
             0: Fraction(1, 1),
@@ -1418,29 +1443,28 @@ def test_compute_gauge_lacing_ratios_pivoting_and_free_rescaling() -> None:
 
 
 def test_count_and_has_decoupled_u1_edge_cases() -> None:
-    """Verify decoupled U(1) counts with isolated flavors and hyperedges."""
+    """Verify decoupled U(1) cluster decomposition with spectator flavors."""
     assert _has_decoupled_u1(Quiver("(1)-[1]")) is False
     assert _has_decoupled_u1(Quiver("(1)-(1)")) is True
 
-    # Single gauge component with isolated N>0 flavor suppresses decoupled U(1)
-    q_iso_f = Quiver(["U(1)", "U(1)", "[2]"], [(0, 1, 1)])
-    q_iso_f.graph.graph["hyperedges"] = [
-        {
-            "nodes": (0, 1),
-            "charges": (1, -1),
-            "reps": ("fundamental", "fundamental"),
-            "multiplicity": 1,
-            "matter": "full",
-        }
-    ]
-    assert _count_decoupled_u1(q_iso_f) == (0, [])
+    # Spectator 0-edge flavor nodes preserve diagonal U(1) decoupling & cluster
+    # decomposition on A_1^(1) (C^2 / Z_2: [1, 3, 5]).
+    q_iso_f = Quiver(
+        ["U(1)", "U(1)", "[2]"],
+        [(0, 1, 1)],
+        hyperedges=[([0, 1], 1, [1, -1])],
+    )
+    q_iso_f_sl = Quiver(["U(1)", "U(1)", "[2]"], [(0, 1, 2), (2, 2, 1)])
+    for q_spec in (q_iso_f, q_iso_f_sl):
+        assert _count_decoupled_u1(q_spec) == (1, [[0, 1]])
+        assert mq.dim_cb(q_spec) == 1
+        assert mq.dim_hb(q_spec) == 1
+        assert q_spec.status == "Good"
+        assert q_spec.coulomb_hs(order=2).to_list() == [1, 3, 5]
+    assert q_iso_f.higgs_hs(order=2).to_list() == [1, 3, 5]
+    assert q_iso_f_sl.higgs_hs(order=2).to_list() == [1, 8, 39, 144, 443]
 
-    # Isolated flavor with self-loop still counts as isolated from gauge nodes
-    q_iso_f_sl = Quiver(["U(1)", "U(1)", "[2]"], [(0, 1, 1)])
-    q_iso_f_sl.graph.add_edge(2, 2, weight=1)
-    assert _count_decoupled_u1(q_iso_f_sl) == (0, [])
-
-    # Isolated flavor node with N == 0 does NOT suppress decoupled U(1)
+    # Isolated flavor node with N == 0 also preserves decoupled U(1)
     q_iso_f0 = Quiver(["U(1)", "U(1)", "[0]"], [(0, 1, 1)])
     assert _count_decoupled_u1(q_iso_f0) == (1, [[0, 1]])
 
@@ -1449,41 +1473,26 @@ def test_count_and_has_decoupled_u1_edge_cases() -> None:
     assert _count_decoupled_u1(q_two_comp) == (2, [[0], [1]])
 
     # Inactive hyperedges (mult=0 or N=0 endpoint) do not couple components
-    q_he_m0 = Quiver(["U(1)", "U(1)", "[1]"], [])
-    q_he_m0.graph.graph["hyperedges"] = [
-        {
-            "nodes": (0, 2),
-            "charges": (1, -1),
-            "reps": ("fundamental", "fundamental"),
-            "multiplicity": 0,
-            "matter": "full",
-        }
-    ]
+    q_he_m0 = Quiver(
+        ["U(1)", "U(1)", "[1]"],
+        [],
+        hyperedges=[{"nodes": (0, 2), "charges": (1, -1), "mult": 0}],
+    )
     assert _count_decoupled_u1(q_he_m0) == (2, [[0], [1]])
 
-    q_he_n0 = Quiver(["U(1)", "U(1)", "[0]"], [])
-    q_he_n0.graph.graph["hyperedges"] = [
-        {
-            "nodes": (0, 2),
-            "charges": (1, -1),
-            "reps": ("fundamental", "fundamental"),
-            "multiplicity": 1,
-            "matter": "full",
-        }
-    ]
+    q_he_n0 = Quiver(
+        ["U(1)", "U(1)", "[0]"],
+        [],
+        hyperedges=[{"nodes": (0, 2), "charges": (1, -1), "mult": 1}],
+    )
     assert _count_decoupled_u1(q_he_n0) == (2, [[0], [1]])
 
     # Active hyperedge on one component leaves the other component decoupled
-    q_he_one = Quiver(["U(1)", "U(1)", "[2]"], [])
-    q_he_one.graph.graph["hyperedges"] = [
-        {
-            "nodes": (1, 2),
-            "charges": (1, -1),
-            "reps": ("fundamental", "fundamental"),
-            "multiplicity": 1,
-            "matter": "full",
-        }
-    ]
+    q_he_one = Quiver(
+        ["U(1)", "U(1)", "[2]"],
+        [],
+        hyperedges=[{"nodes": (1, 2), "charges": (1, -1), "mult": 1}],
+    )
     assert _count_decoupled_u1(q_he_one) == (1, [[0]])
 
     # Inconsistent component, U(0) gauge, N=0 neighbor, and zero-weight edge
@@ -1505,7 +1514,7 @@ def test_compute_node_excess_fractional_and_hyperedge_matter() -> None:
     """Verify node excess charge scaling, half-hyperedges, and half-int N_f."""
     # Non-unit charge on 2-node edge scales n_half by mult * abs(q_node)
     q_q2 = Quiver([2, 1], [(0, 1, (1, 2, 1))])
-    assert _compute_node_excess(q_q2, 0) == -2
+    assert mq.compute_excess(q_q2) == {0: -2, 1: 0}
 
     # Half vs full hyperedge on pseudoreal USp(2) node
     q_he_half = Quiver(
@@ -1513,39 +1522,35 @@ def test_compute_node_excess_fractional_and_hyperedge_matter() -> None:
         [],
         hyperedges=[{"nodes": (0, 1), "mult": 1, "matter": "half"}],
     )
-    assert _compute_node_excess(q_he_half, 0) == -1
+    assert mq.compute_excess(q_he_half) == {0: -1, 1: -2}
 
     q_he_full = Quiver(
         ["USp(2)", "SO(4)"],
         [],
         hyperedges=[{"nodes": (0, 1), "mult": 1, "matter": "full"}],
     )
-    assert _compute_node_excess(q_he_full, 0) == 1
+    assert mq.compute_excess(q_he_full) == {0: 1, 1: -1}
 
-    # Half-hyperedge on complex U(2) node produces float contrib (1.0 -> int 1)
-    q_u2_half = Quiver(["U(2)", "USp(2)"])
-    q_u2_half.graph.graph["hyperedges"] = [
-        {
-            "nodes": (0, 1),
-            "charges": (1, 1),
-            "reps": ("fundamental", "fundamental"),
-            "multiplicity": 1,
-            "matter": "half",
-        }
-    ]
-    ex_u2 = _compute_node_excess(q_u2_half, 0)
-    assert ex_u2 == -3
-    assert isinstance(ex_u2, int)
+    # Valid pseudoreal SU(2) x [SO(4)] half-hyperedge exercises m_scale = 0.5
+    # complex-branch integer coercion (4 half-doublets = 2 full doublets, e=-1)
+    q_su2_half = Quiver(
+        ["SU(2)", "[SO(4)]"],
+        [],
+        hyperedges=[{"nodes": (0, 1), "mult": 1, "matter": "half"}],
+    )
+    ex_map = mq.compute_excess(q_su2_half)
+    assert ex_map == {0: -1}
+    assert isinstance(ex_map[0], int)
 
     # Odd n_half = 3 on SO(3) and exceptional G2 yields half-integer excess
     q_so3_odd = Quiver("(SO(3))-[SO(3)]")
-    assert _compute_node_excess(q_so3_odd, 0) == -0.5
+    assert mq.compute_excess(q_so3_odd) == {0: -0.5}
 
     q_g2_odd = Quiver("(G2)-[SO(3)]")
-    assert _compute_node_excess(q_g2_odd, 0) == -2.5
+    assert mq.compute_excess(q_g2_odd) == {0: -2.5}
 
     q_g2_even = Quiver("(G2)-[SO(4)]")
-    ex_g2_even = _compute_node_excess(q_g2_even, 0)
+    ex_g2_even = mq.compute_excess(q_g2_even)[0]
     assert ex_g2_even == -2
     assert isinstance(ex_g2_even, int)
 
@@ -1615,59 +1620,68 @@ def test_parity_anomaly_detection_and_warning_truncation() -> None:
     )
     assert _find_parity_anomalous_nodes(q_o2_u) == [(1, "USp(2)", 5)]
 
-    # Raw algebra outside _REAL_OR_PSEUDOREAL_ALGEBRAS skipped on 2-edges
-    q_raw_o = Quiver("(USp(2))-[O(3)]")
-    q_raw_o.graph.nodes[1]["data"].algebra = "O"
-    assert _find_parity_anomalous_nodes(q_raw_o) == []
+    # Unitary flavor algebra outside _REAL_OR_PSEUDOREAL_ALGEBRAS skipped
+    assert _find_parity_anomalous_nodes(Quiver("(USp(2))-[U(3)]")) == []
 
     # Hyperedges: q_a=2 on USp(2) skipped; determinant rep with q_a=3 kept
-    q_he_nonlag = Quiver(["USp(2)", "[SO(3)]"])
-    q_he_nonlag.graph.graph["hyperedges"] = [
-        {
-            "nodes": (0, 1),
-            "charges": (2, 1),
-            "reps": ("fundamental", "fundamental"),
-            "multiplicity": 1,
-            "matter": "half",
-        }
-    ]
+    q_he_nonlag = Quiver(
+        ["USp(2)", "[SO(3)]"],
+        [],
+        hyperedges=[
+            {
+                "nodes": (0, 1),
+                "charges": (2, 1),
+                "reps": ("fundamental", "fundamental"),
+                "mult": 1,
+                "matter": "half",
+            }
+        ],
+    )
     assert _find_parity_anomalous_nodes(q_he_nonlag) == []
 
-    q_he_det = Quiver(["O(3)", "USp(2)"])
-    q_he_det.graph.graph["hyperedges"] = [
-        {
-            "nodes": (0, 1),
-            "charges": (3, 1),
-            "reps": ("determinant", "fundamental"),
-            "multiplicity": 1,
-            "matter": "half",
-        }
-    ]
+    q_he_det = Quiver(
+        ["O(3)", "USp(2)"],
+        [],
+        hyperedges=[
+            {
+                "nodes": (0, 1),
+                "charges": (3, 1),
+                "reps": ("determinant", "fundamental"),
+                "mult": 1,
+                "matter": "half",
+            }
+        ],
+    )
     assert _find_parity_anomalous_nodes(q_he_det) == [(1, "USp(2)", 1)]
 
     # Repeated gauge node in 3-leg half-hyperedge exercises other_v_dim > 1
-    q_he_multi = Quiver(["SU(2)", "SU(2)", "[SO(3)]"])
-    q_he_multi.graph.graph["hyperedges"] = [
-        {
-            "nodes": (0, 0, 1),
-            "charges": (1, 1, 1),
-            "reps": ("fundamental", "fundamental", "fundamental"),
-            "multiplicity": 1,
-            "matter": "half",
-        },
-        {
-            "nodes": (0, 2),
-            "charges": (1, 1),
-            "reps": (None, None),
-            "multiplicity": 1,
-            "matter": "half",
-        },
-    ]
+    q_he_multi = Quiver(
+        ["SU(2)", "SU(2)", "[SO(3)]"],
+        [],
+        hyperedges=[
+            {
+                "nodes": (0, 0, 1),
+                "charges": (1, 1, 1),
+                "reps": ("fundamental", "fundamental", "fundamental"),
+                "mult": 1,
+                "matter": "half",
+            },
+            {
+                "nodes": (0, 2),
+                "charges": (1, 1),
+                "mult": 1,
+                "matter": "half",
+            },
+        ],
+    )
     assert _find_parity_anomalous_nodes(q_he_multi) == [(0, "SU(2)", 11)]
 
-    # _warn_parity_anomaly early return and max_report=10 boundary
-    mock_bad_graph: Quiver = SimpleNamespace(graph=123)  # type: ignore[assignment]
-    _warn_parity_anomaly(mock_bad_graph, warn=False)
+    # _warn_parity_anomaly early return (warn=False) & max_report=10
+    with warnings.catch_warnings(record=True) as rec_early:
+        warnings.simplefilter("always")
+        _warn_parity_anomaly(Quiver("(USp(2))-[SO(3)]"), warn=False)
+        _ = Quiver("(USp(2))-[SO(3)]").coulomb_hs(order=1, warn=False)
+    assert rec_early == []
 
     q_10 = Quiver(
         ["USp(2)"] * 10 + ["[SO(3)]"], [(i, 10, 1) for i in range(10)]
@@ -1699,36 +1713,46 @@ def test_diagnose_hb_empty_and_free_hypers() -> None:
 
 
 def test_diagnose_hb_abelian_node_classification() -> None:
-    """Verify abelian gauge node filtering across flavor and rank/algebra."""
+    """Verify abelian vs pure-adjoint incomplete-Higgsing diagnostics."""
     q_flavors = Quiver(
         ["SU(2)", "[4]", "[1]", "[SO(2)]"],
         [(0, 1, 1)],
     )
-    assert _diagnose_higgs_branch(q_flavors) == (5, None)
-
-    assert _diagnose_higgs_branch(Quiver("(SU(2))@adj")) == (0, None)
-    assert _diagnose_higgs_branch(
-        Quiver("(2)@"), decoupling_node=False
-    ) == (0, None)
+    assert mq.dim_hb(q_flavors) == 5
 
     q_so3_adj = Quiver(
         ["SO(3)", "SU(2)", "[4]"],
         [(0, 0, (1, "adj")), (1, 2, 1)],
     )
-    assert _diagnose_higgs_branch(q_so3_adj) == (5, None)
+    for q_unhiggsed in (
+        Quiver("(SU(2))@adj"),
+        Quiver("(2)@"),
+        Quiver("USp(4)@adj"),
+        Quiver("G2@adj"),
+        q_so3_adj,
+    ):
+        with pytest.warns(mq.MqtoolsWarning, match="maximal torus"):
+            assert mq.dim_hb(q_unhiggsed) is None
+        assert q_unhiggsed.higgs_hs(order=2, warn=False) is None
+    assert _diagnose_higgs_branch(Quiver("(2)@"), decoupling_node=False)[0] is (
+        None
+    )
+
+    assert mq.dim_hb(Quiver.from_string("[SO(2)] - USp(4)@adj")) == 4
+    assert mq.dim_hb(Quiver("U(3)@2adj")) == 10
 
     q_so1 = Quiver(
         ["SO(1)", "SU(2)", "[4]"],
         [(1, 2, 1)],
     )
-    assert _diagnose_higgs_branch(q_so1) == (5, None)
+    assert mq.dim_hb(q_so1) == 5
 
     for ab_label in ("U(1)", "SO(2)", "O+(2)"):
         q_un = Quiver([ab_label, "SU(2)", "[4]"], [(1, 2, 1)])
-        val, reason = _diagnose_higgs_branch(q_un)
-        assert val is None
-        assert reason is not None
-        assert "carries no charged hypermultiplets" in reason
+        with pytest.warns(
+            mq.MqtoolsWarning, match="carries no charged hypermultiplets"
+        ):
+            assert mq.dim_hb(q_un) is None
 
 
 def test_diagnose_hb_self_loop_validation_and_abelian_charging() -> None:
@@ -1737,6 +1761,7 @@ def test_diagnose_hb_self_loop_validation_and_abelian_charging() -> None:
         ["SU(2)", "[4]"],
         [(0, 1, 1), (0, 0, (0, 0, None, False))],
     )
+    assert mq.dim_hb(q_zero_mult) == 5
     assert _diagnose_higgs_branch(q_zero_mult) == (5, None)
 
     q_self_q0 = Quiver([1], [])
@@ -1765,6 +1790,7 @@ def test_diagnose_hb_self_loop_validation_and_abelian_charging() -> None:
         ["U(2)", "[4]"],
         [(0, 1, 1), (0, 0, (1, 2, "determinant", False))],
     )
+    assert mq.dim_hb(q_u2_det_q2) == 5
     assert _diagnose_higgs_branch(q_u2_det_q2) == (5, None)
 
     q_u0_self = Quiver(
@@ -1816,6 +1842,10 @@ def test_diagnose_hb_self_loop_validation_and_abelian_charging() -> None:
     assert val_sd is None
     assert reason_sd is not None
     assert "carries no charged hypermultiplets" in reason_sd
+    with pytest.warns(
+        mq.MqtoolsWarning, match="carries no charged hypermultiplets"
+    ):
+        assert mq.dim_hb(q_so2_det) is None
 
 
 def test_diagnose_hb_distinct_edges_and_trivial_endpoints() -> None:
@@ -1824,70 +1854,60 @@ def test_diagnose_hb_distinct_edges_and_trivial_endpoints() -> None:
         ["SU(2)", "[4]"],
         [(0, 1, [(1, 1, -1), (0, 0, 0)])],
     )
-    assert _diagnose_higgs_branch(q_zero_ch) == (5, None)
+    assert mq.dim_hb(q_zero_ch) == 5
 
     for q_pair in ((1, 0, -1), (1, 1, 0)):
         q_bad = Quiver(["U(1)", "[2]"], [])
         q_bad.graph.add_edge(0, 1, weight=q_pair)
-        val, reason = _diagnose_higgs_branch(q_bad)
-        assert val is None
-        assert reason is not None
-        assert "zero hypermultiplet charge" in reason
+        with pytest.warns(
+            mq.MqtoolsWarning, match="zero hypermultiplet charge"
+        ):
+            assert mq.dim_hb(q_bad) is None
 
-    val_u, reason_u = _diagnose_higgs_branch(
-        Quiver(["SU(2)", "[2]"], [(0, 1, (1, 2, -1))])
-    )
-    assert val_u is None
-    assert reason_u is not None
-    assert "non-abelian node 0" in reason_u
+    with pytest.warns(mq.MqtoolsWarning, match="non-abelian node 0"):
+        assert mq.dim_hb(Quiver(["SU(2)", "[2]"], [(0, 1, (1, 2, -1))])) is None
 
-    val_v, reason_v = _diagnose_higgs_branch(
-        Quiver(["[2]", "SU(2)"], [(0, 1, (1, 1, -2))])
-    )
-    assert val_v is None
-    assert reason_v is not None
-    assert "non-abelian node 1" in reason_v
+    with pytest.warns(mq.MqtoolsWarning, match="non-abelian node 1"):
+        assert mq.dim_hb(Quiver(["[2]", "SU(2)"], [(0, 1, (1, 1, -2))])) is None
 
     q_triv_u = Quiver(
         [QuiverNode(0, is_flavor=True, algebra="U"), "SU(2)", "[4]"],
         [(1, 2, 1)],
     )
     q_triv_u.graph.add_edge(0, 1, weight=(1, 0, 0))
-    assert _diagnose_higgs_branch(q_triv_u) == (5, None)
+    assert mq.dim_hb(q_triv_u) == 5
 
     q_triv_v = Quiver(
         ["SU(2)", QuiverNode(0, is_flavor=True, algebra="U"), "[4]"],
         [(0, 2, 1)],
     )
     q_triv_v.graph.add_edge(0, 1, weight=(1, 0, 0))
-    assert _diagnose_higgs_branch(q_triv_v) == (5, None)
+    assert mq.dim_hb(q_triv_v) == 5
 
 
 def test_diagnose_hb_orthosymplectic_and_mixed_edges() -> None:
-    """Verify mixed complex-pseudoreal and orthosymplectic FS pairing rules."""
-    assert _diagnose_higgs_branch(Quiver("(1)-[USp(4)]")) == (3, None)
-    assert _diagnose_higgs_branch(Quiver("[USp(4)]-(1)")) == (3, None)
+    """Verify mixed complex-pseudoreal, FS pairing, and USp(2) Higgsing."""
+    assert mq.dim_hb(Quiver("(1)-[USp(4)]")) == 3
+    assert mq.dim_hb(Quiver("[USp(4)]-(1)")) == 3
 
-    val_orth, reason_orth = _diagnose_higgs_branch(
-        Quiver(["SO(3)", "[SO(4)]"], [(0, 1, 1)])
-    )
-    assert val_orth is None
-    assert reason_orth is not None
-    assert "Frobenius--Schur indicator +1" in reason_orth
+    with pytest.warns(
+        mq.MqtoolsWarning, match=r"Frobenius--Schur indicator \+1"
+    ):
+        assert mq.dim_hb(Quiver(["SO(3)", "[SO(4)]"], [(0, 1, 1)])) is None
 
-    assert _diagnose_higgs_branch(
-        Quiver(["[SO(4)]", "SO(2)"], [(0, 1, 1)])
-    ) == (3, None)
-    assert _diagnose_higgs_branch(
-        Quiver(["SO(2)", "[SO(4)]"], [(0, 1, 1)])
-    ) == (3, None)
+    assert mq.dim_hb(Quiver(["[SO(4)]", "SO(2)"], [(0, 1, 1)])) == 3
+    assert mq.dim_hb(Quiver(["SO(2)", "[SO(4)]"], [(0, 1, 1)])) == 3
 
-    assert _diagnose_higgs_branch(
-        Quiver(["USp(2)", "[SO(3)]"], [(0, 1, 1)])
-    ) == (0, None)
-    assert _diagnose_higgs_branch(
-        Quiver(["USp(2)", "[SO(5)]"], [(0, 1, 1)])
-    ) == (2, None)
+    q_usp2_so3 = Quiver(["USp(2)", "[SO(3)]"], [(0, 1, 1)])
+    with pytest.warns(mq.MqtoolsWarning, match="not completely Higgsed"):
+        assert mq.dim_hb(q_usp2_so3) is None
+    assert q_usp2_so3.higgs_hs(order=1, refined=False, warn=False) is None
+
+    q_usp2_so4 = Quiver(["USp(2)", "[SO(4)]"], [(0, 1, 1)])
+    assert mq.dim_hb(q_usp2_so4) == 1
+    assert q_usp2_so4.higgs_hs(order=2, refined=False).to_list() == [1, 6, 10]
+
+    assert mq.dim_hb(Quiver(["USp(2)", "[SO(5)]"], [(0, 1, 1)])) == 2
 
 
 def test_diagnose_hb_hyperedges_and_abelian_charging() -> None:
@@ -1904,7 +1924,7 @@ def test_diagnose_hb_hyperedges_and_abelian_charging() -> None:
             }
         ],
     )
-    assert _diagnose_higgs_branch(q_det_he) == (8, None)
+    assert mq.dim_hb(q_det_he) == 8
 
     q_bad_he = Quiver(
         ["U(2)", "[4]"],
@@ -1918,36 +1938,21 @@ def test_diagnose_hb_hyperedges_and_abelian_charging() -> None:
             }
         ],
     )
-    val_bhe, reason_bhe = _diagnose_higgs_branch(q_bad_he)
-    assert val_bhe is None
-    assert reason_bhe is not None
-    assert "attaches non-unit charge q=2" in reason_bhe
+    with pytest.warns(mq.MqtoolsWarning, match="attaches non-unit charge q=2"):
+        assert mq.dim_hb(q_bad_he) is None
 
     q_triv_he = Quiver(
         [QuiverNode(0, is_flavor=True, algebra="U"), "SU(2)", "[4]"],
         [(1, 2, 1)],
+        hyperedges=[{"nodes": (0, 2), "charges": (0, 1), "mult": 1}],
     )
-    q_triv_he.graph.graph["hyperedges"] = [
-        {
-            "nodes": (0, 2),
-            "charges": (0, 1),
-            "reps": ("fundamental", "fundamental"),
-            "multiplicity": 1,
-            "matter": "full",
-        }
-    ]
-    assert _diagnose_higgs_branch(q_triv_he) == (5, None)
+    assert mq.dim_hb(q_triv_he) == 5
 
-    q_mult0_he = Quiver(["U(1)", "SU(2)", "[4]"], [(1, 2, 1)])
-    q_mult0_he.graph.graph["hyperedges"] = [
-        {
-            "nodes": (0, 2),
-            "charges": (1, -1),
-            "reps": ("fundamental", "fundamental"),
-            "multiplicity": 0,
-            "matter": "full",
-        }
-    ]
+    q_mult0_he = Quiver(
+        ["U(1)", "SU(2)", "[4]"],
+        [(1, 2, 1)],
+        hyperedges=[{"nodes": (0, 2), "charges": (1, -1), "mult": 0}],
+    )
     val_m0, reason_m0 = _diagnose_higgs_branch(
         q_mult0_he, decoupling_node=False
     )
@@ -2005,6 +2010,7 @@ def test_diagnose_hb_hyperedges_and_abelian_charging() -> None:
             }
         ],
     )
+    assert mq.dim_hb(q_u1_det_he) == 8
     assert _diagnose_higgs_branch(q_u1_det_he, decoupling_node=False) == (
         8,
         None,
@@ -2012,68 +2018,105 @@ def test_diagnose_hb_hyperedges_and_abelian_charging() -> None:
 
 
 def test_diagnose_hb_gauge_dimensions_and_self_loop_representations() -> None:
-    """Verify `dim_g` and `nh_self` across algebras, reps, and tracelessness."""
-    assert _diagnose_higgs_branch(Quiver("(SO(5))-[USp(6)]")) == (5, None)
+    """Verify `dim_hb`, `SO(N_c)` Higgsing threshold, and traceless adjoints."""
+    q_so5_under = Quiver("(SO(5))-[USp(6)]")
+    with pytest.warns(mq.MqtoolsWarning, match=r"SO\(2\) subgroup unbroken"):
+        assert mq.dim_hb(q_so5_under) is None
+    assert q_so5_under.higgs_hs(order=1, refined=False, warn=False) is None
+
+    q_so5_good = Quiver("(SO(5))-[USp(8)]")
+    assert mq.dim_hb(q_so5_good) == 10
+    assert (
+        mq.dim_hb(
+            Quiver(
+                "(SO(1))-(USp(2))-(SO(3))-(USp(4))([SO(1)])"
+                "-(SO(4))([USp(2)])-(USp(2))"
+            )
+        )
+        == 3
+    )
 
     q_su0 = Quiver(
         [QuiverNode(0, algebra="SU"), "SU(2)", "[4]"], [(1, 2, 1)]
     )
-    assert _diagnose_higgs_branch(q_su0) == (5, None)
+    assert mq.dim_hb(q_su0) == 5
 
     q_u3_fund = Quiver(
         ["U(3)", "[4]"],
         [(0, 1, 1), (0, 0, (2, 1, "fundamental", False))],
     )
-    assert _diagnose_higgs_branch(q_u3_fund) == (9, None)
+    assert mq.dim_hb(q_u3_fund) == 9
 
     q_usp4_asym = Quiver(
         ["USp(4)", "[SO(4)]"],
         [(0, 1, 1), (0, 0, (2, 1, "antisymmetric", False))],
     )
-    assert _diagnose_higgs_branch(q_usp4_asym) == (10, None)
+    assert mq.dim_hb(q_usp4_asym) == 10
 
     q_usp4_asym_tr = Quiver(
         ["USp(4)", "[SO(4)]"],
         [(0, 1, 1), (0, 0, (2, 1, "antisymmetric", True))],
     )
-    assert _diagnose_higgs_branch(q_usp4_asym_tr) == (8, None)
+    assert mq.dim_hb(q_usp4_asym_tr) == 8
 
     q_usp4_sym = Quiver(
         ["USp(4)", "[SO(4)]"],
         [(0, 1, 1), (0, 0, (2, 1, "symmetric", False))],
     )
-    assert _diagnose_higgs_branch(q_usp4_sym) == (18, None)
+    assert mq.dim_hb(q_usp4_sym) == 18
 
     q_so4_sym = Quiver(
         ["SO(4)", "[USp(4)]"],
         [(0, 1, 1), (0, 0, (2, 1, "symmetric", False))],
     )
-    assert _diagnose_higgs_branch(q_so4_sym) == (22, None)
+    assert mq.dim_hb(q_so4_sym) == 22
 
     q_so4_sym_tr = Quiver(
         ["SO(4)", "[USp(4)]"],
         [(0, 1, 1), (0, 0, (2, 1, "symmetric", True))],
     )
-    assert _diagnose_higgs_branch(q_so4_sym_tr) == (20, None)
+    assert mq.dim_hb(q_so4_sym_tr) == 20
 
     q_su3_asym = Quiver(
         ["SU(3)", "[3]"],
         [(0, 1, 1), (0, 0, (2, 1, "antisymmetric", False))],
     )
-    assert _diagnose_higgs_branch(q_su3_asym) == (7, None)
+    assert mq.dim_hb(q_su3_asym) == 7
 
     q_su3_sym = Quiver(
         ["SU(3)", "[3]"],
         [(0, 1, 1), (0, 0, (2, 1, "symmetric", False))],
     )
-    assert _diagnose_higgs_branch(q_su3_sym) == (13, None)
+    assert mq.dim_hb(q_su3_sym) == 13
 
     q_u3_tr_adj = Quiver(
         ["U(3)"],
         [(0, 0, (2, 1, None, True))],
     )
-    assert _diagnose_higgs_branch(q_u3_tr_adj, decoupling_node=False) == (
-        7,
+    assert mq.dim_hb(q_u3_tr_adj) == 8
+    val_u3_nd, reason_u3_nd = _diagnose_higgs_branch(
+        q_u3_tr_adj, decoupling_node=False
+    )
+    assert val_u3_nd is None
+    assert reason_u3_nd is not None
+    assert "abelian gauge subgroup is uncharged" in reason_u3_nd
+    assert (
+        q_u3_tr_adj.higgs_hs(order=1, decoupling_node=False, warn=False)
+        is None
+    )
+
+    q_u3_tr_framed = Quiver(
+        ["U(3)", "[1]"],
+        [(0, 1, 1), (0, 0, (2, 1, None, True))],
+    )
+    q_u3_full_framed = Quiver(
+        ["U(3)", "[1]"],
+        [(0, 1, 1), (0, 0, (2, 1, None, False))],
+    )
+    assert mq.dim_hb(q_u3_tr_framed) == 10
+    assert mq.dim_hb(q_u3_full_framed) == 12
+    assert _diagnose_higgs_branch(q_u3_tr_framed, decoupling_node=False) == (
+        10,
         None,
     )
 
@@ -2081,12 +2124,13 @@ def test_diagnose_hb_gauge_dimensions_and_self_loop_representations() -> None:
         ["SU(3)"],
         [(0, 0, (2, 1, None, True))],
     )
-    assert _diagnose_higgs_branch(q_su3_tr_adj) == (8, None)
+    assert mq.dim_hb(q_su3_tr_adj) == 8
 
     q_u0_tr_adj = Quiver(
         [QuiverNode(0, algebra="U"), "SU(2)", "[4]"],
         [(0, 0, (1, 1, None, True)), (1, 2, 1)],
     )
+    assert mq.dim_hb(q_u0_tr_adj) == 5
     assert _diagnose_higgs_branch(q_u0_tr_adj, decoupling_node=False) == (
         5,
         None,
@@ -2113,13 +2157,13 @@ def test_diagnose_hb_decoupling_lattice_constraints_and_kernels() -> None:
     ) == (1, None)
 
     q_iso_u1 = Quiver(["U(1)", "U(2)"], [(1, 1, 2)])
-    val_iso, reason_iso = _diagnose_higgs_branch(q_iso_u1)
-    assert val_iso is None
-    assert reason_iso is not None
-    assert "carries no charged hypermultiplets" in reason_iso
+    with pytest.warns(
+        mq.MqtoolsWarning, match="carries no charged hypermultiplets"
+    ):
+        assert mq.dim_hb(q_iso_u1) is None
 
     q_loop_u1 = Quiver(["U(1)", "U(2)"], [(0, 0, 1), (1, 1, 2)])
-    assert _diagnose_higgs_branch(q_loop_u1) == (6, None)
+    assert mq.dim_hb(q_loop_u1) == 6
     val_lf, reason_lf = _diagnose_higgs_branch(
         q_loop_u1, decoupling_node=False
     )
@@ -2129,7 +2173,7 @@ def test_diagnose_hb_decoupling_lattice_constraints_and_kernels() -> None:
 
     q_z_comp = Quiver(["U(1)", "[2]", "U(2)"], [(0, 1, 1), (2, 2, 2)])
     q_z_comp.graph.add_edge(0, 2, weight=0)
-    assert _diagnose_higgs_branch(q_z_comp) == (6, None)
+    assert mq.dim_hb(q_z_comp) == 6
 
     val_k2, reason_k2 = _diagnose_higgs_branch(
         Quiver("(1)=2=(1)"), decoupling_node=False
@@ -2155,7 +2199,7 @@ def test_diagnose_hb_decoupling_lattice_constraints_and_kernels() -> None:
             }
         ],
     )
-    assert _diagnose_higgs_branch(q_kern3) == (3, None)
+    assert mq.dim_hb(q_kern3) == 3
     val_k3, reason_k3 = _diagnose_higgs_branch(q_kern3, decoupling_node=False)
     assert val_k3 is None
     assert reason_k3 is not None
@@ -2187,86 +2231,97 @@ def test_diagnose_hb_decoupling_lattice_constraints_and_kernels() -> None:
             }
         ],
     )
-    val_sk, reason_sk = _diagnose_higgs_branch(q_so2_kern)
-    assert val_sk is None
-    assert reason_sk is not None
-    assert "carries no charged hypermultiplets" in reason_sk
+    with pytest.warns(
+        mq.MqtoolsWarning, match="carries no charged hypermultiplets"
+    ):
+        assert mq.dim_hb(q_so2_kern) is None
 
 
 def test_collective_ugly_monopole_single_entry_and_self_loops() -> None:
-    """Verify single-entry and self-loop `2*Delta == 1` unitary monopoles."""
+    """Verify single-entry/self-loop `2*Delta == 1` vs `@det` bad monopoles.
+
+    Anchors `@det` on `U(2)` against isomorphic `Lambda^2(C^2)` (`2*Delta(1,-1)
+    <= 0`, `'Bad'`) and tests scaled affine laced `2*B2^(1)`, `2*G2^(1)`, and
+    `2*F4^(1)` framed quivers (`arXiv:1305.1829`, `arXiv:1408.6835`).
+    """
     # Empty and flavor-only quivers have no gauge components.
     assert _has_collective_ugly_monopole(Quiver([])) is False
     assert classify_quiver(Quiver([])) == "Good"
     assert _has_collective_ugly_monopole(Quiver("[2]")) is False
+    assert classify_quiver(Quiver("[2]")) == "Good"
 
-    # Adjoint single-entry probe on U(3)@ (N - nu = 2) and U(2)@det-(2).
+    # Adjoint single-entry probe on U(3)@ (N - nu = 2) -> Ugly (1 + 2*t^(1/2)).
     q_u3_adj = Quiver("[1] - (3)@")
     assert _has_collective_ugly_monopole(q_u3_adj) is True
     assert classify_quiver(q_u3_adj) == "Ugly"
+    assert q_u3_adj.coulomb_hs(order=0.5, warn=False).to_list() == [1, 2]
 
-    q_u2_det_pair = Quiver(
-        ["U(2)", "U(2)"],
-        [(0, 0, (1, 1, "determinant", False)), (0, 1, 1)],
-    )
-    assert _has_collective_ugly_monopole(q_u2_det_pair) is True
+    # Consistent unframed 2*A1^(1) (with and without [0] zero-rank flavor)
+    # genuinely enters `if comp_has_flavor:` with `consistent == True` -> False.
+    q_unframed_2a1 = Quiver(["U(2)", "U(2)"], [(0, 1, 2)])
+    q_zero_flv_2a1 = Quiver(["[0]", "U(2)", "U(2)"], [(0, 1, 1), (1, 2, 2)])
+    assert _has_collective_ugly_monopole(q_unframed_2a1) is False
+    assert _has_collective_ugly_monopole(q_zero_flv_2a1) is False
 
-    # Unframed U(2)@det == U(2) without flavor (and with [0] zero-rank flavor)
-    # must NOT run framed collective probes.
+    # On U(2), det(U(2)) == Lambda^2(C^2) leaves SU(2) <= U(2) uncharged, so
+    # traceless m=(1,-1) has 2*Delta <= 0 -> classify_quiver == "Bad".
     q_unframed_det = Quiver(
         ["U(2)", "U(2)"],
         [(0, 0, (1, 1, "determinant", False)), (0, 1, 2)],
     )
-    assert _has_collective_ugly_monopole(q_unframed_det) is False
-
     q_zero_flv_det = Quiver(
         ["[0]", "U(2)", "U(2)"],
         [(0, 1, 1), (1, 1, (1, 1, "determinant", False)), (1, 2, 2)],
     )
-    assert _has_collective_ugly_monopole(q_zero_flv_det) is False
-
-    # Determinant self-loops (mult=3 and charge q_s=2) and charge-2 @asym.
     q_det3 = Quiver(["U(2)"], [(0, 0, (3, 1, "determinant", False))])
-    assert _has_collective_ugly_monopole(q_det3) is True
-
+    q_det4 = Quiver(["U(2)"], [(0, 0, (4, 1, "determinant", False))])
     q_det_q2 = Quiver(
         ["[1]", "U(2)"],
         [(0, 1, 1), (1, 1, (1, 2, "determinant", False))],
     )
-    assert _has_collective_ugly_monopole(q_det_q2) is True
+    for q_bad_det in (
+        q_unframed_det,
+        q_zero_flv_det,
+        q_det3,
+        q_det4,
+        q_det_q2,
+    ):
+        assert classify_quiver(q_bad_det) == "Bad"
 
-    q_asym_q2 = Quiver(
-        ["[1]", "U(3)"],
-        [(0, 1, 1), (1, 1, (1, 2, "antisymmetric", False))],
-    )
-    assert _has_collective_ugly_monopole(q_asym_q2) is True
+    # Determinant self-loop on U(3)@adj ([0]+det gives 2*Delta(1,0,0) == 1
+    # while all traceless fluxes have 2*Delta == 0 + 0? Wait: add [3] flavors
+    # on U(3)@det? No, on U(3)@adj + @det, m=(1,0,0) has 2*Delta = 0 + 1 = 1
+    # and m=(1,0,-1) has 2*Delta = 0 <= 0 -> Bad; whereas on U(2)@adj + [1]
+    # framing, m=(1,0) has 2*Delta = 1 and m=(1,-1) has 2*Delta = 2 -> Ugly!).
+    q_u2_adj_framed = Quiver("[1] - (2)@")
+    assert classify_quiver(q_u2_adj_framed) == "Ugly"
+    assert q_u2_adj_framed.coulomb_hs(order=0.5, warn=False).to_list() == [
+        1,
+        2,
+    ]
 
-    # Charge-2 adjoint self-loops (False -> True under q_s / rep_s mutants),
-    # non-simply-laced U(14) => U(4)@adj (lu(U(4))=2, nu=2, N-nu=2),
-    # non-simply-laced 2*B2^(1) framed on lu=1 (Ugly) vs lu=2 (Good),
-    # and multiplicity-2 adjoint self-loop on U(2)@2 - U(6).
+    # Charge-2 adjoint self-loops do not hit 2*Delta == 1.
     q_adj_q2_f1 = Quiver(
         ["[1]", "U(2)"],
         [(0, 1, 1), (1, 1, (1, 2, "adjoint", False))],
     )
     assert _has_collective_ugly_monopole(q_adj_q2_f1) is False
+    assert classify_quiver(q_adj_q2_f1) == "Good"
 
     q_adj_q2_f2 = Quiver(
         ["[2]", "U(2)"],
         [(0, 1, 1), (1, 1, (1, 2, "adjoint", False))],
     )
     assert _has_collective_ugly_monopole(q_adj_q2_f2) is False
+    assert classify_quiver(q_adj_q2_f2) == "Good"
 
-    q_nsl_u14_u4 = Quiver(
-        ["[1]", "U(14)", "U(4)", "[9]"],
-        [(0, 1, 1), (1, 2, (1, 2, 1)), (2, 2, 1), (2, 3, 1)],
-    )
-    assert _has_collective_ugly_monopole(q_nsl_u14_u4) is True
-
+    # Public e_i >= 0 laced scaled affine quivers (2*B2^(1), 2*G2^(1), 2*F4^(1))
+    # where U(4) carries lu=2, nu=2, N-nu=2 on 2*F4^(1).
     q_2b2_lu1 = Quiver(
         ["[1]", "U(2)", "U(2)", "U(2)"],
         [(0, 1, 1), (1, 2, (1, 2, 1)), (2, 3, (1, 1, 2))],
     )
+    assert all(e >= 0 for e in compute_excess(q_2b2_lu1).values())
     assert _has_collective_ugly_monopole(q_2b2_lu1) is True
     assert classify_quiver(q_2b2_lu1) == "Ugly"
 
@@ -2274,14 +2329,23 @@ def test_collective_ugly_monopole_single_entry_and_self_loops() -> None:
         ["U(2)", "U(2)", "U(2)", "[3]"],
         [(0, 1, (1, 2, 1)), (1, 2, (1, 1, 2)), (1, 3, 1)],
     )
+    assert all(e >= 0 for e in compute_excess(q_2b2_lu2).values())
     assert _has_collective_ugly_monopole(q_2b2_lu2) is False
     assert classify_quiver(q_2b2_lu2) == "Good"
 
-    q_mult2_adj = Quiver(
-        ["[2]", "U(2)", "U(6)", "[3]"],
-        [(0, 1, 1), (1, 1, 2), (1, 2, 1), (2, 3, 1)],
+    q_2g2 = Quiver(
+        ["[1]", "U(2)", "U(4)", "U(2)"],
+        [(0, 1, 1), (1, 2, 1), (2, 3, (1, 3, 1))],
     )
-    assert _has_collective_ugly_monopole(q_mult2_adj) is True
+    assert all(e >= 0 for e in compute_excess(q_2g2).values())
+    assert classify_quiver(q_2g2) == "Ugly"
+
+    q_2f4 = Quiver(
+        ["[1]", "U(2)", "U(4)", "U(6)", "U(4)", "U(2)"],
+        [(0, 1, 1), (1, 2, 1), (2, 3, 1), (3, 4, (1, 2, 1)), (4, 5, 1)],
+    )
+    assert all(e >= 0 for e in compute_excess(q_2f4).values())
+    assert classify_quiver(q_2f4) == "Ugly"
 
 
 def test_collective_ugly_monopole_framed_and_leaf_subquivers() -> None:
@@ -2358,9 +2422,8 @@ def test_collective_ugly_monopole_hyperedges_and_lacing() -> None:
     q_diam_hm0 = Quiver(
         [*diam_nodes, "[1]"],
         diam_edges,
-        hyperedges=[{"nodes": (0, 4), "mult": 1, "charges": (1, 1)}],
+        hyperedges=[{"nodes": (0, 4), "mult": 0, "charges": (1, 1)}],
     )
-    q_diam_hm0.graph.graph["hyperedges"][0]["multiplicity"] = 0
     assert _has_collective_ugly_monopole(q_diam_hm0) is False
     assert (
         _has_collective_ugly_monopole(
@@ -2373,7 +2436,39 @@ def test_collective_ugly_monopole_hyperedges_and_lacing() -> None:
         is False
     )
 
-    # Purely internal or disjoint hyperedges must NOT set comp_has_flavor.
+    # Consistent unframed diamond with internal (0, 1) hyperedge genuinely
+    # reaches `if comp_has_flavor:` with `comp_has_flavor == False` -> False,
+    # and balanced (U(2), U(2), U(1), U(1)) is Good, whereas U(2)@det - U(2) +
+    # internal hyperedge has 2*Delta(1,-1) == 0 -> Bad.
+    q_diam_he_internal = Quiver(
+        diam_nodes,
+        [(0, 2, 1), (0, 3, 1), (1, 2, 1), (1, 3, 1)],
+        hyperedges=[
+            {
+                "nodes": (0, 1),
+                "mult": 1,
+                "charges": (1, 1),
+                "reps": ("fundamental", "antifundamental"),
+            }
+        ],
+    )
+    assert _has_collective_ugly_monopole(q_diam_he_internal) is False
+
+    q_diam_good_internal = Quiver(
+        ["U(2)", "U(2)", "U(1)", "U(1)"],
+        [(0, 2, 1), (0, 3, 1), (1, 2, 1), (1, 3, 1)],
+        hyperedges=[
+            {
+                "nodes": (0, 1),
+                "mult": 1,
+                "charges": (1, 1),
+                "reps": ("fundamental", "antifundamental"),
+            }
+        ],
+    )
+    assert _has_collective_ugly_monopole(q_diam_good_internal) is False
+    assert classify_quiver(q_diam_good_internal) == "Good"
+
     q_he_internal_unframed = Quiver(
         ["U(2)", "U(2)"],
         [(0, 0, (1, 1, "determinant", False)), (0, 1, 1)],
@@ -2386,7 +2481,7 @@ def test_collective_ugly_monopole_hyperedges_and_lacing() -> None:
             }
         ],
     )
-    assert _has_collective_ugly_monopole(q_he_internal_unframed) is False
+    assert classify_quiver(q_he_internal_unframed) == "Bad"
 
     q_he_disjoint = Quiver(
         ["U(1)", "[2]", "[2]"],
@@ -2396,7 +2491,8 @@ def test_collective_ugly_monopole_hyperedges_and_lacing() -> None:
     assert _has_collective_ugly_monopole(q_he_disjoint) is False
 
     # Active 3-leg hyperedge on (U(2), U(2), [2]) with (fund, afund) + [1]
-    # framing: tests n_zero = N - nu, antifundamental sign, and c_acc * c_l.
+    # framing (e_i >= 0): tests n_zero = N - nu, antifundamental sign, and
+    # public classify_quiver == "Ugly" (1 + 2*t^(1/2)).
     q_he_bifund = Quiver(
         ["U(2)", "U(2)", "[2]", "[1]"],
         [(0, 3, 1)],
@@ -2409,7 +2505,10 @@ def test_collective_ugly_monopole_hyperedges_and_lacing() -> None:
             }
         ],
     )
+    assert all(e >= 0 for e in compute_excess(q_he_bifund).values())
     assert _has_collective_ugly_monopole(q_he_bifund) is True
+    assert classify_quiver(q_he_bifund) == "Ugly"
+    assert q_he_bifund.coulomb_hs(order=0.5, warn=False).to_list() == [1, 2]
 
     # Half-hypermultiplet hyperedge: U(2)-adjoint (FS=+1) x [USp(2)]-fund
     # (FS=-1) has total FS=-1 (matter='half'), testing m_scale = 0.5.
@@ -2430,8 +2529,7 @@ def test_collective_ugly_monopole_hyperedges_and_lacing() -> None:
     assert classify_quiver(q_he_half) == "Ugly"
 
     # Non-simply-laced 2*B2^(1) (lu_0=1, lu_1=2) framed by [1] on node 0 (+1)
-    # and hyperedge (1, 4) on node 1 (+2 via s_q * lu_s = 2 -> total 3, Good;
-    # under s_q // lu_s = 0, total drops to 1, falsely Ugly).
+    # and hyperedge (1, 4) on node 1 (+2 via s_q * lu_s = 2 -> total 3, Good).
     q_he_laced = Quiver(
         ["U(2)", "U(2)", "U(2)", "[1]", "[1]"],
         [(0, 1, (1, 2, 1)), (1, 2, (1, 1, 2)), (0, 3, 1)],
@@ -2440,66 +2538,39 @@ def test_collective_ugly_monopole_hyperedges_and_lacing() -> None:
     assert _has_collective_ugly_monopole(q_he_laced) is False
     assert classify_quiver(q_he_laced) == "Good"
 
-    # Mixed (symmetric, fundamental) breaks r_key == 'fundamental' sign parity,
-    # and laced U(4) (nu=2, n_zero=2, lu=2) exercises adjoint, antisymmetric,
-    # and symmetric block-weight decompositions in _leg_block_weights.
-    q_rkey_sym_fund = Quiver(
-        ["U(1)", "U(2)", "[1]", "[1]"],
-        [(0, 1, (1, 2, 1)), (0, 3, 1)],
+    # Public e_i >= 0 U(1)-leaf + U(4) adjoint hyperedge (1408.6835 family)
+    # and 2*F4^(1) with laced U(4) (lu=2, nu=2, n_zero=2) hyperedge leg.
+    q_u4_adj_leaf = Quiver(
+        ["U(1)", "U(4)", "[1]"],
+        [(0, 1, 1)],
         hyperedges=[
             {
-                "nodes": (0, 1, 2),
+                "nodes": (1, 2),
                 "mult": 1,
-                "charges": (1, -1, 1),
-                "reps": ("symmetric", "fundamental", "fundamental"),
+                "charges": (1, 1),
+                "reps": ("adjoint", "fundamental"),
             }
         ],
     )
-    assert _has_collective_ugly_monopole(q_rkey_sym_fund) is True
+    assert all(e >= 0 for e in compute_excess(q_u4_adj_leaf).values())
+    assert classify_quiver(q_u4_adj_leaf) == "Ugly"
 
-    q_he_adj_block = Quiver(
-        ["U(14)", "U(2)", "U(4)", "[1]", "[7]", "[6]"],
-        [(0, 1, 1), (1, 2, (1, 2, 1)), (0, 4, 1), (1, 5, 1)],
+    q_2f4_he = Quiver(
+        ["[1]", "U(2)", "U(4)", "U(6)", "U(4)", "U(2)"],
+        [(0, 1, 1), (1, 2, 1), (2, 3, 1), (3, 4, (1, 2, 1))],
         hyperedges=[
             {
-                "nodes": (1, 2, 3),
+                "nodes": (4, 5),
                 "mult": 1,
-                "charges": (1, 1, 1),
-                "reps": ("fundamental", "adjoint", "fundamental"),
+                "charges": (1, 1),
+                "reps": ("fundamental", "antifundamental"),
             }
         ],
     )
-    assert _has_collective_ugly_monopole(q_he_adj_block) is True
+    assert all(e >= 0 for e in compute_excess(q_2f4_he).values())
+    assert classify_quiver(q_2f4_he) == "Ugly"
 
-    q_he_asym_block = Quiver(
-        ["U(10)", "U(2)", "U(4)", "[1]", "[4]", "[7]"],
-        [(0, 1, 1), (1, 2, (1, 2, 1)), (0, 4, 1), (1, 5, 1)],
-        hyperedges=[
-            {
-                "nodes": (1, 2, 3),
-                "mult": 1,
-                "charges": (-4, 1, 1),
-                "reps": ("fundamental", "antisymmetric", "fundamental"),
-            }
-        ],
-    )
-    assert _has_collective_ugly_monopole(q_he_asym_block) is True
-
-    q_he_sym_block = Quiver(
-        ["U(10)", "U(2)", "U(4)", "[1]", "[1]", "[6]"],
-        [(0, 1, 1), (1, 2, (1, 2, 1)), (0, 4, 1), (1, 5, 1)],
-        hyperedges=[
-            {
-                "nodes": (1, 2, 3),
-                "mult": 1,
-                "charges": (-4, 1, 1),
-                "reps": ("fundamental", "symmetric", "fundamental"),
-            }
-        ],
-    )
-    assert _has_collective_ugly_monopole(q_he_sym_block) is True
-
-    # Probe 3 hyperedge leaf-neighbor tracking (u_leaf in he['nodes']):
+    # Probe 3 hyperedge leaf-neighbor tracking (arXiv:1408.6835 U(1)-leaf):
     # 1) Internal hyperedge on (2, 3) NOT touching u_leaf=0 keeps len(nb)==1.
     q_leaf_he_other = Quiver(
         ["U(1)", "U(2)", "U(2)", "U(2)"],
@@ -2514,24 +2585,11 @@ def test_collective_ugly_monopole_hyperedges_and_lacing() -> None:
         ],
     )
     assert _has_collective_ugly_monopole(q_leaf_he_other) is True
+    assert classify_quiver(q_leaf_he_other) == "Ugly"
 
-    # 2) Internal hyperedge on (0, 1) (same neighbor 1) keeps nb_in_comp={1}.
-    q_leaf_he_same = Quiver(
-        ["U(1)", "U(2)", "U(2)", "U(2)"],
-        [(0, 1, 1), (1, 2, 1), (2, 3, 1), (3, 1, 1)],
-        hyperedges=[
-            {
-                "nodes": (0, 1),
-                "mult": 1,
-                "charges": (0, 0),
-                "reps": ("adjoint", "adjoint"),
-            }
-        ],
-    )
-    assert _has_collective_ugly_monopole(q_leaf_he_same) is True
-
-    # 3) Internal hyperedge on (0, 2) gives u_leaf two neighbors {1, 2}.
-    q_leaf_he_two_nb = Quiver(
+    # 2) Neutral hyperedge on (0, 2) (q=0 / U(1)-adjoint) does NOT couple
+    # u_leaf=0 to node 2 -> remains Ugly with 1 + 2*t^(1/2) + 14*t.
+    q_leaf_he_neutral = Quiver(
         ["U(1)", "U(2)", "U(2)", "U(2)"],
         [(0, 1, 1), (1, 2, 1), (2, 3, 1), (3, 1, 1)],
         hyperedges=[
@@ -2543,7 +2601,31 @@ def test_collective_ugly_monopole_hyperedges_and_lacing() -> None:
             }
         ],
     )
-    assert _has_collective_ugly_monopole(q_leaf_he_two_nb) is False
+    assert _has_collective_ugly_monopole(q_leaf_he_neutral) is True
+    assert classify_quiver(q_leaf_he_neutral) == "Ugly"
+    assert q_leaf_he_neutral.coulomb_hs(order=1, warn=False).to_list() == [
+        1,
+        2,
+        14,
+    ]
+
+    # 3) Charged hyperedge on (0, 2) genuinely couples u_leaf=0 to two
+    # neighbors {1, 2}, lifting 2*Delta to 2 -> Good (1 + 7*t).
+    q_leaf_he_charged = Quiver(
+        ["U(1)", "U(2)", "U(2)", "U(2)"],
+        [(0, 1, 1), (1, 2, 1), (2, 3, 1), (3, 1, 1)],
+        hyperedges=[
+            {
+                "nodes": (0, 2),
+                "mult": 1,
+                "charges": (1, 1),
+                "reps": ("fundamental", "antifundamental"),
+            }
+        ],
+    )
+    assert _has_collective_ugly_monopole(q_leaf_he_charged) is False
+    assert classify_quiver(q_leaf_he_charged) == "Good"
+    assert q_leaf_he_charged.coulomb_hs(order=1).to_list() == [1, 7]
 
 
 def test_uncharged_abelian_gauge_kernel_edges_and_constraints() -> None:
@@ -2682,14 +2764,33 @@ def test_uncharged_abelian_gauge_kernel_hyperedges_and_self_loops() -> None:
         is False
     )
 
-    # Inactive hyperedges (mult=0, N=0 leg, or adjoint leg) do not pin SO(2).
+    # Inactive hyperedges (mult=0, N=0 leg, adjoint leg, or SO(2) determinant)
+    # do not pin SO(2).
+    q_so2_det_sl = Quiver(["SO(2)"], [(0, 0, (1, 1, "determinant", False))])
+    assert _has_uncharged_abelian_gauge_kernel(q_so2_det_sl) is True
+    assert classify_quiver(q_so2_det_sl) == "Bad"
+
     q_he_m0 = Quiver(
         ["SO(2)", "[2]"],
         [],
-        hyperedges=[{"nodes": (0, 1), "mult": 1, "charges": (1, 1)}],
+        hyperedges=[{"nodes": (0, 1), "mult": 0, "charges": (1, 1)}],
     )
-    q_he_m0.graph.graph["hyperedges"][0]["multiplicity"] = 0
     assert _has_uncharged_abelian_gauge_kernel(q_he_m0) is True
+
+    q_he_so2_det = Quiver(
+        ["SO(2)", "[2]"],
+        [],
+        hyperedges=[
+            {
+                "nodes": (0, 1),
+                "mult": 1,
+                "charges": (1, 1),
+                "reps": ("determinant", "fundamental"),
+            }
+        ],
+    )
+    assert _has_uncharged_abelian_gauge_kernel(q_he_so2_det) is True
+    assert classify_quiver(q_he_so2_det) == "Bad"
 
     q_he_n0 = Quiver(
         ["SO(2)", "[0]"],
@@ -2785,18 +2886,33 @@ def test_collective_zero_monopole_scaled_components_and_framing() -> None:
     assert _has_collective_zero_monopole(Quiver.affine("A2", k=2)) is True
     assert _has_collective_zero_monopole(Quiver(["SO(2)"])) is True
 
-    # Inconsistent non-simply-laced balanced U(2) cycle is skipped.
-    q_incons = Quiver(
-        ["U(2)", "U(2)", "U(2)"],
-        [(0, 1, 1), (1, 2, 1), (2, 0, (1, 2, 1))],
-    )
-    for idx in range(3):
-        q_incons[idx].excess_number = 0
-    assert _has_collective_zero_monopole(q_incons) is False
+    # Overbalanced quiver with uninitialized excess_number=None must NOT be
+    # misclassified as balanced (no `(excess_number or 0) == 0` coercion).
+    q_over_none = Quiver("(2)@2")
+    q_over_none[0].excess_number = None
+    assert _has_collective_zero_monopole(q_over_none) is False
 
-    # Component containing a zero-rank U(0) gauge node is skipped.
+    # Genuinely balanced (e == 0) inconsistent frustrated U(2)^3 cycle has no
+    # decoupled U(1) (`_has_collective_zero_monopole == False`), yet carries a
+    # traceless Delta == 0 monopole (`classify_quiver == "Bad"`, c_0 == 2 > 1).
+    q_frust = Quiver(
+        ["U(2)", "U(2)", "U(2)"],
+        [(0, 1, 1), (1, 2, 1), (2, 0, (1, 1, -1))],
+    )
+    assert compute_excess(q_frust) == {0: 0, 1: 0, 2: 0}
+    assert _has_collective_zero_monopole(q_frust) is False
+    assert _has_collective_bad_monopole(q_frust) is True
+    assert classify_quiver(q_frust) == "Bad"
+    assert q_frust.coulomb_hs(order=1, warn=False).to_list() == [2, 39]
+
+    # Genuinely balanced inconsistent U(2)@4fund has Delta > 0 everywhere.
+    q_u2_4fund = Quiver(["U(2)"], [(0, 0, (4, 1, "fundamental", False))])
+    assert compute_excess(q_u2_4fund) == {0: 0}
+    assert _has_collective_zero_monopole(q_u2_4fund) is False
+    assert classify_quiver(q_u2_4fund) == "Good"
+
+    # Component containing a zero-rank U(0) gauge node is skipped cleanly.
     q_with_u0 = Quiver(["U(2)", "U(0)"], [(0, 0, 1), (0, 1, 1)])
-    q_with_u0[1].excess_number = 0
     assert _has_collective_zero_monopole(q_with_u0) is False
 
     # External framing (by >0 flavor edge or crossing hyperedge) removes the
@@ -2824,10 +2940,8 @@ def test_collective_zero_monopole_scaled_components_and_framing() -> None:
     q_he_zero_m = Quiver(
         ["U(2)", "[1]"],
         [(0, 0, 1)],
-        hyperedges=[{"nodes": (0, 1), "mult": 1, "charges": (1, 1)}],
+        hyperedges=[{"nodes": (0, 1), "mult": 0, "charges": (1, 1)}],
     )
-    q_he_zero_m.graph.graph["hyperedges"][0]["multiplicity"] = 0
-    mq.compute_excess(q_he_zero_m)
     assert _has_collective_zero_monopole(q_he_zero_m) is True
 
     q_he_internal = Quiver(
@@ -2981,19 +3095,20 @@ def test_non_alternating_os_monopole_spin_and_laced_clusters() -> None:
         == "Ugly"
     )
 
-    # Spin(3)-Spin(3) is Bad at m=(2,), whereas +[SO(1)] lifts 2*Delta to 2.
-    assert (
-        _classify_non_alternating_os_monopole(
-            Quiver(["Spin(3)", "Spin(3)"], [(0, 1, 1)])
-        )
-        == "Bad"
+    # Spin(3)-Spin(3) is Bad at m=(2,), whereas +[SO(1)] lifts 2*Delta to 2
+    # ("Good", CB_HS == 1 + 2*t with no t^(1/2) free hypermultiplet).
+    q_spin3_bad = Quiver(["Spin(3)", "Spin(3)"], [(0, 1, 1)])
+    q_spin3_good = Quiver(
+        ["Spin(3)", "Spin(3)", "[SO(1)]"], [(0, 1, 1), (0, 2, 1)]
     )
-    assert (
-        _classify_non_alternating_os_monopole(
-            Quiver(["Spin(3)", "Spin(3)", "[SO(1)]"], [(0, 1, 1), (0, 2, 1)])
-        )
-        == "Good"
-    )
+    assert _classify_non_alternating_os_monopole(q_spin3_bad) == "Bad"
+    assert classify_quiver(q_spin3_bad) == "Bad"
+    assert _classify_non_alternating_os_monopole(q_spin3_good) == "Good"
+    assert classify_quiver(q_spin3_good) == "Good"
+    assert q_spin3_good.coulomb_hs(order=1, warn=False).to_list() == [1, 2]
+    assert classify_quiver(Quiver("Spin(3)-[SO(3)]")) == "Good"
+    assert classify_quiver(Quiver("Pin+(3)-[SO(3)]")) == "Good"
+    assert classify_quiver(Quiver("SO(3)-[SO(3)]")) == "Ugly"
 
     # SO(3)-Spin(6) probes no_spin3 ((1,), (1, 1, 0)) while (2,) > 1.
     assert (
@@ -3048,19 +3163,31 @@ def test_non_alternating_os_monopole_spin_and_laced_clusters() -> None:
         [(0, 1, (1, 1, 2)), (1, 2, 1)],
     )
     assert _classify_non_alternating_os_monopole(q_nsl_ugly) == "Ugly"
+    assert classify_quiver(q_nsl_bad) == "Bad"
+    assert classify_quiver(q_mixed_spin) == "Ugly"
+    assert (
+        classify_quiver(
+            Quiver(["SO(3)", "SO(3)", "[SO(1)]"], [(0, 1, 1), (0, 2, 1)])
+        )
+        == "Ugly"
+    )
 
 
 def test_classify_quiver_spin2_and_positive_unitary_excess() -> None:
-    """Verify `classify_quiver` on `Spin(2)` thresholds and `e == +1` `U(N)`."""
+    """Verify `Spin(2)` thresholds, `Spin(2)@det` neutrality, and `U(1)-[3]`."""
     # U(1)-[3] has excess +1 (must be Good, not Ugly) vs U(1)-[1] excess -1.
     assert classify_quiver(Quiver("(1) - [3]")) == "Good"
     assert classify_quiver(Quiver("(1) - [1]")) == "Ugly"
 
-    # Spin(2) thresholds: exc == -1 is Bad, exc == -0.5 is Good.
+    # Determinant on Spin(2)/SO(2) is identically +1 (zero Cartan weight):
+    # uncharged kernel == True, 2*Delta == 0, classify_quiver == "Bad".
     q_spin2_det = Quiver(
         ["Spin(2)"],
         [(0, 0, (1, 1, "determinant", False))],
     )
+    assert _has_uncharged_abelian_gauge_kernel(q_spin2_det) is True
+    assert delta_contribution(q_spin2_det, {0: (2,)}, as_exponent=True) == 0
+    assert local_monopole_dim_2x(q_spin2_det, 0, (2,)) == 0
     assert classify_quiver(q_spin2_det) == "Bad"
 
     q_spin2_half = Quiver(["Spin(2)", "[SO(1)]"], [(0, 1, 1)])
@@ -3355,12 +3482,6 @@ def test_collective_bad_monopoles_and_good_trifundamental_survivors() -> None:
                 (6, 7, 1),
             ],
         ),
-        Quiver([2, 2, 2, "[1]", "[1]"], [(0, 3, 1), (1, 4, 1)]).add_hyperedge(
-            [0, 1, 2], charges=[1, 1, 1], matter="full"
-        ),
-        Quiver([2, 3, 3, "[1]"], [(1, 3, 1)]).add_hyperedge(
-            [0, 1, 2], charges=[1, 1, 1], matter="full"
-        ),
         Quiver([1, 2, 3, 2, 2], [(0, 1, 1), (1, 2, 1)]).add_hyperedge(
             [2, 3, 4], charges=[1, 1, 1], matter="full"
         ),
@@ -3430,6 +3551,26 @@ def test_collective_bad_monopoles_and_good_trifundamental_survivors() -> None:
     for q_good in good_survivors:
         assert classify_quiver(q_good) == "Good"
 
+    # Framed unitary trifundamental non-bad survivors Tri222([1],[1]) and
+    # Tri233([1]) (arXiv:2612.00127) carry gauge-nontrivial Delta = 1/2
+    # monopoles (Gaiotto-Witten Ugly, arXiv:0807.3720), matching their free
+    # twisted hypermultiplet t^(1/2) Coulomb HS terms, whereas unframed
+    # Tri223-tail has 1 + 42*t (Good).
+    q_tri222 = Quiver(
+        [2, 2, 2, "[1]", "[1]"], [(0, 3, 1), (1, 4, 1)]
+    ).add_hyperedge([0, 1, 2], charges=[1, 1, 1], matter="full")
+    q_tri233 = Quiver([2, 3, 3, "[1]"], [(1, 3, 1)]).add_hyperedge(
+        [0, 1, 2], charges=[1, 1, 1], matter="full"
+    )
+    q_tri223_tail = Quiver(
+        [1, 2, 3, 2, 2], [(0, 1, 1), (1, 2, 1)]
+    ).add_hyperedge([2, 3, 4], charges=[1, 1, 1], matter="full")
+    assert classify_quiver(q_tri222) == "Ugly"
+    assert classify_quiver(q_tri233) == "Ugly"
+    assert q_tri222.coulomb_hs(order=1, warn=False).to_list() == [1, 4, 31]
+    assert q_tri233.coulomb_hs(order=1, warn=False).to_list() == [1, 2, 13]
+    assert q_tri223_tail.coulomb_hs(order=1).to_list() == [1, 42]
+
     # Mixed U(1)+SO(2) hyperedge pins both abelian fluxes;
     # Ugly + collective Bad -> Bad
     q_uso = Quiver(["U(1)", "SO(2)", "[USp(4)]"], [(1, 2)]).add_hyperedge(
@@ -3462,3 +3603,41 @@ def test_collective_bad_monopoles_and_good_trifundamental_survivors() -> None:
     )
     assert q_m2.is_isomorphic(q_split)
     assert q_m2.get_wl_hash() == q_split.get_wl_hash()
+
+
+
+def test_subgroup_list_ambient_contains_fold_and_decoration_symmetries() -> (
+    None
+):
+    """Verify `SubgroupList.ambient`, `__contains__`, `fold`, & decoration."""
+    q_d4 = mq.affine_dynkin_quiver("D4")
+    subs = q_d4.subgroups
+    assert subs.ambient == q_d4.symmetries
+    assert "S3" in subs
+    assert "Z3" in subs
+    assert "Z5" not in subs
+    assert "full" not in subs.by_order[2]
+
+    q_s4 = Quiver([2, 1, 1, 1, 1], [(0, 1), (0, 2), (0, 3), (0, 4)])
+    s4_subs = q_s4.subgroups
+    order4 = s4_subs.by_order[4]
+    assert order4.ambient == q_s4.symmetries
+    nk = order4["normal_klein"]
+    nnk = order4["non_normal_klein"]
+    assert nk.is_normal_in(q_s4.symmetries)
+    assert not nnk.is_normal_in(q_s4.symmetries)
+
+    sg_s3 = next(
+        sg for sg in q_d4.subgroups if sg.name == "S3" and len(sg.legs[0]) == 3
+    )
+    folded_g2 = mq.fold_quiver(q_d4, sg_s3)
+    folded_g2_method = q_d4.fold(sg_s3)
+    assert folded_g2.is_isomorphic(mq.affine_dynkin_quiver("G2"))
+    assert folded_g2_method.equals(folded_g2, up_to_isomorphism=False)
+    assert q_d4.fold(q_d4.symmetries).is_isomorphic(
+        Quiver([1, 2], [(0, 1, (1, 1, 4))])
+    )
+
+    q_dec = q_d4.copy().set_decoration([0, 1], label="pair")
+    assert q_dec.get_symmetries(include_decoration=True).order == 4
+    assert q_dec.get_symmetries(include_decoration=False).order == 24

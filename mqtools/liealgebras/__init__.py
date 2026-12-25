@@ -70,6 +70,7 @@ from .nilpotent_orbits import (
     NilpotentOrbit,
     NilpotentOrbitCatalog,
     NilpotentOrbitList,
+    OrbitHasseDiagram,
     classical_partition_to_weighted_dynkin,
     dim_so,
     dim_su,
@@ -77,6 +78,7 @@ from .nilpotent_orbits import (
     get_nilpotent_orbit,
     identify_classical,
     identify_nilpotent_orbit,
+    nilpotent_orbit_hasse_diagram,
     nilpotent_orbits,
 )
 from .plotting import (
@@ -179,6 +181,7 @@ __all__ = [
     "NilpotentOrbit",
     "NilpotentOrbitCatalog",
     "NilpotentOrbitList",
+    "OrbitHasseDiagram",
     "classical_partition_to_weighted_dynkin",
     "dim_so",
     "dim_su",
@@ -186,6 +189,7 @@ __all__ = [
     "get_nilpotent_orbit",
     "identify_classical",
     "identify_nilpotent_orbit",
+    "nilpotent_orbit_hasse_diagram",
     "nilpotent_orbits",
     # Branching Rules
     "BranchingEngine",

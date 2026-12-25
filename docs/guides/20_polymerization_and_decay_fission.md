@@ -217,7 +217,7 @@ print(f"Hyperedge fission={(fiss_hyp[0].slice, len(fiss_hyp[0].children))}")
 ```text
 2*D4^(1) decay_and_fission: ['A1', '2d4', 'd4']
 2*F4^(1) fission=['A1'] | (p,q) decay=['A1'] | loop decays=2
-Hyperedge fission=('A1', 2)
+Hyperedge fission=('slice_d2', 2)
 ```
 
 On alternating $\mathrm{SO}$--$\mathrm{USp}$ quivers ([arXiv:2412.15202](https://arxiv.org/abs/2412.15202)), fractional balance rules on orthogonal hubs of low rank govern both connected decays (such as $T[\mathrm{SO}(6)]$) and $\mathfrak{so}(6) \to \mathfrak{usp}(2) \oplus \mathfrak{u}(2)$ recombination fissions; on the $\mathrm{SO}(6)$ star with four $\mathrm{USp}(2) - \mathrm{SO}(2)$ tails and one $\mathrm{USp}(2)$ leaf ([arXiv:2412.15202](https://arxiv.org/abs/2412.15202), (2.3)), `collapse_equivalences=True` merges equivalent orthosymplectic and unitary strata from $11$ leaves down to $8$.

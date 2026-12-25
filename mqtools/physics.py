@@ -887,61 +887,6 @@ def _compute_abelian_matter_kernel(
         ):
             active_hyperedges.append(he)
 
-    gauge_nodes = [
-        idx
-        for idx in sorted(quiver.graph.nodes())
-        if not quiver.graph.nodes[idx]["data"].is_flavor
-    ]
-    gauge_set = set(gauge_nodes)
-    conn_adj: dict[int, set[int]] = {u: set() for u in gauge_nodes}
-    for u, v, edata in quiver.graph.edges(data=True):
-        if u == v or u not in gauge_set or v not in gauge_set:
-            continue
-        if any(
-            m_e > 0
-            for m_e, _, _ in _unpack_edge_channels(
-                edata.get("weight", 1), u, v, False, False
-            )
-        ):
-            conn_adj[u].add(v)
-            conn_adj[v].add(u)
-    for he in active_hyperedges:
-        g_legs = [u_a for u_a in he.get("nodes", ()) if u_a in gauge_set]
-        for idx_a in range(len(g_legs)):
-            for idx_b in range(idx_a + 1, len(g_legs)):
-                ua, ub = g_legs[idx_a], g_legs[idx_b]
-                if ua != ub:
-                    conn_adj[ua].add(ub)
-                    conn_adj[ub].add(ua)
-
-    n_gauge_comps = 0
-    vis_g: set[int] = set()
-    for root_g in gauge_nodes:
-        if root_g in vis_g:
-            continue
-        n_gauge_comps += 1
-        dq_g: deque[int] = deque([root_g])
-        vis_g.add(root_g)
-        while dq_g:
-            cur_g = dq_g.popleft()
-            for nb_g in conn_adj[cur_g]:
-                if nb_g not in vis_g:
-                    vis_g.add(nb_g)
-                    dq_g.append(nb_g)
-
-    if n_gauge_comps == 1:
-        for i in quiver.graph.nodes():
-            nd_i = quiver.graph.nodes[i]["data"]
-            if (
-                nd_i.is_flavor
-                and nd_i.N > 0
-                and all(nb == i for nb in quiver.graph.neighbors(i))
-                and not any(
-                    i in he.get("nodes", ()) for he in active_hyperedges
-                )
-            ):
-                return [], []
-
     u_ordered = sorted(
         u_nodes,
         key=lambda u: (quiver.graph.nodes[u]["data"].N, u),
@@ -1635,35 +1580,106 @@ def _find_parity_anomalous_nodes(quiver: Quiver) -> list[tuple[int, str, int]]:
     ]
 
 
+def _find_odd_fs_plus_one_edges(
+    quiver: Quiver,
+) -> list[tuple[int, int, str, str, int]]:
+    """Identify self-dual edges with FS indicator +1 and odd multiplicity.
+
+    Args:
+        quiver (Quiver): The quiver object to inspect.
+
+    Returns:
+        list[tuple[int, int, str, str, int]]: Ordered list of
+        `(u, v, label_u, label_v, mult_c)` tuples for channels between two
+        `_REAL_OR_PSEUDOREAL_ALGEBRAS` nodes with `not red_u and not red_v`,
+        `fs_u * fs_v == 1`, and odd positive half-hypermultiplet multiplicity.
+    """
+    graph = getattr(quiver, "graph", None)
+    if graph is None:
+        return []
+    odd_edges: list[tuple[int, int, str, str, int]] = []
+    sorted_edges = sorted(
+        graph.edges(data=True),
+        key=lambda e: (min(e[0], e[1]), max(e[0], e[1])),
+    )
+    for u, v, data in sorted_edges:
+        if u == v:
+            continue
+        u_lo, v_hi = (u, v) if u < v else (v, u)
+        node_u = graph.nodes[u_lo]["data"]
+        node_v = graph.nodes[v_hi]["data"]
+        if node_u.N <= 0 or node_v.N <= 0:
+            continue
+        if (
+            node_u.algebra not in _REAL_OR_PSEUDOREAL_ALGEBRAS
+            or node_v.algebra not in _REAL_OR_PSEUDOREAL_ALGEBRAS
+        ):
+            continue
+        fs_u, red_u = _self_dual_node_fs(node_u)
+        fs_v, red_v = _self_dual_node_fs(node_v)
+        if red_u or red_v or (fs_u * fs_v != 1):
+            continue
+        w = data.get("weight", 1)
+        for m_c, q_u, q_v in _unpack_edge_channels(
+            w, u_lo, v_hi, node_u.is_flavor, node_v.is_flavor
+        ):
+            if m_c > 0 and m_c % 2 != 0 and q_u != 0 and q_v != 0:
+                odd_edges.append(
+                    (u_lo, v_hi, node_u.label, node_v.label, m_c)
+                )
+    return odd_edges
+
+
 def _warn_parity_anomaly(
     quiver: Quiver, *, warn: bool = True, stacklevel: int = 3
 ) -> None:
-    """Emit a non-blocking `MqtoolsWarning` for parity-anomalous gauge nodes.
+    """Emit non-blocking `MqtoolsWarning`s for parity or FS=+1 odd pairings.
 
     Args:
         quiver (Quiver): The quiver object to inspect.
         warn (bool, optional): If `True`, emit an `MqtoolsWarning` when one or
-            more gauge nodes have an odd half-hypermultiplet Dynkin index sum.
-            Defaults to `True`.
+            more gauge nodes have an odd half-hypermultiplet Dynkin index sum
+            or when an irreducible `FS = +1` self-dual edge carries an odd
+            half-hypermultiplet multiplicity. Defaults to `True`.
         stacklevel (int, optional): Caller stack offset forwarded to
             `_emit_user_warning`. Defaults to `3`.
     """
     if not warn or not hasattr(quiver, "graph"):
         return
-    anomalous = _find_parity_anomalous_nodes(quiver)
-    if not anomalous:
-        return
     max_report = 10
-    shown = anomalous[:max_report]
-    node_str = ", ".join(f"#{v} ({lbl}, I_half={ih})" for v, lbl, ih in shown)
-    if len(anomalous) > max_report:
-        node_str += ", ..."
-    msg = (
-        f"Nodes {node_str} carry an odd half-hypermultiplet Dynkin index "
-        "sum, inducing a 3d Z_2 parity anomaly at zero Chern--Simons level. "
-        "Proceeding with formal moduli-space evaluation..."
-    )
-    _emit_user_warning(msg, warn=warn, stacklevel=stacklevel)
+    anomalous = _find_parity_anomalous_nodes(quiver)
+    if anomalous:
+        shown = anomalous[:max_report]
+        node_str = ", ".join(
+            f"#{v} ({lbl}, I_half={ih})" for v, lbl, ih in shown
+        )
+        if len(anomalous) > max_report:
+            node_str += ", ..."
+        msg = (
+            f"Nodes {node_str} carry an odd half-hypermultiplet Dynkin index "
+            "sum, inducing a 3d Z_2 parity anomaly at zero Chern--Simons "
+            "level. Proceeding with formal moduli-space evaluation..."
+        )
+        _emit_user_warning(msg, warn=warn, stacklevel=stacklevel)
+
+    odd_fs = _find_odd_fs_plus_one_edges(quiver)
+    if odd_fs:
+        shown_fs = odd_fs[:max_report]
+        edge_str = ", ".join(
+            f"({u}, {v}) [{lu}-{lv}, mult={mc}]"
+            for u, v, lu, lv, mc in shown_fs
+        )
+        if len(odd_fs) > max_report:
+            edge_str += ", ..."
+        msg_fs = (
+            f"Edges {edge_str} have Frobenius--Schur indicator +1 "
+            "(orthogonal) and odd half-hypermultiplet multiplicity, which "
+            "has no 3d N=4 hypermultiplet pairing (use even multiplicity "
+            "such as =2= for full hypermultiplets or pair with a pseudoreal "
+            "partner). Proceeding with formal half-hypermultiplet "
+            "evaluation..."
+        )
+        _emit_user_warning(msg_fs, warn=warn, stacklevel=stacklevel)
 
 
 def _diagnose_higgs_branch(
@@ -2061,6 +2077,170 @@ def _diagnose_higgs_branch(
             "vector subtraction or Molien--Weyl integration."
         )
 
+    active_hes_hb: list[tuple[dict[str, Any], list[int]]] = []
+    for he_c in _get_quiver_hyperedges(quiver):
+        if int(he_c.get("multiplicity", 1)) <= 0:
+            continue
+        dims_c = [
+            _node_rep_dim_and_index(
+                quiver.graph.nodes[he_c["nodes"][b]]["data"],
+                he_c["reps"][b],
+                he_c["charges"][b],
+            )[0]
+            for b in range(len(he_c["nodes"]))
+        ]
+        if dims_c and all(d_c > 0 for d_c in dims_c):
+            active_hes_hb.append((he_c, dims_c))
+
+    for i in sorted(quiver.graph.nodes()):
+        node = quiver.graph.nodes[i]["data"]
+        if node.is_flavor or node.rank < 1 or node.N <= 0:
+            continue
+        has_gauge_neighbor = False
+        has_fund_matter = False
+        has_non_adj = False
+        has_non_fund = False
+        adj_mult = 0.0
+        n_half_fund = 0
+
+        for nb in quiver.graph.neighbors(i):
+            w_nb = quiver.graph.edges[i, nb].get("weight", 1)
+            if nb == i:
+                for mult_s, q_s, rep_s, _ in _unpack_self_loop_channels(
+                    w_nb, node.algebra
+                ):
+                    if mult_s <= 0:
+                        continue
+                    if rep_s is not None:
+                        eff_r = rep_s
+                    elif abs(q_s) > 1:
+                        eff_r = "fundamental"
+                    elif node.algebra == "USp":
+                        eff_r = "antisymmetric"
+                    else:
+                        eff_r = "adjoint"
+                    if eff_r == "determinant" and node.algebra in ("SO", "O"):
+                        continue
+                    if eff_r == "adjoint":
+                        adj_mult += float(mult_s)
+                        has_non_fund = True
+                    elif eff_r in ("fundamental", "antifundamental"):
+                        has_fund_matter = True
+                        has_non_adj = True
+                        n_half_fund += 2 * mult_s
+                    else:
+                        has_non_fund = True
+                        has_non_adj = True
+            else:
+                nd_nb = quiver.graph.nodes[nb]["data"]
+                if nd_nb.N <= 0:
+                    continue
+                m_tot = sum(
+                    m_e
+                    for m_e, _, _ in _unpack_edge_channels(
+                        w_nb, i, nb, False, nd_nb.is_flavor
+                    )
+                    if m_e > 0
+                )
+                if m_tot <= 0:
+                    continue
+                if not nd_nb.is_flavor and nd_nb.rank >= 1:
+                    has_gauge_neighbor = True
+                has_fund_matter = True
+                has_non_adj = True
+                if node.algebra in ("SO", "O", "USp"):
+                    scale_nb = (
+                        1
+                        if nd_nb.algebra in _REAL_OR_PSEUDOREAL_ALGEBRAS
+                        else 2
+                    )
+                    n_half_fund += m_tot * nd_nb.N * scale_nb
+
+        for he_c, dims_c in active_hes_hb:
+            he_ns = he_c["nodes"]
+            if i not in he_ns:
+                continue
+            for u_b in he_ns:
+                if u_b != i:
+                    nd_b = quiver.graph.nodes[u_b]["data"]
+                    if not nd_b.is_flavor and nd_b.rank >= 1 and nd_b.N > 0:
+                        has_gauge_neighbor = True
+            charged_pos: list[tuple[int, str]] = []
+            for a_idx, u_a in enumerate(he_ns):
+                if u_a != i:
+                    continue
+                r_a = _SELF_LOOP_REP_ALIASES.get(
+                    str(he_c["reps"][a_idx] or "fundamental").strip().lower(),
+                    "fundamental",
+                )
+                if r_a == "determinant" and node.algebra in ("SO", "O"):
+                    continue
+                charged_pos.append((a_idx, r_a))
+            if len(charged_pos) >= 2:
+                has_non_fund = True
+                has_non_adj = True
+            elif len(charged_pos) == 1:
+                a_idx, r_a = charged_pos[0]
+                spec_d = math.prod(
+                    dims_c[b_idx]
+                    for b_idx in range(len(he_ns))
+                    if b_idx != a_idx
+                )
+                m_he = int(he_c["multiplicity"])
+                is_half_he = he_c["matter"] == "half"
+                if r_a == "adjoint":
+                    adj_mult += m_he * spec_d * (0.5 if is_half_he else 1.0)
+                    has_non_fund = True
+                elif r_a in ("fundamental", "antifundamental"):
+                    has_fund_matter = True
+                    has_non_adj = True
+                    if node.algebra in ("SO", "O", "USp"):
+                        n_half_fund += (
+                            m_he * spec_d * (1 if is_half_he else 2)
+                        )
+                else:
+                    has_non_fund = True
+                    has_non_adj = True
+
+        if not has_gauge_neighbor:
+            if (
+                not _is_u1_or_trivial_node(node)
+                and not has_fund_matter
+                and not has_non_adj
+                and adj_mult == 1.0
+            ):
+                return None, (
+                    "Higgs branch is not computable from the quiver: "
+                    f"non-abelian gauge node {i} ({node.label}) carries only "
+                    "a single adjoint hypermultiplet and no torus-breaking "
+                    "matter, leaving its maximal torus unbroken everywhere."
+                )
+            if (
+                node.algebra in ("SO", "O")
+                and node.N >= 3
+                and not has_non_fund
+                and n_half_fund < 2 * (node.N - 1)
+            ):
+                rem_so = node.N - n_half_fund // 2
+                return None, (
+                    "Higgs branch is not computable from the quiver: "
+                    f"isolated orthogonal gauge node {i} ({node.label}) with "
+                    f"{n_half_fund} fundamental half-hypermultiplets "
+                    f"(< {2 * (node.N - 1)}) leaves an SO({rem_so}) subgroup "
+                    "unbroken everywhere."
+                )
+            if (
+                node.algebra == "USp"
+                and not has_non_fund
+                and n_half_fund < 4 * node.rank
+            ):
+                return None, (
+                    "Higgs branch is not computable from the quiver: "
+                    f"isolated symplectic gauge node {i} ({node.label}) with "
+                    f"{n_half_fund} fundamental half-hypermultiplets "
+                    f"(< {4 * node.rank}) is not completely Higgsed."
+                )
+
     uncharged_ab = abelian_gauge_nodes - abelian_charged
     if uncharged_ab:
         decoupled_ab: set[int] = set(explicit_dec_set) | (
@@ -2101,6 +2281,17 @@ def _diagnose_higgs_branch(
                 "hypermultiplets, so the gauge group is not completely "
                 "Higgsed."
             )
+
+    if (
+        decoupling_node is False
+        and mode_norm != "fixed-charge"
+        and n_dec_u1 > eff_u1_reduction
+    ):
+        return None, (
+            "Higgs branch is not computable from the quiver: an abelian "
+            "gauge subgroup is uncharged under all hypermultiplets, so the "
+            "gauge group is not completely Higgsed."
+        )
 
     if len(abelian_gauge_nodes) >= 2 and _has_uncharged_abelian_gauge_kernel(
         quiver,
@@ -2196,20 +2387,47 @@ def validate_excess(quiver: Quiver, strict: bool = False) -> bool:
     return not ub_nodes
 
 
-def _has_collective_ugly_monopole(quiver: Quiver) -> bool:
-    """Detect collective or single-entry 2*Delta == 1 monopoles on U(N) blocks.
+def _he_leg_is_gauge_charged(
+    nd_leg: Any, rep_leg: str | None, q_leg: int
+) -> bool:
+    """Return True if a hyperedge leg carries non-trivial gauge charge.
 
-    Checks single-entry monopoles on adjoint-carrying `U(N >= 2)` nodes and
-    center-of-mass 1-instanton block monopoles on framed or `U(1)`-leaf
-    unframed affine Dynkin components where all local node excesses satisfy
-    `e_i >= 0`.
+    Args:
+        nd_leg (Any): `QuiverNode` metadata on the leg.
+        rep_leg (str | None): Representation identifier on the leg.
+        q_leg (int): Integer charge multiplier on the leg.
+
+    Returns:
+        bool: `True` when `nd_leg` is an active gauge node (`rank >= 1`,
+        `N > 0`) on which `(rep_leg, q_leg)` acts non-trivially.
+    """
+    if nd_leg.is_flavor or nd_leg.N <= 0 or nd_leg.rank < 1 or int(q_leg) == 0:
+        return False
+    r_key = _SELF_LOOP_REP_ALIASES.get(
+        str(rep_leg or "fundamental").strip().lower(), "fundamental"
+    )
+    if (
+        nd_leg.algebra == "U"
+        and nd_leg.N == 1
+        and r_key in ("adjoint", "antisymmetric")
+    ):
+        return False
+    if nd_leg.algebra in ("SO", "O") and (
+        r_key == "determinant"
+        or (nd_leg.N == 2 and r_key in ("adjoint", "antisymmetric"))
+    ):
+        return False
+    return _node_rep_dim_and_index(nd_leg, r_key, q_leg)[0] > 0
+
+
+def _has_unitary_block_ugly_monopole(quiver: Quiver) -> bool:
+    """Detect unitary block or single-entry `2*Delta == 1` monopoles.
 
     Args:
         quiver (Quiver): Quiver whose local gauge excesses are already `>= -1`.
 
     Returns:
-        bool: `True` if a gauge-nontrivial block monopole satisfies
-        `2*Delta == 1`, `False` otherwise.
+        bool: `True` if a unitary block monopole hits `2*Delta == 1`.
     """
     _, signed_int_lacing, components = _compute_gauge_lacing_ratios(quiver)
     if not components:
@@ -2468,18 +2686,46 @@ def _has_collective_ugly_monopole(quiver: Quiver) -> bool:
             for u_leaf in comp:
                 if quiver.graph.nodes[u_leaf]["data"].N != 1:
                     continue
-                nb_in_comp: set[int] = {
-                    nb
-                    for nb in quiver.graph.neighbors(u_leaf)
-                    if nb != u_leaf and nb in comp_set
-                }
-                for he in active_hyperedges:
-                    if u_leaf in he["nodes"]:
-                        nb_in_comp.update(
-                            u_a
-                            for u_a in he["nodes"]
-                            if u_a != u_leaf and u_a in comp_set
+                nb_in_comp: set[int] = set()
+                for nb in quiver.graph.neighbors(u_leaf):
+                    if nb == u_leaf or nb not in comp_set:
+                        continue
+                    w_nb = quiver.graph.edges[u_leaf, nb].get("weight", 1)
+                    if any(
+                        m_e > 0 and q_l != 0 and q_n != 0
+                        for m_e, q_l, q_n in _unpack_edge_channels(
+                            w_nb, u_leaf, nb, False, False
                         )
+                    ):
+                        nb_in_comp.add(nb)
+                for he in active_hyperedges:
+                    he_ns = he["nodes"]
+                    if u_leaf not in he_ns:
+                        continue
+                    he_qs = he["charges"]
+                    he_rs = he["reps"]
+                    leaf_charged = any(
+                        u_a == u_leaf
+                        and _he_leg_is_gauge_charged(
+                            quiver.graph.nodes[u_leaf]["data"],
+                            he_rs[a_i],
+                            he_qs[a_i],
+                        )
+                        for a_i, u_a in enumerate(he_ns)
+                    )
+                    if not leaf_charged:
+                        continue
+                    for b_i, u_b in enumerate(he_ns):
+                        if (
+                            u_b != u_leaf
+                            and u_b in comp_set
+                            and _he_leg_is_gauge_charged(
+                                quiver.graph.nodes[u_b]["data"],
+                                he_rs[b_i],
+                                he_qs[b_i],
+                            )
+                        ):
+                            nb_in_comp.add(u_b)
                 if len(nb_in_comp) != 1:
                     continue
                 sub_h = [u for u in comp if u != u_leaf]
@@ -2496,6 +2742,25 @@ def _has_collective_ugly_monopole(quiver: Quiver) -> bool:
                     return True
 
     return False
+
+
+def _has_collective_ugly_monopole(quiver: Quiver) -> bool:
+    """Detect collective, hyperedge, or self-loop `2*Delta == 1` monopoles.
+
+    Checks unitary block and `U(1)`-leaf monopoles as well as minimal GNO
+    single-node self-loop and multi-leg hyperedge probes hitting `2*Delta == 1`
+    when no collective probe hits `2*Delta <= 0`.
+
+    Args:
+        quiver (Quiver): Quiver whose local gauge excesses are already `>= -1`.
+
+    Returns:
+        bool: `True` if a gauge-nontrivial monopole satisfies `2*Delta == 1`,
+        `False` otherwise.
+    """
+    if _has_unitary_block_ugly_monopole(quiver):
+        return True
+    return _probe_collective_monopoles(quiver) == "Ugly"
 
 
 def _int_matrix_rank(mat: list[list[int]]) -> int:
@@ -2601,12 +2866,11 @@ def _has_uncharged_abelian_gauge_kernel(
             ):
                 if mult_s <= 0 or q_s == 0:
                     continue
-                if rep_s in (
-                    "fundamental",
-                    "antifundamental",
-                    "determinant",
-                    "symmetric",
-                ) or (rep_s is None and abs(q_s) > 1):
+                if (
+                    rep_s in ("fundamental", "antifundamental", "symmetric")
+                    or (rep_s == "determinant" and nd_u.algebra == "U")
+                    or (rep_s is None and abs(q_s) > 1)
+                ):
                     _pin_node(u, q_s)
         elif nd_u.N > 0 and nd_v.N > 0:
             if u not in ab_set and v not in ab_set:
@@ -2648,7 +2912,11 @@ def _has_uncharged_abelian_gauge_kernel(
             rep_a = _SELF_LOOP_REP_ALIASES.get(
                 str(he_reps[a] or "fundamental").strip().lower(), "fundamental"
             )
-            if q_a == 0 or rep_a in ("adjoint", "antisymmetric"):
+            if (
+                q_a == 0
+                or rep_a in ("adjoint", "antisymmetric")
+                or (nd_a.algebra == "SO" and rep_a == "determinant")
+            ):
                 continue
             if nd_a.algebra == "SO":
                 _pin_node(u_a, q_a)
@@ -2751,8 +3019,7 @@ def _has_collective_zero_monopole(quiver: Quiver) -> bool:
             continue
         g_all = math.gcd(*(quiver.graph.nodes[u]["data"].N for u in comp))
         if g_all >= 2 and all(
-            (quiver.graph.nodes[u]["data"].excess_number or 0) == 0
-            for u in comp
+            _compute_node_excess(quiver, u) == 0 for u in comp
         ):
             return True
     return False
@@ -3155,22 +3422,89 @@ def _classify_non_alternating_os_monopole(quiver: Quiver) -> str:
     return "Ugly" if found_ugly else "Good"
 
 
-def _has_collective_bad_monopole(quiver: Quiver) -> bool:
-    """Detect collective `2*Delta <= 0` monopoles on mixed or hyperedge quivers.
-
-    Evaluates exact bare monopole dimensions `2 * Delta(m)` across deterministic
-    auxiliary-graph cycle, 4-arm star, and double-branching probes on mixed
-    `U`/`SU`/`SO`/`USp` and `@sym`/`@asym` gauge subgraphs, as well as pairwise
-    and full-rank probes on multi-leg hyperedges, while filtering out any
-    gauge-trivial shift in the continuous central `U(1)^k` matter kernel.
+def _single_node_gno_probes(nd_u: Any) -> list[tuple[int, ...]]:
+    """Return minimal dominant non-zero GNO-admissible fluxes for `nd_u`.
 
     Args:
-        quiver (Quiver): Quiver whose local gauge node excesses are `>= 0`
-            (or `>= -0.5` on `Spin(2)` / `Pin(2)`).
+        nd_u (Any): `QuiverNode` metadata for a gauge node with `rank >= 1`.
 
     Returns:
-        bool: `True` if a gauge-nontrivial magnetic flux satisfies
-        `2 * Delta(m) <= 0`, `False` otherwise.
+        list[tuple[int, ...]]: Non-zero dominant GNO magnetic flux tuples.
+    """
+    alg = nd_u.algebra
+    n_val = int(nd_u.N)
+    rk = int(nd_u.rank)
+    if rk < 1 or n_val <= 0:
+        return []
+    if alg == "U":
+        if n_val < 2:
+            return [(1,)]
+        probes = [
+            (1,) * k + (0,) * (n_val - 2 * k) + (-1,) * k
+            for k in range(1, n_val // 2 + 1)
+        ]
+        probes.append((1,) + (0,) * (n_val - 1))
+        probes.append((0,) * (n_val - 1) + (-1,))
+        return probes
+    if alg == "SU":
+        if n_val < 2:
+            return []
+        return [
+            (1,) * k + (0,) * (n_val - 2 * k) + (-1,) * k
+            for k in range(1, n_val // 2 + 1)
+        ]
+    if alg == "USp":
+        return [(1,) * k + (0,) * (rk - k) for k in range(1, rk + 1)]
+    if alg in ("SO", "O"):
+        gf = getattr(nd_u, "global_form", None)
+        if gf in ("Spin", "Pin+", "Pin-"):
+            probes_s = [(2,) + (0,) * (rk - 1)]
+            probes_s.extend(
+                (1,) * (2 * j) + (0,) * (rk - 2 * j)
+                for j in range(1, rk // 2 + 1)
+            )
+            if n_val % 2 == 0 and rk >= 2 and rk % 2 == 0:
+                probes_s.append((1,) * (rk - 1) + (-1,))
+            return probes_s
+        probes_o = [(1,) * k + (0,) * (rk - k) for k in range(1, rk + 1)]
+        if n_val % 2 == 0 and rk >= 2:
+            probes_o.append((1,) * (rk - 1) + (-1,))
+        return probes_o
+    if alg in _EXCEPTIONAL_DIM_G:
+        from .hilbert_series.branches.coulomb.utils import (
+            _generate_weyl_chamber_fluxes,
+        )
+
+        return [
+            m
+            for m in _generate_weyl_chamber_fluxes(
+                algebra=alg,
+                flux_len=rk,
+                mf_u=2,
+                n_val=n_val,
+                global_form=getattr(nd_u, "global_form", None),
+            )
+            if any(x != 0 for x in m)
+        ]
+    return []
+
+
+def _probe_collective_monopoles(quiver: Quiver) -> str:
+    """Classify single-node L1, mixed-cycle, and hyperedge monopole probes.
+
+    Evaluates exact bare monopole dimensions `2 * Delta(m)` across minimal
+    GNO-admissible single-node self-loop probes (`@adj`, `@sym`, `@asym`,
+    `@det`), signed auxiliary-graph cycle/star probes (including opposite-sign
+    unitary cycles and 2-leg hyperedges), and multi-leg hyperedge probes,
+    filtering out any gauge-trivial shift in the central `U(1)^k` kernel.
+
+    Args:
+        quiver (Quiver): Quiver whose local gauge node excesses were checked.
+
+    Returns:
+        str: `'Bad'` if any gauge-nontrivial probe has `2 * Delta(m) <= 0`,
+        `'Ugly'` if none is `<= 0` and at least one hits `2 * Delta(m) == 1`,
+        or `'Good'` otherwise.
     """
     import itertools
 
@@ -3182,8 +3516,9 @@ def _has_collective_bad_monopole(quiver: Quiver) -> bool:
         and quiver.graph.nodes[u]["data"].N > 0
     ]
     if not gauge_nodes:
-        return False
+        return "Good"
 
+    gauge_set = set(gauge_nodes)
     has_u_or_su = any(
         quiver.graph.nodes[u]["data"].algebra in ("U", "SU")
         for u in gauge_nodes
@@ -3192,21 +3527,51 @@ def _has_collective_bad_monopole(quiver: Quiver) -> bool:
         quiver.graph.nodes[u]["data"].algebra != "U" for u in gauge_nodes
     )
     sym_asym_nodes: list[int] = []
+    self_loop_probe_nodes: list[int] = []
     for u in gauge_nodes:
         nd_u = quiver.graph.nodes[u]["data"]
+        if not quiver.graph.has_edge(u, u):
+            continue
+        w_s = quiver.graph.edges[u, u].get("weight", 1)
+        channels_s = _unpack_self_loop_channels(w_s, nd_u.algebra)
         if (
             nd_u.algebra in ("U", "SU")
             and nd_u.N >= 2
-            and quiver.graph.has_edge(u, u)
+            and any(
+                m_s > 0
+                and rep_s in ("symmetric", "antisymmetric", "determinant")
+                for m_s, _, rep_s, _ in channels_s
+            )
         ):
-            w_s = quiver.graph.edges[u, u].get("weight", 1)
-            if any(
-                m_s > 0 and rep_s in ("symmetric", "antisymmetric")
-                for m_s, _, rep_s, _ in _unpack_self_loop_channels(
-                    w_s, nd_u.algebra
-                )
-            ):
-                sym_asym_nodes.append(u)
+            sym_asym_nodes.append(u)
+        has_l1_self = False
+        for m_s, q_s, rep_s, _ in channels_s:
+            if m_s <= 0:
+                continue
+            if rep_s is not None:
+                eff_r = rep_s
+            elif abs(q_s) > 1:
+                eff_r = "fundamental"
+            elif nd_u.algebra == "USp":
+                eff_r = "antisymmetric"
+            else:
+                eff_r = "adjoint"
+            if nd_u.algebra == "U":
+                if nd_u.N >= 2 and eff_r in (
+                    "symmetric",
+                    "antisymmetric",
+                    "determinant",
+                ):
+                    has_l1_self = True
+            elif (
+                (nd_u.algebra == "SU" and nd_u.N >= 2)
+                or nd_u.algebra == "USp"
+                or (nd_u.algebra in ("SO", "O") and nd_u.N >= 3)
+                or nd_u.algebra in _EXCEPTIONAL_DIM_G
+            ) and eff_r in ("adjoint", "symmetric", "antisymmetric"):
+                has_l1_self = True
+        if has_l1_self:
+            self_loop_probe_nodes.append(u)
 
     active_hyperedges: list[dict[str, Any]] = []
     for he in _get_quiver_hyperedges(quiver):
@@ -3229,6 +3594,54 @@ def _has_collective_bad_monopole(quiver: Quiver) -> bool:
         ):
             active_hyperedges.append(he)
 
+    has_opp_sign_u = False
+    for u, v, edata in quiver.graph.edges(data=True):
+        if u >= v or u not in gauge_set or v not in gauge_set:
+            continue
+        if (
+            quiver.graph.nodes[u]["data"].algebra == "U"
+            and quiver.graph.nodes[v]["data"].algebra == "U"
+            and any(
+                m_e > 0 and q_u * q_v < 0
+                for m_e, q_u, q_v in _unpack_edge_channels(
+                    edata.get("weight", 1), u, v, False, False
+                )
+            )
+        ):
+            has_opp_sign_u = True
+            break
+
+    if not has_opp_sign_u:
+        for he in active_hyperedges:
+            he_ns = he.get("nodes", ())
+            he_qs = he.get("charges", (1,) * len(he_ns))
+            he_rs = he.get("reps", ("fundamental",) * len(he_ns))
+            u_legs: list[tuple[int, int]] = []
+            for a_i, u_a in enumerate(he_ns):
+                if (
+                    u_a in gauge_set
+                    and quiver.graph.nodes[u_a]["data"].algebra == "U"
+                ):
+                    rk_a = _SELF_LOOP_REP_ALIASES.get(
+                        str(he_rs[a_i] or "fundamental").strip().lower(),
+                        "fundamental",
+                    )
+                    eq_a = (
+                        -int(he_qs[a_i])
+                        if rk_a == "antifundamental"
+                        else int(he_qs[a_i])
+                    )
+                    if eq_a != 0:
+                        u_legs.append((u_a, eq_a))
+            if any(
+                u_legs[i_a][0] != u_legs[i_b][0]
+                and u_legs[i_a][1] * u_legs[i_b][1] > 0
+                for i_a in range(len(u_legs))
+                for i_b in range(i_a + 1, len(u_legs))
+            ):
+                has_opp_sign_u = True
+                break
+
     has_nontrivial_he = any(
         len(he.get("nodes", ())) >= 3
         or any(
@@ -3238,8 +3651,13 @@ def _has_collective_bad_monopole(quiver: Quiver) -> bool:
         )
         for he in active_hyperedges
     )
-    if not has_non_u_gauge and not sym_asym_nodes and not has_nontrivial_he:
-        return False
+    if (
+        not has_non_u_gauge
+        and not self_loop_probe_nodes
+        and not has_nontrivial_he
+        and not has_opp_sign_u
+    ):
+        return "Good"
 
     kernel_cache: tuple[list[dict[int, int]], list[int]] | None = None
     u_nodes_all = [
@@ -3450,7 +3868,8 @@ def _has_collective_bad_monopole(quiver: Quiver) -> bool:
                     if w_m <= 0:
                         continue
                     if rep_s == "determinant":
-                        total_4x += 2 * w_m * abs(q_s * sum(m_u))
+                        if alg_u in ("U", "SU"):
+                            total_4x += 2 * w_m * abs(q_s * sum(m_u))
                     elif (rep_s is None and abs(q_s) > 1) or rep_s in (
                         "fundamental",
                         "antifundamental",
@@ -3578,9 +3997,12 @@ def _has_collective_bad_monopole(quiver: Quiver) -> bool:
         return 0.5 * total_4x
 
     checked_fluxes: set[tuple[tuple[int, tuple[int, ...]], ...]] = set()
+    found_ugly = False
 
     def _is_bad_probe(flux_map: dict[int, tuple[int, ...]]) -> bool:
         """Return True if `flux_map` is gauge-nontrivial and `2*Delta <= 0`.
+
+        Records `found_ugly = True` whenever `2 * Delta == 1`.
 
         Args:
             flux_map (dict[int, tuple[int, ...]]): Candidate magnetic flux map.
@@ -3588,6 +4010,7 @@ def _has_collective_bad_monopole(quiver: Quiver) -> bool:
         Returns:
             bool: `True` if `flux_map` certifies a `Delta <= 0` monopole.
         """
+        nonlocal found_ugly
         norm = tuple(
             sorted(
                 (u, tuple(m))
@@ -3601,16 +4024,26 @@ def _has_collective_bad_monopole(quiver: Quiver) -> bool:
         clean_map = dict(norm)
         if not _is_gauge_nontrivial(clean_map):
             return False
-        return _eval_two_delta(clean_map) <= 0
-
-    # 1. Single-node opposite-sign probe on @sym / @asym U(N>=2) or SU(N>=2)
-    for u in sym_asym_nodes:
-        n_val = quiver.graph.nodes[u]["data"].N
-        if _is_bad_probe({u: (1,) + (0,) * (n_val - 2) + (-1,)}):
+        two_d = _eval_two_delta(clean_map)
+        if two_d <= 0:
             return True
+        if abs(two_d - 1.0) < 1e-9:
+            found_ugly = True
+        return False
+
+    # 1. Single-node minimal GNO probes on @adj / @sym / @asym / @det nodes
+    for u in self_loop_probe_nodes:
+        nd_u = quiver.graph.nodes[u]["data"]
+        for m_probe in _single_node_gno_probes(nd_u):
+            if _is_bad_probe({u: m_probe}):
+                return "Bad"
 
     # 2. Auxiliary-graph cycle, repeated-bond, 4-arm, and double-star probes
-    if (has_u_or_su and has_non_u_gauge) or sym_asym_nodes:
+    if (
+        (has_u_or_su and has_non_u_gauge)
+        or sym_asym_nodes
+        or has_opp_sign_u
+    ):
         cl_nodes = [
             u
             for u in gauge_nodes
@@ -3640,7 +4073,7 @@ def _has_collective_bad_monopole(quiver: Quiver) -> bool:
             elif nd_u.algebra != "SU" or nd_u.N >= 2:
                 adj_aux.setdefault((u, 0), set())
 
-        multi_bond_pairs: list[tuple[int, int]] = []
+        pair_mult: dict[tuple[int, int], int] = {}
         for u, v, edata in quiver.graph.edges(data=True):
             if u >= v or u not in cl_set or v not in cl_set:
                 continue
@@ -3653,9 +4086,9 @@ def _has_collective_bad_monopole(quiver: Quiver) -> bool:
             ]
             if not ch_act:
                 continue
-            tot_m = sum(c[0] for c in ch_act)
-            if tot_m >= 2:
-                multi_bond_pairs.append((u, v))
+            pair_mult[(u, v)] = pair_mult.get((u, v), 0) + sum(
+                c[0] for c in ch_act
+            )
             alg_u = quiver.graph.nodes[u]["data"].algebra
             alg_v = quiver.graph.nodes[v]["data"].algebra
             if alg_u != "U" and alg_v != "U":
@@ -3671,6 +4104,73 @@ def _has_collective_bad_monopole(quiver: Quiver) -> bool:
                     sgn = -1 if (q_u * q_v < 0) else 1
                     _add_aux_edge((u, 1), (v, sgn))
                     _add_aux_edge((u, -1), (v, -sgn))
+
+        for he in active_hyperedges:
+            he_ns = he.get("nodes", ())
+            he_qs = he.get("charges", (1,) * len(he_ns))
+            he_rs = he.get("reps", ("fundamental",) * len(he_ns))
+            g_pos_cl = [
+                pos
+                for pos, u_a in enumerate(he_ns)
+                if u_a in cl_set
+                and _he_leg_is_gauge_charged(
+                    quiver.graph.nodes[u_a]["data"],
+                    he_rs[pos],
+                    he_qs[pos],
+                )
+            ]
+            if len(g_pos_cl) != 2:
+                continue
+            pa_c, pb_c = g_pos_cl[0], g_pos_cl[1]
+            ua_c, ub_c = he_ns[pa_c], he_ns[pb_c]
+            if ua_c == ub_c:
+                continue
+            pair_key = (ua_c, ub_c) if ua_c < ub_c else (ub_c, ua_c)
+            flav_mult = int(he.get("multiplicity", 1))
+            for pos_f, u_f in enumerate(he_ns):
+                if pos_f not in (pa_c, pb_c):
+                    flav_mult *= _node_rep_dim_and_index(
+                        quiver.graph.nodes[u_f]["data"],
+                        he_rs[pos_f],
+                        he_qs[pos_f],
+                    )[0]
+            pair_mult[pair_key] = pair_mult.get(pair_key, 0) + flav_mult
+            alg_ua = quiver.graph.nodes[ua_c]["data"].algebra
+            alg_ub = quiver.graph.nodes[ub_c]["data"].algebra
+            if alg_ua != "U" and alg_ub != "U":
+                _add_aux_edge((ua_c, 0), (ub_c, 0))
+            elif alg_ua != "U":
+                _add_aux_edge((ua_c, 0), (ub_c, 1))
+                _add_aux_edge((ua_c, 0), (ub_c, -1))
+            elif alg_ub != "U":
+                _add_aux_edge((ua_c, 1), (ub_c, 0))
+                _add_aux_edge((ua_c, -1), (ub_c, 0))
+            else:
+                ra_c = _SELF_LOOP_REP_ALIASES.get(
+                    str(he_rs[pa_c] or "fundamental").strip().lower(),
+                    "fundamental",
+                )
+                rb_c = _SELF_LOOP_REP_ALIASES.get(
+                    str(he_rs[pb_c] or "fundamental").strip().lower(),
+                    "fundamental",
+                )
+                eq_a = (
+                    -int(he_qs[pa_c])
+                    if ra_c == "antifundamental"
+                    else int(he_qs[pa_c])
+                )
+                eq_b = (
+                    -int(he_qs[pb_c])
+                    if rb_c == "antifundamental"
+                    else int(he_qs[pb_c])
+                )
+                sgn_he = 1 if (eq_a * eq_b < 0) else -1
+                _add_aux_edge((ua_c, 1), (ub_c, sgn_he))
+                _add_aux_edge((ua_c, -1), (ub_c, -sgn_he))
+
+        multi_bond_pairs = [
+            pair_k for pair_k, m_tot in sorted(pair_mult.items()) if m_tot >= 2
+        ]
 
         def _bfs_path(
             src: tuple[int, int],
@@ -3764,7 +4264,7 @@ def _has_collective_bad_monopole(quiver: Quiver) -> bool:
                     occ_mb[(w_mb, 0)] = 1
             fm_mb = _aux_occ_to_flux(occ_mb)
             if fm_mb is not None and _is_bad_probe(fm_mb):
-                return True
+                return "Bad"
 
         vis_aux: set[tuple[int, int]] = set()
         aux_comps: list[list[tuple[int, int]]] = []
@@ -3796,7 +4296,7 @@ def _has_collective_bad_monopole(quiver: Quiver) -> bool:
             if sp_nt is not None:
                 fm_c = _aux_occ_to_flux(dict.fromkeys(sp_nt, 1))
                 if fm_c is not None and _is_bad_probe(fm_c):
-                    return True
+                    return "Bad"
                 for i_c in range(len(sp_nt)):
                     ea, eb = sp_nt[i_c], sp_nt[(i_c + 1) % len(sp_nt)]
                     cyc_edges.add((ea, eb) if ea < eb else (eb, ea))
@@ -3806,7 +4306,7 @@ def _has_collective_bad_monopole(quiver: Quiver) -> bool:
             if sp_cyc is not None:
                 fm_sp = _aux_occ_to_flux(dict.fromkeys(sp_cyc, 1))
                 if fm_sp is not None and _is_bad_probe(fm_sp):
-                    return True
+                    return "Bad"
 
         for x_v in sorted(adj_aux):
             if len(adj_aux[x_v]) >= 4:
@@ -3818,7 +4318,7 @@ def _has_collective_bad_monopole(quiver: Quiver) -> bool:
                     if (
                         fm_s := _aux_occ_to_flux(occ_s)
                     ) is not None and _is_bad_probe(fm_s):
-                        return True
+                        return "Bad"
 
         for comp_aux in aux_comps:
             b_verts = [x_b for x_b in comp_aux if len(adj_aux[x_b]) >= 3]
@@ -3840,7 +4340,7 @@ def _has_collective_bad_monopole(quiver: Quiver) -> bool:
                     if (
                         fm_d := _aux_occ_to_flux(occ_d)
                     ) is not None and _is_bad_probe(fm_d):
-                        return True
+                        return "Bad"
 
     # 3. Multi-leg hyperedge collective probes
     if active_hyperedges:
@@ -3921,7 +4421,7 @@ def _has_collective_bad_monopole(quiver: Quiver) -> bool:
                             ub: _unit_u_su_flux(ub, sb),
                         }
                         if _is_bad_probe(base_pair):
-                            return True
+                            return "Bad"
                         arm_pair = dict(base_pair)
                         for root_u, root_s in ((ua, sa), (ub, sb)):
                             nd_rt = quiver.graph.nodes[root_u]["data"]
@@ -3950,7 +4450,7 @@ def _has_collective_bad_monopole(quiver: Quiver) -> bool:
                                     )
                                     dq_arm.append(nb_u)
                         if len(arm_pair) > 2 and _is_bad_probe(arm_pair):
-                            return True
+                            return "Bad"
                     elif nda.algebra in ("SO", "USp") and ndb.algebra in (
                         "SO",
                         "USp",
@@ -3960,13 +4460,13 @@ def _has_collective_bad_monopole(quiver: Quiver) -> bool:
                             ub: (1,) + (0,) * (ndb.rank - 1),
                         }
                         if _is_bad_probe(r1_pair):
-                            return True
+                            return "Bad"
                         fr_pair = {
                             ua: (1,) * nda.rank,
                             ub: (1,) * ndb.rank,
                         }
                         if _is_bad_probe(fr_pair):
-                            return True
+                            return "Bad"
                         hi_u = ua if nda.rank >= ndb.rank else ub
                         hi_r = quiver.graph.nodes[hi_u]["data"].rank
                         for nb1 in sorted(quiver.graph.neighbors(hi_u)):
@@ -3981,7 +4481,7 @@ def _has_collective_bad_monopole(quiver: Quiver) -> bool:
                                     nb1: (1,) + (0,) * (nd1.N - 2) + (-1,),
                                 }
                                 if _is_bad_probe(ext_u):
-                                    return True
+                                    return "Bad"
                             elif nd1.algebra in ("SO", "USp"):
                                 p1 = min(nd1.rank, max(1, hi_r - 1))
                                 ext1 = {
@@ -3989,7 +4489,7 @@ def _has_collective_bad_monopole(quiver: Quiver) -> bool:
                                     nb1: (1,) * p1 + (0,) * (nd1.rank - p1),
                                 }
                                 if _is_bad_probe(ext1):
-                                    return True
+                                    return "Bad"
                                 for nb2 in sorted(quiver.graph.neighbors(nb1)):
                                     if (
                                         nb2 in (nb1, hi_u)
@@ -4004,7 +4504,7 @@ def _has_collective_bad_monopole(quiver: Quiver) -> bool:
                                         nb2: (1,) * p2 + (0,) * (nd2.rank - p2),
                                     }
                                     if _is_bad_probe(ext2):
-                                        return True
+                                        return "Bad"
 
             os_legs = sorted(
                 {
@@ -4022,14 +4522,14 @@ def _has_collective_bad_monopole(quiver: Quiver) -> bool:
                         for u_o in os_legs
                     }
                 ):
-                    return True
+                    return "Bad"
                 if _is_bad_probe(
                     {
                         u_o: (1,) * quiver.graph.nodes[u_o]["data"].rank
                         for u_o in os_legs
                     }
                 ):
-                    return True
+                    return "Bad"
                 comp_os: set[int] = set(os_legs)
                 dq_os: deque[int] = deque(os_legs)
                 while dq_os:
@@ -4046,16 +4546,30 @@ def _has_collective_bad_monopole(quiver: Quiver) -> bool:
                             for u_o in sorted(comp_os)
                         }
                     ):
-                        return True
+                        return "Bad"
                     if _is_bad_probe(
                         {
                             u_o: (1,) * quiver.graph.nodes[u_o]["data"].rank
                             for u_o in sorted(comp_os)
                         }
                     ):
-                        return True
+                        return "Bad"
 
-    return False
+    return "Ugly" if found_ugly else "Good"
+
+
+def _has_collective_bad_monopole(quiver: Quiver) -> bool:
+    """Detect collective `2*Delta <= 0` monopoles on mixed or hyperedge quivers.
+
+    Args:
+        quiver (Quiver): Quiver whose local gauge node excesses are `>= 0`
+            (or `>= -0.5` on `Spin(2)` / `Spin(3)` / `Pin(2)` / `Pin(3)`).
+
+    Returns:
+        bool: `True` if a gauge-nontrivial magnetic flux satisfies
+        `2 * Delta(m) <= 0`, `False` otherwise.
+    """
+    return _probe_collective_monopoles(quiver) == "Bad"
 
 
 def classify_quiver(quiver: Quiver) -> str:
@@ -4063,22 +4577,23 @@ def classify_quiver(quiver: Quiver) -> str:
 
     Classes:
         - `'Good'`: All gauge nodes satisfy e_i >= 0 (or e_i >= -0.5 for
-          `Spin(2)`, `Pin+(2)`, or `Pin-(2)`), no abelian gauge subgroup is
-          uncharged, and no collective unitary, mixed, hyperedge, or
-          non-alternating orthosymplectic monopole hits 2*Delta <= 0 (or
-          2*Delta == 1 on unitary/OS diagonal blocks).
+          rank-1 `Spin(2)`, `Spin(3)`, `Pin+(2)`, `Pin-(2)`, `Pin+(3)`, or
+          `Pin-(3)`), no abelian gauge subgroup is uncharged, and no
+          single-node L1, collective unitary, mixed, hyperedge, or
+          non-alternating orthosymplectic monopole hits 2*Delta <= 0 or
+          2*Delta == 1.
         - `'Ugly'`: No gauge node or collective monopole is bad, and either at
           least one `U(N)` gauge node has e_i == -1, at least one `SU(N)`,
           `SO(N)`, or `USp(2r)` gauge node has -1 < e_i < 0 (or -1 < e_i < -0.5
-          for `Spin(2)`, `Pin+(2)`, or `Pin-(2)`), or a collective unitary or
-          non-alternating orthosymplectic diagonal monopole operator has
+          for rank-1 `Spin` / `Pin`), or a single-node L1, collective unitary,
+          hyperedge, or non-alternating orthosymplectic monopole operator has
           2*Delta == 1 (Delta == 1/2 free hypermultiplet).
         - `'Bad'`: At least one `U(N)` gauge node has e_i < -1, at least one
           `SU(N)`, `SO(N)`, or `USp(2r)` gauge node has e_i <= -1, at least
           one exceptional gauge node (`G2`, `F4`, `E6`, `E7`, `E8`) has
           e_i < 0, a non-decoupled abelian gauge subgroup is completely
-          uncharged, or a non-alternating orthosymplectic, mixed auxiliary, or
-          hyperedge collective monopole has 2*Delta <= 0.
+          uncharged, or a single-node L1, non-alternating orthosymplectic,
+          mixed auxiliary, or hyperedge collective monopole has 2*Delta <= 0.
 
     Args:
         quiver (Quiver): The quiver object to classify.
@@ -4097,7 +4612,7 @@ def classify_quiver(quiver: Quiver) -> str:
                     return "Bad"
             elif (
                 node_data.algebra == "SO"
-                and node_data.N == 2
+                and node_data.N in (2, 3)
                 and getattr(node_data, "global_form", None)
                 in ("Spin", "Pin+", "Pin-")
             ):
@@ -4123,8 +4638,11 @@ def classify_quiver(quiver: Quiver) -> str:
         return "Bad"
     if os_mono_status == "Ugly":
         has_ugly = True
-    if _has_collective_bad_monopole(quiver):
+    coll_status = _probe_collective_monopoles(quiver)
+    if coll_status == "Bad":
         return "Bad"
-    if has_ugly or _has_collective_ugly_monopole(quiver):
+    if coll_status == "Ugly":
+        has_ugly = True
+    if has_ugly or _has_unitary_block_ugly_monopole(quiver):
         return "Ugly"
     return "Good"

@@ -14,6 +14,7 @@ from __future__ import annotations
 import inspect
 import itertools
 import time
+from typing import Any
 from unittest.mock import patch
 
 import numba
@@ -23,7 +24,6 @@ import sympy as sp
 
 import mqtools as mq
 from mqtools.hilbert_series.branches.coulomb import evaluation as ev
-from mqtools.hilbert_series.branches.coulomb import numba_compute as nc
 from mqtools.hilbert_series.branches.coulomb.evaluation import (
     _compute_dp_bits_and_frontier,
 )
@@ -41,7 +41,6 @@ from mqtools.hilbert_series.branches.coulomb.utils import (
     _order_nodes_for_dp,
     prefactor_series_2x,
 )
-from mqtools.hilbert_series.utils import factorization as fact
 
 
 def _naive_weyl_fluxes(
@@ -133,16 +132,25 @@ def test_estimate_hs_complexity_order_quality_and_hyperedges() -> None:
 
 
 def test_branch_evaluation_dynamic_cv_shifts_and_constants() -> None:
-    """Verify named memory constants and dynamic cut-vertex shift buffers."""
-    assert ev._PRUNED_DIM2_SENTINEL >= (1 << 50)
-    assert ev._DEFAULT_SOFT_DP_MEM_GB == 3.5
-    assert ev._MIN_PARALLEL_FRONTIER_STATES == 512
-    for fn in (
-        ev._evaluate_hs_coulomb,
-        ev._average_twisted_hs,
-        ev._evaluate_hs_twisted_element,
-    ):
-        assert "3.5 GB" in (fn.__doc__ or "")
+    """Verify high-rank negative cut-vertex shifts (> 201) and buffers."""
+    # High-rank cut-vertex quiver (arXiv:1305.1829): U(1)-U(18)-U(1) with
+    # mult 18 has local_monopole_dim_2x = -324 < -201, exceeding static pad.
+    t = sp.Symbol("t", positive=True)
+    q_cv18 = mq.Quiver([1, 18, 1], [(0, 1, 18), (1, 2, 18)])
+    assert (
+        mq.local_monopole_dim_2x(q_cv18, 1, (1,) * 9 + (-1,) * 9) == -324
+    )
+    hs_cv18 = q_cv18.coulomb_hs(
+        order=1, max_flux=1, decoupling_node=0, warn=False
+    )
+    with patch.object(
+        ev, "_get_best_cut_vertex_graph", return_value=None
+    ) as mock_nocv18:
+        hs_nocv18 = q_cv18.coulomb_hs(
+            order=1, max_flux=1, decoupling_node=0, warn=False
+        )
+    assert mock_nocv18.call_count > 0
+    assert hs_cv18.expr == hs_nocv18.expr == 1 + 4 * t
 
     q_leg = mq.Quiver("1-1")
     _, vals_cb = ev._evaluate_hs_coulomb(
@@ -155,6 +163,7 @@ def test_branch_evaluation_dynamic_cv_shifts_and_constants() -> None:
         _cv_shifts=np.array([0, 450, 0], dtype=np.int64),
     )
     assert vals_cb.shape[1] >= 454 + 2 + 450
+    assert [int(x) for x in vals_cb[1, 454:458]] == [1, 2, 1, 2]
 
     _, vals_tw = ev._evaluate_hs_twisted_element(
         q_leg,
@@ -167,6 +176,7 @@ def test_branch_evaluation_dynamic_cv_shifts_and_constants() -> None:
         _cv_shifts=np.array([0, 450, 0], dtype=np.int64),
     )
     assert vals_tw.shape[1] >= 454 + 2 + 450
+    assert [int(x) for x in vals_tw[1, 454:458]] == [1, 2, 1, 2]
 
 
 def test_dfs_bigint_promotion_above_int64_across_all_kernels() -> None:
@@ -272,9 +282,9 @@ def test_flat_slab_dp_4limb_promotion_above_2_pow_104() -> None:
     c_dfs1 = q_cyc.coulomb_hs(
         order=110, max_flux=0, force_dfs=True, num_cpus=1, warn=False
     )
+    expected_cyc_110 = 4105936283140844008377485589877742
     assert c_dp1[110] > (1 << 105)
-    assert c_dp1[110] == c_dfs1[110]
-    assert c_dp4[110] == c_dfs1[110]
+    assert c_dp1[110] == c_dfs1[110] == c_dp4[110] == expected_cyc_110
 
 
 def test_wide_28bit_edge_charges_and_python_fallback() -> None:
@@ -304,16 +314,17 @@ def test_wide_28bit_edge_charges_and_python_fallback() -> None:
 
 def test_asymmetric_discrete_gauging_branch_factorization() -> None:
     """Verify branch grouping distinguishes asymmetrically gauged legs."""
-    for q_str, mf, expected_expr in [
+    t = sp.Symbol("t", positive=True)
+    for q_str, mf, expected_poly in [
         (
             "(O+(3)) - (USp(4))([SO(6)]) - (O+(3))",
             None,
-            "1 + 2*t + 8*t**2 + 14*t**3",
+            1 + 2 * t + 8 * t**2 + 14 * t**3,
         ),
         (
             "(U(2))([4]) - (U(2))([2]) - (U(2))([4])",
             0,
-            "1 + 2*t + 7*t**2 + 12*t**3",
+            1 + 2 * t + 7 * t**2 + 12 * t**3,
         ),
     ]:
         q = mq.Quiver(q_str)
@@ -321,24 +332,33 @@ def test_asymmetric_discrete_gauging_branch_factorization() -> None:
         hs_cv = q.coulomb_hs(
             order=3, max_flux=mf, discrete_gauging=dg, warn=False
         )
-        with patch.object(ev, "get_best_cut_vertex", return_value=None):
+        with patch.object(
+            ev, "_get_best_cut_vertex_graph", return_value=None
+        ) as mock_nocv:
             hs_nocv = q.coulomb_hs(
                 order=3, max_flux=mf, discrete_gauging=dg, warn=False
             )
-        assert hs_cv.expr == hs_nocv.expr
-        assert str(hs_cv) == expected_expr
+        assert mock_nocv.call_count > 0
+        assert hs_cv.expr == hs_nocv.expr == expected_poly
 
     q_fref = mq.Quiver(
         ["[USp(4)]", "SO(2)", "USp(2)", "SO(2)", "[USp(4)]"],
         [(0, 1, 1), (1, 2, 1), (2, 3, 1), (3, 4, 1)],
     )
+    assert (
+        q_fref.coulomb_hs(order=2, warn=False).expr
+        == 3 + 8 * t + 32 * t**2
+    )
     dg_fref = {"action": "flavor_reflection", "flavor_node": 0}
     hs_f_cv = q_fref.coulomb_hs(order=2, discrete_gauging=dg_fref, warn=False)
-    with patch.object(ev, "get_best_cut_vertex", return_value=None):
+    with patch.object(
+        ev, "_get_best_cut_vertex_graph", return_value=None
+    ) as mock_f_nocv:
         hs_f_nocv = q_fref.coulomb_hs(
             order=2, discrete_gauging=dg_fref, warn=False
         )
-    assert hs_f_cv.expr == hs_f_nocv.expr
+    assert mock_f_nocv.call_count > 0
+    assert hs_f_cv.expr == hs_f_nocv.expr == 3 + 8 * t + 24 * t**2
 
 
 def test_group_isomorphic_branches_cut_vertex_anchor() -> None:
@@ -361,15 +381,16 @@ def test_group_isomorphic_branches_cut_vertex_anchor() -> None:
 
 def test_factorization_input_validation_and_disconnected_quivers() -> None:
     """Verify `Quiver` validation, disconnected graphs, and node ID checks."""
-    for bad_q in (None, "1-2-1", [1, 2]):
+    bad_quivers: tuple[Any, ...] = (None, "1-2-1", [1, 2])
+    for bad_q in bad_quivers:
         with pytest.raises(TypeError, match="Quiver"):
-            mq.find_cut_vertices(bad_q)  # type: ignore[arg-type]
+            mq.find_cut_vertices(bad_q)
         with pytest.raises(TypeError, match="Quiver"):
-            mq.get_best_cut_vertex(bad_q)  # type: ignore[arg-type]
+            mq.get_best_cut_vertex(bad_q)
         with pytest.raises(TypeError, match="Quiver"):
-            mq.decompose_branches(bad_q, 0)  # type: ignore[arg-type]
+            mq.decompose_branches(bad_q, 0)
         with pytest.raises(TypeError, match="Quiver"):
-            mq.group_isomorphic_branches(bad_q, [])  # type: ignore[arg-type]
+            mq.group_isomorphic_branches(bad_q, [])
 
     q_disc = mq.Quiver([1, 1, 1, 1], [(0, 1, 1), (2, 3, 1)])
     assert mq.find_cut_vertices(q_disc) == set()
@@ -399,7 +420,7 @@ def test_coulomb_dp_and_dfs_max_mem_gb_enforcement() -> None:
     )
 
     for cpus in (1, 2):
-        with pytest.raises(MemoryError):
+        with pytest.raises(MemoryError, match=r"memory limit|Memory"):
             q.coulomb_hs(
                 order=2,
                 max_flux=2,
@@ -408,7 +429,7 @@ def test_coulomb_dp_and_dfs_max_mem_gb_enforcement() -> None:
                 max_mem_gb=1e-9,
                 warn=False,
             )
-        with pytest.raises(MemoryError):
+        with pytest.raises(MemoryError, match=r"memory limit|Memory"):
             q.coulomb_hs(
                 order=2,
                 max_flux=2,
@@ -417,7 +438,7 @@ def test_coulomb_dp_and_dfs_max_mem_gb_enforcement() -> None:
                 max_mem_gb=1e-9,
                 warn=False,
             )
-        with pytest.raises(MemoryError):
+        with pytest.raises(MemoryError, match=r"memory limit|Memory"):
             q.coulomb_hs(
                 order=2,
                 max_flux=2,
@@ -433,9 +454,10 @@ def test_num_cpus_validation_clamping_and_thread_restoration() -> None:
     q = mq.Quiver("1-[2]")
     orig_threads = numba.get_num_threads()
     try:
-        for bad_type in (True, False, 1.5, "2"):
+        bad_types: tuple[Any, ...] = (True, False, 1.5, "2")
+        for bad_type in bad_types:
             with pytest.raises(TypeError, match="num_cpus"):
-                q.coulomb_hs(order=1, num_cpus=bad_type)  # type: ignore[arg-type]
+                q.coulomb_hs(order=1, num_cpus=bad_type)
         for bad_val in (0, -1, -8):
             with pytest.raises(ValueError, match="num_cpus"):
                 q.coulomb_hs(order=1, num_cpus=bad_val)
@@ -448,7 +470,7 @@ def test_num_cpus_validation_clamping_and_thread_restoration() -> None:
 
         if int(numba.config.NUMBA_NUM_THREADS) >= 2:
             numba.set_num_threads(2)
-            with pytest.raises(MemoryError):
+            with pytest.raises(MemoryError, match=r"memory limit|Memory"):
                 mq.t_su(3).coulomb_hs(
                     order=2,
                     max_flux=2,
@@ -516,15 +538,27 @@ def test_estimate_hs_complexity_refined_and_multi_gauge_hyperedges() -> None:
 
 def test_orthogonal_global_form_branch_grouping_and_quiver_forwarders() -> None:
     """Verify canonical `'O'` vs `'O+'` branch grouping and forwarders."""
+    t = sp.Symbol("t", positive=True)
     q_o_plus = mq.Quiver("(O(2))-(USp(2))([SO(4)])-(O+(2))")
+    q_o_plus_exp = mq.Quiver("(O+(2))-(USp(2))([SO(4)])-(O+(2))")
     assert q_o_plus.find_cut_vertices() == {1}
     assert q_o_plus.get_best_cut_vertex() == 1
     branches = q_o_plus.decompose_branches(1)
     grouped = q_o_plus.group_isomorphic_branches(branches, cut_vertex=1)
     assert len(grouped) == 1
     assert len(grouped[0][1]) == 2
-    assert q_o_plus.coulomb_hs(order=3) == q_o_plus.coulomb_hs(
-        order=3, force_dfs=True
+
+    hs_o_plus = q_o_plus.coulomb_hs(order=3)
+    with patch.object(
+        ev, "_get_best_cut_vertex_graph", return_value=None
+    ) as mock_nocv:
+        hs_o_plus_nocv = q_o_plus.coulomb_hs(order=3)
+    assert mock_nocv.call_count > 0
+    assert (
+        hs_o_plus.expr
+        == hs_o_plus_nocv.expr
+        == q_o_plus_exp.coulomb_hs(order=3).expr
+        == 1 + 2 * t + 9 * t**2 + 21 * t**3
     )
 
     q_o_minus = mq.Quiver("(O-(2))-(USp(2))([SO(4)])-(O+(2))")
@@ -532,6 +566,58 @@ def test_orthogonal_global_form_branch_grouping_and_quiver_forwarders() -> None:
         q_o_minus.decompose_branches(1), cut_vertex=1
     )
     assert len(grouped_minus) == 2
+    with patch.object(
+        ev, "_get_best_cut_vertex_graph", return_value=None
+    ) as mock_om_nocv:
+        hs_om_nocv = q_o_minus.coulomb_hs(order=3)
+    assert mock_om_nocv.call_count > 0
+    assert (
+        q_o_minus.coulomb_hs(order=3).expr
+        == hs_om_nocv.expr
+        == 1 + 2 * t + 9 * t**2 + 21 * t**3
+    )
+
+    # At N=4, framed "Good" O+(4) and O-(4) cut-vertex quivers have distinct
+    # discrete-theta Coulomb series with exact CV == NoCV parity
+    q_o4_plus = mq.Quiver(
+        "(O(4))([USp(6)])-(USp(2))([SO(2)])-(O+(4))([USp(6)])"
+    )
+    q_o4_minus = mq.Quiver(
+        "(O-(4))([USp(6)])-(USp(2))([SO(2)])-(O+(4))([USp(6)])"
+    )
+    assert q_o4_plus.classify_quiver() == "Good"
+    assert q_o4_minus.classify_quiver() == "Good"
+    assert (
+        len(
+            q_o4_plus.group_isomorphic_branches(
+                q_o4_plus.decompose_branches(1), cut_vertex=1
+            )
+        )
+        == 1
+    )
+    assert (
+        len(
+            q_o4_minus.group_isomorphic_branches(
+                q_o4_minus.decompose_branches(1), cut_vertex=1
+            )
+        )
+        == 2
+    )
+    hs_o4_plus_cv = q_o4_plus.coulomb_hs(order=2)
+    with patch.object(
+        ev, "_get_best_cut_vertex_graph", return_value=None
+    ) as mock_o4p_nocv:
+        hs_o4_plus_nocv = q_o4_plus.coulomb_hs(order=2)
+    assert mock_o4p_nocv.call_count > 0
+    assert hs_o4_plus_cv.expr == hs_o4_plus_nocv.expr == 1 + 5 * t**2
+
+    hs_o4_minus_cv = q_o4_minus.coulomb_hs(order=2)
+    with patch.object(
+        ev, "_get_best_cut_vertex_graph", return_value=None
+    ) as mock_o4m_nocv:
+        hs_o4_minus_nocv = q_o4_minus.coulomb_hs(order=2)
+    assert mock_o4m_nocv.call_count > 0
+    assert hs_o4_minus_cv.expr == hs_o4_minus_nocv.expr == 1 + 4 * t**2
 
 
 @pytest.mark.slow
@@ -581,29 +667,82 @@ def test_three_leg_refined_cut_vertex_factorization_and_kernel_invariants() -> (
         order=ord_b3, refined=True
     )
 
-    assert nc._MURMUR3_C1 == 0xFF51AFD7ED558CCD
-    assert nc._PEEL_INF_D2 == (1 << 58)
-    assert nc._HELD_KARP_INF_COST == (1 << 60)
-    assert nc._SERIES_TAIL_PAD == 201
-    assert nc._CSR_MAX_PAIRS == 20_000_000
-    assert nc._DP_MIN_PARALLEL_STATES == 64
-    assert nc._DP_MIN_PARALLEL_WORK == 16_384
-    nc_src = inspect.getsource(nc)
-    assert "+ 201" not in nc_src
+    # Behavioral check that branch isomorphism respects NSL charge direction
+    q_nsl_asym = mq.Quiver([2, 2, 2], [(0, 1, (1, 2, 1)), (1, 2, (1, 2, 1))])
+    q_nsl_sym = mq.Quiver([2, 2, 2], [(0, 1, (1, 2, 1)), (2, 1, (1, 2, 1))])
+    assert (
+        len(
+            mq.group_isomorphic_branches(
+                q_nsl_asym, mq.decompose_branches(q_nsl_asym, 1), cut_vertex=1
+            )
+        )
+        == 2
+    )
+    sym_groups = mq.group_isomorphic_branches(
+        q_nsl_sym, mq.decompose_branches(q_nsl_sym, 1), cut_vertex=1
+    )
+    assert len(sym_groups) == 1 and len(sym_groups[0][1]) == 2
+    hs_nsl_cv = q_nsl_asym.coulomb_hs(order=1, max_flux=1, warn=False)
+    with patch.object(
+        ev, "_get_best_cut_vertex_graph", return_value=None
+    ) as mock_nsl_nocv:
+        hs_nsl_nocv = q_nsl_asym.coulomb_hs(order=1, max_flux=1, warn=False)
+    assert mock_nsl_nocv.call_count > 0
+    t_pos = sp.Symbol("t", positive=True)
+    assert hs_nsl_cv.expr == hs_nsl_nocv.expr == 4 + 21 * t_pos
+    q_nsl_good_asym = mq.Quiver(
+        [1, 2, 1, "[6]"],
+        [(0, 1, (1, 2, 1)), (1, 2, (1, 2, 1)), (1, 3, 1)],
+    )
+    q_nsl_good_sym = mq.Quiver(
+        [1, 2, 1, "[6]"],
+        [(0, 1, (1, 2, 1)), (2, 1, (1, 2, 1)), (1, 3, 1)],
+    )
+    assert q_nsl_good_asym.classify_quiver() == "Good"
+    assert q_nsl_good_sym.classify_quiver() == "Good"
+    assert (
+        len(
+            mq.group_isomorphic_branches(
+                q_nsl_good_asym,
+                mq.decompose_branches(q_nsl_good_asym, 1),
+                cut_vertex=1,
+            )
+        )
+        == 2
+    )
+    assert (
+        len(
+            mq.group_isomorphic_branches(
+                q_nsl_good_sym,
+                mq.decompose_branches(q_nsl_good_sym, 1),
+                cut_vertex=1,
+            )
+        )
+        == 1
+    )
+    hs_nsl_ga_cv = q_nsl_good_asym.coulomb_hs(order=2)
+    with patch.object(
+        ev, "_get_best_cut_vertex_graph", return_value=None
+    ) as mock_nsl_ga_nocv:
+        hs_nsl_ga_nocv = q_nsl_good_asym.coulomb_hs(order=2)
+    assert mock_nsl_ga_nocv.call_count > 0
+    assert (
+        hs_nsl_ga_cv.expr
+        == hs_nsl_ga_nocv.expr
+        == 1 + 5 * t_pos + 17 * t_pos**2
+    )
 
-    fact_src = inspect.getsource(fact._group_isomorphic_branches_graph)
-    assert "_to_directed_charge_graph" in fact_src
-    for fn_nc in (
-        nc._compute_peeled_bounds_numba,
-        nc.compute_dp_numba_branch,
-        nc.compute_dfs_numba_branch,
-        nc.compute_dfs_parallel_numba_branch,
-        nc.compute_dfs_refined_numba_branch,
-        nc.compute_dfs_parallel_refined_numba_branch,
-    ):
-        doc_nc = fn_nc.__doc__ or ""
-        assert "-min_ext_2x >= 0" in doc_nc
-        assert "negative conformal dimension shift" not in doc_nc
+    hs_nsl_gs_cv = q_nsl_good_sym.coulomb_hs(order=2)
+    with patch.object(
+        ev, "_get_best_cut_vertex_graph", return_value=None
+    ) as mock_nsl_gs_nocv:
+        hs_nsl_gs_nocv = q_nsl_good_sym.coulomb_hs(order=2)
+    assert mock_nsl_gs_nocv.call_count > 0
+    assert (
+        hs_nsl_gs_cv.expr
+        == hs_nsl_gs_nocv.expr
+        == 1 + 3 * t_pos + 11 * t_pos**2
+    )
 
 
 def test_edge_potentials_nonnegative_residual() -> None:
@@ -684,6 +823,7 @@ def test_edge_potentials_nonnegative_residual() -> None:
 
 def test_flat_slab_dp_vs_dfs_and_parallel_parity_on_cyclic_quivers() -> None:
     """Verify DP vs DFS and 1-CPU vs 4-CPU parity across cyclic topologies."""
+    t = sp.Symbol("t", positive=True)
     quivers = [
         mq.Quiver([2, 2, 2, 2], [(0, 1, 1), (1, 2, 1), (2, 3, 1), (3, 0, 1)]),
         mq.Quiver(
@@ -707,7 +847,46 @@ def test_flat_slab_dp_vs_dfs_and_parallel_parity_on_cyclic_quivers() -> None:
         ),
         mq.Quiver([1, 2, "[1]", "[3]"], [(0, 1, 1), (0, 2, 1), (1, 3, 1)]),
     ]
-    for q in quivers:
+    expected_exprs = [
+        6
+        + 164 * t
+        + 2017 * t**2
+        + 15255 * t**3
+        + 82825 * t**4
+        + 352603 * t**5,
+        1
+        + 3 * t
+        + 4 * t ** sp.Rational(3, 2)
+        + 22 * t**2
+        + 26 * t ** sp.Rational(5, 2)
+        + 96 * t**3
+        + 162 * t ** sp.Rational(7, 2)
+        + 445 * t**4
+        + 788 * t ** sp.Rational(9, 2)
+        + 1843 * t**5,
+        1
+        + 15 * t
+        + 14 * t ** sp.Rational(3, 2)
+        + 154 * t**2
+        + 238 * t ** sp.Rational(5, 2)
+        + 1274 * t**3
+        + 2476 * t ** sp.Rational(7, 2)
+        + 9093 * t**4
+        + 19278 * t ** sp.Rational(9, 2)
+        + 57000 * t**5,
+        1 + 3 * t + 19 * t**2 + 81 * t**3 + 322 * t**4 + 1142 * t**5,
+        1
+        + 4 * t
+        + 4 * t ** sp.Rational(3, 2)
+        + 13 * t**2
+        + 16 * t ** sp.Rational(5, 2)
+        + 37 * t**3
+        + 48 * t ** sp.Rational(7, 2)
+        + 90 * t**4
+        + 116 * t ** sp.Rational(9, 2)
+        + 193 * t**5,
+    ]
+    for q, exp_expr in zip(quivers, expected_exprs, strict=True):
         hs_dp_1 = q.coulomb_hs(
             order=5, force_dfs=False, num_cpus=1, warn=False
         )
@@ -720,6 +899,7 @@ def test_flat_slab_dp_vs_dfs_and_parallel_parity_on_cyclic_quivers() -> None:
         hs_dfs_4 = q.coulomb_hs(
             order=5, force_dfs=True, num_cpus=4, warn=False
         )
+        assert sp.expand(hs_dp_1.expr - exp_expr) == 0
         assert hs_dp_1 == hs_dp_4 == hs_dfs_1 == hs_dfs_4
 
         hs_ref_1 = q.coulomb_hs(
@@ -740,7 +920,7 @@ def test_dp_hard_memory_error_and_soft_ceiling_fallback() -> None:
         [2, 2, 2, 2],
         [(0, 1, 1), (0, 2, 1), (0, 3, 1), (1, 2, 1), (1, 3, 1), (2, 3, 1)],
     )
-    with pytest.raises(MemoryError):
+    with pytest.raises(MemoryError, match=r"memory limit|Memory"):
         q_k4.coulomb_hs(order=4, max_mem_gb=1e-7, force_dfs=False, warn=False)
 
     ranks = np.array([1, 1, 1], dtype=np.int32)
@@ -755,7 +935,7 @@ def test_dp_hard_memory_error_and_soft_ceiling_fallback() -> None:
     edge_w = np.array([1, 1, 1], dtype=np.int32)
     edge_t = np.array([0, 0, 0], dtype=np.int32)
     bits_arr = np.array([3, 3, 3], dtype=np.int32)
-    with pytest.raises(_DPSoftMemoryLimitError):
+    with pytest.raises(_DPSoftMemoryLimitError, match=r"soft|memory|limit"):
         compute_dp_numba(
             3,
             4,
@@ -805,7 +985,20 @@ def test_framed_k23_bipartite_conditioned_dp_order8_parity() -> None:
         ],
     )
 
-    for q in (q_a, q_b):
+    t_k23 = sp.Symbol("t", positive=True)
+    expected_o3 = [
+        (
+            [1, 0, 21, 0, 280, 0, 2882],
+            1 + 21 * t_k23 + 280 * t_k23**2 + 2882 * t_k23**3,
+        ),
+        (
+            [1, 0, 17, 0, 174, 0, 1379],
+            1 + 17 * t_k23 + 174 * t_k23**2 + 1379 * t_k23**3,
+        ),
+    ]
+    for q, (exp_o3_list, exp_o3_expr) in zip(
+        (q_a, q_b), expected_o3, strict=True
+    ):
         hs_dp_3 = q.coulomb_hs(order=3, force_dfs=False, num_cpus=1, warn=False)
         hs_dfs_1 = q.coulomb_hs(order=3, force_dfs=True, num_cpus=1, warn=False)
         hs_dfs_4 = q.coulomb_hs(order=3, force_dfs=True, num_cpus=4, warn=False)
@@ -815,7 +1008,13 @@ def test_framed_k23_bipartite_conditioned_dp_order8_parity() -> None:
         hs_ref_2 = q.coulomb_hs(
             order=2, refined=True, double_charge=True, num_cpus=1, warn=False
         )
-        assert hs_dp_3 == hs_dfs_1 == hs_dfs_4
+        assert hs_dp_3_list == exp_o3_list
+        assert (
+            hs_dp_3.expr
+            == hs_dfs_1.expr
+            == hs_dfs_4.expr
+            == exp_o3_expr
+        )
         assert [int(hs_ref_2.unrefine()[k]) for k in range(5)] == (
             hs_dp_3_list[:5]
         )
@@ -824,7 +1023,7 @@ def test_framed_k23_bipartite_conditioned_dp_order8_parity() -> None:
         [1, 1, 1, "[2]"],
         [(0, 1, 1), (1, 2, 1), (2, 0, 1), (0, 3, 1)],
     )
-    compute_conditioned_dp_numba(
+    warm_arr = compute_conditioned_dp_numba(
         3,
         2,
         np.array([1, 1, 1], dtype=np.int32),
@@ -840,7 +1039,12 @@ def test_framed_k23_bipartite_conditioned_dp_order8_parity() -> None:
         0,
         num_cpus=2,
     )
-    assert q_warm.coulomb_hs(order=2, warn=False) is not None
+    t_warm = sp.Symbol("t", positive=True)
+    assert list(warm_arr) == [1, 3, 6]
+    assert (
+        q_warm.coulomb_hs(order=2, warn=False).expr
+        == 1 + 11 * t_warm + 56 * t_warm**2
+    )
 
     t0 = time.perf_counter()
     hs_a_o8 = q_a.coulomb_hs(order=8, as_list=True, num_cpus=1, warn=False)
@@ -871,6 +1075,7 @@ def test_framed_k23_bipartite_conditioned_dp_order8_parity() -> None:
 
     hs_b_o4 = q_b.coulomb_hs(order=4, as_list=True, num_cpus=1, warn=False)
     hs_b_o8 = q_b.coulomb_hs(order=8, as_list=True, num_cpus=1, warn=False)
+    assert hs_b_o4 == [1, 0, 17, 0, 174, 0, 1379, 0, 9334]
     assert hs_b_o8[:9] == hs_b_o4
 
 
@@ -948,10 +1153,18 @@ def test_conditioned_dp_tier_parity_across_multicut_and_branch_topologies(
         ),
     ]
 
+    expected_lists = [
+        [1, 4, 23, 88, 345, 1180, 3879, 11856, 34602],
+        [1, 4, 22, 88, 360],
+        [1, 0, 8, 6, 44, 68, 229, 466, 1191],
+        [1, 0, 12, 0, 93, 4, 564, 60, 2909],
+        [1, 2, 8, 20, 54, 124, 275, 564, 1116],
+    ]
     expected = [
         q.coulomb_hs(order=4, force_dfs=True, num_cpus=1, warn=False).to_list()
         for q in quivers
     ]
+    assert expected == expected_lists
 
     def _raise_soft(*_args: object, **_kwargs: object) -> None:
         """Raise `_DPSoftMemoryLimitError` to trigger conditioned DP tier.
@@ -961,20 +1174,56 @@ def test_conditioned_dp_tier_parity_across_multicut_and_branch_topologies(
         """
         raise _DPSoftMemoryLimitError("forced test fallback")
 
+    orig_cond = ev.compute_conditioned_dp_numba
+    orig_cond_br = ev.compute_conditioned_dp_numba_branch
+    orig_dfs = ev.compute_dfs_numba
+    orig_dfs_par = ev.compute_dfs_parallel_numba
+    cond_calls = 0
+    dfs_calls = 0
+
+    def _spy_cond(*args: object, **kwargs: object) -> object:
+        nonlocal cond_calls
+        cond_calls += 1
+        return orig_cond(*args, **kwargs)
+
+    def _spy_cond_br(*args: object, **kwargs: object) -> object:
+        nonlocal cond_calls
+        cond_calls += 1
+        return orig_cond_br(*args, **kwargs)
+
+    def _spy_dfs(*args: object, **kwargs: object) -> object:
+        nonlocal dfs_calls
+        dfs_calls += 1
+        return orig_dfs(*args, **kwargs)
+
+    def _spy_dfs_par(*args: object, **kwargs: object) -> object:
+        nonlocal dfs_calls
+        dfs_calls += 1
+        return orig_dfs_par(*args, **kwargs)
+
     monkeypatch.setattr(ev, "compute_dp_numba", _raise_soft)
     monkeypatch.setattr(ev, "compute_dp_numba_branch", _raise_soft)
+    monkeypatch.setattr(ev, "compute_conditioned_dp_numba", _spy_cond)
+    monkeypatch.setattr(
+        ev, "compute_conditioned_dp_numba_branch", _spy_cond_br
+    )
+    monkeypatch.setattr(ev, "compute_dfs_numba", _spy_dfs)
+    monkeypatch.setattr(ev, "compute_dfs_parallel_numba", _spy_dfs_par)
 
-    for q, exp in zip(quivers, expected, strict=True):
+    for q, exp in zip(quivers, expected_lists, strict=True):
+        before = cond_calls
         got_1 = q.coulomb_hs(
             order=4, force_dfs=False, num_cpus=1, warn=False
         ).to_list()
         got_4 = q.coulomb_hs(
             order=4, force_dfs=False, num_cpus=4, warn=False
         ).to_list()
+        assert cond_calls >= before + 2
         assert got_1 == exp
         assert got_4 == exp
+    assert dfs_calls == 0
 
-    with pytest.raises(MemoryError):
+    with pytest.raises(MemoryError, match=r"memory limit|Memory"):
         quivers[1].coulomb_hs(
             order=4, max_mem_gb=1e-7, force_dfs=False, warn=False
         )
@@ -1036,7 +1285,7 @@ def test_unitary_rank1_median_edge_potential_tightness() -> None:
         pot_hi=pot_hi,
         pot_lo=pot_lo,
     )
-    assert len(res_direct) == 5
+    assert list(res_direct) == [0, 1, 4, 8, 14]
 
 
 def test_direct_weyl_chamber_flux_generation_matches_reference() -> None:
@@ -1065,13 +1314,26 @@ def test_direct_weyl_chamber_flux_generation_matches_reference() -> None:
 
 
 def test_cached_prefactor_series_2x_hits_and_accuracy() -> None:
-    """Verify `_cached_prefactor_series_2x` cache reuse across partitions."""
+    """Verify `_cached_prefactor_series_2x` cache reuse and Casimirs."""
     _cached_prefactor_series_2x.cache_clear()
+    # Unbroken U(2) x U(1)^2 Casimir (1 - t)^(-3) (1 - t^2)^(-1) in 2*Delta
+    expected_p1 = {
+        0: 1,
+        2: 3,
+        4: 7,
+        6: 13,
+        8: 22,
+        10: 34,
+        12: 50,
+        14: 70,
+        16: 95,
+    }
     p1 = prefactor_series_2x((3, 3, 1, -2), 16, "U")
     info1 = _cached_prefactor_series_2x.cache_info()
     p2 = prefactor_series_2x((4, 0, 0, -5), 16, "U")
     info2 = _cached_prefactor_series_2x.cache_info()
-    assert p1 == p2
+    assert p1 == expected_p1
+    assert p2 == expected_p1
     assert info2.hits == info1.hits + 1
 
 
@@ -1099,7 +1361,8 @@ def test_order_nodes_for_dp_and_active_frontier_bits_exceeding_64() -> None:
 
 
 def test_dp_vs_dfs_agreement_on_tree_branch_and_cyclic_core() -> None:
-    """Verify DP and DFS agree on multi-branch trees and cyclic cores."""
+    """Verify DP and DFS agree on `E_6^(1)` (`arXiv:1311.2945`) and cycles."""
+    t = sp.Symbol("t", positive=True)
     q_tree = mq.Quiver(
         [1, 2, 3, 2, 1, 2, 1],
         [(0, 1), (1, 2), (2, 3), (3, 4), (2, 5), (5, 6)],
@@ -1110,15 +1373,25 @@ def test_dp_vs_dfs_agreement_on_tree_branch_and_cyclic_core() -> None:
     hs_dfs = q_tree.coulomb_hs(
         order=4, max_flux=4, force_dfs=True, warn=False
     )
+    exp_e6 = 1 + 78 * t + 2430 * t**2 + 43758 * t**3 + 537966 * t**4
+    assert sp.expand(hs_dp.expr - exp_e6) == 0
     assert hs_dp == hs_dfs
 
-    hs_ref_dp = q_tree.coulomb_hs(
-        order=2, max_flux=3, refined=True, force_dfs=False, warn=False
+    hs_ref_cv = q_tree.coulomb_hs(
+        order=2, max_flux=3, refined=True, warn=False
     )
-    hs_ref_dfs = q_tree.coulomb_hs(
-        order=2, max_flux=3, refined=True, force_dfs=True, warn=False
+    with patch.object(
+        ev, "_get_best_cut_vertex_graph", return_value=None
+    ) as mock_ref_nocv:
+        hs_ref_nocv = q_tree.coulomb_hs(
+            order=2, max_flux=3, refined=True, warn=False
+        )
+    assert mock_ref_nocv.call_count > 0
+    assert hs_ref_cv == hs_ref_nocv
+    assert hs_ref_cv.identify_algebra(nodes=q_tree).algebra == "E6"
+    assert (
+        sp.expand(hs_ref_cv.unrefine().expr - (1 + 78 * t + 2430 * t**2)) == 0
     )
-    assert hs_ref_dp == hs_ref_dfs
 
     q_cyc = mq.Quiver(
         [1, 2, 2, 2, "[2]", "[2]"],
@@ -1130,11 +1403,21 @@ def test_dp_vs_dfs_agreement_on_tree_branch_and_cyclic_core() -> None:
     hs_cyc_dfs = q_cyc.coulomb_hs(
         order=3, max_flux=3, force_dfs=True, warn=False
     )
+    exp_cyc = (
+        1
+        + 6 * t
+        + 4 * t ** sp.Rational(3, 2)
+        + 27 * t**2
+        + 36 * t ** sp.Rational(5, 2)
+        + 109 * t**3
+    )
+    assert sp.expand(hs_cyc_dp.expr - exp_cyc) == 0
     assert hs_cyc_dp == hs_cyc_dfs
 
 
 def test_wreathed_coulomb_dp_vs_dfs_agreement() -> None:
-    """Verify wreathed Coulomb HS matches between DP and `force_dfs=True`."""
+    """Verify `Z_2`-wreathed `T*Gr(2,4)` mirror (`arXiv:2007.04667`) DP/DFS."""
+    t = sp.Symbol("t", positive=True)
     q = mq.Quiver(
         [1, 2, 1, "[2]"],
         [(0, 1), (1, 2), (1, 3)],
@@ -1146,6 +1429,7 @@ def test_wreathed_coulomb_dp_vs_dfs_agreement() -> None:
     hs_w_dfs = mq.hilbert_series_coulomb_branch_wreathed(
         q, order=3, group=z2_gen, max_flux=3, force_dfs=True
     )
+    assert sp.expand(hs_w_dp.expr - (1 + 10 * t + 64 * t**2 + 270 * t**3)) == 0
     assert hs_w_dp == hs_w_dfs
 
 
@@ -1262,76 +1546,57 @@ def test_factorization_type_guards_hyperedge_matching_and_flux_counts() -> None:
     assert mq.get_best_cut_vertex(q_chain) == 1
 
     # Strict bool vs non-int type validation across decompose & group APIs
-    for bad_cv in (True, False, "1", 1.5):
+    bad_cvs: tuple[Any, ...] = (True, False, "1", 1.5)
+    for bad_cv in bad_cvs:
         with pytest.raises(TypeError, match="cut_vertex"):
-            mq.decompose_branches(q_chain, bad_cv)  # type: ignore[arg-type]
+            mq.decompose_branches(q_chain, bad_cv)
         with pytest.raises(TypeError, match="cut_vertex"):
             mq.group_isomorphic_branches(
-                q_chain, [{0, 1}], cut_vertex=bad_cv  # type: ignore[arg-type]
+                q_chain, [{0, 1}], cut_vertex=bad_cv
             )
 
-    for bad_branches in ("01", b"01", 123):
+    bad_branches_seq: tuple[Any, ...] = ("01", b"01", 123)
+    for bad_branches in bad_branches_seq:
         with pytest.raises(TypeError, match="branches"):
-            mq.group_isomorphic_branches(
-                q_chain, bad_branches  # type: ignore[arg-type]
-            )
+            mq.group_isomorphic_branches(q_chain, bad_branches)
 
-    for bad_branch in ("01", b"01", 123):
+    bad_branch_items: tuple[Any, ...] = ("01", b"01", 123)
+    for bad_branch in bad_branch_items:
         with pytest.raises(TypeError, match="branch"):
-            mq.group_isomorphic_branches(
-                q_chain, [bad_branch]  # type: ignore[list-item]
-            )
+            mq.group_isomorphic_branches(q_chain, [bad_branch])
 
-    for bad_node in (True, False, "0", 1.5):
+    bad_nodes: tuple[Any, ...] = (True, False, "0", 1.5)
+    for bad_node in bad_nodes:
         with pytest.raises(TypeError, match="node index"):
-            mq.group_isomorphic_branches(
-                q_chain, [{bad_node, 1}]  # type: ignore[arg-type]
-            )
+            mq.group_isomorphic_branches(q_chain, [{bad_node, 1}])
 
-    # _num_fluxes matching: equal -> 1 group, unequal -> 2 groups, partial -> 1
-    q_nf_eq = mq.Quiver("1 - 2 - 1")
-    q_nf_eq.graph.nodes[0]["_num_fluxes"] = 5
-    q_nf_eq.graph.nodes[2]["_num_fluxes"] = 5
+    # Asymmetric vs symmetric per-node max_flux on a cut-vertex quiver
+    t_mf = sp.Symbol("t", positive=True)
+    q_sym_cv = mq.Quiver("(1) - (2)([4]) - (1)")
+    assert q_sym_cv.classify_quiver() == "Good"
+    hs_asym_cv = q_sym_cv.coulomb_hs(order=2, max_flux={0: 0, 1: 2, 2: 2})
+    with patch.object(
+        ev, "_get_best_cut_vertex_graph", return_value=None
+    ) as mock_asym_nocv:
+        hs_asym_nocv = q_sym_cv.coulomb_hs(order=2, max_flux={0: 0, 1: 2, 2: 2})
+    assert mock_asym_nocv.call_count > 0
     assert (
-        len(
-            mq.group_isomorphic_branches(
-                q_nf_eq, mq.decompose_branches(q_nf_eq, 1), cut_vertex=1
-            )
-        )
-        == 1
+        hs_asym_cv.expr
+        == hs_asym_nocv.expr
+        == q_sym_cv.coulomb_hs(order=2, max_flux={0: 0}).expr
+        == 1 + 5 * t_mf + 19 * t_mf**2
     )
 
-    q_nf_neq = mq.Quiver("1 - 2 - 1")
-    q_nf_neq.graph.nodes[0]["_num_fluxes"] = 5
-    q_nf_neq.graph.nodes[2]["_num_fluxes"] = 7
+    hs_sym_cv = q_sym_cv.coulomb_hs(order=2, max_flux={0: 2, 1: 2, 2: 2})
+    with patch.object(
+        ev, "_get_best_cut_vertex_graph", return_value=None
+    ) as mock_sym_nocv:
+        hs_sym_nocv = q_sym_cv.coulomb_hs(order=2, max_flux={0: 2, 1: 2, 2: 2})
+    assert mock_sym_nocv.call_count > 0
     assert (
-        len(
-            mq.group_isomorphic_branches(
-                q_nf_neq, mq.decompose_branches(q_nf_neq, 1), cut_vertex=1
-            )
-        )
-        == 2
-    )
-
-    q_nf_one = mq.Quiver("1 - 2 - 1")
-    q_nf_one.graph.nodes[0]["_num_fluxes"] = 5
-    assert (
-        len(
-            mq.group_isomorphic_branches(
-                q_nf_one, mq.decompose_branches(q_nf_one, 1), cut_vertex=1
-            )
-        )
-        == 1
-    )
-    q_nf_two = mq.Quiver("1 - 2 - 1")
-    q_nf_two.graph.nodes[2]["_num_fluxes"] = 5
-    assert (
-        len(
-            mq.group_isomorphic_branches(
-                q_nf_two, mq.decompose_branches(q_nf_two, 1), cut_vertex=1
-            )
-        )
-        == 1
+        hs_sym_cv.expr
+        == hs_sym_nocv.expr
+        == 1 + 7 * t_mf + 35 * t_mf**2
     )
 
     # Isomorphic hyperedge branches exclude synthetic tuple keys from mappings
@@ -1393,11 +1658,15 @@ def test_factorization_type_guards_hyperedge_matching_and_flux_counts() -> None:
     br_flav = mq.decompose_branches(q_he_flav, 0)
     assert sorted(sorted(b) for b in br_flav) == [[0, 1, 3], [0, 2, 5]]
 
-    sg_cut = fact._make_branch_subgraph(
-        q_he_flav, {0, 1, 3, 4}, cut_nodes={0}
+    t = sp.Symbol("t", positive=True)
+    hs_he_cv = q_he_flav.coulomb_hs(
+        order=2, decoupling_node=False, warn=False
     )
-    assert [he["nodes"] for he in sg_cut.graph["hyperedges"]] == [(0, 1, 3)]
-    sg_nocut = fact._make_branch_subgraph(
-        q_he_flav, {0, 1, 3, 4}, cut_nodes=set()
-    )
-    assert len(sg_nocut.graph["hyperedges"]) == 3
+    with patch.object(
+        ev, "_get_best_cut_vertex_graph", return_value=None
+    ) as mock_he_nocv:
+        hs_he_nocv = q_he_flav.coulomb_hs(
+            order=2, decoupling_node=False, warn=False
+        )
+    assert mock_he_nocv.call_count > 0
+    assert hs_he_cv.expr == hs_he_nocv.expr == 1 + 7 * t + 26 * t**2

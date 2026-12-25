@@ -13,7 +13,7 @@ Covers:
    duality (`dual_diagram`, `is_isomorphic`), Namikawa--Weyl reflection groups,
    discrete wreathing (`"S2"`, `"S3"`), mitosis (`mitosis=True`), full `A`--`G`
    slice-aware `identify_nilpotent_orbit` equidimensional disambiguation, and
-   LaTeX transition label formatting (`_format_diagram_edge_label_latex`).
+   LaTeX transition label formatting in TikZ export.
 """
 
 from __future__ import annotations
@@ -26,26 +26,40 @@ from matplotlib.figure import Figure
 
 import mqtools as mq
 from mqtools import MqtoolsWarning, NilpotentOrbitCatalog, Quiver
-from mqtools.diagrams.base import _format_diagram_edge_label_latex
+
+
+_SLICE_SYNONYM_REMAP: dict[str, str] = {
+    "A1": "A1^(1)",
+    "b2": "B2^(1)",
+    "d5": "D5^(1)",
+    "G2": "D_4^++",
+    "2A1": "[2A1]^+",
+}
 
 
 def _hasse_diagram_from_orbit_closure(
     algebra: str,
     root_orbit: str | list[int],
+    *,
+    use_synonyms: bool = False,
 ) -> mq.HasseDiagram:
-    """Hydrate a node-dimension-graded `HasseDiagram` from an orbit closure.
+    """Construct a dimension-graded `HasseDiagram` from an orbit closure.
 
     Args:
         algebra (str): Target Lie algebra or group name (e.g. `"E6"`, `"F4"`).
         root_orbit (str | list[int]): Root Bala--Carter label or partition.
+        use_synonyms (bool, optional): If `True`, remap edge labels through
+            quiver-subtraction / FJLS outer-automorphism synonyms to exercise
+            Stage 1 normalization. Defaults to `False`.
 
     Returns:
-        mq.HasseDiagram: Dimension-graded `HasseDiagram` encoding the exact
+        mq.HasseDiagram: Dimension-graded `HasseDiagram` encoding the
         slice-labeled covering transitions of `closure(root_orbit)`.
     """
     ohd = mq.OrbitHasseDiagram(algebra, root_orbit=root_orbit)
-    hd = mq.HasseDiagram(Quiver([]), auto_build=False)
-    hd._built = True
+    hd = mq.HasseDiagram(Quiver([]), auto_build=True)
+    hd.graph.clear()
+    hd.theory_store.clear()
     hd.graph.graph["use_node_dim"] = True
     idx_map: dict[str, int] = {}
     for idx, lbl in enumerate(ohd.nodes):
@@ -54,7 +68,12 @@ def _hasse_diagram_from_orbit_closure(
         hd.theory_store[idx] = Quiver([])
         hd.graph.add_node(idx, dim=orb.quaternionic_dim)
     for u_lbl, v_lbl, data in ohd.edge_data:
-        sl = str(data["slice"])
+        raw_sl = str(data["slice"])
+        sl = (
+            _SLICE_SYNONYM_REMAP.get(raw_sl, raw_sl)
+            if use_synonyms
+            else raw_sl
+        )
         hd.graph.add_edge(
             idx_map[u_lbl],
             idx_map[v_lbl],
@@ -220,6 +239,10 @@ class TestFJLSAndClassicalOrbitSlicePosets:
         ohd_g2 = mq.nilpotent_orbit_hasse_diagram("G2")
         fig = ohd_g2.plot(show=False, return_fig=True)
         assert isinstance(fig, Figure)
+        assert len(fig.axes) == 1
+        assert {"g2", "m", "A1", "G2"} <= {
+            t.get_text() for t in fig.axes[0].texts
+        }
         plt.close(fig)
         assert plt.get_fignums() == []
 
@@ -304,13 +327,30 @@ class TestSpecialPiecesSpecialDualAndSlodowyQuivers:
         self,
     ) -> None:
         """Verify `special_dual()` involution and `slodowy_quiver` builders."""
-        for alg in ("G2", "F4", "E6", "E7", "E8", "A3", "B3", "C3", "D4"):
+        expected_special_counts = {
+            "G2": 5,
+            "F4": 15,
+            "E6": 21,
+            "E7": 43,
+            "E8": 64,
+            "A3": 5,
+            "B3": 7,
+            "C3": 7,
+            "D4": 12,
+        }
+        dual_alg_map = {"B3": "C3", "C3": "B3"}
+        for alg, exp_cnt in expected_special_counts.items():
+            non_none = 0
             for orb in mq.nilpotent_orbits(alg):
                 dual = orb.special_dual()
                 if dual is not None:
+                    non_none += 1
+                    assert dual.algebra == dual_alg_map.get(alg, alg)
                     back = dual.special_dual()
                     assert back is not None
+                    assert back.algebra == orb.algebra
                     assert back.label == orb.label
+            assert non_none == exp_cnt
 
         assert (
             mq.get_nilpotent_orbit("E7", "(A3+A1)'").special_dual().label
@@ -367,8 +407,24 @@ class TestUnifiedHasseDiagramEngine:
         hd_add = mq.hasse_diagram(
             "(1)-[2]", mode="addition", max_depth=1, rank_limit=3
         )
-        assert len(hd_add) > 1
-        assert len(hd_add.edges) == len(hd_add) - 1
+        assert len(hd_add) == 30
+        assert len(hd_add.edges) == 29
+        assert int(hd_add[0].dim_cb) == 1
+        assert all(
+            v == 0 and int(hd_add[u].dim_cb) > int(hd_add[0].dim_cb)
+            for u, v, _ in hd_add.edges
+        )
+        assert {d["types"][0] for _, _, d in hd_add.edges} == {
+            "A1",
+            "A2",
+            "A3",
+            "a2",
+            "a3",
+            "c2",
+            "c3",
+            "b3",
+            "g2",
+        }
 
         for q_spec in ("(2)-[4]", q_tsu3):
             hd_cb = mq.hasse_diagram(q_spec, branch="coulomb")
@@ -424,17 +480,30 @@ class TestUnifiedHasseDiagramEngine:
         self,
     ) -> None:
         """Verify Stage 1 A--G slice disambiguation and TikZ edge LaTeX."""
-        # Equidimensional pairs with identical unlabeled closure posets:
-        # E6 at dim_C = 60 (A4 vs D4), F4 at dim_C = 42 (B3 vs C3),
-        # and SO(10) at dim_C = 36 ([7, 1, 1, 1] vs [5, 5]).
+        # Ground-truth FJLS (arXiv:1502.05770) and Kraft--Procesi
+        # (arXiv:1711.02378) top slices distinguishing equidimensional pairs:
+        dag_f4 = NilpotentOrbitCatalog.closure_hasse_diagram("F4")
+        assert dag_f4.edges["B3", "F4(a3)"]["slice"] == "G2"
+        assert dag_f4.edges["C3", "F4(a3)"]["slice"] == "4G2"
+
+        dag_so10 = NilpotentOrbitCatalog.closure_hasse_diagram("SO(10)")
+        assert dag_so10.edges["[7, 1, 1, 1]", "[5, 3, 1, 1]"]["slice"] == "D4"
+        assert dag_so10.edges["[5, 5]", "[5, 3, 1, 1]"]["slice"] == "A3"
+
+        # Equidimensional pairs with identical unlabeled closure posets,
+        # tested with quiver-subtraction / FJLS synonym remapping:
         equidim_cases: list[tuple[str, str, str]] = [
             ("E6", "A4", "D4"),
             ("F4", "B3", "C3"),
             ("SO(10)", "[7, 1, 1, 1]", "[5, 5]"),
         ]
         for alg, lbl_a, lbl_b in equidim_cases:
-            hd_a = _hasse_diagram_from_orbit_closure(alg, lbl_a)
-            hd_b = _hasse_diagram_from_orbit_closure(alg, lbl_b)
+            hd_a = _hasse_diagram_from_orbit_closure(
+                alg, lbl_a, use_synonyms=True
+            )
+            hd_b = _hasse_diagram_from_orbit_closure(
+                alg, lbl_b, use_synonyms=True
+            )
             assert hd_a.identify_nilpotent_orbit(alg).labels == [lbl_a]
             assert hd_b.identify_nilpotent_orbit(alg).labels == [lbl_b]
             with pytest.warns(MqtoolsWarning, match="isomorphic closure"):
@@ -443,8 +512,8 @@ class TestUnifiedHasseDiagramEngine:
                 )
                 assert set(unlabeled.labels) == {lbl_a, lbl_b}
 
-        # Live unitary magnetic quivers for A7 at dim_C = 42:
-        # [4, 2, 1, 1] vs [3, 3, 2].
+        # Live public HasseDiagram orbit identification on unitary and wreathed
+        # non-simply-laced quivers:
         q_a7_4211 = mq.t_su([1] * 8, mq.dual_partition([4, 2, 1, 1]))
         q_a7_332 = mq.t_su([1] * 8, mq.dual_partition([3, 3, 2]))
         assert mq.hasse_diagram(q_a7_4211).identify_nilpotent_orbit(
@@ -453,24 +522,24 @@ class TestUnifiedHasseDiagramEngine:
         assert mq.hasse_diagram(q_a7_332).identify_nilpotent_orbit(
             "A7"
         ).labels == ["[3, 3, 2]"]
+        assert mq.hasse_diagram(
+            mq.affine_dynkin_quiver("D4"), wreathing="S2"
+        ).identify_nilpotent_orbit("B3", strict_poset=True).labels == [
+            "[3, 1, 1, 1, 1]"
+        ]
+        assert mq.hasse_diagram(
+            mq.affine_dynkin_quiver("D4"), wreathing="S3"
+        ).identify_nilpotent_orbit("G2", strict_poset=True).labels == [
+            "G2(a1)"
+        ]
+        assert mq.hasse_diagram(
+            mq.affine_dynkin_quiver("E6"), wreathing="S2"
+        ).identify_nilpotent_orbit("F4", strict_poset=True).labels == ["~A1"]
 
-        # Direct & TikZ checks for _format_diagram_edge_label_latex
-        assert _format_diagram_edge_label_latex("a2/S2") == "a_{2}/S_{2}"
-        assert _format_diagram_edge_label_latex("[2A1]^+") == "[2A_{1}]^{+}"
-        assert _format_diagram_edge_label_latex("10G2") == "10G_{2}"
-        assert _format_diagram_edge_label_latex("tau") == r"\tau"
-        assert _format_diagram_edge_label_latex("mu") == r"\mu"
-        assert _format_diagram_edge_label_latex("chi") == r"\chi"
-        assert _format_diagram_edge_label_latex("m'") == "m'"
-        assert _format_diagram_edge_label_latex("Y(4)") == r"\mathcal{Y}(4)"
-        assert (
-            _format_diagram_edge_label_latex("J_{2,3}")
-            == r"\mathcal{J}_{2,3}"
-        )
-        assert (
-            _format_diagram_edge_label_latex("U(3)xU(2)")
-            == r"\mathrm{U}(3)\times\mathrm{U}(2)"
-        )
+        # Public TikZ rendering of FJLS, ICSS, and wreathed slice tokens:
+        tikz_e8 = mq.nilpotent_orbit_hasse_diagram("E8").to_tikz()
+        for tok in (r"10G_{2}", r"\mu", r"\chi", "m'"):
+            assert tok in tikz_e8
 
         tikz_e7_ohd = mq.nilpotent_orbit_hasse_diagram(
             "E7", root_orbit="A4+A1", min_dim=100
@@ -478,11 +547,35 @@ class TestUnifiedHasseDiagramEngine:
         assert r"a_{2}/\mathfrak{S}_{2}" in tikz_e7_ohd
         assert "a_{2}^{+}" in tikz_e7_ohd
 
-        tikz_e7_hd = _hasse_diagram_from_orbit_closure(
-            "E7", "A4+A1"
-        ).to_tikz()
-        assert "a_{2}/S_{2}" in tikz_e7_hd
+        tikz_e6_ohd = mq.nilpotent_orbit_hasse_diagram("E6").to_tikz()
+        assert r"\begin{tikzpicture}" in tikz_e6_ohd
+        assert r"\tau" in tikz_e6_ohd
 
-        tikz_e6_hd = _hasse_diagram_from_orbit_closure("E6", "A4").to_tikz()
-        assert r"\begin{tikzpicture}" in tikz_e6_hd
-        assert r"\tau" in tikz_e6_hd
+        tikz_d4_s3 = mq.hasse_diagram(
+            mq.affine_dynkin_quiver("D4"), wreathing="S3"
+        ).to_tikz()
+        assert "A_{1}" in tikz_d4_s3 and "g_{2}" in tikz_d4_s3
+
+        tikz_q4_dec = (
+            Quiver.from_string("(1)-(2)=(1,2)=(3)-(3)@")
+            .hasse_diagram(decorated=True)
+            .to_tikz()
+        )
+        assert r"\mathcal{J}_{2,3}" in tikz_q4_dec
+
+
+    def test_orbit_hasse_diagram_theories_extremals_and_isomorphism(
+        self,
+    ) -> None:
+        """Verify `OrbitHasseDiagram` extremals and diagram isomorphism."""
+        ohd_g2 = mq.nilpotent_orbit_hasse_diagram("G2")
+        assert ohd_g2.get_minimal_theories() == ["0"]
+        assert ohd_g2.get_maximal_theories() == ["G2"]
+        assert "0" in ohd_g2.theories
+        assert ohd_g2.theories["0"].dim == 0
+
+        hd_tsu3 = mq.hasse_diagram(mq.t_su(3))
+        ohd_a2 = mq.nilpotent_orbit_hasse_diagram("A2")
+        assert hd_tsu3.is_isomorphic(ohd_a2)
+        assert ohd_a2.is_isomorphic(hd_tsu3)
+        assert ohd_a2.is_isomorphic(ohd_a2)

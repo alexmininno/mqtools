@@ -708,6 +708,15 @@ def _is_semisimple_diagram_cycle_element(
     """
     if not isinstance(morphism, list):
         return False
+    if not all(
+        isinstance(part, (tuple, list))
+        and all(
+            isinstance(v, numbers.Integral) and not isinstance(v, bool)
+            for v in part
+        )
+        for part in seq
+    ):
+        return False
     n_aff = sum(rank_of(comp) + 1 for comp in grp.components)
     flat = [int(v) for part in seq for v in part]
     if len(flat) != n_aff or set(flat) != set(range(n_aff)):
@@ -887,25 +896,48 @@ def lifting_obstruction(
         )
         return _obstruction_for_kac_sequence([kac_obj], grp, order)
 
-    # Sequence of per-factor raw integer Kac tuples on a semisimple global_group
-    if (
-        len(seq) == len(grp.components)
-        and len(grp.components) >= 2
-        and all(
-            isinstance(part, (tuple, list))
-            and len(part) == rank_of(comp) + 1
+    # Sequence of per-factor raw integer Kac tuples on a global_group
+    is_two_level = len(seq) > 0 and all(
+        isinstance(part, (tuple, list))
+        and not any(isinstance(v, (tuple, list)) for v in part)
+        for part in seq
+    )
+    is_per_factor_kac = is_two_level and (
+        isinstance(morphism, tuple)
+        or (
+            len(grp.components) >= 2
+            and len(seq) == len(grp.components)
             and all(
-                isinstance(v, numbers.Integral) and not isinstance(v, bool)
-                for v in part
+                len(part) == rank_of(comp) + 1
+                for part, comp in zip(seq, grp.components, strict=True)
             )
-            for part, comp in zip(seq, grp.components, strict=True)
+            and not _is_semisimple_diagram_cycle_element(
+                morphism, seq, grp, raw_sl
+            )
         )
-        and not _is_semisimple_diagram_cycle_element(
-            morphism, seq, grp, raw_sl
-        )
-    ):
+    )
+    if is_per_factor_kac:
+        for part in seq:
+            if any(
+                isinstance(v, bool) or not isinstance(v, numbers.Integral)
+                for v in part
+            ):
+                raise TypeError(
+                    f"Kac label entries must be integers, got {part!r}."
+                )
+        if len(seq) != len(grp.components):
+            raise ValueError(
+                f"Expected {len(grp.components)} per-factor Kac tuple(s) for "
+                f"{grp.name!r}, got {len(seq)}."
+            )
         built_auts: list[KacAutomorphism] = []
         for part, comp in zip(seq, grp.components, strict=True):
+            r_comp = rank_of(comp)
+            if len(part) != r_comp + 1:
+                raise ValueError(
+                    f"Factor Kac label tuple {tuple(part)!r} must have length "
+                    f"rank + 1 = {r_comp + 1} for {comp!r}."
+                )
             if any(int(v) < 0 for v in part):
                 raise ValueError(
                     f"Kac labels must be non-negative integers, got {part!r}."

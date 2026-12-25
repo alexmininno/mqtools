@@ -1388,7 +1388,7 @@ print("Unrefined dim:", chi_dim, "| Refined:", chi_ref)
 ```
 
 ```text
-Unrefined dim: 12 | Refined: u*v + u/v + v/u + 1/(u*v)
+Unrefined dim: 12 | Refined: u_1*v + u_1/v + v/u_1 + 1/(u_1*v)
 ```
 
 ---

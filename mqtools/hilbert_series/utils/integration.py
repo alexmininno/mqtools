@@ -871,6 +871,7 @@ def integrate_series(
             series_decomposed.append((s_deg, s_map))
 
     vec_decomposed: list[tuple[Any, dict[tuple[int, ...], int]]] = []
+    p_exp: sp.Expr = sp.Integer(1)
     if not vector_factor:
         vec_decomposed.append((sp.Integer(0), {(0,) * n_targets: 1}))
     else:
@@ -938,7 +939,14 @@ def integrate_series(
         if c_inv != 0:
             new_series_expr += c_inv * (g_var**deg)
 
-    return sr._clone(new_series_expr, order=max_order)
+    clone_kwargs: dict[str, Any] = {"order": max_order}
+    if (
+        vector_factor
+        and p_exp == 2
+        and not getattr(sr, "_double_charge_explicit", False)
+    ):
+        clone_kwargs["double_charge"] = True
+    return sr._clone(new_series_expr, **clone_kwargs)
 
 
 __all__ = ["integrate_series"]

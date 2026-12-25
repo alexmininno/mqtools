@@ -275,18 +275,24 @@ class Quiver(CoreQuiver):
             raise ValueError(
                 f"free_hypers must be non-negative, got {free_hypers}"
             )
+        parsed_from_str = False
+        parsed_fth = 0
         if isinstance(node_list, str):
             if edges_list is not None:
                 raise ValueError(
                     "Cannot pass explicit edges_list when node_list is a "
                     "quiver string specification."
                 )
-            parsed_nodes, parsed_edges, parsed_fh = (
-                utils._parse_quiver_string_full(node_list)
-            )
+            (
+                parsed_nodes,
+                parsed_edges,
+                parsed_fh,
+                parsed_fth,
+            ) = utils._parse_quiver_string_with_free_sectors(node_list)
             node_list = parsed_nodes
             edges_list = parsed_edges
             free_hypers = fh_explicit + parsed_fh
+            parsed_from_str = True
         else:
             free_hypers = fh_explicit
             if edges_list is None and not isinstance(node_list, dict):
@@ -300,6 +306,22 @@ class Quiver(CoreQuiver):
             hs_kwargs=hs_kwargs,
             free_hypers=free_hypers,
         )
+        if parsed_fth > 0:
+            self.graph.graph["free_twisted_hypers"] = (
+                int(self.graph.graph.get("free_twisted_hypers", 0))
+                + parsed_fth
+            )
+        if parsed_from_str and not self.graph.graph.get("decoration_groups"):
+            dec_buckets: dict[str, list[int]] = {}
+            for nid in sorted(self.graph.nodes()):
+                dec_id = self.graph.nodes[nid]["data"].decoration
+                if dec_id is not None:
+                    dec_buckets.setdefault(dec_id, []).append(nid)
+            self.graph.graph["decoration_groups"] = [
+                {"id": gid, "nodes": tuple(g_nids), "color": None}
+                for gid, g_nids in dec_buckets.items()
+                if len(g_nids) >= 2
+            ]
         self.compute_excess()
         self.compute_connection()
 
@@ -563,8 +585,13 @@ class Quiver(CoreQuiver):
             raise ValueError(
                 f"free_hypers must be non-negative, got {free_hypers}"
             )
-        nodes, edges, parsed_fh = utils._parse_quiver_string_full(spec)
-        return cls(
+        (
+            nodes,
+            edges,
+            parsed_fh,
+            parsed_fth,
+        ) = utils._parse_quiver_string_with_free_sectors(spec)
+        q_obj = cls(
             nodes,
             edges,
             strict=strict,
@@ -573,6 +600,24 @@ class Quiver(CoreQuiver):
             hs_kwargs=hs_kwargs,
             free_hypers=fh_explicit + parsed_fh,
         )
+        if parsed_fth > 0:
+            q_obj.graph.graph["free_twisted_hypers"] = (
+                int(q_obj.graph.graph.get("free_twisted_hypers", 0))
+                + parsed_fth
+            )
+            q_obj.compute_excess()
+        if not q_obj.graph.graph.get("decoration_groups"):
+            dec_buckets: dict[str, list[int]] = {}
+            for nid in sorted(q_obj.graph.nodes()):
+                dec_id = q_obj.graph.nodes[nid]["data"].decoration
+                if dec_id is not None:
+                    dec_buckets.setdefault(dec_id, []).append(nid)
+            q_obj.graph.graph["decoration_groups"] = [
+                {"id": gid, "nodes": tuple(g_nids), "color": None}
+                for gid, g_nids in dec_buckets.items()
+                if len(g_nids) >= 2
+            ]
+        return q_obj
 
     @classmethod
     def linear(
@@ -2274,20 +2319,26 @@ class Quiver(CoreQuiver):
         return self.get_subgroups()
 
     def get_symmetries(
-        self, include_rebalancing: bool = True
+        self,
+        include_rebalancing: bool = True,
+        include_decoration: bool = True,
     ) -> analysis.SymmetryGroup:
         """Compute the graph automorphism group of the quiver.
 
         Args:
             include_rebalancing (bool, optional): Whether automorphisms must
                 preserve `is_rebalancing`. Defaults to `True`.
+            include_decoration (bool, optional): Whether automorphisms must
+                preserve node `decoration` labels. Defaults to `True`.
 
         Returns:
             SymmetryGroup: Automorphism group permutations in disjoint cycle
             notation.
         """
         return analysis.get_symmetries(
-            self, include_rebalancing=include_rebalancing
+            self,
+            include_rebalancing=include_rebalancing,
+            include_decoration=include_decoration,
         )
 
     @property
@@ -4483,7 +4534,7 @@ class Quiver(CoreQuiver):
 
     def fold(
         self,
-        orbits: Sequence[Sequence[int]],
+        orbits: analysis.SymmetryGroup | Sequence[Sequence[int]],
         *,
         copy_quiver: bool = True,
         clear_folded_decoration: bool = False,
@@ -4491,8 +4542,9 @@ class Quiver(CoreQuiver):
         """Diagrammatically fold node orbits into a non-simply-laced quiver.
 
         Args:
-            orbits (Sequence[Sequence[int]]): Disjoint symmetry orbits of node
-                indices to fold.
+            orbits (SymmetryGroup | Sequence[Sequence[int]]): `SymmetryGroup`
+                (whose non-trivial `.legs` orbits are folded) or disjoint
+                symmetry orbits of node indices to fold.
             copy_quiver (bool, optional): If True, return a folded copy; if
                 False, mutate `self` in place. Defaults to `True`.
             clear_folded_decoration (bool, optional): Clear shared decoration

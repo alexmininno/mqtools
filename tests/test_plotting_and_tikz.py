@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Iterator, Mapping
 from pathlib import Path
+from typing import Any
 
 import matplotlib.pyplot as plt
 import networkx as nx
@@ -24,7 +26,6 @@ from mqtools.plotting import (
 )
 from mqtools.utils import (
     _compute_tikz_positions,
-    _normalize_color_dict_key,
     _resolve_node_color_overrides,
 )
 
@@ -52,6 +53,18 @@ def test_plot_quiver_labels_layouts_and_file_export(tmp_path: Path) -> None:
         tmp_path (Path): Temporary directory fixture for PNG export checks.
     """
     q = Quiver.from_string("(1) - (2) - [3]")
+    q_su = Quiver("SU(3)-[4]")
+    expected_su_labels = {
+        "N": ["3", "4"],
+        "rank": ["2", "4"],
+        "algebra": ["SU(3)", "U(4)"],
+        "index": ["#0: SU(3)", "#1: U(4)"],
+    }
+    for lbl, exp_txts in expected_su_labels.items():
+        fig_su = q_su.plot(label=lbl, show=False, return_fig=True)
+        assert isinstance(fig_su, Figure)
+        assert [t.get_text() for t in fig_su.axes[0].texts] == exp_txts
+        plt.close(fig_su)
 
     for lbl in (
         "N",
@@ -65,10 +78,16 @@ def test_plot_quiver_labels_layouts_and_file_export(tmp_path: Path) -> None:
     ):
         fig = q.plot(label=lbl, show=False, return_fig=True)
         assert isinstance(fig, Figure)
+        assert len(fig.axes[0].texts) >= q.n
         plt.close(fig)
 
     fig_pos = q.plot("algebra", show=False, return_fig=True)
     assert isinstance(fig_pos, Figure)
+    assert [t.get_text() for t in fig_pos.axes[0].texts] == [
+        "U(1)",
+        "U(2)",
+        "U(3)",
+    ]
     plt.close(fig_pos)
 
     assert q.plot(show=False, return_fig=False) is None
@@ -83,6 +102,14 @@ def test_plot_quiver_labels_layouts_and_file_export(tmp_path: Path) -> None:
     ):
         fig_l = q.plot(layout=lay, show=False, return_fig=True)
         assert isinstance(fig_l, Figure)
+        pts = np.vstack(
+            [c.get_offsets() for c in _fg_collections(fig_l.axes[0])]
+        )
+        assert pts.shape == (q.n, 2) and np.all(np.isfinite(pts))
+        assert (
+            len({(round(float(x), 5), round(float(y), 5)) for x, y in pts})
+            == q.n
+        )
         plt.close(fig_l)
 
     custom_pos = {0: (0.0, 0.0), 1: (1.0, 0.0), 2: (1.0, 1.0)}
@@ -101,6 +128,7 @@ def test_plot_quiver_labels_layouts_and_file_export(tmp_path: Path) -> None:
     assert isinstance(fig_custom, Figure)
     assert out_file.exists()
     assert fig_custom.axes[0].get_title() == "Custom Layout"
+    plt.close(fig_custom)
 
     q_nsl = Quiver([2, 2], [(0, 1, (1, 2, -1))])
     fig_en = mq.plot_quiver(
@@ -109,6 +137,7 @@ def test_plot_quiver_labels_layouts_and_file_export(tmp_path: Path) -> None:
     assert isinstance(fig_en, Figure)
     texts_en = {t.get_text() for t in fig_en.axes[0].texts}
     assert {"0", "-2", "(2,-1)"}.issubset(texts_en)
+    plt.close(fig_en)
 
     fig_cnt = mq.plot_quivers(
         [q_nsl], label="count", show=False, return_fig=True
@@ -116,6 +145,7 @@ def test_plot_quiver_labels_layouts_and_file_export(tmp_path: Path) -> None:
     assert isinstance(fig_cnt, Figure)
     texts_cnt = {t.get_text() for t in fig_cnt.axes[0].texts}
     assert {"0", "1"}.issubset(texts_cnt)
+    plt.close(fig_cnt)
 
     d_sqed = Quiver("(1)-[2]").to_dict()
     fig_m1 = mq.plot_quiver(d_sqed, show=False, return_fig=True)
@@ -123,7 +153,16 @@ def test_plot_quiver_labels_layouts_and_file_export(tmp_path: Path) -> None:
     fig_m3 = mq.plot_quivers(
         {"SQED": d_sqed, "TSU3": mq.t_su(3)}, show=False, return_fig=True
     )
-    assert fig_m1 is not None and fig_m2 is not None and fig_m3 is not None
+    assert isinstance(fig_m1, Figure)
+    assert [t.get_text() for t in fig_m1.axes[0].texts] == ["1", "2"]
+    assert isinstance(fig_m2, Figure) and len(fig_m2.axes) >= 2
+    assert [t.get_text() for t in fig_m2.axes[0].texts] == ["1", "2"]
+    assert [t.get_text() for t in fig_m2.axes[1].texts] == ["1", "2", "3"]
+    assert isinstance(fig_m3, Figure)
+    assert [ax.get_title() for ax in fig_m3.axes] == ["SQED", "TSU3"]
+    plt.close(fig_m1)
+    plt.close(fig_m2)
+    plt.close(fig_m3)
     assert "Mapping" in str(mq.plot_quiver.__annotations__["quiver"])
     assert "Mapping" in str(mq.plot_quivers.__annotations__["quivers"])
 
@@ -149,6 +188,8 @@ def test_plot_and_tikz_refresh_stale_excess_and_cluster() -> None:
     assert fig_c is not None
     texts_c = {t.get_text() for t in fig_c.axes[0].texts}
     assert {"0", "1"}.issubset(texts_c)
+    plt.close(fig_e)
+    plt.close(fig_c)
 
 
 def test_plot_and_tikz_layouts_with_tuple_edge_weights() -> None:
@@ -177,9 +218,26 @@ def test_plot_and_tikz_layouts_with_tuple_edge_weights() -> None:
                 q_cand, layout=mode, show=False, return_fig=True
             )
             assert fig is not None
+            pts = np.vstack(
+                [c.get_offsets() for c in _fg_collections(fig.axes[0])]
+            )
+            assert pts.shape == (q_cand.n, 2) and np.all(np.isfinite(pts))
+            assert (
+                len(
+                    {
+                        (round(float(x), 5), round(float(y), 5))
+                        for x, y in pts
+                    }
+                )
+                == q_cand.n
+            )
             plt.close(fig)
         tikz_code = mq.to_tikz(q_cand)
         assert r"\begin{tikzpicture}" in tikz_code
+        assert tikz_code.count(r"\node[") == q_cand.n
+        assert r"\draw" in tikz_code
+    assert "(2,-1)" in mq.to_tikz(q_cyclic_nsl)
+    assert "(3,1)" in mq.to_tikz(q_disc_nsl)
 
 
 def test_nsl_root_length_double_and_triple_bonds() -> None:
@@ -220,6 +278,8 @@ def test_nsl_root_length_double_and_triple_bonds() -> None:
     fig_23 = q_23.plot(show=False, return_fig=True)
     assert isinstance(fig_23, Figure)
     assert "(2,3)" in {t.get_text() for t in fig_23.axes[0].texts}
+    for fig_nsl in (fig_f4, fig_g2, fig_rev, fig_23):
+        plt.close(fig_nsl)
 
 
 def test_plot_quiver_legends_self_loops_and_hyperedge_jitter(
@@ -293,6 +353,8 @@ def test_plot_quiver_legends_self_loops_and_hyperedge_jitter(
     dist_s = float(np.linalg.norm(hubs_s[1] - hubs_s[0]))
     dist_l = float(np.linalg.norm(hubs_l[1] - hubs_l[0]))
     assert np.isclose(dist_l / dist_s, 1000.0, rtol=1e-6)
+    for fig_leg in (fig_os, fig_no_leg, fig_loop, fig_rep, fig_s, fig_l):
+        plt.close(fig_leg)
 
 
 def test_empty_quiver_varnothing_rendering() -> None:
@@ -318,6 +380,8 @@ def test_empty_quiver_varnothing_rendering() -> None:
     )
     assert isinstance(fig_grid, Figure)
     assert [t.get_text() for t in fig_grid.axes[0].texts] == [r"$\varnothing$"]
+    for fig_emp in (fig0, fig1, fig3, fig_grid):
+        plt.close(fig_emp)
 
 
 def _assert_component_boxes_separated(
@@ -424,6 +488,7 @@ def test_radial_star_layout_15_node_non_overlap() -> None:
         for j in range(i + 1, len(px_pts))
     )
     assert min_px > 2.0 * r_px
+    plt.close(fig)
 
     q_framed_star = Quiver.star(4, [[3, 2, 1], [3, 2], [2]])
     f_hub = q_framed_star.add_node("[2]")
@@ -444,36 +509,66 @@ def test_radial_star_layout_15_node_non_overlap() -> None:
 
 def test_node_color_precedence_rebalancing_tuples_and_global_forms() -> None:
     """Verify `node_color` key normalization, 8-level precedence, and TikZ."""
-    assert _normalize_color_dict_key("rebalancing") == "rebalancing"
-    assert _normalize_color_dict_key("Rebal") == "rebalancing"
-    assert _normalize_color_dict_key("REBALANCED") == "rebalancing"
-    assert _normalize_color_dict_key((0, 2, np.int64(4))) == (0, 2, 4)
-    assert _normalize_color_dict_key(frozenset({3, 1})) == (1, 3)
 
-    for key, expected in (
-        ("G2", "G2"),
-        ("f_4", "F4"),
-        ("E6", "E6"),
-        ("E7_Ad", "E7_Ad"),
-        ("E8", "E8"),
-        ("all", "default"),
+    class _PairMapping(Mapping[Any, Any]):
+        """Minimal read-only mapping supporting unhashable keys for guards."""
+
+        def __init__(self, pairs: list[tuple[Any, Any]]) -> None:
+            self._pairs = pairs
+
+        def __getitem__(self, key: Any) -> Any:
+            for k_item, v_item in self._pairs:
+                if k_item == key:
+                    return v_item
+            raise KeyError(key)
+
+        def __iter__(self) -> Iterator[Any]:
+            return (k_item for k_item, _ in self._pairs)
+
+        def __len__(self) -> int:
+            return len(self._pairs)
+
+    q_keys = Quiver(["U(1)", "G2", "F4", "E6", "E7_Ad", "E8"])
+    q_keys[0].is_rebalancing = True
+    for rebal_alias in ("rebalancing", "Rebal", "REBALANCED"):
+        assert "fill=orange!65] (n0)" in q_keys.to_tikz(
+            node_color={rebal_alias: "orange!65"}
+        )
+    assert "fill=red] (n0)" in q_keys.to_tikz(
+        node_color={(0, 2, np.int64(4)): "red"}
+    )
+    assert "fill=blue] (n1)" in q_keys.to_tikz(
+        node_color={frozenset({3, 1}): "blue"}
+    )
+
+    for key, nid in (
+        ("G2", 1),
+        ("f_4", 2),
+        ("E6", 3),
+        ("E7_Ad", 4),
+        ("E8", 5),
+        ("all", 0),
     ):
-        assert _normalize_color_dict_key(key) == expected
+        assert f"fill=green] (n{nid})" in q_keys.to_tikz(
+            node_color={key: "green"}
+        )
 
     with pytest.raises(ValueError, match="'G2'.*'E8'.*'all'"):
-        _normalize_color_dict_key("not_a_key")
+        q_keys.to_tikz(node_color={"not_a_key": "red"})
 
-    for bad_val, exc_cls in [
-        ((), ValueError),
-        (frozenset(), ValueError),
-        ((True, 1), TypeError),
-        ((0, "2"), TypeError),
-        ((1.5,), TypeError),
-        (True, TypeError),
-        ([0, 1], TypeError),
-    ]:
-        with pytest.raises(exc_cls):
-            _normalize_color_dict_key(bad_val)
+    bad_key_cases: list[tuple[Any, type[Exception], str]] = [
+        ((), ValueError, "cannot be empty"),
+        (frozenset(), ValueError, "cannot be empty"),
+        ((True, 1), TypeError, "elements must be integers"),
+        ((0, "2"), TypeError, "elements must be integers"),
+        ((1.5,), TypeError, "elements must be integers"),
+        (True, TypeError, "Unsupported node_color dictionary key"),
+        ([0, 1], TypeError, "Unsupported node_color dictionary key"),
+    ]
+    for bad_val, exc_cls, pat in bad_key_cases:
+        cmap_bad: Mapping[Any, Any] = _PairMapping([(bad_val, "red")])
+        with pytest.raises(exc_cls, match=pat):
+            q_keys.to_tikz(node_color=cmap_bad)
 
     q = Quiver(["U(1)", "U(2)", "U(1)", "E6_Ad", "SU(2)", "[U(3)]", "SO(4)"])
     q[1].is_rebalancing = True
@@ -518,6 +613,7 @@ def test_node_color_precedence_rebalancing_tuples_and_global_forms() -> None:
     assert leg is not None
     leg_texts = {t.get_text() for t in leg.get_texts()}
     assert "Rebalancing" in leg_texts
+    plt.close(fig)
 
     specs, _ = _resolve_legend_family_specs(
         {(0, 2): "red!65", "rebalancing": "orange!65"}, None
@@ -606,10 +702,23 @@ def test_per_panel_node_color_and_legend_conflict_handling() -> None:
         [q0, q1], node_color=(230, 57, 70), show=False, return_fig=True
     )
     assert isinstance(fig_rgb, Figure)
+    for ax_rgb in fig_rgb.axes[:2]:
+        assert np.allclose(
+            _fg_collections(ax_rgb)[0].get_facecolor()[0],
+            (230 / 255, 57 / 255, 70 / 255, 1.0),
+        )
+    plt.close(fig_rgb)
+
     fig_map = mq.plot_quivers(
         [q0, q1], node_color={"U": "teal"}, show=False, return_fig=True
     )
     assert isinstance(fig_map, Figure)
+    for ax_map in fig_map.axes[:2]:
+        assert np.allclose(
+            _fg_collections(ax_map)[0].get_facecolor()[0],
+            (0.0, 0.5, 0.5, 1.0),
+        )
+    plt.close(fig_map)
 
     with pytest.raises(ValueError, match="node_color sequence length"):
         mq.plot_quivers(
@@ -651,6 +760,8 @@ def test_per_panel_node_color_and_legend_conflict_handling() -> None:
     amb_lbls = {t.get_text() for t in fig_amb.legends[0].get_texts()}
     assert "SO" not in amb_lbls
     assert "USp" in amb_lbls
+    for fig_pan in (fig, fig_single, fig_u, fig_amb):
+        plt.close(fig_pan)
 
 
 def test_subtraction_match_color_maps_plot_and_tikz() -> None:
@@ -716,11 +827,13 @@ def test_subtraction_match_color_maps_plot_and_tikz() -> None:
 
 def test_diagram_lazy_build_gallery_and_interactive_spine_plots(
     tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Verify diagram lazy building, gallery export, and spine plots.
 
     Args:
         tmp_path (Path): Temporary directory fixture for gallery/spine PNGs.
+        monkeypatch (pytest.MonkeyPatch): Pytest monkeypatch fixture.
     """
     q = Quiver.affine("D4", scale=2)
     hd = mq.HasseDiagram(q)
@@ -766,6 +879,17 @@ def test_diagram_lazy_build_gallery_and_interactive_spine_plots(
     fig_hd = hd4.plot(draw_quivers=True, show=False, return_fig=True)
     assert hd4._built
     assert isinstance(fig_hd, Figure)
+    assert (
+        len(
+            [
+                p
+                for p in fig_hd.axes[0].patches
+                if isinstance(p, FancyBboxPatch)
+            ]
+        )
+        == len(hd4)
+    )
+    plt.close(fig_hd)
 
     gal_file = tmp_path / "gallery.png"
     fig_gal = hd4.plot_theory_gallery(
@@ -773,13 +897,30 @@ def test_diagram_lazy_build_gallery_and_interactive_spine_plots(
     )
     assert isinstance(fig_gal, Figure)
     assert gal_file.exists()
+    assert [ax.get_title() for ax in fig_gal.axes[: len(hd4)]] == [
+        "Q0 (Node 0)",
+        "Q1 (Node 1)",
+        "Q2 (Node 2)",
+    ]
+    plt.close(fig_gal)
 
-    q_def = Quiver.from_string("(1) - (2) - (1) - [2]")
-    dd = mq.DeformerDiagram(q_def)
+    dd = mq.DeformerDiagram(mq.affine_dynkin_quiver("E6", k=2), max_depth=1)
     assert not dd._built
     fig_dd = dd.plot(show=False, return_fig=True)
     assert dd._built
     assert isinstance(fig_dd, Figure)
+    assert len(dd) == 2 and len(dd.edges) == 1
+    assert (
+        len(
+            [
+                p
+                for p in fig_dd.axes[0].patches
+                if isinstance(p, FancyArrowPatch)
+            ]
+        )
+        == len(dd.edges)
+    )
+    plt.close(fig_dd)
 
     q_e6 = mq.AffineDynkinQuivers.get_e6()
     q_templates = [("SU(2)", mq.QuotientQuivers.get_su_n(2))]
@@ -789,6 +930,7 @@ def test_diagram_lazy_build_gallery_and_interactive_spine_plots(
         quotient_depth_limit=1,
         allowed_transitions=["kraft_procesi", "unitary"],
     )
+    monkeypatch.setattr("sys.stdin.isatty", lambda: False)
     fig_longest = mq.interactive_spine_plot(
         hd_e6, spine_choice=None, show=False, return_fig=True
     )
@@ -801,8 +943,38 @@ def test_diagram_lazy_build_gallery_and_interactive_spine_plots(
     fig_1 = mq.interactive_spine_plot(
         hd_e6, spine_choice=1, show=False, return_fig=True
     )
+    fig_2 = mq.interactive_spine_plot(
+        hd_e6, spine_choice=2, show=False, return_fig=True
+    )
     assert isinstance(fig_0, Figure)
     assert isinstance(fig_1, Figure)
+    assert isinstance(fig_2, Figure)
+    assert (
+        fig_0.axes[0].get_title()
+        == fig_1.axes[0].get_title()
+        == "Spine: Main KP Branch"
+    )
+    assert {"E6^(1)", "Q0 (d=11)", "Q1 (d=0)"}.issubset(
+        {t.get_text() for t in fig_1.axes[0].texts}
+    )
+    assert (
+        fig_2.axes[0].get_title()
+        == fig_longest.axes[0].get_title()
+        == "Spine: Quotient Jump: SU(2) (Q0 -> Q2)"
+    )
+    assert {
+        "SU(2)",
+        "A3^(1)",
+        "A5^(1)",
+        "Q0 (d=11)",
+        "Q2 (d=8)",
+        "Q3 (d=5)",
+        "Q1 (d=0)",
+    }.issubset({t.get_text() for t in fig_2.axes[0].texts})
+    plt.close(fig_longest)
+    plt.close(fig_0)
+    plt.close(fig_1)
+    plt.close(fig_2)
 
     sep_file = tmp_path / "spine_sep.png"
     figs_sep = mq.interactive_spine_plot(
@@ -829,6 +1001,9 @@ def test_diagram_lazy_build_gallery_and_interactive_spine_plots(
     )
     assert isinstance(fig_sbs, Figure)
     assert sbs_file.exists()
+    for fig_sp in figs_sep:
+        plt.close(fig_sp)
+    plt.close(fig_sbs)
 
 
 def test_diagram_anticollision_cards_skip_edge_pills_and_tikz_colors() -> None:
@@ -902,6 +1077,8 @@ def test_diagram_anticollision_cards_skip_edge_pills_and_tikz_colors() -> None:
     assert len(pill_texts) == len(dd_2e6.edges)
     for t in pill_texts:
         assert math.isclose(float(t.get_rotation()), 0.0, abs_tol=1e-6)
+    plt.close(fig_cards)
+    plt.close(fig_dd)
 
     tikz_empty = Quiver([]).to_tikz()
     assert r"\node at (0.0, 0.0) {$\varnothing$};" in tikz_empty
@@ -1026,7 +1203,8 @@ def test_tikz_latex_mathematica_and_html_rendering_fidelity() -> None:
 
     q_opp = Quiver([2, 2], [(0, 1, (1, 1, -1)), (0, 1, (1, -1, 1))])
     m_opp = q_opp.to_mathematica()
-    assert '"Edges" -> {{0, 1, 1, {1, -1}}}' in m_opp or "{1, -1}" in m_opp
+    assert '"Edges" -> {{0, 1, 2, {1, -1}}}' in m_opp
+    assert '"Adjacency" -> {{0, 2}, {2, 0}}' in m_opp
 
     q_theta = Quiver(
         [mq.QuiverNode("SO(4)", discrete_theta="-"), "[USp(4)]"], [(0, 1, 1)]

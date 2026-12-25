@@ -15,6 +15,7 @@ import ast
 import collections
 import math
 import re
+from collections.abc import Sequence
 from typing import Any
 
 import numpy as np
@@ -624,27 +625,37 @@ class HighestWeight(tuple):
 
     def branch_to(
         self,
-        target_algebra: str | RootSpace,
-        rule_index: int = 0,
+        target_algebra: str | RootSpace | Sequence[str | RootSpace],
+        rule_index: int | Sequence[int] = 0,
         slansky: bool | None = None,
         *,
-        embedding_type: str | None = None,
-        embedding_index: int | None = None,
+        embedding_type: str | Sequence[str | None] | None = None,
+        embedding_index: int | Sequence[int] | None = None,
+        chain: bool | None = None,
+        factor: int | None = None,
     ) -> Any:
         """Decompose this representation into irreps of `target_algebra`.
 
         Args:
-            target_algebra (str | RootSpace): Subalgebra identifier or
-                `RootSpace`.
-            rule_index (int, optional): Legacy alias for `embedding_index`.
-                Defaults to 0.
+            target_algebra (str | RootSpace | Sequence[str | RootSpace]):
+                Subalgebra identifier, `RootSpace`, or sequential chain.
+            rule_index (int | Sequence[int], optional): Legacy alias for
+                `embedding_index`. Defaults to 0.
             slansky (bool | None, optional): Numbering convention override.
                 When `None`, inherits `self._slansky`. Defaults to None.
-            embedding_type (str | None, optional): Optional filter (`"R"`,
-                `"S"`, `"D"`, `"regular"`, `"special"`, `"diagonal"`).
+            embedding_type (str | Sequence[str | None] | None, optional):
+                Optional filter (`"R"`, `"S"`, `"D"`, `"regular"`,
+                `"special"`, `"diagonal"`), scalar or per-step sequence.
                 Defaults to None.
-            embedding_index (int | None, optional): Zero-based index selecting
-                among inequivalent embeddings. Defaults to None.
+            embedding_index (int | Sequence[int] | None, optional): Zero-based
+                index selecting among inequivalent embeddings, scalar or
+                per-step sequence. Defaults to None.
+            chain (bool | None, optional): Explicit override distinguishing a
+                sequential branching chain (`True`) from a direct-sum sequence
+                (`False`). Auto-detected when `None`. Defaults to None.
+            factor (int | None, optional): Zero-based factor index in a
+                composite source algebra `G_0 + G_1 + ...` to branch while
+                leaving spectator factors unchanged. Defaults to None.
 
         Returns:
             Any: Branched `RepSum` in `target_algebra`.
@@ -655,6 +666,8 @@ class HighestWeight(tuple):
             slansky=slansky,
             embedding_type=embedding_type,
             embedding_index=embedding_index,
+            chain=chain,
+            factor=factor,
         )
 
     def plot_dynkin(
@@ -1356,28 +1369,38 @@ class Representation:
 
     def branch_to(
         self,
-        target_algebra: str | RootSpace,
-        rule_index: int = 0,
+        target_algebra: str | RootSpace | Sequence[str | RootSpace],
+        rule_index: int | Sequence[int] = 0,
         slansky: bool | None = None,
         *,
-        embedding_type: str | None = None,
-        embedding_index: int | None = None,
+        embedding_type: str | Sequence[str | None] | None = None,
+        embedding_index: int | Sequence[int] | None = None,
+        chain: bool | None = None,
+        factor: int | None = None,
     ) -> Any:
-        """Decomposes the representation into irreps of a subalgebra.
+        """Decomposes the representation into irreps of a subalgebra or chain.
 
         Args:
-            target_algebra (str | RootSpace): Subalgebra identifier or
-                `RootSpace` instance.
-            rule_index (int, optional): Legacy alias for `embedding_index`.
-                Defaults to 0.
+            target_algebra (str | RootSpace | Sequence[str | RootSpace]):
+                Subalgebra identifier, `RootSpace`, or sequential chain.
+            rule_index (int | Sequence[int], optional): Legacy alias for
+                `embedding_index`. Defaults to 0.
             slansky (bool | None, optional): Numbering convention override.
                 When `None`, inherits `self.root_space.slansky`. Defaults to
                 None.
-            embedding_type (str | None, optional): Optional filter (`"R"`,
-                `"S"`, `"D"`, `"regular"`, `"special"`, `"diagonal"`).
+            embedding_type (str | Sequence[str | None] | None, optional):
+                Optional filter (`"R"`, `"S"`, `"D"`, `"regular"`,
+                `"special"`, `"diagonal"`), scalar or per-step sequence.
                 Defaults to None.
-            embedding_index (int | None, optional): Zero-based index selecting
-                among inequivalent embeddings. Defaults to None.
+            embedding_index (int | Sequence[int] | None, optional): Zero-based
+                index selecting among inequivalent embeddings, scalar or
+                per-step sequence. Defaults to None.
+            chain (bool | None, optional): Explicit override distinguishing a
+                sequential branching chain (`True`) from a direct-sum sequence
+                (`False`). Auto-detected when `None`. Defaults to None.
+            factor (int | None, optional): Zero-based factor index in a
+                composite source algebra `G_0 + G_1 + ...` to branch while
+                leaving spectator factors unchanged. Defaults to None.
 
         Returns:
             Any: Direct-sum `RepSum` decomposition under `target_algebra`.
@@ -1387,20 +1410,15 @@ class Representation:
         use_slansky = (
             self.root_space.slansky if slansky is None else bool(slansky)
         )
-        hw_b = self._bourbaki_highest_weight()
-        hw_in = (
-            dynkin_bourbaki_to_slansky(self.root_space.algebra, hw_b)
-            if use_slansky and self.root_space.algebra not in ("U1", "A0")
-            else hw_b
-        )
         idx = embedding_index if embedding_index is not None else rule_index
         return decompose_irrep(
-            self.root_space.algebra,
-            canonicalize_algebra(target_algebra),
-            tuple(hw_in),
+            self,
+            target_algebra,
             embedding_type=embedding_type,
             embedding_index=idx,
             slansky=use_slansky,
+            chain=chain,
+            factor=factor,
         )
 
     def _bourbaki_highest_weight(self) -> tuple[int, ...]:

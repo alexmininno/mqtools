@@ -7,7 +7,7 @@ isomorphisms, and topological invariants of quiver gauge theories.
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from typing import TYPE_CHECKING, Any
 
 import networkx as nx
@@ -1587,6 +1587,8 @@ class SymmetryGroup(list):
         """
         super().__init__(elements or [])
         self.nodes = list(nodes) if nodes is not None else []
+        self._algebra: str | None = None
+        self._slansky: bool = False
 
     @property
     def order(self) -> int:
@@ -1749,7 +1751,7 @@ class SymmetryGroup(list):
                 for c in g:
                     node_set.update(c)
             target_nodes = sorted(node_set)
-        return find_all_subgroups(list(self), target_nodes)
+        return find_all_subgroups(self, target_nodes)
 
     def cycle_strings(self) -> list[str]:
         """Return each permutation formatted in cycle notation.
@@ -1876,7 +1878,10 @@ def _lookup_subgroup_by_alias(
         return None
     if norm in ("full", "aut", "all", "automorphism"):
         if ambient is not None and isinstance(ambient, SymmetryGroup):
-            return ambient
+            for sg in subgroups:
+                if sg == ambient:
+                    return sg
+            return None
         return max(subgroups, key=lambda s: s.order) if subgroups else None
     if norm in ("s2", "transposition", "single_transposition"):
         for sg in subgroups:
@@ -1986,6 +1991,24 @@ def _lookup_subgroup_by_alias(
 class SubgroupList(list):
     """List of `SymmetryGroup` subgroups ordered by group size."""
 
+    def __init__(
+        self,
+        iterable: Iterable[SymmetryGroup] = (),
+        *,
+        ambient: SymmetryGroup | None = None,
+    ) -> None:
+        """Initialize the SubgroupList.
+
+        Args:
+            iterable (Iterable[SymmetryGroup], optional): Closed subgroups
+                ordered by group size. Defaults to `()`.
+            ambient (SymmetryGroup | None, optional): Ambient parent
+                automorphism group `Aut(Q)` used for normality testing.
+                Defaults to `None`.
+        """
+        super().__init__(iterable)
+        self.ambient: SymmetryGroup | None = ambient
+
     @property
     def names(self) -> list[str]:
         """Return the isomorphism class labels of all subgroups in order.
@@ -2008,7 +2031,11 @@ class SubgroupList(list):
         for sg in self:
             grouped.setdefault(sg.name, []).append(sg)
         return {
-            k: (v[0] if len(v) == 1 else SubgroupList(v))
+            k: (
+                v[0]
+                if len(v) == 1
+                else SubgroupList(v, ambient=self.ambient)
+            )
             for k, v in grouped.items()
         }
 
@@ -2023,7 +2050,10 @@ class SubgroupList(list):
         grouped: dict[int, list[SymmetryGroup]] = {}
         for sg in self:
             grouped.setdefault(sg.order, []).append(sg)
-        return {k: SubgroupList(v) for k, v in sorted(grouped.items())}
+        return {
+            k: SubgroupList(v, ambient=self.ambient)
+            for k, v in sorted(grouped.items())
+        }
 
     def representatives(self) -> SubgroupList:
         """Return one representative subgroup for each isomorphism class.
@@ -2038,7 +2068,7 @@ class SubgroupList(list):
             if sg.name not in seen:
                 seen.add(sg.name)
                 reps.append(sg)
-        return SubgroupList(reps)
+        return SubgroupList(reps, ambient=self.ambient)
 
     def summary(self) -> str:
         """Return a multi-line human-readable summary of the subgroup list.
@@ -2053,6 +2083,23 @@ class SubgroupList(list):
                 f"  [{idx}] {sg.name:8s} (order={sg.order:2d}): [{cycles_str}]"
             )
         return "\n".join(lines)
+
+    def __contains__(self, key: object) -> bool:
+        """Check whether a subgroup or string alias is present in this list.
+
+        Args:
+            key (object): `SymmetryGroup` instance, cycle list, or isomorphism
+                name / wreathing alias (e.g. `"S3"`, `"Z2"`, `"normal_klein"`).
+
+        Returns:
+            bool: `True` if `key` matches a subgroup in this list.
+        """
+        if isinstance(key, str):
+            return (
+                _lookup_subgroup_by_alias(self, key, ambient=self.ambient)
+                is not None
+            )
+        return super().__contains__(key)
 
     def __getitem__(self, key: int | slice | str) -> Any:
         """Retrieve a subgroup by integer index, slice, or group name/alias.
@@ -2071,9 +2118,11 @@ class SubgroupList(list):
                 list.
         """
         if isinstance(key, slice):
-            return SubgroupList(super().__getitem__(key))
+            return SubgroupList(super().__getitem__(key), ambient=self.ambient)
         if isinstance(key, str):
-            matched = _lookup_subgroup_by_alias(self, key)
+            matched = _lookup_subgroup_by_alias(
+                self, key, ambient=self.ambient
+            )
             if matched is not None:
                 return matched
             avail = sorted({sg.name for sg in self})
@@ -2511,13 +2560,27 @@ def find_all_subgroups(
                     all_subgroups.add(new_fs)
                     queue.append(new_fs)
 
+    src_alg = getattr(group, "_algebra", None)
+    src_slansky = bool(getattr(group, "_slansky", False))
+
     result = []
     for sg in all_subgroups:
         elems = [perm_to_cycles(p) for p in sg]
         elems.sort(key=lambda g: (len(g), g))
-        result.append(SymmetryGroup(elems, nodes=nodes))
+        sg_obj = SymmetryGroup(elems, nodes=nodes)
+        sg_obj._algebra = src_alg
+        sg_obj._slansky = src_slansky
+        result.append(sg_obj)
     result.sort(key=lambda sg: (len(sg), sg.cycle_strings()))
-    return SubgroupList(result)
+    if isinstance(group, SymmetryGroup):
+        sym_group = group
+    elif result:
+        sym_group = result[-1]
+    else:
+        sym_group = SymmetryGroup([[]], nodes=nodes)
+        sym_group._algebra = src_alg
+        sym_group._slansky = src_slansky
+    return SubgroupList(result, ambient=sym_group)
 
 
 def _normalize_cycle_element(elem: Any) -> list[tuple[int, ...]]:
@@ -2646,7 +2709,7 @@ def _resolve_wreathing_group(
 
 def fold_quiver(
     quiver: Any,
-    orbits: Sequence[Sequence[int]],
+    orbits: SymmetryGroup | Sequence[Sequence[int]],
     *,
     copy_quiver: bool = True,
     clear_folded_decoration: bool = False,
@@ -2674,9 +2737,10 @@ def fold_quiver(
     Args:
         quiver (Quiver | CoreQuiver | str): Input quiver diagram (or linear
             quiver specification string) to fold.
-        orbits (Sequence[Sequence[int]]): Disjoint non-trivial node orbits
-            `[orbit_1, orbit_2, ...]`, each containing `k >= 2` distinct
-            vertex indices of `quiver`.
+        orbits (SymmetryGroup | Sequence[Sequence[int]]): `SymmetryGroup`
+            (whose non-trivial `.legs` orbits are extracted) or disjoint
+            non-trivial node orbits `[orbit_1, orbit_2, ...]`, each containing
+            `k >= 2` distinct vertex indices of `quiver`.
         copy_quiver (bool, optional): If `True`, leave `quiver` unmodified and
             return a new `Quiver`; if `False` and `quiver` is a `CoreQuiver`,
             update `quiver` in place and return it. Defaults to `True`.
@@ -2713,10 +2777,13 @@ def fold_quiver(
             f"{type(quiver).__name__}."
         )
 
+    if isinstance(orbits, SymmetryGroup):
+        orbits = orbits.legs
+
     if isinstance(orbits, (str, bytes)) or not isinstance(orbits, Sequence):
         raise TypeError(
-            f"orbits must be a sequence of integer node sequences, got "
-            f"{type(orbits).__name__}."
+            f"orbits must be a SymmetryGroup or sequence of integer node "
+            f"sequences, got {type(orbits).__name__}."
         )
 
     if len(orbits) == 0:

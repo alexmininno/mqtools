@@ -158,7 +158,8 @@ class TestNodeDecorationsAndFolding:
         assert decorated.is_isomorphic(undecorated)
 
     def test_quiver_folding_and_coulomb_hs_agreement(self) -> None:
-        """Verify folding on D4^(1), E6^(1), and A3 with Coulomb HS checks."""
+        """Verify folding on D4^(1), E6^(1), and A3 against closed-form HS."""
+        t = mq.symbols("t")
         d4_aff = Quiver.affine("D4")
         b3_ref = Quiver.affine("B3")
         g2_ref = Quiver.affine("G2")
@@ -167,30 +168,30 @@ class TestNodeDecorationsAndFolding:
         g2_folded = d4_aff.fold([[1, 3, 4]])
         assert b3_folded.is_isomorphic(b3_ref)
         assert g2_folded.is_isomorphic(g2_ref)
-        assert b3_folded.coulomb_hs(order=2) == b3_ref.coulomb_hs(order=2)
-        assert g2_folded.coulomb_hs(order=2) == g2_ref.coulomb_hs(order=2)
+        # Minimal nilpotent orbit closures of so_7 (dim 21) and g_2 (dim 14)
+        # (arXiv:1403.0585, arXiv:1711.02378):
+        assert b3_folded.coulomb_hs(order=2) == 1 + 21 * t + 168 * t**2
+        assert g2_folded.coulomb_hs(order=2) == 1 + 14 * t + 77 * t**2
 
         e6_aff = Quiver.affine("E6")
         f4_ref = Quiver.affine("F4")
         f4_folded = e6_aff.fold([[1, 3], [0, 4]])
         assert f4_folded.is_isomorphic(f4_ref)
-        assert f4_folded.coulomb_hs(order=2) == f4_ref.coulomb_hs(order=2)
+        # Minimal nilpotent orbit closure of f_4 (dim 52):
+        assert f4_folded.coulomb_hs(order=2) == 1 + 52 * t + 1053 * t**2
 
         a3_dyn = mq.dynkin_quiver("A3")
         c2_dyn = mq.dynkin_quiver("C2")
         c2_dyn_folded = mq.fold_quiver(a3_dyn, [[0, 2]])
         assert c2_dyn_folded.is_isomorphic(c2_dyn)
-        assert c2_dyn_folded.coulomb_hs(
-            order=2, warn=False
-        ) == c2_dyn.coulomb_hs(order=2, warn=False)
+        assert c2_dyn_folded.edges == [(0, 1, (1, 1, 2))]
 
         a3_bal = Quiver.linear([1, 2, 1], flavors={1: 2})
         c2_bal_ref = Quiver.from_string("(1)=(1,2)=(2)-[2]")
         c2_bal_folded = a3_bal.fold([[0, 2]])
         assert c2_bal_folded.is_isomorphic(c2_bal_ref)
-        assert c2_bal_folded.coulomb_hs(order=2) == c2_bal_ref.coulomb_hs(
-            order=2
-        )
+        # Next-to-minimal orbit closure O_{(2^2)}(sp_4) (dim sp_4 = 10):
+        assert c2_bal_folded.coulomb_hs(order=2) == 1 + 10 * t + 49 * t**2
 
         d4_dec = Quiver.affine("D4").set_decoration([3, 4], label="tag")
         assert d4_dec.fold(
@@ -615,16 +616,15 @@ class TestHiggsSubtractionAdditionAndAffineGrassmannian:
         )
 
         # Explicit include_exotic_slices=False in decorated mode must suppress
-        # exotic/twisted templates rather than overriding to True.
+        # exotic/twisted D3^(2) ("d3") templates rather than overriding to True.
         q_dec = Quiver(
             ["U(1){dec=a}", "U(2)", "U(1)"],
-            [(0, 1, (1, 2, 1)), (1, 2, (1, 1, 2))],
+            [(0, 1, (1, 1, 2)), (1, 2, (1, 2, 1))],
         )
+        assert q_dec.status == "Good"
         with_exotic = q_dec.available_subtractions(include_exotic_slices=True)
         without_exotic = mq.available_subtractions(
             q_dec, include_exotic_slices=False
         )
-        assert len(without_exotic) <= len(with_exotic)
-        assert all(
-            "(2)" not in m.name and "(3)" not in m.name for m in without_exotic
-        )
+        assert with_exotic.names == ["d3"]
+        assert without_exotic.names == []

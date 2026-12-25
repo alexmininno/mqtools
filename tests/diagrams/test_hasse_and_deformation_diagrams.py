@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import io
 import math
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -26,8 +27,6 @@ from matplotlib.patches import FancyBboxPatch, PathPatch
 
 import mqtools as mq
 from mqtools import MqtoolsWarning, NilpotentOrbitCatalog, Quiver, QuiverNode
-from mqtools.diagrams.deformer import DeformerDiagram
-from mqtools.plotting import _choose_self_loop_angle, _format_node_plot_label
 
 
 class TestHasseDiagramAndNilpotentOrbits:
@@ -283,6 +282,8 @@ class TestHasseDiagramAndNilpotentOrbits:
 
         fig, ax = plt.subplots()
         hd_dual.plot(ax=ax)
+        assert len(ax.patches) == 2
+        assert {"A1^(1)", "SO(2)"} <= {t.get_text() for t in ax.texts}
         plt.close(fig)
 
         tikz_dual = hd_dual.to_tikz()
@@ -311,15 +312,29 @@ class TestHasseDiagramAndNilpotentOrbits:
 
             assert type(mq.load(p_bd)) is mq.BaseDiagram
             assert type(mq.BaseDiagram.load(p_bd)) is mq.BaseDiagram
-            assert isinstance(mq.HasseDiagram.load(p_hd), mq.HasseDiagram)
-            assert isinstance(
-                mq.DeformerDiagram.load(p_dd), mq.DeformerDiagram
-            )
-            assert len(mq.HasseDiagram.load(p_hd)) == len(hd)
-            assert len(mq.DeformerDiagram.load(p_dd)) == len(dd)
+            loaded_hd = mq.HasseDiagram.load(p_hd)
+            loaded_dd = mq.DeformerDiagram.load(p_dd)
+            assert isinstance(loaded_hd, mq.HasseDiagram)
+            assert isinstance(loaded_dd, mq.DeformerDiagram)
+            assert len(loaded_hd) == len(hd) == 3
+            assert loaded_hd.is_isomorphic(hd)
+            assert [(u, v, d["types"]) for u, v, d in loaded_hd.edges] == [
+                (u, v, d["types"]) for u, v, d in hd.edges
+            ]
+            assert [int(q.dim_cb) for q in loaded_hd.theories.values()] == [
+                3,
+                2,
+                0,
+            ]
+            assert len(loaded_dd) == len(dd) == 3
+            assert len(loaded_dd.edges) == len(dd.edges) == 3
+            assert [(u, v, d["types"]) for u, v, d in loaded_dd.edges] == [
+                (u, v, d["types"]) for u, v, d in dd.edges
+            ]
 
+        p_hd_mqdb = tmp_path / "hd.mqdb"
         with pytest.raises(TypeError, match="DeformerDiagram"):
-            mq.DeformerDiagram.load(tmp_path / "hd.mqdb")
+            mq.DeformerDiagram.load(p_hd_mqdb)
 
 
 class TestDeformationDiagramAndLayouts:
@@ -333,11 +348,9 @@ class TestDeformationDiagramAndLayouts:
 
         assert len(dd_framed) == len(dd_unframed) == 5
         assert len(dd_framed.edges) == len(dd_unframed.edges) == 6
+        assert dd_framed.is_isomorphic(dd_unframed)
         for th in dd_framed.theories.values():
             assert th.dim_hb == 6
-
-        assert "_get_quiver_hash" not in DeformerDiagram.__dict__
-        assert "_are_isomorphic" not in DeformerDiagram.__dict__
 
     def test_deformation_diagram_strict_dag_fi_only_and_dimension_layouts(
         self,
@@ -355,17 +368,30 @@ class TestDeformationDiagramAndLayouts:
         assert len(min_ids) == 1
         assert int(dd[min_ids[0]].dim_cb) == 1
 
-        pos_cb = dd._dimension_layout(branch="cb")
-        pos_hb = dd._dimension_layout(branch="hb")
-        y_cb = {round(xy[1], 6) for xy in pos_cb.values()}
-        y_hb = {round(xy[1], 6) for xy in pos_hb.values()}
+        fig_dim = dd.plot(layout="dimension", show=False, return_fig=True)
+        fig_cb = dd.plot(layout="dim_cb", show=False, return_fig=True)
+        fig_hb = dd.plot(layout="dim_hb", show=False, return_fig=True)
+        assert isinstance(fig_dim, Figure)
+        assert len(fig_dim.axes) == 1 and len(fig_dim.axes[0].patches) == 20
+        assert isinstance(fig_cb, Figure)
+        assert isinstance(fig_hb, Figure)
+        colls_cb = [
+            c
+            for c in fig_cb.axes[0].collections
+            if isinstance(c, PathCollection)
+        ]
+        colls_hb = [
+            c
+            for c in fig_hb.axes[0].collections
+            if isinstance(c, PathCollection)
+        ]
+        y_cb = {round(float(y), 6) for y in colls_cb[0].get_offsets()[:, 1]}
+        y_hb = {round(float(y), 6) for y in colls_hb[0].get_offsets()[:, 1]}
         assert len(y_cb) == 8 and max(y_cb) == 1.0 and min(y_cb) == 0.0
         assert y_hb == {0.5}
-
-        for lay in ("dimension", "dim_cb", "dim_hb"):
-            fig = dd.plot(layout=lay, show=False, return_fig=True)
-            assert isinstance(fig, Figure)
-            plt.close(fig)
+        plt.close(fig_dim)
+        plt.close(fig_cb)
+        plt.close(fig_hb)
 
         with pytest.raises(ValueError, match="Unsupported diagram layout"):
             dd.plot(layout="invalid_layout", show=False)
@@ -373,6 +399,8 @@ class TestDeformationDiagramAndLayouts:
         t4 = mq.star_quiver([[1, 1, 1, 1]] * 3)
         dd_all = t4.deformer_diagram(check_hb=False, max_depth=1)
         dd_fi = t4.deformer_diagram(check_hb=False, fi_only=True, max_depth=1)
+        assert len(dd_all) == 30
+        assert len(dd_fi) == 24 and len(dd_fi.edges) == 23
         assert len(dd_fi) < len(dd_all)
         assert all(
             "^(1)" not in lbl for _, _, d in dd_fi.edges for lbl in d["types"]
@@ -385,6 +413,8 @@ class TestDeformationDiagramAndLayouts:
             max_depth=1,
         )
         dd_ctor.build()
+        assert len(dd_ctor) == 24 and len(dd_ctor.edges) == 23
+        assert dd_ctor.is_isomorphic(dd_fi)
         assert all(
             "^(1)" not in lbl
             for _, _, d in dd_ctor.edges
@@ -419,42 +449,46 @@ class TestDiagramCalloutsPlottingAndTikZ:
             draw_quivers=True, show=False, return_fig=True
         )
         assert isinstance(fig_dd, Figure)
+        assert len(fig_dd.axes[0].child_axes) == 9
         plt.close(fig_dd)
 
     def test_plot_quiver_labels_node_sizing_marker_shapes_and_galleries(
         self,
     ) -> None:
         """Verify `N` vs `rank` labels, marker shapes, and `plot_quivers`."""
-        q_os = Quiver("SO(8) - USp(6) - [SO(6)]")
-        n_labels = [
-            _format_node_plot_label(i, nd, "N")
-            for i, nd in enumerate(q_os.nodes)
-        ]
-        r_labels = [
-            _format_node_plot_label(i, nd, "rank")
-            for i, nd in enumerate(q_os.nodes)
-        ]
-        assert n_labels == [8, 6, 6]
-        assert r_labels == [4, 3, 3]
-
-        q_su = Quiver("SU(4) - [SU(8)]")
-        assert [
-            _format_node_plot_label(i, nd, "N")
-            for i, nd in enumerate(q_su.nodes)
-        ] == [4, 8]
-        assert [
-            _format_node_plot_label(i, nd, "rank")
-            for i, nd in enumerate(q_su.nodes)
-        ] == [3, 7]
-
         plt.close("all")
+        fig_os_n = mq.plot_quiver(
+            "SO(8) - USp(6) - [SO(6)]",
+            label="N",
+            show=False,
+            return_fig=True,
+        )
+        fig_os_r = mq.plot_quiver(
+            "SO(8) - USp(6) - [SO(6)]",
+            label="rank",
+            show=False,
+            return_fig=True,
+        )
+        assert [
+            t.get_text() for t in fig_os_n.axes[0].texts if t.get_text().strip()
+        ] == ["8", "6", "6"]
+        assert [
+            t.get_text() for t in fig_os_r.axes[0].texts if t.get_text().strip()
+        ] == ["4", "3", "3"]
+        plt.close(fig_os_n)
+        plt.close(fig_os_r)
+
         fig_str = mq.plot_quiver(
-            "U(1) - U(2) - [U(2)]",
+            "SU(2) - SU(4) - [SU(4)]",
             label="rank",
             show=False,
             return_fig=True,
         )
         assert isinstance(fig_str, Figure)
+        assert [
+            t.get_text() for t in fig_str.axes[0].texts if t.get_text().strip()
+        ] == ["1", "3", "3"]
+        plt.close(fig_str)
         assert plt.get_fignums() == []
 
         q = mq.t_su(3)
@@ -469,6 +503,18 @@ class TestDiagramCalloutsPlottingAndTikZ:
             return_fig=True,
         )
         assert isinstance(fig_seq, Figure)
+        colls_seq = [
+            c
+            for c in fig_seq.axes[0].collections
+            if isinstance(c, PathCollection)
+            and math.isclose(c.get_zorder(), 3.0)
+        ]
+        assert [[int(s) for s in c.get_sizes()] for c in colls_seq] == [
+            [200, 320],
+            [460],
+        ]
+        assert fig_seq.axes[0].get_legend() is not None
+        plt.close(fig_seq)
 
         fig_dict = mq.plot_quiver(
             q,
@@ -481,6 +527,17 @@ class TestDiagramCalloutsPlottingAndTikZ:
             return_fig=True,
         )
         assert isinstance(fig_dict, Figure)
+        colls_dict = [
+            c
+            for c in fig_dict.axes[0].collections
+            if isinstance(c, PathCollection)
+            and math.isclose(c.get_zorder(), 3.0)
+        ]
+        assert [[int(s) for s in c.get_sizes()] for c in colls_dict] == [
+            [210, 310],
+            [500],
+        ]
+        plt.close(fig_dict)
 
         with pytest.raises(ValueError, match="Sequence node_size length"):
             q.plot(node_size=[200], show=False)
@@ -498,6 +555,8 @@ class TestDiagramCalloutsPlottingAndTikZ:
             return_fig=True,
         )
         assert isinstance(fig_hd, Figure)
+        assert len(fig_hd.axes[0].child_axes) == 2
+        plt.close(fig_hd)
 
         fig_gal = hd.plot_theory_gallery(
             cols=2,
@@ -511,6 +570,8 @@ class TestDiagramCalloutsPlottingAndTikZ:
             return_fig=True,
         )
         assert isinstance(fig_gal, Figure)
+        assert len(fig_gal.axes) >= len(hd)
+        plt.close(fig_gal)
 
         fig_map = mq.plot_quivers(
             {
@@ -527,6 +588,7 @@ class TestDiagramCalloutsPlottingAndTikZ:
         assert isinstance(fig_map, Figure)
         assert len(fig_map.axes) == 4
         assert len(fig_map.legends) == 1
+        plt.close(fig_map)
 
         fig_grid = mq.plot_quivers(
             [mq.t_su(3), mq.affine_dynkin_quiver("A2")],
@@ -541,6 +603,7 @@ class TestDiagramCalloutsPlottingAndTikZ:
             "Linear",
             "Necklace",
         ]
+        plt.close(fig_grid)
 
         with pytest.raises(ValueError, match="titles length"):
             mq.plot_quivers(["1 - [2]"], titles=["a", "b"], show=False)
@@ -551,56 +614,41 @@ class TestDiagramCalloutsPlottingAndTikZ:
     def test_circular_self_loop_angle_selection_and_scaling(self) -> None:
         """Verify screen-space self-loop angles and `sqrt(node_size)` scale."""
         plt.close("all")
-        fig, ax = plt.subplots(figsize=(6, 4))
-        ax.set_xlim(-2.0, 2.0)
-        ax.set_ylim(-2.0, 2.0)
-
-        q_iso = Quiver("(2)@")
-        theta_iso, kappa_iso = _choose_self_loop_angle(
-            ax, q_iso.graph, {0: (0.0, 0.0)}, 0, 15.0
+        fig_iso = mq.plot_quiver(
+            "(2)@", layout="linear", show=False, return_fig=True
         )
-        assert math.isclose(theta_iso, 0.5 * math.pi, abs_tol=1e-3)
-        assert kappa_iso == 1.0
-
-        q_leaf = Quiver("(2)@ - (3)")
-        theta_leaf, _ = _choose_self_loop_angle(
-            ax, q_leaf.graph, {0: (0.0, 0.0), 1: (1.0, 0.0)}, 0, 15.0
+        fig_leaf = mq.plot_quiver(
+            "(2)@ - (3)", layout="linear", show=False, return_fig=True
         )
-        assert math.isclose(theta_leaf, math.pi, abs_tol=1e-3)
-
-        q_chain = Quiver("(1) - (2)@ - (1)")
-        theta_chain, _ = _choose_self_loop_angle(
-            ax,
-            q_chain.graph,
-            {0: (-1.0, 0.0), 1: (0.0, 0.0), 2: (1.0, 0.0)},
-            1,
-            15.0,
+        fig_chain = mq.plot_quiver(
+            "(1) - (2)@ - (1)", layout="linear", show=False, return_fig=True
         )
-        assert math.isclose(theta_chain, 0.5 * math.pi, abs_tol=1e-3)
-
-        q_tjunc = Quiver(
-            ["U(1)", "U(2)", "U(1)", "U(1)"],
-            [(0, 1, 1), (1, 2, 1), (1, 3, 1), (1, 1, 2)],
-        )
-        t_pos = {0: (-1.0, 0.0), 1: (0.0, 0.0), 2: (1.0, 0.0), 3: (0.0, 1.0)}
-        theta_tjunc, _ = _choose_self_loop_angle(
-            ax, q_tjunc.graph, t_pos, 1, 15.0
-        )
-        assert math.isclose(theta_tjunc, 1.5 * math.pi, abs_tol=1e-3)
+        ext_iso = [
+            p for p in fig_iso.axes[0].patches if isinstance(p, PathPatch)
+        ][0].get_path().get_extents()
+        ext_leaf = [
+            p for p in fig_leaf.axes[0].patches if isinstance(p, PathPatch)
+        ][0].get_path().get_extents()
+        ext_chain = [
+            p for p in fig_chain.axes[0].patches if isinstance(p, PathPatch)
+        ][0].get_path().get_extents()
+        assert 0.5 * (ext_iso.y0 + ext_iso.y1) > 10.0
+        assert 0.5 * (ext_leaf.x0 + ext_leaf.x1) < -10.0
+        assert 0.5 * (ext_chain.y0 + ext_chain.y1) > 10.0
+        plt.close(fig_iso)
+        plt.close(fig_leaf)
+        plt.close(fig_chain)
 
         q_hub6 = Quiver(
             ["U(6)"] + ["U(1)"] * 6,
             [(0, 0, 1)] + [(0, k, 1) for k in range(1, 7)],
         )
-        hub_pos = {0: (0.0, 0.0)}
-        for k in range(1, 7):
-            ang = 2.0 * math.pi * (k - 1) / 6.0
-            hub_pos[k] = (math.cos(ang), math.sin(ang))
-        _, kappa_hub6 = _choose_self_loop_angle(
-            ax, q_hub6.graph, hub_pos, 0, 15.0
+        fig_hub6 = q_hub6.plot(show=False, return_fig=True)
+        assert (
+            sum(isinstance(p, PathPatch) for p in fig_hub6.axes[0].patches)
+            == 1
         )
-        assert 0.75 <= kappa_hub6 < 1.0
-        plt.close(fig)
+        plt.close(fig_hub6)
 
         fig_small = mq.plot_quiver(
             "[3] - 2@2", node_size=225, show=False, return_fig=True
@@ -622,6 +670,8 @@ class TestDiagramCalloutsPlottingAndTikZ:
             ext_large.width / ext_small.width, 2.0, rel_tol=1e-3
         )
         assert any(t.get_text() == "2" for t in fig_large.axes[0].texts)
+        plt.close(fig_small)
+        plt.close(fig_large)
         assert plt.get_fignums() == []
 
     def test_default_matplotlib_os_transparency_vs_opaque_tikz(self) -> None:
@@ -663,6 +713,7 @@ class TestDiagramCalloutsPlottingAndTikZ:
             edges = coll.get_edgecolor()
             assert np.allclose(edges[:, 3], 1.0)
             assert np.allclose(edges[:, :3], 0.0)
+        plt.close(fig)
 
         fig_u = mq.plot_quiver(
             "U(1) - U(2) - [U(3)]", show=False, return_fig=True
@@ -672,6 +723,7 @@ class TestDiagramCalloutsPlottingAndTikZ:
             isinstance(c, PathCollection) and math.isclose(c.get_zorder(), 2.8)
             for c in fig_u.axes[0].collections
         )
+        plt.close(fig_u)
 
         tikz_default = q_os_mix.to_tikz()
         assert ",fill=red]" in tikz_default
@@ -712,6 +764,7 @@ class TestDiagramCalloutsPlottingAndTikZ:
             fg8[1].get_facecolor()[0],
             (230 / 255, 57 / 255, 70 / 255, 1.0),
         )
+        plt.close(fig_rgb8)
         tikz_rgb8 = q_os.to_tikz(node_color=rgb8_spec)
         assert tikz_rgb8.count(r"\definecolor{mqcol1}{HTML}{E63946}") == 1
         assert tikz_rgb8.count(r"\definecolor{mqcol2}{HTML}{457B9D}") == 1
@@ -732,6 +785,7 @@ class TestDiagramCalloutsPlottingAndTikZ:
         ]
         assert np.allclose(fgf[0].get_facecolor()[0], (0.9, 0.2, 0.3, 1.0))
         assert np.allclose(fgf[0].get_facecolor()[1], (0.1, 0.4, 0.8, 1.0))
+        plt.close(fig_rgbf)
         tikz_rgbf = mq.to_tikz(q_os, node_color=rgbf_spec)
         assert r"\definecolor{mqcol1}{HTML}{E6334C}" in tikz_rgbf
         assert r"\definecolor{mqcol2}{HTML}{1A66CC}" in tikz_rgbf
@@ -749,6 +803,7 @@ class TestDiagramCalloutsPlottingAndTikZ:
         assert np.allclose(
             fgh[0].get_facecolor()[2], (1.0, 0x88 / 255, 0.0, 1.0)
         )
+        plt.close(fig_hex)
         tikz_hex = q4.to_tikz(node_color=hex_seq)
         for code in ("E63946", "457B9D", "FF8800", "2A9D8F"):
             assert f"{{HTML}}{{{code}}}" in tikz_hex
@@ -775,6 +830,7 @@ class TestDiagramCalloutsPlottingAndTikZ:
         assert np.allclose(
             fg_xb[0].get_facecolor()[3], (0.75, 0.75, 0.25, 1.0)
         )
+        plt.close(fig_xb)
         tikz_xb = q4.to_tikz(node_color=xbase_spec)
         assert r"\definecolor" not in tikz_xb
         assert ",fill=purple]" in tikz_xb
@@ -793,6 +849,7 @@ class TestDiagramCalloutsPlottingAndTikZ:
         ]
         assert np.allclose(fg_dv[0].get_facecolor()[0], (0.72, 0.0, 0.0, 1.0))
         assert np.allclose(fg_dv[0].get_facecolor()[1], (0.6, 0.8, 1.0, 1.0))
+        plt.close(fig_dv)
         tikz_dv = q_os.to_tikz(node_color=dvips_spec)
         assert r"\definecolor{mqcol1}{HTML}{B80000}" in tikz_dv
         assert r"\definecolor{mqcol2}{HTML}{99CCFF}" in tikz_dv
@@ -821,6 +878,7 @@ class TestDiagramCalloutsPlottingAndTikZ:
         assert np.allclose(fg_usu[0].get_facecolor()[0], (0.0, 0.5, 0.5, 0.5))
         assert np.allclose(fg_usu[0].get_facecolor()[1], (1.0, 0.5, 0.0, 0.5))
         assert np.allclose(fg_usu[1].get_facecolor()[0], (0.0, 0.5, 0.5, 0.5))
+        plt.close(fig_usu)
 
         fig_grid = mq.plot_quivers(
             ["SO(4) - [USp(4)]", "U(1) - [U(2)]"],
@@ -831,6 +889,7 @@ class TestDiagramCalloutsPlottingAndTikZ:
         )
         assert isinstance(fig_grid, Figure)
         assert len(fig_grid.legends) == 1
+        plt.close(fig_grid)
 
         hd_os = mq.t_so_even(4).hasse_diagram()
         fig_hd_os = hd_os.plot(
@@ -842,12 +901,16 @@ class TestDiagramCalloutsPlottingAndTikZ:
             return_fig=True,
         )
         assert isinstance(fig_hd_os, Figure)
+        assert len(fig_hd_os.axes[0].child_axes) == 2
+        plt.close(fig_hd_os)
         fig_gal_os = hd_os.plot_theory_gallery(
             node_color={"SO": "red!35", "USp": "blue!35"},
             show=False,
             return_fig=True,
         )
         assert isinstance(fig_gal_os, Figure)
+        assert len(fig_gal_os.axes) == 3
+        plt.close(fig_gal_os)
 
         with pytest.raises(ValueError, match="8-bit integer RGB"):
             q_usu.plot(node_color=(256, 0, 0), show=False)
@@ -905,8 +968,18 @@ class TestDiagramCalloutsPlottingAndTikZ:
         hd_su3 = mq.hasse_diagram(mq.t_su(3))
         monkeypatch.setitem(sys.modules, "scipy", None)
         monkeypatch.setitem(sys.modules, "scipy.optimize", None)
-        coords = hd_su3._compute_tikz_layout("spring", 1.5)
-        assert set(coords.keys()) == set(hd_su3.graph.nodes())
+        tikz_sp = hd_su3.to_tikz(layout="spring", scale=1.5)
+        assert r"\begin{tikzpicture}" in tikz_sp
+        assert all(f"(Q{k})" in tikz_sp for k in range(3))
+        pts = [
+            (float(x), float(y))
+            for x, y in re.findall(
+                r"\(Q\d+\)\s+at\s+\(([-\d.]+),\s*([-\d.]+)\)", tikz_sp
+            )
+        ]
+        assert len(pts) == 3
+        assert all(math.isfinite(x) and math.isfinite(y) for x, y in pts)
+        assert len(set(pts)) == 3
 
 
 class TestDiagramsSpineCLI:
@@ -932,6 +1005,9 @@ class TestDiagramsSpineCLI:
             hd_e8, spine_choice="all", show=False, return_fig=True
         )
         assert isinstance(figs, list) and len(figs) == 3
+        assert all(
+            len(f.axes) == 1 and len(f.axes[0].patches) >= 1 for f in figs
+        )
         for f in figs:
             plt.close(f)
 
@@ -967,6 +1043,8 @@ class TestDiagramsSpineCLI:
             return_fig=True,
         )
         assert isinstance(fig_main, Figure)
+        assert len(fig_main.axes[0].child_axes) == 8
+        plt.close(fig_main)
 
         hd_e6_q = mq.affine_dynkin_quiver("E6").hasse_diagram(
             quotients="SU(2)"
@@ -980,6 +1058,9 @@ class TestDiagramsSpineCLI:
             return_fig=True,
         )
         assert isinstance(fig_sbs, Figure)
+        assert len(fig_sbs.axes) == 2
+        assert [len(ax.child_axes) for ax in fig_sbs.axes] == [1, 3]
+        plt.close(fig_sbs)
         assert plt.get_fignums() == []
 
     def test_spine_cli_selectors_silent_saves_interactive_prompt_and_errors(
@@ -1055,6 +1136,11 @@ class TestDiagramsSpineCLI:
             hd_dual, spine_choice="1", show=False, return_fig=True
         )
         assert isinstance(fig_str_idx, Figure)
+        assert len(fig_str_idx.axes) == 1
+        assert len(fig_str_idx.axes[0].patches) == 3
+        assert {"Q0 (d=1)", "Q1 (d=0)", "A1^(1)"} <= {
+            t.get_text() for t in fig_str_idx.axes[0].texts
+        }
         plt.close(fig_str_idx)
 
         class _FakeTTY(io.StringIO):
@@ -1077,5 +1163,10 @@ class TestDiagramsSpineCLI:
             hd_dual, show=False, return_fig=True
         )
         assert isinstance(fig_tty, Figure)
+        assert len(fig_tty.axes) == 1
+        assert len(fig_tty.axes[0].patches) == 3
+        assert {"Q0 (d=1)", "Q1 (d=0)", "A1^(1)"} <= {
+            t.get_text() for t in fig_tty.axes[0].texts
+        }
         plt.close(fig_tty)
         capsys.readouterr()

@@ -2889,6 +2889,13 @@ class QuiverDatabase:
                 ],
                 metadata={"source_type": "DatabaseGraph"},
             )
+        if hasattr(obj, "to_database") and callable(obj.to_database):
+            db_coerced = obj.to_database()
+            if isinstance(db_coerced, QuiverDatabase):
+                return db_coerced
+        cat_db = _catalog_to_database_for_csv(obj)
+        if cat_db is not None:
+            return cat_db
         if isinstance(obj, (Mapping, Sequence)) and not isinstance(
             obj, (str, bytes)
         ):
@@ -3330,6 +3337,7 @@ def _encode_mqtools_value(obj: Any, *, compact: bool = True) -> Any:
         d["__mqtools_type__"] = "DatabaseGraph"
         return d
     if isinstance(obj, SubtractionMatch):
+        mat_res = obj.result
         return {
             "__mqtools_type__": "SubtractionMatch",
             "items": [
@@ -3338,8 +3346,13 @@ def _encode_mqtools_value(obj: Any, *, compact: bool = True) -> Any:
             "mode": str(obj.mode),
             "multiplicity": int(obj.multiplicity),
             "result": (
-                _encode_mqtools_value(obj._result, compact=compact)
-                if obj._result is not None
+                _encode_mqtools_value(mat_res, compact=compact)
+                if mat_res is not None
+                else None
+            ),
+            "parent": (
+                _encode_mqtools_value(obj.parent, compact=compact)
+                if obj.parent is not None
                 else None
             ),
         }
@@ -3349,20 +3362,29 @@ def _encode_mqtools_value(obj: Any, *, compact: bool = True) -> Any:
             "items": [_encode_mqtools_value(m, compact=compact) for m in obj],
         }
     if isinstance(obj, SymmetryGroup):
-        return {
+        payload_sg: dict[str, Any] = {
             "__mqtools_type__": "SymmetryGroup",
             "elements": [
                 [[int(x) for x in cyc] for cyc in elem] for elem in obj
             ],
             "nodes": [int(n) for n in obj.nodes],
         }
+        if getattr(obj, "_algebra", None) is not None:
+            payload_sg["algebra"] = str(obj._algebra)
+            payload_sg["slansky"] = bool(getattr(obj, "_slansky", False))
+        return payload_sg
     if isinstance(obj, SubgroupList):
-        return {
+        payload_sl: dict[str, Any] = {
             "__mqtools_type__": "SubgroupList",
             "subgroups": [
                 _encode_mqtools_value(sg, compact=compact) for sg in obj
             ],
         }
+        if getattr(obj, "ambient", None) is not None:
+            payload_sl["ambient"] = _encode_mqtools_value(
+                obj.ambient, compact=compact
+            )
+        return payload_sl
     if isinstance(obj, RootSpace):
         return {
             "__mqtools_type__": "RootSpace",
@@ -4079,11 +4101,19 @@ def _decode_mqtools_value(
             if data.get("result") is not None
             else None
         )
+        parent_q = (
+            _decode_mqtools_value(
+                data["parent"], keep_benchmark_info=keep_benchmark_info
+            )
+            if data.get("parent") is not None
+            else None
+        )
         return SubtractionMatch(
             items,
             mode=str(data.get("mode", "subtract")),
             multiplicity=data.get("multiplicity"),
             result=res_q,
+            parent=parent_q,
         )
     if mtype == "SubtractionMatchList":
         return SubtractionMatchList(
@@ -4095,15 +4125,19 @@ def _decode_mqtools_value(
             ]
         )
     if mtype == "SymmetryGroup":
-        return SymmetryGroup(
+        sg_obj = SymmetryGroup(
             [
                 [tuple(int(x) for x in cyc) for cyc in elem]
                 for elem in data.get("elements", [])
             ],
             nodes=[int(n) for n in data.get("nodes", [])],
         )
+        if "algebra" in data and data["algebra"] is not None:
+            sg_obj._algebra = str(data["algebra"])
+            sg_obj._slansky = bool(data.get("slansky", False))
+        return sg_obj
     if mtype == "SubgroupList":
-        return SubgroupList(
+        slist = SubgroupList(
             [
                 _decode_mqtools_value(
                     sg, keep_benchmark_info=keep_benchmark_info
@@ -4111,6 +4145,11 @@ def _decode_mqtools_value(
                 for sg in data.get("subgroups", [])
             ]
         )
+        if data.get("ambient") is not None:
+            slist.ambient = _decode_mqtools_value(
+                data["ambient"], keep_benchmark_info=keep_benchmark_info
+            )
+        return slist
     if mtype == "RootSpace":
         return RootSpace(
             data["algebra"], slansky=bool(data.get("slansky", False))
@@ -4480,6 +4519,160 @@ def _infer_format(path: Path, format: str | None) -> str:
     return "mqdb"
 
 
+def _catalog_to_database_for_csv(
+    obj: Any, *, compact: bool = True
+) -> QuiverDatabase | None:
+    """Materialize a quiver catalog into a `QuiverDatabase` for CSV export.
+
+    Supports all built-in `mqtools.generation` catalog classes
+    (`ElementarySliceQuivers`, `OrthosymplecticSliceQuivers`, `DynkinDiagram`,
+    `AffineDynkinQuivers`, `QuotientQuivers`, `ConnectedQuiverDatabase`,
+    `StarQuiverDatabase`, `E7QuiverDatabase`, `E8QuiverDatabase`) as well as
+    any non-mapping catalog object whose `.items()` yields `(name, Quiver)`
+    pairs.
+
+    Args:
+        obj (Any): Candidate quiver catalog instance.
+        compact (bool, optional): Compact encoding flag for catalog metadata.
+            Defaults to `True`.
+
+    Returns:
+        QuiverDatabase | None: Materialized database, or `None` if `obj` is
+        not a recognized quiver catalog.
+    """
+    from .generation.connected import ConnectedQuiverDatabase
+    from .generation.dynkin import AffineDynkinQuivers, DynkinDiagram
+    from .generation.quotients import QuotientQuivers
+    from .generation.search import (
+        E7QuiverDatabase,
+        E8QuiverDatabase,
+        StarQuiverDatabase,
+    )
+    from .generation.slices import (
+        ElementarySliceQuivers,
+        OrthosymplecticSliceQuivers,
+    )
+    from .quiver import Quiver
+
+    named_cats: tuple[tuple[type[Any], str], ...] = (
+        (ElementarySliceQuivers, "elementary_slice"),
+        (OrthosymplecticSliceQuivers, "os_slice"),
+        (DynkinDiagram, "dynkin"),
+        (AffineDynkinQuivers, "affine_dynkin"),
+        (QuotientQuivers, "quotient"),
+    )
+
+    def _meta_from_obj(cat_obj: Any) -> dict[str, Any]:
+        """Extract catalog descriptor metadata dictionary for `QuiverDatabase`.
+
+        Args:
+            cat_obj (Any): Catalog object.
+
+        Returns:
+            dict[str, Any]: Metadata dictionary with `"catalog_type"`.
+        """
+        enc = _encode_mqtools_value(cat_obj, compact=compact)
+        meta: dict[str, Any] = {"catalog_type": type(cat_obj).__name__}
+        if isinstance(enc, Mapping):
+            for k, v in enc.items():
+                if k != "__mqtools_type__":
+                    meta[str(k)] = v
+        return meta
+
+    def _make_unique_id(base_id: str, seen: set[str]) -> str:
+        """Disambiguate duplicate record IDs when `unique=False`.
+
+        Args:
+            base_id (str): Candidate record identifier.
+            seen (set[str]): Already assigned record IDs.
+
+        Returns:
+            str: Unique record identifier registered in `seen`.
+        """
+        cand = base_id if base_id else "record"
+        if cand not in seen:
+            seen.add(cand)
+            return cand
+        suffix = 1
+        while f"{cand}_{suffix}" in seen:
+            suffix += 1
+        uniq = f"{cand}_{suffix}"
+        seen.add(uniq)
+        return uniq
+
+    for cls_cat, cat_tag in named_cats:
+        if isinstance(obj, cls_cat):
+            seen_ids: set[str] = set()
+            records = [
+                QuiverRecord(
+                    id=_make_unique_id(str(nm), seen_ids),
+                    label=str(nm),
+                    quiver=q,
+                    category=cat_tag,
+                )
+                for nm, q in obj.items()
+            ]
+            return QuiverDatabase(records, metadata=_meta_from_obj(obj))
+
+    if isinstance(obj, ConnectedQuiverDatabase):
+        records = [
+            QuiverRecord(
+                id=f"connected_{idx}",
+                label=f"connected_{idx}",
+                quiver=q,
+                category="connected_quiver",
+            )
+            for idx, q in enumerate(obj.iter_quivers())
+        ]
+        return QuiverDatabase(records, metadata=_meta_from_obj(obj))
+
+    if isinstance(obj, StarQuiverDatabase):
+        if isinstance(obj, E7QuiverDatabase):
+            prefix, cat_tag = "e7_star", "e7_star_quiver"
+        elif isinstance(obj, E8QuiverDatabase):
+            prefix, cat_tag = "e8_star", "e8_star_quiver"
+        else:
+            prefix, cat_tag = "star", "star_quiver"
+        records = [
+            QuiverRecord(
+                id=f"{prefix}_{idx}",
+                label=str(parts),
+                quiver=q,
+                category=cat_tag,
+            )
+            for idx, (parts, q) in enumerate(obj._iter_configs_and_quivers())
+        ]
+        return QuiverDatabase(records, metadata=_meta_from_obj(obj))
+
+    if (
+        not isinstance(obj, Mapping)
+        and hasattr(obj, "items")
+        and callable(obj.items)
+    ):
+        raw_items = list(obj.items())
+        if all(
+            isinstance(pair, tuple)
+            and len(pair) == 2
+            and isinstance(pair[0], str)
+            and isinstance(pair[1], Quiver)
+            for pair in raw_items
+        ):
+            seen_gen: set[str] = set()
+            cat_tag = type(obj).__name__.lower()
+            records = [
+                QuiverRecord(
+                    id=_make_unique_id(nm, seen_gen),
+                    label=nm,
+                    quiver=q,
+                    category=cat_tag,
+                )
+                for nm, q in raw_items
+            ]
+            return QuiverDatabase(records, metadata=_meta_from_obj(obj))
+
+    return None
+
+
 def save(
     obj: Any,
     path: str | Path,
@@ -4576,6 +4769,13 @@ def save(
             QuiverDatabase([QuiverRecord(id="quiver_0", quiver=obj)]).to_csv(
                 out_path
             )
+            return out_path
+        if hasattr(obj, "to_database") and callable(obj.to_database):
+            obj.to_database().to_csv(out_path)
+            return out_path
+        cat_db = _catalog_to_database_for_csv(obj, compact=compact)
+        if cat_db is not None:
+            cat_db.to_csv(out_path)
             return out_path
         raise ValueError(
             f"Cannot export object of type {type(obj).__name__} to CSV."

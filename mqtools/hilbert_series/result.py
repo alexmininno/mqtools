@@ -11,8 +11,9 @@ Molien--Weyl / discrete group integration.
 from __future__ import annotations
 
 import contextlib
+import math
 import re
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from typing import Any
 
 import sympy as sp
@@ -255,26 +256,28 @@ def _extract_ascending_terms(
             expr._asc_terms_cache = res
         return res
 
-    # Fast single-pass scan for expanded or collected Laurent polynomials
-    fast_buckets: dict[int, list[sp.Expr]] = {}
-    needs_expand_deg: set[int] = set()
+    # Fast single-pass scan for expanded or collected Puiseux polynomials
+    fast_buckets: dict[int | sp.Rational, list[sp.Expr]] = {}
+    needs_expand_deg: set[int | sp.Rational] = set()
     fast_ok = True
     for term in sp.Add.make_args(expr_s):
         if not term.has(grading_var):
             fast_buckets.setdefault(0, []).append(term)
             continue
-        deg_2x = 0
+        deg_rat: int | sp.Rational = 0
         c_args: list[sp.Expr] = []
         has_add = False
         for arg in sp.Mul.make_args(term):
             if arg == grading_var:
-                deg_2x += 2
+                deg_rat += 1
             elif isinstance(arg, sp.Pow) and arg.base == grading_var:
-                two_exp = 2 * arg.exp
-                if not two_exp.is_Integer:
+                if arg.exp.is_Integer:
+                    deg_rat += int(arg.exp)
+                elif arg.exp.is_Rational:
+                    deg_rat += sp.Rational(arg.exp)
+                else:
                     fast_ok = False
                     break
-                deg_2x += int(two_exp)
             elif not arg.has(grading_var):
                 if (
                     isinstance(arg, sp.Pow)
@@ -290,20 +293,25 @@ def _extract_ascending_terms(
                 break
         if not fast_ok:
             break
+        deg_key: int | sp.Rational = (
+            int(deg_rat)
+            if isinstance(deg_rat, (int, sp.Integer))
+            or (isinstance(deg_rat, sp.Rational) and deg_rat.q == 1)
+            else deg_rat
+        )
         c_term = sp.Mul(*c_args) if c_args else sp.Integer(1)
         if has_add and len(c_args) > 1:
-            needs_expand_deg.add(deg_2x)
-        fast_buckets.setdefault(deg_2x, []).append(c_term)
+            needs_expand_deg.add(deg_key)
+        fast_buckets.setdefault(deg_key, []).append(c_term)
 
     if fast_ok:
         deg_to_coeff: dict[int | sp.Rational, sp.Expr] = {}
-        for deg_2x, bucket in fast_buckets.items():
-            deg = deg_2x // 2 if deg_2x % 2 == 0 else sp.Rational(deg_2x, 2)
+        for deg_key, bucket in fast_buckets.items():
             c_sum = sp.Add(*bucket)
-            if deg_2x in needs_expand_deg:
+            if deg_key in needs_expand_deg:
                 c_sum = sp.expand(c_sum)
             if c_sum != 0:
-                deg_to_coeff[deg] = c_sum
+                deg_to_coeff[deg_key] = c_sum
         res = (
             sorted(deg_to_coeff.items(), key=lambda item: float(item[0]))
             if deg_to_coeff
@@ -330,7 +338,7 @@ def _extract_ascending_terms(
             expr._asc_terms_cache = None
         return None
 
-    # Substitute grading_var = u^2 to handle half-integer powers cleanly
+    # Substitute grading_var = u^q_lcm to handle rational Puiseux powers cleanly
     u = sp.Dummy("u_grading", positive=True)
     try:
         expr_pos, reps = sp.posify(expr_s)
@@ -338,7 +346,23 @@ def _extract_ascending_terms(
     except (ValueError, TypeError, sp.SympifyError):
         expr_clean = expr_s
 
-    f_u = sp.expand(expr_clean.subs(grading_var, u**2))
+    q_lcm = 2
+    for pw in expr_clean.atoms(sp.Pow):
+        if pw.base == grading_var:
+            if pw.exp.is_Rational:
+                q_lcm = math.lcm(q_lcm, int(sp.Rational(pw.exp).q))
+            elif not pw.exp.is_Integer:
+                if is_sr and grading_var == expr.grading_var:
+                    expr._asc_terms_cache = None
+                return None
+        elif (
+            pw.base.has(grading_var)
+            and pw.exp.is_Rational
+            and not pw.exp.is_Integer
+        ):
+            q_lcm = math.lcm(q_lcm, int(sp.Rational(pw.exp).q))
+
+    f_u = sp.expand(expr_clean.subs(grading_var, u**q_lcm))
     collected = sp.collect(f_u, u, evaluate=False)
     if not isinstance(collected, dict):
         if is_sr and grading_var == expr.grading_var:
@@ -352,21 +376,25 @@ def _extract_ascending_terms(
                 expr._asc_terms_cache = None
             return None
         if p_term == 1:
-            deg_2x = 0
+            deg_qx = 0
         elif p_term == u:
-            deg_2x = 1
+            deg_qx = 1
         elif isinstance(p_term, sp.Pow) and p_term.base == u:
             if not p_term.exp.is_Integer:
                 if is_sr and grading_var == expr.grading_var:
                     expr._asc_terms_cache = None
                 return None
-            deg_2x = int(p_term.exp)
+            deg_qx = int(p_term.exp)
         else:
             if is_sr and grading_var == expr.grading_var:
                 expr._asc_terms_cache = None
             return None
 
-        deg = deg_2x // 2 if deg_2x % 2 == 0 else sp.Rational(deg_2x, 2)
+        deg = (
+            deg_qx // q_lcm
+            if deg_qx % q_lcm == 0
+            else sp.Rational(deg_qx, q_lcm)
+        )
         c_exp = sp.expand(coeff)
         if c_exp.has(u) or c_exp.has(grading_var):
             if is_sr and grading_var == expr.grading_var:
@@ -412,11 +440,17 @@ def _taylor_expand_rational(
     except (ValueError, TypeError, sp.SympifyError):
         expr_clean = expr
 
-    f_u = sp.powsimp(expr_clean.subs(grading_var, u**2))
-    u_max = max(0, int(round(2 * eff_order)))
+    q_lcm = 2
+    for pw in expr_clean.atoms(sp.Pow):
+        if pw.base == grading_var and pw.exp.is_Rational:
+            q_lcm = math.lcm(q_lcm, int(sp.Rational(pw.exp).q))
+
+    f_u = sp.powsimp(expr_clean.subs(grading_var, u**q_lcm))
+    u_max = max(0, int(math.floor(q_lcm * eff_order + 1e-12)))
     try:
         ser_u = sp.series(f_u, u, 0, u_max + 1).removeO()
-        expanded = sp.expand(ser_u.subs(u, grading_var ** sp.Rational(1, 2)))
+        u_sub = grading_var ** sp.Rational(1, q_lcm)
+        expanded = sp.expand(ser_u.subs(u, u_sub))
         if expanded.has(u):
             return sp.expand(expr)
         return expanded
@@ -1481,6 +1515,28 @@ class SeriesResult:
         """
         return self
 
+    @staticmethod
+    def _normalize_eq_symbols(expr_in: sp.Expr) -> sp.Expr:
+        """Canonicalize `x_k` and `xk` symbols to positive `xk` symbols.
+
+        Args:
+            expr_in (sp.Expr): Symbolic expression to normalize.
+
+        Returns:
+            sp.Expr: Expression with canonicalized positive free symbols.
+        """
+        if not hasattr(expr_in, "free_symbols") or not expr_in.free_symbols:
+            return expr_in
+        rep = {
+            s: sp.Symbol(
+                re.sub(r"^([a-zA-Z]+)_(\d+)$", r"\1\2", s.name),
+                positive=True,
+            )
+            for s in expr_in.free_symbols
+            if isinstance(s, sp.Symbol)
+        }
+        return expr_in.xreplace(rep) if rep else expr_in
+
     def __eq__(self, other: object) -> bool:
         """Compare equality with another `SeriesResult` or `sp.Expr`.
 
@@ -1491,51 +1547,71 @@ class SeriesResult:
             bool: True if the underlying symbolic expressions and grading
             charge conventions are equal.
         """
-        try:
-            other_expr = self._align_expr(other)
-        except (ValueError, TypeError, sp.SympifyError):
+        if isinstance(other, SeriesResult):
+            other_raw: Any = other.expr
+        else:
+            try:
+                other_raw = sp.sympify(other)
+            except (ValueError, TypeError, sp.SympifyError):
+                return False
+            if not isinstance(other_raw, sp.Expr):
+                return False
+
+        self_norm = self._normalize_eq_symbols(self.expr)
+        other_norm = self._normalize_eq_symbols(other_raw)
+
+        expr_eq = self_norm == other_norm
+        if not expr_eq:
+            try:
+                diff = self_norm - other_norm
+                expr_eq = sp.expand(diff) == 0 or sp.cancel(diff) == 0
+            except (ValueError, TypeError, sp.SympifyError):
+                return False
+        if not expr_eq:
             return False
-        if (
-            isinstance(other, SeriesResult)
-            and getattr(self, "_double_charge_explicit", False)
-            and getattr(other, "_double_charge_explicit", False)
-            and (
-                self.expr.has(self.grading_var)
-                or other_expr.has(self.grading_var)
+
+        if isinstance(other, SeriesResult) and bool(
+            self.double_charge
+        ) != bool(other.double_charge):
+            g_norm = sp.Symbol(
+                re.sub(
+                    r"^([a-zA-Z]+)_(\d+)$", r"\1\2", self.grading_var.name
+                ),
+                positive=True,
             )
-            and self.double_charge != other.double_charge
-        ):
-            return False
-        if self.expr == other_expr:
-            return True
-        try:
-            if sp.expand(self.expr - other_expr) == 0:
+            if not self_norm.has(g_norm) or not other_norm.has(g_norm):
                 return True
-            return sp.cancel(self.expr - other_expr) == 0
-        except (ValueError, TypeError, sp.SympifyError):
-            return False
+            asc_chk = _extract_ascending_terms(self_norm, g_norm)
+            if asc_chk is not None:
+                return not any(d != 0 and c != 0 for d, c in asc_chk)
+            try:
+                return not sp.cancel(self_norm).has(g_norm)
+            except (ValueError, TypeError, sp.SympifyError):
+                return False
+        return True
 
     def __hash__(self) -> int:
         """Return canonical hash consistent with `SeriesResult.__eq__`.
 
         Returns:
             int: Canonical hash value of the symbol-normalized canceled
-            rational form of `self.expr`.
+            rational form of `self.expr` and grading convention.
         """
-        rep_pos = {
-            s: sp.Symbol(
-                re.sub(r"^([a-zA-Z]+)_(\d+)$", r"\1\2", s.name),
-                positive=True,
-            )
-            for s in self.expr.free_symbols
-            if isinstance(s, sp.Symbol)
-        }
-        norm_expr = self.expr.xreplace(rep_pos) if rep_pos else self.expr
+        norm_expr = self._normalize_eq_symbols(self.expr)
         try:
             num, den = sp.fraction(sp.cancel(norm_expr))
             canon = sp.expand(num) / sp.expand(den)
         except (ValueError, TypeError, sp.SympifyError):
             canon = sp.expand(norm_expr)
+        if self.double_charge:
+            g_norm = sp.Symbol(
+                re.sub(
+                    r"^([a-zA-Z]+)_(\d+)$", r"\1\2", self.grading_var.name
+                ),
+                positive=True,
+            )
+            if canon.has(g_norm):
+                return hash((canon, True))
         return hash(canon)
 
     def __bool__(self) -> bool:
@@ -1643,6 +1719,189 @@ class SeriesResult:
                 )
         c = sp.Add(*acc_terms) if acc_terms else sp.Integer(0)
         return int(c) if c.is_Integer else c
+
+    def _nonzero_terms(
+        self, *, max_degree: int | float | sp.Rational | None = None
+    ) -> list[tuple[int | sp.Rational, int | sp.Expr]]:
+        """Extract ascending non-zero `(degree, coeff)` pairs.
+
+        Args:
+            max_degree (int | float | sp.Rational | None, optional): Optional
+                upper degree cutoff overriding `self.order`. Defaults to
+                `None`.
+
+        Returns:
+            list[tuple[int | sp.Rational, int | sp.Expr]]: Sorted `(degree,
+            coeff)` pairs with non-zero coefficients (`int` for integer
+            degrees and scalar integer coefficients).
+
+        Raises:
+            TypeError: If `max_degree` has an invalid type or if `self` is an
+                untruncated rational function with `self.order is None` and
+                `max_degree is None`.
+        """
+        if max_degree is not None and (
+            isinstance(max_degree, bool)
+            or not isinstance(max_degree, (int, float, sp.Integer, sp.Rational))
+        ):
+            raise TypeError(
+                "max_degree must be an int, float, Rational, or None, "
+                f"got {type(max_degree).__name__}."
+            )
+        eff_max = max_degree if max_degree is not None else self.order
+        terms = _extract_ascending_terms(self, self.grading_var)
+        if terms is None:
+            if eff_max is None:
+                u_chk = sp.Dummy("u_poly_chk", positive=True)
+                try:
+                    q_chk = 2
+                    for pw in self.expr.atoms(sp.Pow):
+                        if pw.base == self.grading_var and pw.exp.is_Rational:
+                            q_chk = math.lcm(q_chk, int(sp.Rational(pw.exp).q))
+                    canc_u = sp.cancel(
+                        self.expr.subs(self.grading_var, u_chk**q_chk)
+                    )
+                    _, den_u = sp.fraction(canc_u)
+                    is_monom_den = not isinstance(den_u, sp.Add) and all(
+                        not arg.has(u_chk)
+                        or arg == u_chk
+                        or (
+                            isinstance(arg, sp.Pow)
+                            and arg.base == u_chk
+                            and arg.exp.is_Integer
+                        )
+                        for arg in sp.Mul.make_args(den_u)
+                    )
+                    if is_monom_den:
+                        poly_expr = sp.expand(canc_u).subs(
+                            u_chk,
+                            self.grading_var ** sp.Rational(1, q_chk),
+                        )
+                        terms = _extract_ascending_terms(
+                            poly_expr, self.grading_var
+                        )
+                except (ValueError, TypeError, sp.SympifyError):
+                    terms = None
+                if terms is None:
+                    raise TypeError(
+                        "Cannot iterate over an untruncated rational "
+                        "SeriesResult with order=None; pass max_degree=... "
+                        "or call .truncate(order) first."
+                    )
+            else:
+                ord_arg: int | float = (
+                    int(eff_max)
+                    if isinstance(eff_max, (int, sp.Integer))
+                    else float(eff_max)
+                )
+                trunc = self.truncate(ord_arg)
+                terms = _extract_ascending_terms(trunc, self.grading_var)
+                if terms is None:
+                    terms = [(0, trunc.expr)]
+
+        max_rat = (
+            sp.nsimplify(eff_max, rational=True)
+            if eff_max is not None
+            else None
+        )
+        out: list[tuple[int | sp.Rational, int | sp.Expr]] = []
+        for deg, coeff in terms:
+            if coeff == 0:
+                continue
+            deg_rat = sp.nsimplify(deg, rational=True)
+            if max_rat is not None and deg_rat > max_rat:
+                continue
+            norm_deg: int | sp.Rational = (
+                int(deg_rat)
+                if isinstance(deg_rat, sp.Integer)
+                or (isinstance(deg_rat, sp.Rational) and deg_rat.q == 1)
+                else deg_rat
+            )
+            norm_coeff: int | sp.Expr = (
+                int(coeff) if getattr(coeff, "is_Integer", False) else coeff
+            )
+            out.append((norm_deg, norm_coeff))
+        return out
+
+    def degrees(
+        self, *, max_degree: int | float | None = None
+    ) -> tuple[int | sp.Rational, ...]:
+        """Return ascending tuple of degrees with non-zero coefficients.
+
+        Args:
+            max_degree (int | float | None, optional): Maximum expansion degree
+                in `self.grading_var` when `self` is a rational series or when
+                capping a truncated series. Defaults to `None` (using
+                `self.order` when set).
+
+        Returns:
+            tuple[int | sp.Rational, ...]: Ascending degrees (`int` for integer
+            exponents, `sp.Rational` for fractional exponents) carrying
+            non-zero coefficients.
+
+        Raises:
+            TypeError: If `self` is an untruncated rational function with
+                `self.order is None` and `max_degree is None`.
+        """
+        return tuple(
+            deg for deg, _ in self._nonzero_terms(max_degree=max_degree)
+        )
+
+    def items(
+        self, *, max_degree: int | float | None = None
+    ) -> Iterator[tuple[int | sp.Rational, sp.Expr]]:
+        """Yield ascending `(degree, coeff)` pairs for non-zero terms.
+
+        Args:
+            max_degree (int | float | None, optional): Maximum expansion degree
+                in `self.grading_var` when `self` is a rational series or when
+                capping a truncated series. Defaults to `None` (using
+                `self.order` when set).
+
+        Returns:
+            Iterator[tuple[int | sp.Rational, sp.Expr]]: Iterator of `(degree,
+            coeff)` pairs in ascending degree order.
+
+        Raises:
+            TypeError: If `self` is an untruncated rational function with
+                `self.order is None` and `max_degree is None`.
+        """
+        return iter(self._nonzero_terms(max_degree=max_degree))
+
+    def __iter__(self) -> Iterator[tuple[int | sp.Rational, sp.Expr]]:
+        """Iterate over ascending `(degree, coeff)` pairs of non-zero terms.
+
+        Returns:
+            Iterator[tuple[int | sp.Rational, sp.Expr]]: Iterator returned by
+            `self.items()`.
+
+        Raises:
+            TypeError: If `self` is an untruncated rational function with
+                `self.order is None`.
+        """
+        return self.items()
+
+    def __contains__(self, degree: object) -> bool:
+        """Return `True` if `t^degree` has a non-zero coefficient in `self`.
+
+        Evaluates `bool(self[degree] != 0)` directly in O(1) lookup without
+        iterating over the series.
+
+        Args:
+            degree (object): Candidate integer, float, or `sp.Rational` degree
+                in `self.grading_var`.
+
+        Returns:
+            bool: `True` if `degree` is a finite real/rational exponent with
+            `self[degree] != 0`, `False` otherwise.
+        """
+        if isinstance(degree, bool) or not isinstance(
+            degree, (int, float, sp.Integer, sp.Rational)
+        ):
+            return False
+        if isinstance(degree, float) and not math.isfinite(degree):
+            return False
+        return bool(self[degree] != 0)
 
     def expand(
         self, order: int | float | None = None, **kwargs: Any
@@ -2943,8 +3202,11 @@ class SeriesResult:
             target_expr = self.expr
 
         if source_fugacities is not None:
+            lookup_expr = (
+                series_for_orth.expr if is_graded_series else target_expr
+            )
             src_fugs = _resolve_symbol_list(
-                target_expr, source_fugacities, self.grading_var
+                lookup_expr, source_fugacities, self.grading_var
             )
         elif has_free_hypers:
             src_fugs = _resolve_symbol_list(
@@ -2954,10 +3216,21 @@ class SeriesResult:
                 src_fugs = _resolve_symbol_list(
                     target_expr, None, self.grading_var
                 )
+        elif series_for_orth.fugacities:
+            src_fugs = list(series_for_orth.fugacities)
         elif self.fugacities:
             src_fugs = list(self.fugacities)
         else:
             src_fugs = _resolve_symbol_list(target_expr, None, self.grading_var)
+            if (
+                not src_fugs
+                and is_graded_series
+                and getattr(target_expr, "is_Integer", False)
+                and int(target_expr) > 0
+            ):
+                src_fugs = _resolve_symbol_list(
+                    series_for_orth.expr, None, self.grading_var
+                )
 
         full_tuple = (
             (series_for_orth.expr, self.grading_var, deg)

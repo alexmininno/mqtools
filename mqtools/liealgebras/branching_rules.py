@@ -8,6 +8,7 @@ decompositions of irreducible representations (the peeling algorithm).
 import collections
 import json
 import math
+import numbers
 import os
 from collections.abc import Sequence
 from typing import Any
@@ -18,6 +19,7 @@ import sympy as sp
 
 from .properties import (
     canonicalize_algebra,
+    dim_of,
     dynkin_bourbaki_to_slansky,
     dynkin_slansky_to_bourbaki,
     get_slansky_permutation,
@@ -172,21 +174,205 @@ def decompose_irrep_by_projection(
     return result
 
 
+def _require_non_bool_int(value: Any, name: str) -> int:
+    """Validate that `value` is an integer and not a boolean.
+
+    Args:
+        value (Any): Candidate integer value.
+        name (str): Parameter name for error diagnostics.
+
+    Returns:
+        int: Coerced Python `int`.
+
+    Raises:
+        TypeError: If `value` is a `bool` or non-integral object.
+    """
+    if isinstance(value, bool) or not isinstance(value, numbers.Integral):
+        raise TypeError(
+            f"{name} must be an integer, got {type(value).__name__}: {value!r}."
+        )
+    return int(value)
+
+
+def _normalize_chain_step_options(
+    n_steps: int,
+    embedding_type: str | Sequence[str | None] | None,
+    embedding_index: int | Sequence[int],
+) -> tuple[list[str | None], list[int]]:
+    """Expand scalar or per-step embedding filters across `n_steps` stages.
+
+    Args:
+        n_steps (int): Number of branching chain steps (`>= 1`).
+        embedding_type (str | Sequence[str | None] | None): Scalar filter or
+            per-step sequence of embedding types.
+        embedding_index (int | Sequence[int]): Scalar index or per-step
+            sequence of embedding indices.
+
+    Returns:
+        tuple[list[str | None], list[int]]: Per-step `(types, indices)` lists.
+
+    Raises:
+        TypeError: If an `embedding_index` entry is not an integer.
+        ValueError: If a sequence option length does not equal `n_steps`.
+    """
+    if isinstance(embedding_type, Sequence) and not isinstance(
+        embedding_type, (str, bytes)
+    ):
+        if len(embedding_type) != n_steps:
+            raise ValueError(
+                f"embedding_type sequence length ({len(embedding_type)}) "
+                f"must match chain length ({n_steps})."
+            )
+        emb_types: list[str | None] = [
+            None if x is None else str(x) for x in embedding_type
+        ]
+    else:
+        scalar_et: str | None = (
+            None if embedding_type is None else str(embedding_type)
+        )
+        emb_types = [scalar_et] * n_steps
+
+    if isinstance(embedding_index, Sequence) and not isinstance(
+        embedding_index, (str, bytes)
+    ):
+        if len(embedding_index) != n_steps:
+            raise ValueError(
+                f"embedding_index sequence length ({len(embedding_index)}) "
+                f"must match chain length ({n_steps})."
+            )
+        emb_indices = [
+            _require_non_bool_int(x, "embedding_index") for x in embedding_index
+        ]
+    else:
+        emb_indices = [
+            _require_non_bool_int(embedding_index, "embedding_index")
+        ] * n_steps
+    return emb_types, emb_indices
+
+
+def _branch_single_factor_in_repsum(
+    comps: list[str],
+    f_idx: int,
+    in_sum: RepSum,
+    target_algebra: Any,
+    *,
+    use_slansky: bool,
+    embedding_type: str | Sequence[str | None] | None,
+    embedding_index: int | Sequence[int],
+    chain: bool | None,
+) -> RepSum:
+    """Branch factor `f_idx` of a multi-factor `RepSum`, preserving spectators.
+
+    Args:
+        comps (list[str]): Component factor labels of the source algebra.
+        f_idx (int): Validated 0-based factor index (`0 <= f_idx < len(comps)`).
+        in_sum (RepSum): Source representation sum in `use_slansky` ordering.
+        target_algebra (Any): Target subalgebra or chain for `comps[f_idx]`.
+        use_slansky (bool): Output numbering convention.
+        embedding_type (str | Sequence[str | None] | None): Embedding filter.
+        embedding_index (int | Sequence[int]): Embedding index.
+        chain (bool | None): Explicit chain vs direct-sum flag.
+
+    Returns:
+        RepSum: Composite representation sum with factor `f_idx` replaced.
+    """
+    src_factor_alg = comps[f_idx]
+    factor_cache: dict[tuple[int, ...], RepSum] = {}
+    sub_target_alg: str | None = None
+
+    if not in_sum:
+        triv_hw = (0,) * rank_of(src_factor_alg)
+        probe = decompose_irrep(
+            src_factor_alg,
+            target_algebra,
+            triv_hw,
+            slansky=use_slansky,
+            embedding_type=embedding_type,
+            embedding_index=embedding_index,
+            chain=chain,
+            factor=None,
+        )
+        sub_target_alg = (
+            probe.root_space.algebra if probe.root_space is not None else "A0"
+        )
+    else:
+        for w in in_sum:
+            hw_f = tuple(int(x) for x in w[f_idx])
+            if hw_f not in factor_cache:
+                branched_f = decompose_irrep(
+                    src_factor_alg,
+                    target_algebra,
+                    hw_f,
+                    slansky=use_slansky,
+                    embedding_type=embedding_type,
+                    embedding_index=embedding_index,
+                    chain=chain,
+                    factor=None,
+                )
+                factor_cache[hw_f] = branched_f
+                if sub_target_alg is None and branched_f.root_space is not None:
+                    sub_target_alg = branched_f.root_space.algebra
+
+    assert sub_target_alg is not None
+    sub_comps = (
+        []
+        if sub_target_alg == "A0"
+        else [c.strip() for c in sub_target_alg.split("+") if c.strip()]
+    )
+    new_comps = comps[:f_idx] + sub_comps + comps[f_idx + 1 :]
+    new_alg = " + ".join(new_comps) if new_comps else "A0"
+    out_sum = RepSum(RootSpace(new_alg, slansky=use_slansky))
+
+    for w, m in in_sum.items():
+        if int(m) == 0:
+            continue
+        hw_f = tuple(int(x) for x in w[f_idx])
+        sub_sum = factor_cache[hw_f]
+        prefix = tuple(tuple(int(x) for x in ch) for ch in w[:f_idx])
+        suffix = tuple(tuple(int(x) for x in ch) for ch in w[f_idx + 1 :])
+        for sub_w, sub_m in sub_sum.items():
+            if int(sub_m) == 0:
+                continue
+            if len(sub_comps) == 0:
+                mid: tuple[tuple[int, ...], ...] = ()
+            elif len(sub_comps) == 1:
+                mid = (tuple(int(x) for x in sub_w),)
+            else:
+                mid = tuple(tuple(int(x) for x in ch) for ch in sub_w)
+            spliced = prefix + mid + suffix
+            spliced_key: Any = (
+                ()
+                if len(new_comps) == 0
+                else (spliced[0] if len(new_comps) == 1 else spliced)
+            )
+            out_sum[spliced_key] = out_sum.get(spliced_key, 0) + int(m) * int(
+                sub_m
+            )
+
+    for k_zero in [k for k, v in out_sum.items() if v == 0]:
+        del out_sum[k_zero]
+    return out_sum
+
+
 def decompose_irrep(
     source_algebra: str | RootSpace | Representation | RepSum | Any,
-    target_algebra: str | RootSpace,
+    target_algebra: str | RootSpace | Sequence[str | RootSpace],
     highest_weight: tuple | list | str | int | RepSum | None = None,
     slansky: bool | None = None,
-    embedding_type: str | None = None,
-    embedding_index: int = 0,
-    rule_index: int | None = None,
+    embedding_type: str | Sequence[str | None] | None = None,
+    embedding_index: int | Sequence[int] = 0,
+    rule_index: int | Sequence[int] | None = None,
+    *,
+    chain: bool | None = None,
+    factor: int | None = None,
 ) -> RepSum:
     """Computes the branching rule of an irrep or `RepSum` into a subalgebra.
 
     Decomposes representations of a Lie algebra `g` into a regular or special
-    maximal or non-maximal subalgebra `h` via the peeling algorithm. Supports
-    maximal, non-maximal, and tensor-product diagonal embeddings through
-    automated graph-traversal and composite projection matrix chains.
+    maximal or non-maximal subalgebra `h` (or sequential subalgebra chain
+    `[h_1, ..., h_m]`) via the peeling algorithm. Also supports branching a
+    single factor `factor` of a composite direct-sum source algebra
+    `G_0 + G_1 + ...` while keeping spectator factors intact.
 
     Supports both `decompose_irrep(source_algebra, target_algebra, rep_spec)`
     and the 2-argument shorthand
@@ -196,7 +382,9 @@ def decompose_irrep(
         source_algebra (str | RootSpace | Representation | RepSum | Any):
             Parent Lie algebra identifier, `RootSpace`, `Representation`, bound
             `HighestWeight`, or `RepSum` instance.
-        target_algebra (str | RootSpace): Subalgebra identifier or `RootSpace`.
+        target_algebra (str | RootSpace | Sequence[str | RootSpace]):
+            Subalgebra identifier, `RootSpace`, sequential branching chain
+            `[H_1, ..., H_m]`, or direct-sum component list.
         highest_weight (tuple | list | str | int | RepSum | None): Highest
             weight Dynkin coefficients, representation spec (e.g., `"27"`,
             `"adjoint"`), or `RepSum`. Optional when `source_algebra` is a
@@ -204,34 +392,69 @@ def decompose_irrep(
         slansky (bool | None, optional): Numbering convention override. When
             `None`, inherits from bound `source_algebra`, `highest_weight`, or
             `target_algebra`, else defaults to `False`. Defaults to None.
-        embedding_type (str | None): Optional filter (`"R"`, `"S"`, `"D"`,
-            `"regular"`, `"special"`, `"diagonal"`).
-        embedding_index (int): Index among distinct embeddings. Defaults to 0.
-        rule_index (int | None): Alias for `embedding_index`.
+        embedding_type (str | Sequence[str | None] | None, optional): Optional
+            filter (`"R"`, `"S"`, `"D"`, `"regular"`, `"special"`,
+            `"diagonal"`), scalar or per-step sequence along a chain. Defaults
+            to None.
+        embedding_index (int | Sequence[int], optional): Index among distinct
+            embeddings, scalar or per-step sequence along a chain. Defaults to
+            0.
+        rule_index (int | Sequence[int] | None, optional): Legacy alias for
+            `embedding_index`. Defaults to None.
+        chain (bool | None, optional): When `target_algebra` is a sequence,
+            `True` forces sequential chain branching `G -> H_1 -> ... -> H_m`,
+            `False` joins components into a single direct-sum target
+            `"H_1 + ... + H_m"`, and `None` auto-detects via rank/dimension
+            bounds and strictly decreasing dimension monotonicity. Defaults to
+            None.
+        factor (int | None, optional): Zero-based (or negative) factor index in
+            a product source algebra `G_0 + G_1 + ...` to branch while keeping
+            all other factors intact. Defaults to None.
 
     Returns:
         RepSum: Formal direct sum of subalgebra irreducible representations.
 
     Raises:
+        TypeError: If `chain` is not a `bool` or `None`, or if `factor` or
+            `embedding_index` is not an integer.
+        IndexError: If `factor` is out of range for `source_algebra`, or if
+            `embedding_index` exceeds the number of embeddings.
         ValueError: If `highest_weight` is omitted when `source_algebra` is
-            not a `Representation`, bound `HighestWeight`, or `RepSum`.
+            unbound, or if a chain/target specification is invalid or
+            topologically unreachable.
     """
     from .representations import HighestWeight
 
+    if chain is not None and not isinstance(chain, bool):
+        raise TypeError(
+            f"chain must be a bool or None, got {type(chain).__name__}: "
+            f"{chain!r}."
+        )
     if rule_index is not None:
         embedding_index = rule_index
 
-    tgt_sl: bool | None = (
-        target_algebra.slansky
-        if isinstance(target_algebra, RootSpace)
-        else None
+    is_target_seq = isinstance(target_algebra, Sequence) and not isinstance(
+        target_algebra, (str, bytes)
     )
+    tgt_sl: bool | None = None
+    if isinstance(target_algebra, RootSpace):
+        tgt_sl = target_algebra.slansky
+    elif is_target_seq and any(
+        isinstance(x, RootSpace) for x in target_algebra
+    ):
+        tgt_sl = any(
+            x.slansky for x in target_algebra if isinstance(x, RootSpace)
+        )
+
+    orig_rep: Representation | None = None
+    in_sum: RepSum | None = None
 
     if isinstance(source_algebra, RepSum) and highest_weight is None:
         if source_algebra.root_space is None:
             raise ValueError(
                 "RepSum passed to decompose_irrep must have a root_space."
             )
+        source_alg_str = source_algebra.root_space.algebra
         use_slansky = (
             bool(slansky)
             if slansky is not None
@@ -240,18 +463,9 @@ def decompose_irrep(
                 or bool(tgt_sl if tgt_sl is not None else False)
             )
         )
-        return decompose_irrep(
-            source_algebra.root_space.algebra,
-            target_algebra,
-            source_algebra,
-            slansky=use_slansky,
-            embedding_type=embedding_type,
-            embedding_index=embedding_index,
-        )
-
-    if isinstance(highest_weight, RepSum):
+        in_sum = source_algebra
+    elif isinstance(highest_weight, RepSum):
         source_alg_str = canonicalize_algebra(source_algebra)
-        target_alg_str = canonicalize_algebra(target_algebra)
         if slansky is not None:
             use_slansky = bool(slansky)
         elif isinstance(source_algebra, RootSpace):
@@ -262,27 +476,8 @@ def decompose_irrep(
             use_slansky = tgt_sl
         else:
             use_slansky = False
-        in_sl = (
-            highest_weight.root_space.slansky
-            if highest_weight.root_space is not None
-            else use_slansky
-        )
-        targ_rs = RootSpace(target_alg_str, slansky=use_slansky)
-        total = RepSum(targ_rs)
-        for w, m in highest_weight.items():
-            w_rep = Representation(source_alg_str, w, slansky=in_sl)
-            sub_res = decompose_irrep(
-                source_alg_str,
-                target_alg_str,
-                w_rep,
-                slansky=use_slansky,
-                embedding_type=embedding_type,
-                embedding_index=embedding_index,
-            )
-            total = total + (int(m) * sub_res)
-        return total
-
-    if isinstance(source_algebra, Representation) and highest_weight is None:
+        in_sum = highest_weight
+    elif isinstance(source_algebra, Representation) and highest_weight is None:
         source_alg_str = source_algebra.root_space.algebra
         use_slansky = (
             bool(slansky)
@@ -338,16 +533,187 @@ def decompose_irrep(
             )
         orig_rep = Representation(orig_rs, highest_weight, slansky=use_slansky)
 
+    # Per-factor branching in a composite source algebra G_0 + G_1 + ...
+    if factor is not None:
+        f_idx = _require_non_bool_int(factor, "factor")
+        comps = [c.strip() for c in source_alg_str.split("+") if c.strip()]
+        n_factors = len(comps)
+        if f_idx < 0:
+            f_idx += n_factors
+        if f_idx < 0 or f_idx >= n_factors:
+            raise IndexError(
+                f"factor index {factor} out of range for {source_alg_str!r} "
+                f"with {n_factors} factor(s)."
+            )
+        if n_factors > 1:
+            src_rs = RootSpace(source_alg_str, slansky=use_slansky)
+            if orig_rep is not None:
+                work_sum = RepSum(src_rs)
+                work_sum[tuple(orig_rep.highest_weight)] = 1
+            else:
+                assert in_sum is not None
+                in_sl = (
+                    in_sum.root_space.slansky
+                    if in_sum.root_space is not None
+                    else use_slansky
+                )
+                if in_sum.root_space is not None and in_sl == use_slansky:
+                    work_sum = in_sum
+                else:
+                    work_sum = RepSum(src_rs)
+                    for w_item, m_item in in_sum.items():
+                        w_rep = Representation(
+                            source_alg_str, w_item, slansky=in_sl
+                        )
+                        w_aligned = Representation(
+                            src_rs, w_rep, slansky=use_slansky
+                        )
+                        work_sum[tuple(w_aligned.highest_weight)] = int(m_item)
+            return _branch_single_factor_in_repsum(
+                comps,
+                f_idx,
+                work_sum,
+                target_algebra,
+                use_slansky=use_slansky,
+                embedding_type=embedding_type,
+                embedding_index=embedding_index,
+                chain=chain,
+            )
+
+    has_seq_emb_type = isinstance(embedding_type, Sequence) and not isinstance(
+        embedding_type, (str, bytes)
+    )
+    has_seq_emb_idx = isinstance(embedding_index, Sequence) and not isinstance(
+        embedding_index, (str, bytes)
+    )
+
+    # Sequence target: sequential chain [H_1, ..., H_m] vs direct sum
+    if isinstance(target_algebra, Sequence) and not isinstance(
+        target_algebra, (str, bytes)
+    ):
+        seq_raw = list(target_algebra)
+        if not seq_raw:
+            if chain is False:
+                target_algebra = "A0"
+            else:
+                raise ValueError("Target subalgebra chain cannot be empty.")
+        else:
+            seq_canons = [canonicalize_algebra(x) for x in seq_raw]
+            allow_direct_fallback = False
+            if chain is True:
+                is_chain = True
+            elif chain is False:
+                if has_seq_emb_type or has_seq_emb_idx:
+                    raise ValueError(
+                        "Sequence embedding_type or embedding_index requires "
+                        "sequential chain branching (chain=True)."
+                    )
+                is_chain = False
+            elif (
+                len(seq_canons) == 1
+                or has_seq_emb_type
+                or has_seq_emb_idx
+            ):
+                is_chain = True
+            else:
+                d_src = dim_of(source_alg_str)
+                r_src = rank_of(source_alg_str)
+                dims = [dim_of(c) for c in seq_canons]
+                ranks = [rank_of(c) for c in seq_canons]
+                if sum(dims) > d_src or sum(ranks) > r_src:
+                    is_chain = True
+                elif d_src >= dims[0] and all(
+                    dims[i] > dims[i + 1] for i in range(len(dims) - 1)
+                ):
+                    is_chain = True
+                    allow_direct_fallback = True
+                else:
+                    is_chain = False
+
+            if is_chain:
+                emb_types, emb_indices = _normalize_chain_step_options(
+                    len(seq_canons), embedding_type, embedding_index
+                )
+                curr_source: Any = (
+                    orig_rep if orig_rep is not None else in_sum
+                )
+                curr_alg = source_alg_str
+                try:
+                    for step_alg, step_et, step_ei in zip(
+                        seq_canons, emb_types, emb_indices, strict=True
+                    ):
+                        curr_source = decompose_irrep(
+                            curr_alg,
+                            step_alg,
+                            curr_source,
+                            slansky=use_slansky,
+                            embedding_type=step_et,
+                            embedding_index=step_ei,
+                        )
+                        curr_alg = step_alg
+                    assert isinstance(curr_source, RepSum)
+                    return curr_source
+                except ValueError as chain_err:
+                    if not allow_direct_fallback:
+                        raise
+                    direct_target = canonicalize_algebra(seq_canons)
+                    try:
+                        return decompose_irrep(
+                            source_alg_str,
+                            direct_target,
+                            orig_rep if orig_rep is not None else in_sum,
+                            slansky=use_slansky,
+                            embedding_type=embedding_type,
+                            embedding_index=embedding_index,
+                            chain=False,
+                        )
+                    except ValueError:
+                        raise chain_err from None
+
+            target_algebra = canonicalize_algebra(seq_canons)
+
+    if has_seq_emb_type or has_seq_emb_idx:
+        raise ValueError(
+            "Sequence embedding_type or embedding_index is only valid when "
+            "target_algebra is a branching chain sequence."
+        )
+    emb_idx_scalar = _require_non_bool_int(embedding_index, "embedding_index")
+    emb_type_scalar: str | None = (
+        None if embedding_type is None else str(embedding_type)
+    )
+
     target_alg_str = canonicalize_algebra(target_algebra)
     targ_rs = RootSpace(target_alg_str, slansky=use_slansky)
     proj_mat = projection_matrix(
         source_alg_str,
         target_alg_str,
         slansky=use_slansky,
-        embedding_type=embedding_type,
-        embedding_index=embedding_index,
+        embedding_type=emb_type_scalar,
+        embedding_index=emb_idx_scalar,
     )
 
+    if in_sum is not None:
+        in_sl = (
+            in_sum.root_space.slansky
+            if in_sum.root_space is not None
+            else use_slansky
+        )
+        total = RepSum(targ_rs)
+        for w, m in in_sum.items():
+            if int(m) == 0:
+                continue
+            w_rep = Representation(source_alg_str, w, slansky=in_sl)
+            if w_rep.root_space.slansky != use_slansky:
+                w_rep = Representation(
+                    source_alg_str, w_rep, slansky=use_slansky
+                )
+            sub_res = decompose_irrep_by_projection(
+                w_rep, targ_rs, proj_mat, slansky=use_slansky
+            )
+            total = total + (int(m) * sub_res)
+        return total
+
+    assert orig_rep is not None
     return decompose_irrep_by_projection(
         orig_rep, targ_rs, proj_mat, slansky=use_slansky
     )
@@ -2716,17 +3082,23 @@ def get_subalgebras(
     algebra: str | RootSpace,
     include_details: bool = False,
     include_types: list[str] | tuple[str, ...] | set[str] | str | None = None,
+    slansky: bool | None = None,
 ) -> list:
     """Returns available maximal subalgebras of `algebra`.
 
     Args:
         algebra (str | RootSpace): Lie algebra identifier or `RootSpace`.
-        include_details (bool): If True, returns full dictionaries containing
-            `target`, `projection_matrix` (and alias `projection`), and `type`
-            instead of unique target subalgebra strings.
+        include_details (bool, optional): If True, returns full dictionaries
+            containing `target`, `projection_matrix` (and alias `projection`),
+            and `type` instead of unique target subalgebra strings. Defaults
+            to False.
         include_types (list[str] | str | None, optional): Optional filter for
             embedding types (e.g., `["R", "S"]`, `"RS"`, `"S"`, `"regular"`,
-            `"special"`, `"diagonal"`, `"non-semisimple"`).
+            `"special"`, `"diagonal"`, `"non-semisimple"`). Defaults to None.
+        slansky (bool | None, optional): Convention for rows and columns of
+            `projection_matrix` when `include_details=True`. When `None`,
+            inherits `algebra.slansky` if `algebra` is a `RootSpace`, else
+            defaults to `False`. Defaults to None.
 
     Returns:
         list: Sorted list of maximal subalgebra names (or detailed
@@ -2735,21 +3107,35 @@ def get_subalgebras(
     Raises:
         ValueError: If `include_types` contains an unrecognized embedding type.
     """
+    use_slansky = (
+        algebra.slansky
+        if slansky is None and isinstance(algebra, RootSpace)
+        else (False if slansky is None else bool(slansky))
+    )
     alg_str = canonicalize_algebra(algebra)
     entries = _filter_subalgebra_entries(
         BranchingEngine.get_subalgebras_composite(alg_str), include_types
     )
 
     if include_details:
-        return [
-            {
-                "target": t,
-                "projection_matrix": p,
-                "projection": p,
-                "type": e,
-            }
-            for t, p, e in entries
-        ]
+        b_orig = get_slansky_permutation(alg_str) if use_slansky else None
+        out_details = []
+        for t, p, e in entries:
+            if use_slansky:
+                assert b_orig is not None
+                b_tgt = get_slansky_permutation(t)
+                p_out = p[np.ix_(b_tgt, b_orig)]
+            else:
+                p_out = p
+            out_details.append(
+                {
+                    "target": t,
+                    "projection_matrix": p_out,
+                    "projection": p_out,
+                    "type": e,
+                }
+            )
+        return out_details
     seen = []
     for target, _, _ in entries:
         if target not in seen:

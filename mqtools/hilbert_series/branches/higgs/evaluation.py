@@ -756,6 +756,64 @@ def _primitive_constraint_rows(
     return out
 
 
+def _project_wreathed_cycle_constraints(
+    quiver: Any,
+    norm_constraints: Sequence[dict[int, int]],
+    active_u_cycles: Sequence[tuple[int, ...]],
+    cyc_diag_sign: dict[tuple[int, ...], dict[int, int]],
+    u_all_nodes: Sequence[int],
+) -> list[list[int]]:
+    """Project node determinant constraints onto wreathed cycle monodromies.
+
+    For each active `U(N)` gauge cycle `C` with monodromy variable
+    `x_C = prod_{u in C} z_u^{s_{C, u}}`, computes an integer generator matrix
+    for the annihilator lattice `{k in Z^m : Pi^T k in rowspace_Z(M)}` of the
+    monodromy image subgroup `Pi(T_constr)` via unimodular Smith Normal Form.
+    On individually `Gamma`-invariant constraint rows, this divides each cycle
+    sum `sum_{u in C} s_{C, u} w_u N_u` by `len(C)`.
+
+    Args:
+        quiver (Any): `Quiver` instance.
+        norm_constraints (Sequence[dict[int, int]]): Primitive node constraint
+            weight maps `{node_idx: coeff}`.
+        active_u_cycles (Sequence[tuple[int, ...]]): Active `U(N)` gauge cycles
+            carrying free `U(1)` monodromy symbols.
+        cyc_diag_sign (dict[tuple[int, ...], dict[int, int]]): Per-node
+            monodromy signs `s_{C, u} in {-1, +1}` along each cycle.
+        u_all_nodes (Sequence[int]): Non-decoupled `U(N)` gauge nodes.
+
+    Returns:
+        list[list[int]]: Integer constraint rows over `active_u_cycles`.
+    """
+    m_cyc = len(active_u_cycles)
+    r_rows = len(norm_constraints)
+    n_u = len(u_all_nodes)
+    if m_cyc == 0 or r_rows == 0 or n_u == 0:
+        return []
+    u_pos = {u_g: idx for idx, u_g in enumerate(u_all_nodes)}
+    pi_cols = [[0] * m_cyc for _ in range(n_u)]
+    for j_idx, cyc_c in enumerate(active_u_cycles):
+        s_map = cyc_diag_sign[cyc_c]
+        for u_c in cyc_c:
+            if u_c in u_pos:
+                pi_cols[u_pos[u_c]][j_idx] = int(s_map[u_c])
+    m_cols = [
+        [
+            -int(w_map.get(u_g, 0))
+            * int(quiver.graph.nodes[u_g]["data"].N)
+            for w_map in norm_constraints
+        ]
+        for u_g in u_all_nodes
+    ]
+    a_mat = [pi_cols[u_i] + m_cols[u_i] for u_i in range(n_u)]
+    diag_d, w_mat = _integer_smith_normal_form(a_mat)
+    rows = [
+        [w_mat[j_idx][c_idx] for j_idx in range(m_cyc)]
+        for c_idx in range(len(diag_d), m_cyc + r_rows)
+    ]
+    return [row for row in rows if any(val != 0 for val in row)]
+
+
 def _solve_torus_lattice_constraints(
     exp_rows: list[list[int]],
     u1_syms: list[sp.Symbol],
@@ -2761,8 +2819,7 @@ def _evaluate_hs_higgs(
                     if mult_s <= 0:
                         continue
                     q_eff = abs(q_s)
-                    if alg_u == "U" and dim_u == 1 and rep_s == "symmetric":
-                        q_eff = 2
+                    q_mul = q_eff if q_eff > 0 else 1
                     if is_cc_u:
                         eigs_u = _unitary_cc_eigs(dim_u, na_u)
                         if rep_s == "determinant":
@@ -2771,7 +2828,7 @@ def _evaluate_hs_higgs(
                             "fundamental",
                             "antifundamental",
                         ):
-                            q_f = q_eff if q_eff > 0 else 1
+                            q_f = q_mul
                             edge_expr_t2 += (
                                 mult_s
                                 * _W_ORTHO_SIGN
@@ -2813,19 +2870,22 @@ def _evaluate_hs_higgs(
                             )
                     elif rep_s == "determinant":
                         if alg_u in ("U", "SU"):
-                            q_det = q_eff if q_eff > 0 else 1
                             edge_expr += mult_s * (
-                                x_u ** (-q_det * dim_u) + x_u ** (q_det * dim_u)
+                                x_u ** (-q_mul * dim_u)
+                                + x_u ** (q_mul * dim_u)
                             )
                         elif alg_u == "SO":
-                            edge_expr += (
-                                mult_s * 2 * (_W_ORTHO_SIGN if is_om_u else 1)
+                            det_sgn = (
+                                _W_ORTHO_SIGN
+                                if (is_om_u and q_mul % 2 != 0)
+                                else 1
                             )
+                            edge_expr += mult_s * 2 * det_sgn
                     elif (rep_s is None and q_eff > 1) or rep_s in (
                         "fundamental",
                         "antifundamental",
                     ):
-                        q_f = q_eff if q_eff > 0 else 1
+                        q_f = q_mul
                         term1 = x_u ** (-q_f) * _node_fund_character(
                             alg_u,
                             fam_u,
@@ -2852,7 +2912,9 @@ def _evaluate_hs_higgs(
                     elif alg_u in ("U", "SU") and rep_s == "antisymmetric":
                         if dim_u == 2:
                             if not (alg_u == "SU" and tr_s):
-                                edge_expr += mult_s * (x_u ** (-2) + x_u**2)
+                                edge_expr += mult_s * (
+                                    x_u ** (-2 * q_mul) + x_u ** (2 * q_mul)
+                                )
                         elif dim_u >= 3:
                             dyn_a = [0, 1] + [0] * (rk_u - 2)
                             dyn_ac = [0] * (rk_u - 2) + [1, 0]
@@ -2867,16 +2929,18 @@ def _evaluate_hs_higgs(
                                         f"A{rk_u}", tuple(dyn_ac)
                                     )
                                 )
-                            term1 = (x_u ** (-2)) * irrep_character(
+                            term1 = (x_u ** (-2 * q_mul)) * irrep_character(
                                 f"A{rk_u}", dyn_a, na_u, slansky=slansky
                             )
-                            term2 = (x_u**2) * irrep_character(
+                            term2 = (x_u ** (2 * q_mul)) * irrep_character(
                                 f"A{rk_u}", dyn_ac, na_u, slansky=slansky
                             )
                             edge_expr += mult_s * (term1 + term2)
                     elif alg_u in ("U", "SU") and rep_s == "symmetric":
                         if dim_u == 1:
-                            edge_expr += mult_s * (x_u ** (-2) + x_u**2)
+                            edge_expr += mult_s * (
+                                x_u ** (-2 * q_mul) + x_u ** (2 * q_mul)
+                            )
                         else:
                             dyn_s = [2] + [0] * (rk_u - 1)
                             dyn_sc = [0] * (rk_u - 1) + [2]
@@ -2891,10 +2955,10 @@ def _evaluate_hs_higgs(
                                         f"A{rk_u}", tuple(dyn_sc)
                                     )
                                 )
-                            term1 = (x_u ** (-2)) * irrep_character(
+                            term1 = (x_u ** (-2 * q_mul)) * irrep_character(
                                 f"A{rk_u}", dyn_s, na_u, slansky=slansky
                             )
-                            term2 = (x_u**2) * irrep_character(
+                            term2 = (x_u ** (2 * q_mul)) * irrep_character(
                                 f"A{rk_u}", dyn_sc, na_u, slansky=slansky
                             )
                             edge_expr += mult_s * (term1 + term2)
@@ -4289,17 +4353,24 @@ def _evaluate_hs_higgs_twisted_element(
                 if u_c in cc_u_nodes:
                     p_par ^= 1
             cyc_diag_sign[cyc_c] = s_map_c
-        exp_rows = [
-            [
-                sum(
-                    int(w_map.get(u_c, 0)) * cyc_diag_sign[cyc_c][u_c]
-                    for u_c in cyc_c
-                )
-                * int(quiver.graph.nodes[cyc_c[0]]["data"].N)
-                for cyc_c in active_u_cycles
-            ]
-            for w_map in norm_constraints
+        dec_torus_reps = {
+            cyc_d[0]
+            for cyc_d in decouple_cycle_mult
+            if cyc_d and cycle_to_vars[cyc_d][1] in x_decouple_subs
+        }
+        u_torus_nodes = [
+            u_g
+            for u_g in gauge_node_indices
+            if quiver.graph.nodes[u_g]["data"].algebra == "U"
+            and u_g not in dec_torus_reps
         ]
+        exp_rows = _project_wreathed_cycle_constraints(
+            quiver,
+            norm_constraints,
+            active_u_cycles,
+            cyc_diag_sign,
+            u_torus_nodes,
+        )
         c_subs, kept_c_syms, sym_mods, rank_c = (
             _solve_torus_lattice_constraints(exp_rows, active_u_syms)
         )
@@ -4530,8 +4601,7 @@ def _evaluate_hs_higgs_twisted_element(
                 if mult_s <= 0:
                     continue
                 q_eff = abs(q_s)
-                if alg_u == "U" and dim_u == 1 and rep_s == "symmetric":
-                    q_eff = 2
+                q_mul = q_eff if q_eff > 0 else 1
                 if is_cc_u:
                     eigs_u = _unitary_cc_eigs(dim_u, na_u)
                     if rep_s == "determinant":
@@ -4540,7 +4610,7 @@ def _evaluate_hs_higgs_twisted_element(
                         "fundamental",
                         "antifundamental",
                     ):
-                        q_f = q_eff if q_eff > 0 else 1
+                        q_f = q_mul
                         edge_expr_t2 += (
                             mult_s
                             * _W_ORTHO_SIGN
@@ -4582,25 +4652,24 @@ def _evaluate_hs_higgs_twisted_element(
                         )
                 elif rep_s == "determinant":
                     if alg_u in ("U", "SU"):
-                        q_det = q_eff if q_eff > 0 else 1
                         edge_expr += mult_s * (
-                            x_u_s ** (-q_det * dim_u) + x_u_s ** (q_det * dim_u)
+                            x_u_s ** (-q_mul * dim_u)
+                            + x_u_s ** (q_mul * dim_u)
                         )
                     elif alg_u == "SO":
+                        det_sgn = (
+                            _W_ORTHO_SIGN
+                            if (is_om_u and q_mul % 2 != 0)
+                            else sp.Integer(1)
+                        )
                         edge_expr += (
-                            mult_s
-                            * 2
-                            * _scale_char(
-                                _W_ORTHO_SIGN if is_om_u else sp.Integer(1),
-                                na_u,
-                                d_u,
-                            )
+                            mult_s * 2 * _scale_char(det_sgn, na_u, d_u)
                         )
                 elif (rep_s is None and q_eff > 1) or rep_s in (
                     "fundamental",
                     "antifundamental",
                 ):
-                    q_f = q_eff if q_eff > 0 else 1
+                    q_f = q_mul
                     c_u1 = _node_fund_character(
                         alg_u,
                         fam_u,
@@ -4629,7 +4698,9 @@ def _evaluate_hs_higgs_twisted_element(
                 elif alg_u in ("U", "SU") and rep_s == "antisymmetric":
                     if dim_u == 2:
                         if not (alg_u == "SU" and tr_s):
-                            edge_expr += mult_s * (x_u_s ** (-2) + x_u_s**2)
+                            edge_expr += mult_s * (
+                                x_u_s ** (-2 * q_mul) + x_u_s ** (2 * q_mul)
+                            )
                     elif dim_u >= 3:
                         dyn_a = [0, 1] + [0] * (rk_u - 2)
                         dyn_ac = [0] * (rk_u - 2) + [1, 0]
@@ -4650,12 +4721,18 @@ def _evaluate_hs_higgs_twisted_element(
                         c_ac = irrep_character(
                             f"A{rk_u}", dyn_ac, na_u, slansky=slansky
                         )
-                        term1 = (x_u_s ** (-2)) * _scale_char(c_a, na_u, d_u)
-                        term2 = (x_u_s**2) * _scale_char(c_ac, na_u, d_u)
+                        term1 = (x_u_s ** (-2 * q_mul)) * _scale_char(
+                            c_a, na_u, d_u
+                        )
+                        term2 = (x_u_s ** (2 * q_mul)) * _scale_char(
+                            c_ac, na_u, d_u
+                        )
                         edge_expr += mult_s * (term1 + term2)
                 elif alg_u in ("U", "SU") and rep_s == "symmetric":
                     if dim_u == 1:
-                        edge_expr += mult_s * (x_u_s ** (-2) + x_u_s**2)
+                        edge_expr += mult_s * (
+                            x_u_s ** (-2 * q_mul) + x_u_s ** (2 * q_mul)
+                        )
                     else:
                         dyn_s = [2] + [0] * (rk_u - 1)
                         dyn_sc = [0] * (rk_u - 1) + [2]
@@ -4676,8 +4753,12 @@ def _evaluate_hs_higgs_twisted_element(
                         c_sc = irrep_character(
                             f"A{rk_u}", dyn_sc, na_u, slansky=slansky
                         )
-                        term1 = (x_u_s ** (-2)) * _scale_char(c_s, na_u, d_u)
-                        term2 = (x_u_s**2) * _scale_char(c_sc, na_u, d_u)
+                        term1 = (x_u_s ** (-2 * q_mul)) * _scale_char(
+                            c_s, na_u, d_u
+                        )
+                        term2 = (x_u_s ** (2 * q_mul)) * _scale_char(
+                            c_sc, na_u, d_u
+                        )
                         edge_expr += mult_s * (term1 + term2)
                 elif alg_u == "SO" and rep_s == "symmetric":
                     sym_u = _scale_char(

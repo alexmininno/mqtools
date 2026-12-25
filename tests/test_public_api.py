@@ -179,25 +179,32 @@ def test_star_product_and_find_fugacity_mapping() -> None:
 def test_get_slansky_permutation_simple_and_composite() -> None:
     """Verify `get_slansky_permutation` on simple, `U(1)`, and sum algebras."""
     p_e6 = mq.get_slansky_permutation("E6")
-    assert sorted(p_e6) == list(range(6))
+    assert p_e6 == [0, 2, 3, 4, 5, 1]
     # Applying Bourbaki->Slansky permutation to E6 fundamental weights
-    assert len(p_e6) == 6
+    fund_dims = [
+        mq.Representation("E6", [int(i == j) for i in range(6)]).dim
+        for j in p_e6
+    ]
+    assert fund_dims == [27, 351, 2925, 351, 27, 78]
 
     p_prod = mq.get_slansky_permutation("A2 + U(1) + E6")
-    assert len(p_prod) == 2 + 1 + 6
-    assert sorted(p_prod) == list(range(9))
-    assert p_prod[2] == 2
+    assert p_prod == [0, 1, 2, 3, 5, 6, 7, 8, 4]
 
 
 def test_highest_weight_generating_function_entrypoint() -> None:
-    """Verify `highest_weight_generating_function` matches `to_hwg`."""
+    """Verify `highest_weight_generating_function` on `T[SU(3)]` HWG."""
+    # Hanany--Kalveks (arXiv:1512.06436): HWG(T[SU(3)]) = PE[mu1*mu2*(t + t^2)]
     q_tsu3 = mq.t_su(3)
     hs_ref = q_tsu3.coulomb_hs(order=2, refined=True)
     hwg_direct = mq.highest_weight_generating_function(
         hs_ref, algebra="A2", order=2
     )
     hwg_method = hs_ref.to_hwg(algebra="A2", order=2)
-    assert sp.simplify(hwg_direct.expr - hwg_method.expr) == 0
+    t = hwg_direct.grading_var
+    m1, m2 = hwg_direct.fugacities
+    exp_hwg = 1 + m1 * m2 * t + (m1 * m2 + m1**2 * m2**2) * t**2
+    assert sp.expand(hwg_direct.expr - exp_hwg) == 0
+    assert sp.expand(hwg_method.expr - exp_hwg) == 0
 
 
 def test_read_pickle_plain_and_gzip_roundtrip(tmp_path: Path) -> None:
@@ -228,7 +235,9 @@ def test_collect_expansion_and_tikz_preamble_entrypoints() -> None:
     raw = 1 + z * t + (t / z) + 3 * t**2
     collected = mq.collect_expansion(raw, grading_var=t)
     assert isinstance(collected, mq.SeriesResult)
-    assert sp.simplify(collected.expr - raw) == 0
+    assert collected.expr == 1 + t * (z + 1 / z) + 3 * t**2
+    assert sp.expand(collected[1] - (z + 1 / z)) == 0
+    assert collected[2] == 3
 
     from_coeffs = mq.collect_expansion([1, 0, 8, 0, 35], grading_var="t")
     assert str(from_coeffs) == "1 + 8*t + 35*t**2"
@@ -262,12 +271,31 @@ def test_global_group_outer_automorphism_and_database_graph_helpers(
     )
     assert out_a2_pair.order == 4
 
+    q_disc = mq.Quiver([1, "[2]", 1, "[2]"], [(0, 1), (2, 3)])
+    assert mq.compute_connection(q_disc) == 2
+
+    dd_e6 = mq.deformer_diagram(
+        mq.affine_dynkin_quiver("E6", k=2), max_depth=1
+    )
+    assert isinstance(dd_e6, mq.DeformerDiagram)
+    assert len(dd_e6) == 2 and len(dd_e6.edges) == 1
+
+    assert mq.r_o_even(4) == 4
+    assert mq.r_o_odd(4) == 5
+    assert mq.r_usp(4) == 4
+
+    assert issubclass(mq.QuiverSubtraction, mq.BaseDeformer)
+    assert issubclass(mq.QuiverDeformer, mq.BaseDeformer)
+
     dbg = mq.database_graph()
     assert isinstance(dbg, mq.DatabaseGraph)
+    dbg.add_quiver(mq.t_su(3))
     out_json = tmp_path / "db_graph.json"
     dbg.save(str(out_json))
     dbg_loaded = mq.database_graph(str(out_json))
     assert isinstance(dbg_loaded, mq.DatabaseGraph)
+    assert dbg_loaded.number_of_nodes() == 1
+    assert dbg_loaded.to_dict() == dbg.to_dict()
 
 
 def test_v090_public_symbols_smoke() -> None:
@@ -331,19 +359,91 @@ def test_v090_public_symbols_smoke() -> None:
 
 
 def test_every_public_symbol_referenced_in_live_test_ast() -> None:
-    """Verify 100% (`286/286`) of `mqtools.__all__` appear in live test ASTs."""
+    """Verify 100% (`286/286`) of `mqtools.__all__` are exercised in tests."""
     tests_root = Path(__file__).resolve().parent
-    ast_identifiers: set[str] = set()
+    excluded_fns = {
+        "test_v090_public_symbols_smoke",
+        "test_public_namespace_and_packaging_metadata",
+        "test_all_public_callables_have_docstrings_and_signatures",
+        "test_every_public_symbol_referenced_in_live_test_ast",
+    }
+    bound_refs: set[str] = set()
+    called_syms: set[str] = set()
+
     for py_file in sorted(tests_root.rglob("test_*.py")):
         tree = ast.parse(
             py_file.read_text(encoding="utf-8"), filename=str(py_file)
         )
+        mq_aliases: set[str] = set()
+        imported_syms: dict[str, str] = {}
         for node in ast.walk(tree):
-            if isinstance(node, ast.Name):
-                ast_identifiers.add(node.id)
-            elif isinstance(node, ast.Attribute):
-                ast_identifiers.add(node.attr)
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    if alias.name == "mqtools" or alias.name.startswith(
+                        "mqtools."
+                    ):
+                        mq_aliases.add(
+                            alias.asname or alias.name.split(".")[0]
+                        )
+            elif (
+                isinstance(node, ast.ImportFrom)
+                and node.module
+                and (
+                    node.module == "mqtools"
+                    or node.module.startswith("mqtools.")
+                )
+            ):
+                for alias in node.names:
+                    imported_syms[alias.asname or alias.name] = alias.name
 
-    missing = [sym for sym in mq.__all__ if sym not in ast_identifiers]
-    assert missing == []
+        for top_node in tree.body:
+            if (
+                py_file.name == "test_public_api.py"
+                and isinstance(top_node, ast.FunctionDef)
+                and top_node.name in excluded_fns
+            ):
+                continue
+            for sub in ast.walk(top_node):
+                if (
+                    isinstance(sub, ast.Attribute)
+                    and isinstance(sub.value, ast.Name)
+                    and sub.value.id in mq_aliases
+                ):
+                    bound_refs.add(sub.attr)
+                elif isinstance(sub, ast.Name) and sub.id in imported_syms:
+                    bound_refs.add(imported_syms[sub.id])
+                if isinstance(sub, ast.Call):
+                    fn_expr = sub.func
+                    if (
+                        isinstance(fn_expr, ast.Attribute)
+                        and isinstance(fn_expr.value, ast.Name)
+                        and fn_expr.value.id in mq_aliases
+                    ):
+                        called_syms.add(fn_expr.attr)
+                    elif (
+                        isinstance(fn_expr, ast.Name)
+                        and fn_expr.id in imported_syms
+                    ):
+                        called_syms.add(imported_syms[fn_expr.id])
 
+    missing_bound = [sym for sym in mq.__all__ if sym not in bound_refs]
+    assert missing_bound == []
+
+    exported_fns = [
+        sym
+        for sym in mq.__all__
+        if callable(getattr(mq, sym))
+        and not inspect.isclass(getattr(mq, sym))
+    ]
+    missing_calls = [sym for sym in exported_fns if sym not in called_syms]
+    assert missing_calls == []
+
+
+
+
+def test_liealgebras_submodule_exports_orbit_hasse_diagram() -> None:
+    """Verify `mqtools.liealgebras` exports `OrbitHasseDiagram` symbols."""
+    assert hasattr(mq.liealgebras, "OrbitHasseDiagram")
+    assert hasattr(mq.liealgebras, "nilpotent_orbit_hasse_diagram")
+    assert "OrbitHasseDiagram" in mq.liealgebras.__all__
+    assert "nilpotent_orbit_hasse_diagram" in mq.liealgebras.__all__

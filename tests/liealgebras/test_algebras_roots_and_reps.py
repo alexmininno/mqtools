@@ -6,6 +6,7 @@ import inspect
 import pickle
 import types
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pytest
@@ -13,10 +14,7 @@ import sympy as sp
 
 import mqtools as mq
 import mqtools.liealgebras.tensor_products as tp_mod
-from mqtools.liealgebras.representations import (
-    HighestWeight,
-    _validate_dominant_dynkin_tuple,
-)
+from mqtools.liealgebras.representations import HighestWeight
 
 
 def test_top_level_lie_algebra_and_representation_exports() -> None:
@@ -134,9 +132,9 @@ def test_canonicalize_algebra_dimensions_and_ranks() -> None:
         "A-1",
         "+",
     ):
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="Unknown Lie algebra"):
             mq.canonicalize_algebra(invalid)
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="Unknown Lie algebra"):
             mq.RootSpace(invalid)
 
 
@@ -151,9 +149,9 @@ def test_low_rank_trivial_a0_so3_and_so4_representations() -> None:
     assert rs_a0.rank == 0
     assert rs_a0.dimension == 0
     assert mq.irrep("SU(1)", "trivial").dim == 1
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="require a simple Lie algebra"):
         mq.coxeter_number("SU(1)")
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="require a simple Lie algebra"):
         rs_a0.affine_cartan_matrix()
 
     hw_so3_fund = mq.resolve_representation("SO(3)", "fundamental")
@@ -194,7 +192,7 @@ def test_so4_d2_reducible_adjoint_and_bifundamental_character() -> None:
             mq.get_dynkin(alg_d2, irrep="adjoint")
     with pytest.raises(ValueError, match="reducible"):
         mq.get_dynkin("D", 2, irrep="adjoint")
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="Composite direct-sum algebra"):
         mq.get_dynkin("A2 + B2", irrep="fundamental")
 
     unref = mq.higgs_bifundamental_character(
@@ -288,11 +286,15 @@ def test_distinct_low_rank_isomorphic_algebras_and_highest_weights() -> None:
         ((2,), (1, 0, 0)): 1,
     }
 
-    assert dict(mq.decompose_irrep("SO(5)", "SU(2) + SU(2)", (1, 0))) == dict(
-        mq.decompose_irrep("USp(4)", "SU(2) + SU(2)", (0, 1))
+    exp_5 = {((1,), (1,)): 1, ((0,), (0,)): 1}
+    assert dict(mq.decompose_irrep("SO(5)", "SU(2) + SU(2)", (1, 0))) == exp_5
+    assert dict(mq.decompose_irrep("USp(4)", "SU(2) + SU(2)", (0, 1))) == exp_5
+    exp_6 = {((2,), (0,)): 1, ((0,), (2,)): 1}
+    assert (
+        dict(mq.decompose_irrep("SO(6)", "SU(2) + SU(2)", (1, 0, 0))) == exp_6
     )
-    assert dict(mq.decompose_irrep("SO(6)", "SU(2) + SU(2)", (1, 0, 0))) == (
-        dict(mq.decompose_irrep("SU(4)", "SU(2) + SU(2)", (0, 1, 0)))
+    assert (
+        dict(mq.decompose_irrep("SU(4)", "SU(2) + SU(2)", (0, 1, 0))) == exp_6
     )
 
     assert [o.partition for o in mq.nilpotent_orbits("SO(3)")] == [
@@ -433,7 +435,19 @@ def test_weyl_reflect_orbit_sorting_and_lowest_orbit() -> None:
     assert len(orb_a2) == 3
     assert mq.orbit("SU(3)", "3") == orb_a2
     assert mq.dim_orbit("SU(3)", "8") == 6
-    assert mq.lowest_orbit("SU(3)", "8") == mq.lowest_orbit("A2", [1, 1])
+    exp_su3_roots = [
+        (2, -1),
+        (1, 1),
+        (1, -2),
+        (-1, 2),
+        (-1, -1),
+        (-2, 1),
+    ]
+    assert (
+        mq.lowest_orbit("SU(3)", "8")
+        == mq.lowest_orbit("A2", [1, 1])
+        == exp_su3_roots
+    )
 
     rs_g2_b = mq.RootSpace("G2", slansky=False)
     rs_g2_s = mq.RootSpace("G2", slansky=True)
@@ -458,27 +472,38 @@ def test_weyl_reflect_orbit_sorting_and_lowest_orbit() -> None:
     assert mq.lowest_orbit("A0") == [()]
 
     for comp_alg in ("E6 + A1", "E8 + A1", "A2 + B2"):
-        with pytest.raises(ValueError):
+        with pytest.raises(
+            ValueError, match="requires a single Lie algebra factor"
+        ):
             mq.lowest_orbit(comp_alg)
 
-    for alg, hw in (
-        ("E6", (1, 0, 0, 0, 0, 0)),
-        ("E7", (0, 0, 0, 0, 0, 0, 1)),
-        ("G2", (1, 0)),
+    for alg, hw, (exp_b, exp_s, exp_low) in (
+        ("E6", (1, 0, 0, 0, 0, 0), (27, 27, 27)),
+        ("E7", (0, 0, 0, 0, 0, 0, 1), (56, 576, 56)),
+        ("G2", (1, 0), (6, 6, 6)),
     ):
         rs_b = mq.RootSpace(alg, slansky=False)
         rs_s = mq.RootSpace(alg, slansky=True)
-        for orb in (
-            mq.orbit(alg, hw, slansky=False),
-            mq.orbit(alg, hw, slansky=True),
-            mq.orbit(rs_b, hw, slansky=True),
-            mq.orbit(rs_s, hw, slansky=False),
-            rs_b.orbit(hw, slansky=True),
-            rs_s.orbit(hw, slansky=False),
-            mq.lowest_orbit(alg, slansky=False),
-            mq.lowest_orbit(alg, slansky=True),
-            rs_b.lowest_orbit(slansky=True),
-        ):
+        orb_b = mq.orbit(alg, hw, slansky=False)
+        orb_s = mq.orbit(alg, hw, slansky=True)
+        low_b = mq.lowest_orbit(alg, slansky=False)
+        low_s = mq.lowest_orbit(alg, slansky=True)
+        assert len(orb_b) == exp_b
+        assert len(orb_s) == exp_s
+        assert len(low_b) == len(low_s) == exp_low
+        assert (
+            mq.orbit(rs_b, hw, slansky=True)
+            == rs_b.orbit(hw, slansky=True)
+            == orb_s
+        )
+        assert (
+            mq.orbit(rs_s, hw, slansky=False)
+            == rs_s.orbit(hw, slansky=False)
+            == orb_b
+        )
+        assert rs_b.lowest_orbit(slansky=True) == low_s
+        assert low_s != low_b
+        for orb in (orb_b, orb_s, low_b, low_s):
             assert orb == sorted(orb, reverse=True)
 
 
@@ -570,12 +595,16 @@ def test_slansky_equality_inheritance_and_explicit_overrides() -> None:
 
     assert mq.weyl_dimension(rs_s, w78_s) == 78
     assert mq.weyl_dimension(rs_s, w78_s, slansky=False) == 27
-    assert mq.casimir_invariant(rs_s, w78_s) == mq.casimir_invariant(
-        "E6", w78_b
+    assert (
+        mq.casimir_invariant(rs_s, w78_s)
+        == mq.casimir_invariant("E6", w78_b)
+        == 12
     )
-    assert mq.casimir_invariant(
-        rs_s, w78_s, slansky=False
-    ) == mq.casimir_invariant("E6", w78_s)
+    assert (
+        mq.casimir_invariant(rs_s, w78_s, slansky=False)
+        == mq.casimir_invariant("E6", w78_s)
+        == sp.Rational(26, 3)
+    )
     assert mq.index_of(rs_s, w78_s) == 24
     assert mq.index_of(rs_s, w78_s, slansky=False) == 6
 
@@ -684,13 +713,18 @@ def test_resolve_representation_spinors_and_weight_validation() -> None:
 
     with pytest.raises(ValueError, match="Ambiguous"):
         mq.irrep("SO(8)", 8)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="could not be uniquely matched"):
         mq.irrep("SO(8)", "8")
 
     # find_highest_weights_by_dimension bounds and U(1) rejection
-    for bad_dim in (0, -3, True):
-        with pytest.raises(ValueError):
-            mq.find_highest_weights_by_dimension("A2", bad_dim)  # type: ignore[arg-type]
+    bad_dims: tuple[tuple[Any, str], ...] = (
+        (0, "target_dim must be >= 1"),
+        (-3, "target_dim must be >= 1"),
+        (True, "target_dim must be an integer >= 1"),
+    )
+    for bad_dim, pat in bad_dims:
+        with pytest.raises(ValueError, match=pat):
+            mq.find_highest_weights_by_dimension("A2", bad_dim)
 
     for u1_alg in ("U1", "U(1)", "A2 + U1", "SU(3) + U(1)"):
         with pytest.raises(ValueError, match=r"U\(1\)"):
@@ -706,13 +740,21 @@ def test_resolve_representation_spinors_and_weight_validation() -> None:
         (0, 0, 0, 0, 0, 1),
     }
 
-    # Dominant Dynkin tuple validation
-    assert _validate_dominant_dynkin_tuple([1, 0], 2) == (1, 0)
-    assert _validate_dominant_dynkin_tuple((1, 0, -3), "A2 + U1") == (1, 0, -3)
+    # Dominant Dynkin tuple validation through public entrypoints
+    assert tuple(mq.HighestWeight([1, 0], algebra="A2")) == (1, 0)
+    assert tuple(mq.HighestWeight((1, 0, -3), algebra="A2 + U1")) == (1, 0, -3)
 
-    for bad_w in ((1,), (1, 0, 0), (-2, -2), (-1, 0), (True, 0), (1.5, 0)):
+    bad_weights: tuple[tuple[Any, str], ...] = (
+        ((1,), "expected 2 Dynkin labels"),
+        ((1, 0, 0), "expected 2 Dynkin labels"),
+        ((-2, -2), "non-negative integers"),
+        ((-1, 0), "non-negative integers"),
+        ((True, 0), "must be integers"),
+        ((1.5, 0), "must be integers"),
+    )
+    for bad_w, pat in bad_weights:
         for fn in (
-            lambda w=bad_w: _validate_dominant_dynkin_tuple(w, "A2"),
+            lambda w=bad_w: mq.resolve_representation("A2", w),
             lambda w=bad_w: mq.weyl_dimension("A2", w),
             lambda w=bad_w: mq.casimir_invariant("A2", w),
             lambda w=bad_w: mq.index_of("A2", w),
@@ -721,40 +763,40 @@ def test_resolve_representation_spinors_and_weight_validation() -> None:
             lambda w=bad_w: mq.get_conjugate_weight("A2", w),
             lambda w=bad_w: mq.frobenius_schur_indicator("A2", w),
         ):
-            with pytest.raises(ValueError):
+            with pytest.raises(ValueError, match=pat):
                 fn()
 
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="non-negative integers"):
         mq.irrep("A2 + U1", (-1, 0, 2))
     assert mq.irrep("A2 + U1", (1, 0, -2)).dim == 3
 
-    # Non-dominant HighestWeight bypasses BFS
     with pytest.raises(ValueError, match="non-negative"):
         HighestWeight((-1, 2), algebra="A2")
 
-    hw_non_dom = tuple.__new__(HighestWeight, (-1, 2))
-    hw_non_dom.algebra = "A2"
-    hw_non_dom._name = ""
-    hw_non_dom._dim = 0
-    hw_non_dom._slansky = False
-    assert hw_non_dom.dim == 0
-    assert hw_non_dom.name == ""
-    assert repr(hw_non_dom) == "(-1, 2)"
-    assert hw_non_dom._repr_latex_() == "$(-1, 2)$"
-
     hw_u1 = HighestWeight((1, 0, -2), algebra="A2 + U1")
-    assert hw_u1.dim == 3 and hw_u1.name != ""
+    assert hw_u1.dim == 3 and hw_u1.name == "(3, -2)"
+    assert repr(hw_u1) == "(3, -2): (1, 0, -2)"
+    assert hw_u1._repr_latex_() == "$(3, -2) = (1, 0, -2)$"
 
     rep_adj = mq.irrep("A2", (1, 1))
     assert all(type(w) is tuple for w in rep_adj.weights)
 
     # Non-simple adjoint rejection
-    for non_simple in ("SO(4)", "D2", "A0", "SU(1)", "A2 + A1", "A2 + U1"):
-        with pytest.raises(ValueError):
+    for non_simple, res_pat in (
+        ("SO(4)", "reducible or trivial on non-simple"),
+        ("D2", "reducible or trivial on non-simple"),
+        ("A0", "trivial rank-0 algebra"),
+        ("SU(1)", "trivial rank-0 algebra"),
+        ("A2 + A1", "reducible or trivial on non-simple"),
+        ("A2 + U1", "reducible or trivial on non-simple"),
+    ):
+        with pytest.raises(
+            ValueError, match="reducible or trivial on non-simple"
+        ):
             mq.adjoint_highest_weight(non_simple)
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match=res_pat):
             mq.resolve_representation(non_simple, "adjoint")
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match=res_pat):
             mq.irrep(non_simple, "adjoint")
 
     assert mq.adjoint_highest_weight("U1") == (0,)
@@ -827,9 +869,11 @@ def test_representation_properties_dynkin_index_and_casimir() -> None:
     assert mq.index_of("A2 + U1", (1, 0, 1)) == 1
     assert mq.index_of("A2 + U1", (1, 0, 1), per_factor=True) == (1, 0)
 
-    assert mq.casimir_invariant(
-        "C2 + B2", (1, 0, 0, 0)
-    ) == mq.casimir_invariant("C2", (1, 0))
+    assert (
+        mq.casimir_invariant("C2 + B2", (1, 0, 0, 0))
+        == mq.casimir_invariant("C2", (1, 0))
+        == sp.Rational(5, 2)
+    )
 
     cas_sum = mq.casimir_invariant(
         "A2 + A1 + U1", ((1, 0), (1,), (3,)), per_factor=True
@@ -964,10 +1008,11 @@ def test_tensor_products_and_repsum_arithmetic_and_indexing() -> None:
     assert ({1: 2},) not in unbound and unbound.get(({1: 2},), "none") == "none"
 
     assert tp_mod.__all__ == ["RepSum", "decompose_product"]
-    empty_unb = tp_mod._repsum_to_slansky(mq.RepSum(None))
+    empty_unb = mq.RepSum(mq.RepSum(None), slansky=True)
     assert empty_unb.root_space is None and dict(empty_unb) == {}
-    pop_unb = tp_mod._repsum_to_slansky(
-        mq.RepSum(None, {(1, 0): 2, (0, 1): 1})
+    pop_unb = mq.RepSum(
+        mq.RepSum(None, {(1, 0): 2, (0, 1): 1}),
+        slansky=True,
     )
     assert pop_unb.root_space is None
     assert dict(pop_unb) == {(1, 0): 2, (0, 1): 1}
@@ -1066,28 +1111,29 @@ def test_canonicalize_algebra_edge_cases_and_invalid_ranks() -> None:
         assert mq.dimension_of(alg) == exp_dim
         assert mq.rank_of(alg) == exp_rk
 
-    for bad_spec in (
-        123,
-        "",
-        "   ",
-        "A2 + ",
-        " + A2",
-        "SU(0)",
-        "SL(0)",
-        "U(0)",
-        "SO(0)",
-        "Spin(0)",
-        "USp(0)",
-        "Sp(0)",
-        "USp(1)",
-        "USp(3)",
-        "Sp(5)",
-        "U2",
-        "E0",
-        "F0",
-        "G0",
-    ):
-        with pytest.raises(ValueError):
+    bad_specs: tuple[tuple[Any, str], ...] = (
+        (123, "Expected algebra string"),
+        ("", "Empty algebra specification"),
+        ("   ", "Empty algebra specification"),
+        ("A2 + ", "Unknown Lie algebra"),
+        (" + A2", "Unknown Lie algebra"),
+        ("SU(0)", "Invalid group rank"),
+        ("SL(0)", "Invalid group rank"),
+        ("U(0)", "Invalid group rank"),
+        ("SO(0)", "requires dimension >= 1"),
+        ("Spin(0)", "requires dimension >= 1"),
+        ("USp(0)", "even dimension"),
+        ("Sp(0)", "even dimension"),
+        ("USp(1)", "even dimension"),
+        ("USp(3)", "even dimension"),
+        ("Sp(5)", "even dimension"),
+        ("U2", "Unknown Lie algebra"),
+        ("E0", "Unknown Lie algebra"),
+        ("F0", "Unknown Lie algebra"),
+        ("G0", "Unknown Lie algebra"),
+    )
+    for bad_spec, pat in bad_specs:
+        with pytest.raises(ValueError, match=pat):
             mq.canonicalize_algebra(bad_spec)
 
 
@@ -1135,24 +1181,25 @@ def test_dynkin_bourbaki_slansky_list_inputs_and_composite_ranks() -> None:
     ]
 
     for bad_w in ((1, 0), ((1, 0),)):
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="Expected 3 Dynkin labels"):
             mq.dynkin_bourbaki_to_slansky("A2 + A1", bad_w)
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="Expected 3 Dynkin labels"):
             mq.dynkin_slansky_to_bourbaki("A2 + A1", bad_w)
 
 
 def test_find_lie_algebras_by_dimension_bounds_parities_and_types() -> None:
     """Verify dimension search bounds, root parity, U(1) caps, and types."""
-    for bad_val in (True, False, 3.5, "8"):
-        with pytest.raises(TypeError):
-            mq.find_lie_algebras_by_dimension(bad_val)  # type: ignore[arg-type]
+    bad_dim_vals: tuple[Any, ...] = (True, False, 3.5, "8")
+    for bad_val in bad_dim_vals:
+        with pytest.raises(TypeError, match="target_dim must be an integer"):
+            mq.find_lie_algebras_by_dimension(bad_val)
 
+    bad_opts: tuple[Any, ...] = (True, 1.5)
     for kw in ("target_rank", "max_rank", "max_u1", "max_factors"):
-        for bad_opt in (True, 1.5):
-            with pytest.raises(TypeError):
-                mq.find_lie_algebras_by_dimension(
-                    8, **{kw: bad_opt}  # type: ignore[arg-type]
-                )
+        for bad_opt in bad_opts:
+            kw_args: dict[str, Any] = {kw: bad_opt}
+            with pytest.raises(TypeError, match=f"{kw} must be an integer"):
+                mq.find_lie_algebras_by_dimension(8, **kw_args)
 
     assert mq.find_lie_algebras_by_dimension(0) == []
     assert mq.find_lie_algebras_by_dimension(0, include_u1=True) == []
@@ -1304,13 +1351,13 @@ def test_valid_affine_twists_kac_marks_and_coxeter_numbers() -> None:
     assert mq.valid_affine_twists(mq.RootSpace("SO(8)")) == (1, 2, 3)
 
     for non_simple in ("A0", "U1", "D2", "SO(4)", "A2 + A1", "A2 + U1"):
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="require a simple Lie algebra"):
             mq.valid_affine_twists(non_simple)
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="require a simple Lie algebra"):
             mq.kac_marks(non_simple)
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="require a simple Lie algebra"):
             mq.coxeter_number(non_simple)
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="require a simple Lie algebra"):
             mq.dual_coxeter_number(non_simple)
 
     # Untwisted (ell = 1) Kac marks, dual comarks, and (dual) Coxeter numbers
@@ -1391,8 +1438,32 @@ def test_valid_affine_twists_kac_marks_and_coxeter_numbers() -> None:
         ("E6", 3),
         ("D4", 4),
     ):
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="admissible twists"):
             mq.kac_marks(bad_alg, twist=bad_tw)
-    for bad_type in (True, 2.0):
-        with pytest.raises(TypeError):
-            mq.kac_marks("E6", twist=bad_type)  # type: ignore[arg-type]
+    bad_twist_types: tuple[Any, ...] = (True, 2.0)
+    for bad_type in bad_twist_types:
+        with pytest.raises(TypeError, match="twist must be an integer"):
+            mq.kac_marks("E6", twist=bad_type)
+
+
+
+def test_variadic_decompose_product_and_zero_algebra_tokens() -> None:
+    """Verify variadic `decompose_product` and `'0'`/`'-'` canonicalization."""
+    assert mq.canonicalize_algebra("0") == "A0"
+    assert mq.canonicalize_algebra("-") == "A0"
+    assert mq.rank_of("0") == 0
+    assert mq.dim_of("-") == 0
+
+    prod3 = mq.decompose_product("E6", "27", "27", "27")
+    assert prod3.dimension == 27**3
+    assert prod3.root_space is not None
+    assert not prod3.root_space.slansky
+    assert prod3[(0, 0, 0, 0, 0, 0)] == 1
+
+    r27 = mq.irrep("E6", "27")
+    prod3_bound = mq.decompose_product(r27, r27, r27)
+    assert prod3_bound == prod3
+
+    bad_slansky: Any = "invalid"
+    with pytest.raises(TypeError, match="slansky must be a bool or None"):
+        mq.decompose_product("A2", "3", "3", slansky=bad_slansky)

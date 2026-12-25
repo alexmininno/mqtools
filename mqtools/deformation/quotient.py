@@ -2750,13 +2750,17 @@ class OrthosymplecticQuotientSubtraction(BaseQuotientSubtraction):
             for i in remaining_nodes
             if i not in sub_set and quiver.graph.nodes[i]["data"].N > 0
         ]
-        diffs = {
-            i: int(
-                original_excess[i] - quiver.graph.nodes[i]["data"].excess_number
+        half_diffs = {
+            i: round(
+                2.0
+                * float(
+                    original_excess[i]
+                    - quiver.graph.nodes[i]["data"].excess_number
+                )
             )
             for i in live_unsubtracted
         }
-        if not any(d > 0 for d in diffs.values()):
+        if not any(d > 0 for d in half_diffs.values()):
             return
 
         c1_idx = quiver.n
@@ -2764,17 +2768,25 @@ class OrthosymplecticQuotientSubtraction(BaseQuotientSubtraction):
         quiver.graph.add_node(c1_idx, data=c1_node)
 
         for i in live_unsubtracted:
-            diff = diffs[i]
-            if diff > 0:
+            h_diff = half_diffs[i]
+            if h_diff > 0:
                 i_alg = quiver.graph.nodes[i]["data"].algebra
-                edge_w = diff
-                if i_alg == "USp" and diff % 2 != 0:
-                    edge_w = diff + 1
-                    _emit_user_warning(
-                        f"Orthosymplectic USp(2) rebalancing found an odd "
-                        f"half-hypermultiplet deficit diff={diff} on "
-                        f"surviving USp node {i}; rounding weight up to "
-                        f"{edge_w} to form an integer full hypermultiplet.",
-                        warn=self.warn,
-                    )
+                if i_alg == "USp":
+                    edge_w = 2 * ((h_diff + 3) // 4)
+                    if h_diff % 4 != 0:
+                        diff_str = (
+                            f"{h_diff // 2}"
+                            if h_diff % 2 == 0
+                            else f"{h_diff / 2:.1f}"
+                        )
+                        _emit_user_warning(
+                            f"Orthosymplectic USp(2) rebalancing found an odd "
+                            f"half-hypermultiplet deficit diff={diff_str} "
+                            f"(half_diff={h_diff}) on surviving USp node {i}; "
+                            f"rounding weight up to {edge_w} to form an "
+                            f"integer full hypermultiplet.",
+                            warn=self.warn,
+                        )
+                else:
+                    edge_w = (h_diff + 1) // 2
                 quiver.add_edge(i, c1_idx, edge_w)

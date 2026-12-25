@@ -5,6 +5,7 @@ of representations (`RepSum`) and Clebsch-Gordan series decomposition
 of tensor products (`decompose_product`) via Klimyk's formula.
 """
 
+from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -513,28 +514,38 @@ class RepSum(dict):
 
     def branch_to(
         self,
-        target_algebra: str | RootSpace,
-        rule_index: int = 0,
+        target_algebra: str | RootSpace | Sequence[str | RootSpace],
+        rule_index: int | Sequence[int] = 0,
         slansky: bool | None = None,
         *,
-        embedding_type: str | None = None,
-        embedding_index: int | None = None,
+        embedding_type: str | Sequence[str | None] | None = None,
+        embedding_index: int | Sequence[int] | None = None,
+        chain: bool | None = None,
+        factor: int | None = None,
     ) -> "RepSum":
         """Decompose every summand of this `RepSum` into `target_algebra`.
 
         Args:
-            target_algebra (str | RootSpace): Subalgebra identifier or
-                `RootSpace`.
-            rule_index (int, optional): Legacy alias for `embedding_index`.
-                Defaults to 0.
+            target_algebra (str | RootSpace | Sequence[str | RootSpace]):
+                Subalgebra identifier, `RootSpace`, or sequential chain.
+            rule_index (int | Sequence[int], optional): Legacy alias for
+                `embedding_index`. Defaults to 0.
             slansky (bool | None, optional): Numbering convention override.
                 When `None`, inherits `self.root_space.slansky`. Defaults to
                 None.
-            embedding_type (str | None, optional): Optional filter (`"R"`,
-                `"S"`, `"D"`, `"regular"`, `"special"`, `"diagonal"`).
+            embedding_type (str | Sequence[str | None] | None, optional):
+                Optional filter (`"R"`, `"S"`, `"D"`, `"regular"`,
+                `"special"`, `"diagonal"`), scalar or per-step sequence.
                 Defaults to None.
-            embedding_index (int | None, optional): Zero-based index selecting
-                among inequivalent embeddings. Defaults to None.
+            embedding_index (int | Sequence[int] | None, optional): Zero-based
+                index selecting among inequivalent embeddings, scalar or
+                per-step sequence. Defaults to None.
+            chain (bool | None, optional): Explicit override distinguishing a
+                sequential branching chain (`True`) from a direct-sum sequence
+                (`False`). Auto-detected when `None`. Defaults to None.
+            factor (int | None, optional): Zero-based factor index in a
+                composite source algebra `G_0 + G_1 + ...` to branch while
+                leaving spectator factors unchanged. Defaults to None.
 
         Returns:
             RepSum: Linearly combined branched representation sum in
@@ -560,6 +571,8 @@ class RepSum(dict):
             embedding_type=embedding_type,
             embedding_index=idx,
             slansky=use_slansky,
+            chain=chain,
+            factor=factor,
         )
 
     def character(
@@ -1238,146 +1251,96 @@ def _extract_algebra_and_slansky(obj: Any) -> tuple[str, bool]:
     raise ValueError(f"Cannot extract algebra from {obj!r}.")
 
 
-def decompose_product(
-    algebra_or_irrep1: Any,
-    irrep2_or_spec1: Any,
-    spec2_or_slansky: Any = None,
-    slansky: bool | None = None,
+def _decompose_binary_product(
+    alg_canon: str,
+    op1: Any,
+    op2: Any,
+    *,
+    use_slansky: bool,
 ) -> RepSum:
-    """Compute the Clebsch--Gordan decomposition by Klimyk's formula.
-
-    Supports both two-argument
-    `decompose_product(irrep1, irrep2, slansky=...)` and three-argument
-    `decompose_product(algebra, rep1_spec, rep2_spec, slansky=...)`
-    calling conventions, accepting `Representation`, bound `HighestWeight`,
-    or `RepSum` instances (distributing linearly across `RepSum` summands).
-
-    Shifts the full weight system of the first representation by the Weyl vector
-    and the highest weight of the second representation.
-    The algorithm reflects each resulting weight into the dominant Weyl chamber,
-    tracking the parity of the number of reflections to adjust the multiplicity.
+    """Decompose a two-factor tensor product over `alg_canon` via Klimyk.
 
     Args:
-        algebra_or_irrep1 (Any): First representation/sum instance, or the Lie
-            algebra identifier/RootSpace.
-        irrep2_or_spec1 (Any): Second representation/sum instance (in 2-arg
-            mode) or first representation spec (in 3-arg mode).
-        spec2_or_slansky (tuple | str | int | bool | None): Second
-            representation spec (in 3-arg mode) or `slansky` boolean flag
-            (in 2-arg mode).
-        slansky (bool | None, optional): Output numbering convention override.
-            When `None`, inherits from bound `RootSpace` or representation
-            operands, else defaults to `False`. Defaults to None.
+        alg_canon (str): Canonical Lie algebra string.
+        op1 (Any): First representation specification or `RepSum`.
+        op2 (Any): Second representation specification or `RepSum`.
+        use_slansky (bool): Output Dynkin numbering convention.
 
     Returns:
-        RepSum: Direct sum decomposition of the tensor product.
+        RepSum: Direct-sum tensor product decomposition.
 
     Raises:
-        ValueError: If `spec2_or_slansky` is omitted in 3-argument mode or if
-            the representations belong to different Lie algebras.
+        ValueError: If `op1` and `op2` belong to incompatible root spaces.
     """
-    if _is_bound_rep_like(algebra_or_irrep1) and (
-        spec2_or_slansky is None or isinstance(spec2_or_slansky, bool)
-    ):
-        alg1, sl1 = _extract_algebra_and_slansky(algebra_or_irrep1)
-        if _is_bound_rep_like(irrep2_or_spec1):
-            alg2, sl2 = _extract_algebra_and_slansky(irrep2_or_spec1)
-            if alg1 != alg2:
-                raise ValueError(
-                    "Representations must belong to the same root space."
-                )
-        else:
-            sl2 = sl1
-        if isinstance(spec2_or_slansky, bool):
-            use_slansky = spec2_or_slansky
-        elif slansky is not None:
-            use_slansky = bool(slansky)
-        else:
-            use_slansky = sl1 or sl2
-        return decompose_product(
-            alg1,
-            algebra_or_irrep1,
-            irrep2_or_spec1,
-            slansky=use_slansky,
-        )
-
-    if spec2_or_slansky is None:
-        raise ValueError(
-            "When passing an algebra as the first argument, both "
-            "rep1_spec and rep2_spec must be provided."
-        )
-
-    alg_canon = canonicalize_algebra(algebra_or_irrep1)
-    if slansky is not None:
-        use_slansky = bool(slansky)
-    elif isinstance(algebra_or_irrep1, RootSpace):
-        use_slansky = algebra_or_irrep1.slansky
-    elif _is_bound_rep_like(irrep2_or_spec1) or _is_bound_rep_like(
-        spec2_or_slansky
-    ):
-        sl_a = (
-            _extract_algebra_and_slansky(irrep2_or_spec1)[1]
-            if _is_bound_rep_like(irrep2_or_spec1)
-            else False
-        )
-        sl_b = (
-            _extract_algebra_and_slansky(spec2_or_slansky)[1]
-            if _is_bound_rep_like(spec2_or_slansky)
-            else False
-        )
-        use_slansky = sl_a or sl_b
-    else:
-        use_slansky = False
-
-    if isinstance(irrep2_or_spec1, RepSum):
+    if isinstance(op1, RepSum):
+        if op1.root_space is not None and op1.root_space.algebra != alg_canon:
+            raise ValueError(
+                "Representations must belong to the same root space."
+            )
         rs_out = RootSpace(alg_canon, slansky=use_slansky)
         total = RepSum(rs_out)
         s1 = (
-            irrep2_or_spec1.root_space.slansky
-            if irrep2_or_spec1.root_space is not None
+            op1.root_space.slansky
+            if op1.root_space is not None
             else use_slansky
         )
-        for w1, m1 in irrep2_or_spec1.items():
+        for w1, m1 in op1.items():
             rep1_obj = Representation(alg_canon, w1, slansky=s1)
-            sub = decompose_product(
-                alg_canon, rep1_obj, spec2_or_slansky, slansky=use_slansky
+            sub = _decompose_binary_product(
+                alg_canon, rep1_obj, op2, use_slansky=use_slansky
             )
             total = total + (int(m1) * sub)
         return total
 
-    if isinstance(spec2_or_slansky, RepSum):
+    if isinstance(op2, RepSum):
+        if op2.root_space is not None and op2.root_space.algebra != alg_canon:
+            raise ValueError(
+                "Representations must belong to the same root space."
+            )
         rs_out = RootSpace(alg_canon, slansky=use_slansky)
         total = RepSum(rs_out)
         s2 = (
-            spec2_or_slansky.root_space.slansky
-            if spec2_or_slansky.root_space is not None
+            op2.root_space.slansky
+            if op2.root_space is not None
             else use_slansky
         )
-        for w2, m2 in spec2_or_slansky.items():
+        for w2, m2 in op2.items():
             rep2_obj = Representation(alg_canon, w2, slansky=s2)
-            sub = decompose_product(
-                alg_canon, irrep2_or_spec1, rep2_obj, slansky=use_slansky
+            sub = _decompose_binary_product(
+                alg_canon, op1, rep2_obj, use_slansky=use_slansky
             )
             total = total + (int(m2) * sub)
         return total
 
     rs_b = RootSpace(alg_canon, slansky=False)
     s1_in = (
-        irrep2_or_spec1.root_space.slansky
-        if isinstance(irrep2_or_spec1, Representation)
-        else getattr(irrep2_or_spec1, "_slansky", use_slansky)
+        op1.root_space.slansky
+        if isinstance(op1, Representation)
+        else getattr(op1, "_slansky", use_slansky)
     )
     s2_in = (
-        spec2_or_slansky.root_space.slansky
-        if isinstance(spec2_or_slansky, Representation)
-        else getattr(spec2_or_slansky, "_slansky", use_slansky)
+        op2.root_space.slansky
+        if isinstance(op2, Representation)
+        else getattr(op2, "_slansky", use_slansky)
     )
-    irrep1 = Representation(alg_canon, irrep2_or_spec1, slansky=s1_in)
-    irrep2_in = Representation(alg_canon, spec2_or_slansky, slansky=s2_in)
-    irrep2 = Representation(rs_b, irrep2_in, slansky=False)
+    rep1_raw = Representation(alg_canon, op1, slansky=s1_in)
+    rep2_raw = Representation(alg_canon, op2, slansky=s2_in)
 
-    if irrep1.root_space.algebra != irrep2.root_space.algebra:
+    if rep1_raw.root_space.algebra != rep2_raw.root_space.algebra:
         raise ValueError("Representations must belong to the same root space.")
+
+    irrep1 = (
+        rep1_raw
+        if not rep1_raw.root_space.slansky
+        else Representation(rs_b, rep1_raw, slansky=False)
+    )
+    irrep2 = (
+        rep2_raw
+        if not rep2_raw.root_space.slansky
+        else Representation(rs_b, rep2_raw, slansky=False)
+    )
+    if irrep1.dimension > irrep2.dimension:
+        irrep1, irrep2 = irrep2, irrep1
 
     system1 = irrep1.generate_full_weight_system(slansky=False)
     hw2 = np.array(irrep2.highest_weight, dtype=int)
@@ -1420,3 +1383,108 @@ def decompose_product(
         result = _repsum_to_slansky(result)
 
     return result
+
+
+def decompose_product(
+    algebra_or_irrep1: Any,
+    *reps: Any,
+    slansky: bool | None = None,
+) -> RepSum:
+    """Compute the variadic Clebsch--Gordan decomposition by Klimyk's formula.
+
+    Supports both bound representation operands
+    `decompose_product(rep1, rep2, ..., slansky=...)` and explicit-algebra
+    calls `decompose_product(algebra, spec1, spec2, ..., slansky=...)`,
+    folding two or more irreducible representations or `RepSum` instances
+    left-to-right.
+
+    Args:
+        algebra_or_irrep1 (Any): First bound representation/sum instance, or
+            the Lie algebra identifier / `RootSpace`.
+        *reps (Any): Remaining representation operands (`>= 1` in bound mode,
+            `>= 2` when `algebra_or_irrep1` specifies the Lie algebra).
+        slansky (bool | None, optional): Keyword-only output numbering
+            convention override. When `None`, inherits from bound `RootSpace`
+            or representation operands, else defaults to `False`. Defaults to
+            None.
+
+    Returns:
+        RepSum: Direct sum decomposition of the `k`-fold tensor product.
+
+    Raises:
+        TypeError: If `slansky` is not a `bool` or `None`, or if any operand is
+            a `bool`.
+        ValueError: If fewer than two representation operands are supplied or
+            if bound operands belong to different Lie algebras.
+    """
+    if slansky is not None and not isinstance(slansky, bool):
+        raise TypeError(
+            f"slansky must be a bool or None, got {type(slansky).__name__}: "
+            f"{slansky!r}."
+        )
+    if isinstance(algebra_or_irrep1, bool) or any(
+        isinstance(r, bool) for r in reps
+    ):
+        raise TypeError(
+            "Representation or algebra specification cannot be a bool; "
+            "pass slansky=... as a keyword argument."
+        )
+
+    if _is_bound_rep_like(algebra_or_irrep1):
+        if len(reps) < 1:
+            raise ValueError(
+                "At least two representations must be provided to "
+                "decompose_product."
+            )
+        alg_canon, _ = _extract_algebra_and_slansky(algebra_or_irrep1)
+        operands: tuple[Any, ...] = (algebra_or_irrep1, *reps)
+        for op in reps:
+            if _is_bound_rep_like(op):
+                alg_op, _ = _extract_algebra_and_slansky(op)
+                if alg_op != alg_canon:
+                    raise ValueError(
+                        "Representations must belong to the same root space."
+                    )
+        use_slansky = (
+            slansky
+            if slansky is not None
+            else any(
+                _extract_algebra_and_slansky(op)[1]
+                for op in operands
+                if _is_bound_rep_like(op)
+            )
+        )
+    else:
+        if len(reps) < 2:
+            raise ValueError(
+                "When passing an algebra as the first argument, at least two "
+                "representation specifications must be provided."
+            )
+        alg_canon = canonicalize_algebra(algebra_or_irrep1)
+        operands = reps
+        for op in reps:
+            if _is_bound_rep_like(op):
+                alg_op, _ = _extract_algebra_and_slansky(op)
+                if alg_op != alg_canon:
+                    raise ValueError(
+                        "Representations must belong to the same root space."
+                    )
+        if slansky is not None:
+            use_slansky = slansky
+        elif isinstance(algebra_or_irrep1, RootSpace):
+            use_slansky = algebra_or_irrep1.slansky
+        else:
+            use_slansky = any(
+                _extract_algebra_and_slansky(op)[1]
+                for op in reps
+                if _is_bound_rep_like(op)
+            )
+
+    acc = _decompose_binary_product(
+        alg_canon, operands[0], operands[1], use_slansky=use_slansky
+    )
+    for next_op in operands[2:]:
+        acc = _decompose_binary_product(
+            alg_canon, acc, next_op, use_slansky=use_slansky
+        )
+    return acc

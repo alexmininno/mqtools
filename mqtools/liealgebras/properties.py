@@ -117,6 +117,8 @@ def canonicalize_algebra(algebra: str | Any) -> str:
     c = normalized.strip()
     if not c:
         raise ValueError("Empty algebra specification.")
+    if c in ("0", "-"):
+        return "A0"
 
     m_su = re.match(r"^(?:SU|SL)\s*\(\s*(\d+)\s*\)$", c, re.IGNORECASE)
     if m_su:

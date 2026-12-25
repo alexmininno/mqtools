@@ -233,7 +233,8 @@ class QuiverDeformer(BaseDeformer):
                 objects, or `(name, Quiver)` pairs. Defaults to `None`.
             fi_only (bool, optional): If `True`, restricts built-in template
                 generation strictly to finite (non-good) FI templates by
-                disabling affine templates. Defaults to `False`.
+                disabling affine templates and excluding stationary
+                `delta_cb == 0` 1-node `A1` self-maps. Defaults to `False`.
             freeze_rebalancing (bool, optional): If `True`, excludes nodes
                 with `is_rebalancing=True` from template matching and leaves
                 their excess unmodified during `U(m)` rebalancing. Defaults to
@@ -430,6 +431,11 @@ class QuiverDeformer(BaseDeformer):
                                 allow_bad_leaves=allow_bad_leaves,
                             )
                             if result is not None:
+                                if fi_only and (
+                                    int(result.dim_cb)
+                                    >= int(self.quiver.dim_cb)
+                                ):
+                                    continue
                                 if keep_connected and result.ncc > 1:
                                     continue
                                 if (
@@ -503,7 +509,8 @@ class QuiverDeformer(BaseDeformer):
                 (non-necessarily-good) template `Quiver`, list of `Quiver`
                 objects, or `(name, Quiver)` pairs. Defaults to `None`.
             fi_only (bool): If `True`, restricts built-in templates strictly
-                to finite (non-good) FI templates (`include_affine=False`).
+                to finite (non-good) FI templates (`include_affine=False`) and
+                excludes stationary `delta_cb == 0` 1-node `A1` self-maps.
                 Defaults to `False`.
             freeze_rebalancing (bool): If `True`, freezes existing rebalancing
                 nodes (`is_rebalancing=True`) during matching and `U(m)` excess
@@ -1132,6 +1139,7 @@ class QuiverDeformer(BaseDeformer):
         multiplicity: int,
         *,
         freeze_rebalancing: bool = True,
+        max_paths: int = 64,
         warn: bool = True,
     ) -> Generator[tuple[Quiver, dict[int, int]]]:
         """Yield `(template, mapping)` embeddings for `(m, 2m)` D-type flows.
@@ -1150,6 +1158,8 @@ class QuiverDeformer(BaseDeformer):
             multiplicity (int): Rank multiplier `m`.
             freeze_rebalancing (bool): If `True`, skip rebalancing nodes.
                 Defaults to `True`.
+            max_paths (int): Upper bound on chordless tail paths enumerated.
+                Defaults to `64`.
             warn (bool): Whether to emit truncation warnings. Defaults to
                 `True`.
 
@@ -1186,6 +1196,7 @@ class QuiverDeformer(BaseDeformer):
             v_large,
             multiplicity,
             freeze_rebalancing=freeze_rebalancing,
+            max_paths=max_paths,
             warn=warn,
         )
         if not tail_paths:
@@ -1256,6 +1267,7 @@ class QuiverDeformer(BaseDeformer):
         *,
         freeze_rebalancing: bool = True,
         max_visits: int = 60_000,
+        max_paths: int = 64,
         warn: bool = True,
     ) -> tuple[int, list[dict[int, int]], bool]:
         """Solve for pointwise-minimal 2-node FI subtraction vectors `min S`.
@@ -1275,6 +1287,8 @@ class QuiverDeformer(BaseDeformer):
                 nodes (`is_rebalancing=True`). Defaults to `True`.
             max_visits (int): Upper bound on branch-and-bound DFS node visits
                 over `0 <= s_w <= N_w // m`. Defaults to `60_000`.
+            max_paths (int): Upper bound on chordless `(u, v)` paths when
+                `(a_u, a_v) == (1, 1)`. Defaults to `64`.
             warn (bool): If `True`, emit an `MqtoolsWarning` when `max_visits`
                 truncates the branch-and-bound tree. Defaults to `True`.
 
@@ -1323,6 +1337,7 @@ class QuiverDeformer(BaseDeformer):
                 v,
                 m,
                 freeze_rebalancing=freeze_rebalancing,
+                max_paths=max_paths,
                 warn=warn,
             )
             vecs = [dict.fromkeys(p, 1) for p in paths]
@@ -1546,6 +1561,7 @@ class QuiverDeformer(BaseDeformer):
         *,
         freeze_rebalancing: bool = True,
         forbidden: set[int] | None = None,
+        max_paths: int = 64,
         warn: bool = True,
     ) -> list[list[int]]:
         """Enumerate simple unit-charge chains traversing `pivot_id`.
@@ -1560,6 +1576,8 @@ class QuiverDeformer(BaseDeformer):
                 `is_rebalancing=True`. Defaults to `True`.
             forbidden (set[int] | None): Optional excluded node set. Defaults
                 to `None`.
+            max_paths (int): Upper bound on chordless segment paths enumerated.
+                Defaults to `64`.
             warn (bool): Whether to emit truncation warnings. Defaults to
                 `True`.
 
@@ -1574,6 +1592,7 @@ class QuiverDeformer(BaseDeformer):
             min_rank,
             freeze_rebalancing=freeze_rebalancing,
             forbidden=base_forbid | {right_id},
+            max_paths=max_paths,
             warn=warn,
         )
         if not p_left:
@@ -1585,6 +1604,7 @@ class QuiverDeformer(BaseDeformer):
             min_rank,
             freeze_rebalancing=freeze_rebalancing,
             forbidden=base_forbid | {left_id},
+            max_paths=max_paths,
             warn=warn,
         )
         if not p_right:
@@ -1612,6 +1632,8 @@ class QuiverDeformer(BaseDeformer):
         zeta_map: dict[int, int],
         *,
         max_states: int = 256,
+        max_paths: int = 64,
+        max_visits: int = 60_000,
         warn: bool = True,
     ) -> list[Quiver]:
         """Execute multi-step FI cascades for weighted FI vectors.
@@ -1630,6 +1652,10 @@ class QuiverDeformer(BaseDeformer):
             max_states (int): Upper bound on distinct intermediate states
                 explored across alternative +/- node pairing orders. Defaults
                 to `256`.
+            max_paths (int): Upper bound on chordless FI paths per step.
+                Defaults to `64`.
+            max_visits (int): Upper bound on 2-node extremal DFS visits per
+                step. Defaults to `60_000`.
             warn (bool): If `True`, emit an `MqtoolsWarning` when `max_states`
                 truncates intermediate state exploration. Defaults to `True`.
 
@@ -1704,6 +1730,8 @@ class QuiverDeformer(BaseDeformer):
                         u_p,
                         v_n,
                         freeze_rebalancing=freeze_flag,
+                        max_visits=max_visits,
+                        max_paths=max_paths,
                         warn=warn,
                     )
                     for s_vec in vecs:
@@ -1752,6 +1780,7 @@ class QuiverDeformer(BaseDeformer):
                                 m_step,
                                 freeze_rebalancing=freeze_flag,
                                 forbidden=forbid,
+                                max_paths=max_paths,
                                 warn=warn,
                             )
                             for path in paths:
@@ -1794,6 +1823,7 @@ class QuiverDeformer(BaseDeformer):
                                 m_step,
                                 freeze_rebalancing=freeze_flag,
                                 forbidden=forbid,
+                                max_paths=max_paths,
                                 warn=warn,
                             )
                             for path in paths:
@@ -1839,6 +1869,8 @@ class QuiverDeformer(BaseDeformer):
                                 src,
                                 dst,
                                 freeze_rebalancing=freeze_flag,
+                                max_visits=max_visits,
+                                max_paths=max_paths,
                                 warn=warn,
                             )
                             for s_vec in vecs:
@@ -1904,6 +1936,9 @@ class QuiverDeformer(BaseDeformer):
         freeze_rebalancing: bool = False,
         allow_bad_quivers: bool = False,
         allow_bad_leaves: bool = False,
+        max_paths: int = 64,
+        max_visits: int = 60_000,
+        max_states: int = 256,
     ) -> list[Quiver]:
         """Compute all non-isomorphic extremal IR branches of an FI deformation.
 
@@ -1947,6 +1982,12 @@ class QuiverDeformer(BaseDeformer):
                 parent quiver is classified as `"Bad"`. Defaults to `False`.
             allow_bad_leaves (bool): If `False`, filters out candidate leaves
                 classified as `"Bad"`. Defaults to `False`.
+            max_paths (int): Upper bound on chordless FI path enumeration.
+                Defaults to `64`.
+            max_visits (int): Upper bound on 2-node extremal DFS node visits.
+                Defaults to `60_000`.
+            max_states (int): Upper bound on memoized intermediate cascade
+                states. Defaults to `256`.
 
         Returns:
             list[Quiver]: Non-empty list of non-isomorphic deformed `Quiver`
@@ -2051,7 +2092,12 @@ class QuiverDeformer(BaseDeformer):
 
         if explicit_zeta is not None and len(nodes_seq) >= 3:
             for cand in self._iter_weighted_fi_cascades(
-                q0, explicit_zeta, warn=self.warn
+                q0,
+                explicit_zeta,
+                max_states=max_states,
+                max_paths=max_paths,
+                max_visits=max_visits,
+                warn=self.warn,
             ):
                 _record(cand)
             if not branches:
@@ -2064,7 +2110,13 @@ class QuiverDeformer(BaseDeformer):
         if len(nodes_seq) == 2:
             u, v = nodes_seq
             m_gcd, min_vecs, complete = self._solve_2node_fi_extremal(
-                q0, u, v, freeze_rebalancing=True, warn=self.warn
+                q0,
+                u,
+                v,
+                freeze_rebalancing=True,
+                max_visits=max_visits,
+                max_paths=max_paths,
+                warn=self.warn,
             )
             for s_vec in min_vecs:
                 tmpl, mp = self._build_template_from_s_vec(q0, s_vec)
@@ -2089,6 +2141,7 @@ class QuiverDeformer(BaseDeformer):
                     v_large,
                     m,
                     freeze_rebalancing=True,
+                    max_paths=max_paths,
                     warn=self.warn,
                 ):
                     step_out = self._apply_raw_step_with_map(
@@ -2110,7 +2163,14 @@ class QuiverDeformer(BaseDeformer):
             is_bal_3 = r_u < r_b < r_w and 2 * r_b == r_u + r_w
             if is_bal_3:
                 chains_ubw = self._iter_chains_through_pivot(
-                    q0, u, b, w, r_u, freeze_rebalancing=True, warn=self.warn
+                    q0,
+                    u,
+                    b,
+                    w,
+                    r_u,
+                    freeze_rebalancing=True,
+                    max_paths=max_paths,
+                    warn=self.warn,
                 )
                 for chain in chains_ubw:
                     t_c = DynkinDiagram.get_an(len(chain))
@@ -2138,6 +2198,8 @@ class QuiverDeformer(BaseDeformer):
                             b_mid,
                             w_mid,
                             freeze_rebalancing=freeze_flag,
+                            max_visits=max_visits,
+                            max_paths=max_paths,
                             warn=self.warn,
                         )
                         for s_vec in vecs_d:
@@ -2161,6 +2223,7 @@ class QuiverDeformer(BaseDeformer):
                                 w_mid,
                                 m2,
                                 freeze_rebalancing=freeze_flag,
+                                max_paths=max_paths,
                                 warn=self.warn,
                             ):
                                 step2 = self._apply_raw_step_with_map(
@@ -2188,6 +2251,7 @@ class QuiverDeformer(BaseDeformer):
                         m1,
                         freeze_rebalancing=True,
                         forbidden=forbid,
+                        max_paths=max_paths,
                         warn=self.warn,
                     )
                     for path1 in paths1:
@@ -2215,6 +2279,7 @@ class QuiverDeformer(BaseDeformer):
                                 w_mid,
                                 m2,
                                 freeze_rebalancing=freeze_flag,
+                                max_paths=max_paths,
                                 warn=self.warn,
                             )
                             for path2 in paths2:
@@ -2272,6 +2337,7 @@ class QuiverDeformer(BaseDeformer):
                             m1,
                             freeze_rebalancing=True,
                             forbidden=forb1,
+                            max_paths=max_paths,
                             warn=self.warn,
                         )
                         for ch1 in chains1:
@@ -2310,6 +2376,7 @@ class QuiverDeformer(BaseDeformer):
                                 m2,
                                 freeze_rebalancing=True,
                                 forbidden=forb2,
+                                max_paths=max_paths,
                                 warn=self.warn,
                             )
                             for ch2 in chains2:
@@ -2342,6 +2409,7 @@ class QuiverDeformer(BaseDeformer):
                                         d2,
                                         m3,
                                         freeze_rebalancing=freeze_flag,
+                                        max_paths=max_paths,
                                         warn=self.warn,
                                     )
                                     for ch3 in chains3:
@@ -2366,6 +2434,9 @@ class QuiverDeformer(BaseDeformer):
                             for cand in self._iter_weighted_fi_cascades(
                                 q0,
                                 {center_b: -2, a_id: 1, c_id: 1, d_id: 1},
+                                max_states=max_states,
+                                max_paths=max_paths,
+                                max_visits=max_visits,
                                 warn=self.warn,
                             ):
                                 _record(cand)
@@ -2408,7 +2479,12 @@ class QuiverDeformer(BaseDeformer):
                         )
                     for z_cand in valid_partitions:
                         for cand in self._iter_weighted_fi_cascades(
-                            q0, z_cand, warn=self.warn
+                            q0,
+                            z_cand,
+                            max_states=max_states,
+                            max_paths=max_paths,
+                            max_visits=max_visits,
+                            warn=self.warn,
                         ):
                             _record(cand)
                 elif not is_bal_4:
@@ -2436,6 +2512,9 @@ class QuiverDeformer(BaseDeformer):
         return_all: bool = False,
         allow_bad_quivers: bool = False,
         allow_bad_leaves: bool = False,
+        max_paths: int = 64,
+        max_visits: int = 60_000,
+        max_states: int = 256,
     ) -> Quiver | list[Quiver]:
         """Execute a Fayet--Iliopoulos (FI) deformation on active gauge nodes.
 
@@ -2467,6 +2546,12 @@ class QuiverDeformer(BaseDeformer):
                 parent quiver is classified as `"Bad"`. Defaults to `False`.
             allow_bad_leaves (bool): If `False`, filters out candidate leaves
                 classified as `"Bad"`. Defaults to `False`.
+            max_paths (int): Upper bound on chordless FI path enumeration.
+                Defaults to `64`.
+            max_visits (int): Upper bound on 2-node extremal DFS node visits.
+                Defaults to `60_000`.
+            max_states (int): Upper bound on memoized intermediate cascade
+                states. Defaults to `256`.
 
         Returns:
             Quiver | list[Quiver]: Deformed magnetic quiver (or list of
@@ -2485,6 +2570,9 @@ class QuiverDeformer(BaseDeformer):
             freeze_rebalancing=freeze_rebalancing,
             allow_bad_quivers=allow_bad_quivers,
             allow_bad_leaves=allow_bad_leaves,
+            max_paths=max_paths,
+            max_visits=max_visits,
+            max_states=max_states,
         )
         if return_all:
             return branches
@@ -2562,7 +2650,8 @@ class QuiverDeformer(BaseDeformer):
                 triggering a Fayet--Iliopoulos deformation via `deform_fi`.
                 Defaults to `None`.
             fi_only (bool): If `True`, restricts built-in searches to finite
-                (non-good) FI templates. Defaults to `False`.
+                (non-good) FI templates and excludes stationary
+                `delta_cb == 0` 1-node `A1` self-maps. Defaults to `False`.
             freeze_rebalancing (bool): If `True`, freezes prior rebalancing
                 nodes (`is_rebalancing=True`) during matching and `U(m)` excess
                 restoration. Defaults to `False`.

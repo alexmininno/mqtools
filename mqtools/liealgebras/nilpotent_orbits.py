@@ -98,35 +98,72 @@ def _resolve_classical_orbit_algebra(
         ValueError: If `total` is incompatible with the requested classical
             series parity.
     """
-    if isinstance(algebra, str) and total is not None and total > 0:
+    if isinstance(algebra, str):
         compact = re.sub(r"[\s_]+", "", algebra).upper()
-        if compact in ("A", "SU", "SL"):
-            return f"A{total - 1}"
-        if compact in ("B", "SOODD", "OODD"):
-            if total % 2 != 1:
+        if compact in (
+            "A",
+            "SU",
+            "SL",
+            "B",
+            "SOODD",
+            "OODD",
+            "C",
+            "USP",
+            "SP",
+            "USPPRIME",
+            "USP'",
+            "SP'",
+            "C'",
+            "D",
+            "SOEVEN",
+            "OEVEN",
+            "SO",
+            "O",
+        ):
+            if total is None or total <= 0:
                 raise ValueError(
-                    f"Odd orthogonal algebra {algebra!r} requires odd "
-                    f"partition sum, got {total}."
+                    f"Classical series {algebra!r} requires a positive matrix "
+                    f"dimension / partition sum, got {total}."
                 )
-            return "B1" if total == 3 else f"B{(total - 1) // 2}"
-        if compact in ("C", "USP", "SP", "USPPRIME", "USP'", "SP'", "C'"):
-            if total % 2 != 0:
-                raise ValueError(
-                    f"Symplectic algebra {algebra!r} requires even "
-                    f"partition sum, got {total}."
-                )
-            return "C1" if total == 2 else f"C{total // 2}"
-        if compact in ("D", "SOEVEN", "OEVEN"):
-            if total % 2 != 0 or total < 4:
-                raise ValueError(
-                    f"Even orthogonal algebra {algebra!r} requires even "
-                    f"partition sum >= 4, got {total}."
-                )
-            return f"D{total // 2}"
-        if compact in ("SO", "O"):
-            if total % 2 == 1:
+            if compact in ("A", "SU", "SL"):
+                return f"A{total - 1}"
+            if compact in ("B", "SOODD", "OODD"):
+                if total < 3 or total % 2 != 1:
+                    raise ValueError(
+                        f"Odd orthogonal algebra {algebra!r} requires odd "
+                        f"partition sum >= 3, got {total}."
+                    )
                 return "B1" if total == 3 else f"B{(total - 1) // 2}"
-            if total >= 4:
+            if compact in (
+                "C",
+                "USP",
+                "SP",
+                "USPPRIME",
+                "USP'",
+                "SP'",
+                "C'",
+            ):
+                if total < 2 or total % 2 != 0:
+                    raise ValueError(
+                        f"Symplectic algebra {algebra!r} requires even "
+                        f"partition sum >= 2, got {total}."
+                    )
+                return "C1" if total == 2 else f"C{total // 2}"
+            if compact in ("D", "SOEVEN", "OEVEN"):
+                if total % 2 != 0 or total < 4:
+                    raise ValueError(
+                        f"Even orthogonal algebra {algebra!r} requires even "
+                        f"partition sum >= 4, got {total}."
+                    )
+                return f"D{total // 2}"
+            if compact in ("SO", "O"):
+                if total < 3:
+                    raise ValueError(
+                        f"Orthogonal algebra {algebra!r} requires partition "
+                        f"sum >= 3, got {total}."
+                    )
+                if total % 2 == 1:
+                    return "B1" if total == 3 else f"B{(total - 1) // 2}"
                 return f"D{total // 2}"
     return _canonicalize_orbit_algebra(algebra)
 
@@ -1351,16 +1388,13 @@ def classical_partition_to_weighted_dynkin(
         ValueError: If the partition violates parity constraints for the
             algebra family or `spinor` is invalid.
     """
+    from ..generation.t_rho_sigma import _validate_partition
+
     part_list = (
         list(partition) if isinstance(partition, (list, tuple)) else partition
     )
-    tot = (
-        sum(part_list)
-        if isinstance(part_list, list)
-        and part_list
-        and all(isinstance(x, int) for x in part_list)
-        else None
-    )
+    _validate_partition(part_list, name="partition")
+    tot = sum(part_list)
     canon = _resolve_classical_orbit_algebra(algebra, total=tot)
     fam = canon[0].upper()
     try:
@@ -1369,8 +1403,6 @@ def classical_partition_to_weighted_dynkin(
         raise ValueError(
             f"Invalid classical algebra specification: {algebra}"
         ) from err
-
-    from ..generation.t_rho_sigma import _validate_partition
 
     if fam == "A":
         expected_n = rank + 1
@@ -2652,6 +2684,10 @@ def identify_classical(
         return NilpotentOrbitCatalog.get_orbits(canon).by_dim(target_dim)
 
     n = int(n_or_target_dim)
+    if n <= 0:
+        raise ValueError(
+            f"Matrix dimension n must be a positive integer, got {n}."
+        )
     canon = _resolve_classical_orbit_algebra(algebra, total=n)
     fam = canon[0].upper()
     if fam not in ("A", "B", "C", "D"):
@@ -3555,6 +3591,50 @@ class OrbitHasseDiagram(BaseDiagram):
         """
         self._ensure_built()
         return self._orbits
+
+    @property
+    def theories(self) -> dict[str, NilpotentOrbit]:
+        """Mapping from orbit labels to `NilpotentOrbit` objects.
+
+        Returns:
+            dict[str, NilpotentOrbit]: Dictionary of orbits keyed by label.
+        """
+        self._ensure_built()
+        return {orb.label: orb for orb in self._orbits}
+
+    def get_minimal_theories(self) -> list[str]:
+        """Return the labels of minimal nilpotent orbits in the diagram.
+
+        A minimal orbit has no outgoing closure degenerations (`out_degree`
+        equal to `0`).
+
+        Returns:
+            list[str]: Minimal orbit label strings ordered by descending
+            complex dimension.
+        """
+        self._ensure_built()
+        return [
+            orb.label
+            for orb in self._orbits
+            if self.graph.out_degree(orb.label) == 0
+        ]
+
+    def get_maximal_theories(self) -> list[str]:
+        """Return the labels of maximal nilpotent orbits in the diagram.
+
+        A maximal orbit has no incoming closure degenerations (`in_degree`
+        equal to `0`).
+
+        Returns:
+            list[str]: Maximal orbit label strings ordered by descending
+            complex dimension.
+        """
+        self._ensure_built()
+        return [
+            orb.label
+            for orb in self._orbits
+            if self.graph.in_degree(orb.label) == 0
+        ]
 
     @property
     def nodes(self) -> list[Any]:

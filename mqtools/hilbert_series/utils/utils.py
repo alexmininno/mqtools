@@ -540,6 +540,10 @@ def rewrite_in_fugacities(
             fugacity_map["mapping"], dict
         ):
             raw_map = fugacity_map["mapping"]
+        elif "forward_map" in fugacity_map and isinstance(
+            fugacity_map["forward_map"], dict
+        ):
+            raw_map = fugacity_map["forward_map"]
         else:
             raw_map = fugacity_map
     elif isinstance(fugacity_map, str):
@@ -851,11 +855,45 @@ def decompose_series_characters(
         or "config" in algebra
         or "algebra" in algebra
     ):
+        if hasattr(algebra, "_require_invertible_torus_map"):
+            algebra._require_invertible_torus_map()
+        alg_match = algebra
         algebra = (
-            algebra.get("manifest_algebra")
-            or algebra.get("config")
-            or algebra.get("algebra")
+            alg_match.get("manifest_algebra")
+            or alg_match.get("config")
+            or alg_match.get("algebra")
         )
+        f_map = alg_match.get("forward_map") or alg_match.get("mapping")
+        if isinstance(f_map, dict) and f_map:
+            src_syms = alg_match.get("source_fugacities") or list(f_map.keys())
+            tgt_syms = alg_match.get("target_fugacities") or []
+            src_names = {str(s) for s in src_syms}
+            tgt_names = {str(s) for s in tgt_syms}
+            if isinstance(series, list):
+                free_names = {
+                    s.name
+                    for item in series
+                    for s in getattr(
+                        item.expr
+                        if isinstance(item, SeriesResult)
+                        else sp.sympify(item),
+                        "free_symbols",
+                        set(),
+                    )
+                }
+            else:
+                raw_s = (
+                    series.expr if isinstance(series, SeriesResult) else series
+                )
+                free_names = {
+                    s.name for s in getattr(raw_s, "free_symbols", set())
+                }
+            if (free_names & (src_names - tgt_names)) and not (
+                isinstance(series, SeriesResult) and series.algebra is not None
+            ):
+                series = rewrite_in_fugacities(series, alg_match)
+                if fugacities is None and tgt_syms:
+                    fugacities = list(tgt_syms)
 
     if algebra is None and isinstance(series, SeriesResult):
         algebra = series.algebra
@@ -950,6 +988,11 @@ def decompose_series_characters(
             asc = _extract_ascending_terms(expanded, g_var)
 
         if asc is not None:
+            if any(d < 0 for d, c in asc if c != 0):
+                raise ValueError(
+                    "decompose_series_characters does not support negative "
+                    "grading exponents."
+                )
             if eff_limit is not None:
                 lim_sym = sp.nsimplify(eff_limit, rational=True)
                 asc = [(d, c) for d, c in asc if d <= lim_sym]

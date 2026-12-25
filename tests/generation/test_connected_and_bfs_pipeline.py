@@ -10,7 +10,6 @@ import os
 import pickle
 import sys
 import tracemalloc
-import types
 import warnings
 from pathlib import Path
 
@@ -30,7 +29,6 @@ from mqtools.hilbert_series.branches.coulomb.utils import (
     _count_weyl_chamber_fluxes,
     _generate_weyl_chamber_fluxes,
 )
-from mqtools.io import _reconstruct_star_quiver_from_partitions
 
 
 class _UnpicklablePayload:
@@ -108,7 +106,8 @@ class TestConnectedMultigraphsAndConnectedQuiverDatabase:
                 4, max_edges=2, max_total_edges=4
             )
         )
-        assert all(int(adj.sum()) // 2 <= 4 for adj in mg4_capped)
+        assert len(mg4_capped) == 7
+        assert all(3 <= int(adj.sum()) // 2 <= 4 for adj in mg4_capped)
 
     def test_connected_multigraphs_int32_above_255_and_wl1_64bit_packing(
         self,
@@ -138,6 +137,12 @@ class TestConnectedMultigraphsAndConnectedQuiverDatabase:
         cols_hi, n_cols = _wl1_uncolored_nb(adj_hi, 3)
         assert n_cols == 3
         assert len(set(cols_hi.tolist())) == 3
+
+        q_w4097 = mq.Quiver([1, 1, 1], [(0, 1, 4097), (0, 2, 1)])
+        q_w4097_perm = mq.Quiver([1, 1, 1], [(2, 1, 4097), (2, 0, 1)])
+        q_w4098 = mq.Quiver([1, 1, 1], [(0, 1, 4098), (0, 2, 1)])
+        assert q_w4097.get_wl_hash() == q_w4097_perm.get_wl_hash()
+        assert q_w4097.get_wl_hash() != q_w4098.get_wl_hash()
 
     def test_connected_quiver_database_filters_and_beyond_n7(
         self, tmp_path: Path
@@ -204,6 +209,8 @@ class TestConnectedMultigraphsAndConnectedQuiverDatabase:
         filtered = mq.connected_quiver_database(
             4, 2, 1, min_cb=4, max_cb=5, min_hb=1, max_hb=3
         )
+        assert len(filtered) == 1
+        assert (filtered[0].dim_cb(), filtered[0].dim_hb()) == (5, 3)
         for q in filtered:
             assert 4 <= q.dim_cb() <= 5
             assert 1 <= q.dim_hb() <= 3
@@ -229,6 +236,18 @@ class TestConnectedMultigraphsAndConnectedQuiverDatabase:
         self,
     ) -> None:
         """Verify leaf-flavor unification and no flavor-flavor edges."""
+        expected_counts = {
+            (1, 2): (0, 0),
+            (1, 3): (1, 2),
+            (1, 4): (4, 9),
+            (1, 5): (13, 51),
+            (2, 2): (1, 1),
+            (2, 3): (5, 11),
+            (2, 4): (42, 136),
+            (2, 5): (594, 3577),
+        }
+        canon_flavor_nodes = 0
+        bridge_flavor_nodes = 0
         for max_edges in (1, 2):
             for n in range(2, 6):
                 qs_canon = mq.connected_quiver_database(
@@ -244,6 +263,7 @@ class TestConnectedMultigraphsAndConnectedQuiverDatabase:
                     assert nx.is_connected(q.graph.subgraph(gauge_nodes))
                     for u in q.graph.nodes():
                         if q.graph.nodes[u]["data"].is_flavor:
+                            canon_flavor_nodes += 1
                             nbs = list(q.graph.neighbors(u))
                             assert len(nbs) == 1
                             g = nbs[0]
@@ -259,6 +279,9 @@ class TestConnectedMultigraphsAndConnectedQuiverDatabase:
                     with_flavors=True,
                     canonical_flavors=False,
                 ).to_quivers()
+                assert (len(qs_canon), len(qs_bridge)) == expected_counts[
+                    (max_edges, n)
+                ]
                 for q in qs_bridge:
                     seen_leaf_gauge_b: set[int] = set()
                     fl_neighborhoods: set[tuple[tuple[int, int], ...]] = set()
@@ -270,6 +293,7 @@ class TestConnectedMultigraphsAndConnectedQuiverDatabase:
                     assert nx.is_connected(q.graph.subgraph(gauge_nodes_b))
                     for u in q.graph.nodes():
                         if q.graph.nodes[u]["data"].is_flavor:
+                            bridge_flavor_nodes += 1
                             nb_sig = tuple(
                                 sorted(
                                     (v, int(q.graph[u][v].get("weight", 1)))
@@ -287,6 +311,9 @@ class TestConnectedMultigraphsAndConnectedQuiverDatabase:
                                 seen_leaf_gauge_b.add(g)
                             assert nb_sig not in fl_neighborhoods
                             fl_neighborhoods.add(nb_sig)
+
+        assert canon_flavor_nodes == 32
+        assert bridge_flavor_nodes == 4130
 
         n3_r1 = mq.connected_quiver_database(
             3, max_rank=1, max_edges=1, with_flavors=True
@@ -402,34 +429,24 @@ class TestConnectedMultigraphsAndConnectedQuiverDatabase:
         assert hb_pt.identify_algebra(use_pl=True, power=2) is None
 
     def test_weyl_chamber_flux_counting_parity(self) -> None:
-        """Verify closed-form Weyl chamber flux counts match enumeration."""
-        test_configs = [
-            ("U", 1, 5, None, None),
-            ("U", 3, 6, None, None),
-            ("SU", 3, 4, None, None),
-            ("USp", 3, 4, None, None),
-            ("SO", 2, 4, 4, None),
-            ("SO", 2, 4, 5, None),
-            ("SO", 3, 3, 6, None),
-            ("SO", 2, 3, 4, "O+"),
-            ("SO", 2, 3, 4, "Spin"),
-            ("G2", 2, 4, None, None),
-            ("F4", 4, 2, None, None),
-        ]
-        for alg, r, mf, n_val, gf in test_configs:
-            for fix_z in (False, True):
-                expected = len(
-                    _generate_weyl_chamber_fluxes(
-                        algebra=alg,
-                        flux_len=r,
-                        mf_u=mf,
-                        half_integer=False,
-                        n_val=n_val,
-                        fix_last_zero=fix_z,
-                        global_form=gf,
-                    )
-                )
-                actual = _count_weyl_chamber_fluxes(
+        """Verify Weyl chamber flux counts match independent combinatorics."""
+        expected_counts = {
+            ("U", 1, 5, None, None): (11, 1),
+            ("U", 3, 6, None, None): (455, 28),
+            ("SU", 3, 4, None, None): (13, 1),
+            ("USp", 3, 4, None, None): (35, 15),
+            ("SO", 2, 4, 4, None): (25, 5),
+            ("SO", 2, 4, 5, None): (15, 5),
+            ("SO", 3, 3, 6, None): (30, 10),
+            ("SO", 2, 3, 4, "O+"): (10, 4),
+            ("SO", 2, 3, 4, "Spin"): (10, 2),
+            ("G2", 2, 4, None, None): (15, 5),
+            ("F4", 4, 2, None, None): (5, 5),
+        }
+        for cfg, (exp_false, exp_true) in expected_counts.items():
+            alg, r, mf, n_val, gf = cfg
+            for fix_z, exp_cnt in ((False, exp_false), (True, exp_true)):
+                gen = _generate_weyl_chamber_fluxes(
                     algebra=alg,
                     flux_len=r,
                     mf_u=mf,
@@ -438,7 +455,19 @@ class TestConnectedMultigraphsAndConnectedQuiverDatabase:
                     fix_last_zero=fix_z,
                     global_form=gf,
                 )
-                assert actual == expected, (alg, r, mf, n_val, gf, fix_z)
+                cnt = _count_weyl_chamber_fluxes(
+                    algebra=alg,
+                    flux_len=r,
+                    mf_u=mf,
+                    half_integer=False,
+                    n_val=n_val,
+                    fix_last_zero=fix_z,
+                    global_form=gf,
+                )
+                assert len(gen) == cnt == exp_cnt, (cfg, fix_z)
+
+        assert len(list(mq.generate_fluxes(2, 4, algebra="SU", N=3))) == 13
+        assert len(list(mq.generate_fluxes(4, 2, algebra="F4"))) == 5
 
 
 class TestDiskQueueDatabaseGraphAndBfsPipeline:
@@ -504,21 +533,24 @@ class TestDiskQueueDatabaseGraphAndBfsPipeline:
             assert res_warnings == []
 
         with mq.DiskQueue(directory=str(tmp_path / "atomic_q")) as dq_at:
-            dq_at.enqueue(("valid_1", 1))
-            dq_at._flush_next()
+            for idx in range(512):
+                dq_at.enqueue((f"valid_{idx}", idx))
             size_before = Path(dq_at.next_file_path).stat().st_size
             assert size_before > 0
 
-            dq_at._write_buf.append(("valid_2", 2))
-            dq_at._write_buf.append(_UnpicklablePayload())
+            dq_at.enqueue(("valid_after", 512))
+            dq_at.enqueue(_UnpicklablePayload())
             with pytest.raises(TypeError, match="Intentional reducer failure"):
-                dq_at._flush_next()
+                dq_at.swap_layers()
             assert Path(dq_at.next_file_path).stat().st_size == size_before
 
-            dq_at._write_buf.pop()
-            dq_at.next_count += 1
-            assert dq_at.swap_layers() is True
-            assert dq_at.fetch_batch(10) == [("valid_1", 1), ("valid_2", 2)]
+        with mq.DiskQueue(
+            directory=str(tmp_path / "atomic_clean")
+        ) as dq_clean:
+            dq_clean.enqueue(("valid_1", 1))
+            dq_clean.enqueue(("valid_2", 2))
+            assert dq_clean.swap_layers() is True
+            assert dq_clean.fetch_batch(10) == [("valid_1", 1), ("valid_2", 2)]
 
         dq_pkl = mq.DiskQueue()
         pkl_dir = dq_pkl.directory
@@ -616,15 +648,21 @@ class TestDiskQueueDatabaseGraphAndBfsPipeline:
         assert mq.load_database_graph(json_path).transitions() == expected
         assert mq.load(mqdb_path).transitions() == expected
 
-        q_dbl_star = mq.Quiver([2, 2, 2], [(0, 1, 2), (0, 2, 2)])
-        batch_out = expand_batch(([(q_dbl_star, 0, None, "")], 3, 5, 0))
+        seed_e7 = mq.e7_quiver_database(N=5, min_hb=2, max_hb=2)[0]
+        batch_out = expand_batch(
+            ([(seed_e7, 0, None, ""), (seed_e7, 0, None, "")], 5, 2, 0)
+        )
+        assert len(batch_out) == 3
         by_pair: dict[tuple[str | None, str], list[tuple[str, int]]] = {}
         for rec in batch_out:
             if rec["type"] == "star":
                 by_pair.setdefault(
                     (rec["parent_id"], rec["res_id"]), []
                 ).append(rec["edge_info"])
-        assert all(len(set(v)) == len(v) for v in by_pair.values())
+        assert len(by_pair) == 1
+        only_edges = next(iter(by_pair.values()))
+        assert len(set(only_edges)) == len(only_edges)
+        assert sorted(only_edges) == [("A3", 4), ("A5", 2), ("A9", 1)]
 
     def test_process_hb_seeds_and_run_bfs_pipeline_hb_validation(
         self, tmp_path: Path
@@ -637,14 +675,14 @@ class TestDiskQueueDatabaseGraphAndBfsPipeline:
         q_sqcd = mq.Quiver("(2)-[4]")
         assert q_sqcd.dim_hb == 4
 
-        for bad_hb, exc_cls in [
-            (-1, ValueError),
-            (True, TypeError),
-            ("4", TypeError),
+        for bad_hb, exc_cls, err_pat in [
+            (-1, ValueError, r"hb must be >= 0"),
+            (True, TypeError, r"hb must be a non-negative integer"),
+            ("4", TypeError, r"hb must be a non-negative integer"),
         ]:
-            with pytest.raises(exc_cls):
+            with pytest.raises(exc_cls, match=err_pat):
                 mq.process_hb_seeds(bad_hb, [q_sqcd], 0, str(tmp_path))  # type: ignore[arg-type]
-            with pytest.raises(exc_cls):
+            with pytest.raises(exc_cls, match=err_pat):
                 mq.run_bfs_pipeline([q_sqcd], hb=bad_hb, max_tunnel_depth=0)  # type: ignore[arg-type]
 
         with pytest.raises(ValueError, match="target_hb"):
@@ -1177,9 +1215,16 @@ class TestQuiverDatabaseSerializationAndDeduplication:
         self,
     ) -> None:
         """Verify `db.add` clones records, applies overrides, & warns on dup."""
-        q_star = _reconstruct_star_quiver_from_partitions(
-            [[1, 1, 1], [1, 1, 1], [1, 1, 1]], dim_cb=11, dim_hb=1
+        db_star_hyd = mq.QuiverDatabase.from_dict(
+            [
+                {
+                    "partitions": [[1, 1, 1], [1, 1, 1], [1, 1, 1]],
+                    "dim_cb": 11,
+                    "dim_hb": 1,
+                }
+            ]
         )
+        q_star = db_star_hyd[0].quiver
         assert q_star.dim_cb == 11 and q_star.dim_hb == 1
 
         r = mq.QuiverRecord(
@@ -1258,24 +1303,22 @@ class TestQuiverDatabaseSerializationAndDeduplication:
         loaded_keep = mq.load(gz_path, keep_benchmark_info=True)
         assert loaded_keep[0].metadata["elapsed_ms"] == 12.5
 
-        monkeypatch.setitem(
-            sys.modules,
-            "pandas",
-            types.SimpleNamespace(DataFrame=lambda rows: {"rows": list(rows)}),
-        )
-        df_stub = db.to_dataframe()
-        assert len(df_stub["rows"]) == 1
-        assert df_stub["rows"][0]["id"] == "bench_1"
+        pd = pytest.importorskip("pandas")
+        df_real = db.to_dataframe()
+        assert isinstance(df_real, pd.DataFrame)
+        assert df_real.shape == (1, 14)
+        assert df_real.loc[0, "id"] == "bench_1"
+        assert "quiver" in df_real.columns
 
         monkeypatch.setitem(sys.modules, "pandas", None)
         with pytest.raises(ImportError, match=r"mqtools\[dataframe\]"):
             db.to_dataframe()
 
-        empty_q = _reconstruct_star_quiver_from_partitions(
-            [[-1, 2]], central_node_type="U"
+        empty_db = mq.QuiverDatabase.from_dict(
+            [{"partitions": [[-1, 2]], "central_node_type": "U"}]
         )
-        assert empty_q.n == 0
-        with pytest.raises(TypeError):
-            _reconstruct_star_quiver_from_partitions(
-                [123], central_node_type="U"  # type: ignore[list-item]
+        assert empty_db[0].quiver.n == 0
+        with pytest.raises(TypeError, match=r"not iterable|partition"):
+            mq.QuiverDatabase.from_dict(
+                [{"partitions": [123], "central_node_type": "U"}]
             )

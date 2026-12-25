@@ -1702,11 +1702,15 @@ class GlobalLieGroup:
             bool: True if `Z_quot` lies in the kernel of `rep`, else False.
 
         Raises:
+            TypeError: If `rep` is a boolean or contains non-integer weight
+                entries.
             ValueError: If `rep` carries a bound Lie algebra differing from
                 `self.algebra`.
         """
         from .tensor_products import RepSum
 
+        if isinstance(rep, bool):
+            raise TypeError(f"rep cannot be a boolean, got {rep!r}.")
         if isinstance(rep, RepSum):
             active_items = [(hw, mult) for hw, mult in rep.items() if mult != 0]
             if active_items and rep.root_space is not None:
@@ -1764,6 +1768,8 @@ class GlobalLieGroup:
             bool: True if `Z_quot` lies in the kernel of `rep`, else False.
 
         Raises:
+            TypeError: If `rep` is a boolean or contains non-integer weight
+                entries.
             ValueError: If `rep` carries a bound Lie algebra differing from
                 `self.algebra`.
         """

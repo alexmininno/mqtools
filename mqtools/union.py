@@ -964,8 +964,10 @@ class QuiverUnion:
                 `coulomb_hs` or `higgs_hs`.
 
         Returns:
-            SeriesResult | dict[str, Any] | None: Evaluated `SeriesResult` (or
-            `{"coulomb": ..., "higgs": ...}` dictionary when `branch="both"`).
+            SeriesResult | list[Any] | tuple[Any, Any] | None: Evaluated
+            `SeriesResult` (or coefficient list when `as_list=True`, `None`
+            when the Higgs branch is undefined, or a `(hs_coulomb, hs_higgs)`
+            2-tuple when `branch="both"`).
 
         Raises:
             ValueError: If `branch` is not `"coulomb"`, `"higgs"`, or `"both"`.
@@ -982,6 +984,10 @@ class QuiverUnion:
             "dp_state_threshold",
             "num_cpus",
             "force_dfs",
+            "method",
+            "parity",
+            "discrete_theta",
+            "flavor_reflection",
         }
         hb_only_keys = {
             "max_terms",
@@ -995,10 +1001,10 @@ class QuiverUnion:
         if eff in ("higgs", "hb"):
             return self.higgs_hs(order=int(order), **hb_kw)
         if eff in ("both", "all"):
-            return {
-                "coulomb": self.coulomb_hs(order=order, **cb_kw),
-                "higgs": self.higgs_hs(order=int(order), **hb_kw),
-            }
+            return (
+                self.coulomb_hs(order=order, **cb_kw),
+                self.higgs_hs(order=int(order), **hb_kw),
+            )
         raise ValueError(
             f"Unsupported branch {branch!r} for QuiverUnion.hilbert_series; "
             "expected 'coulomb', 'higgs', or 'both'."

@@ -6,6 +6,7 @@ over highest weight fugacities, and inverts them back to character expansions.
 
 from __future__ import annotations
 
+import math
 import numbers
 from typing import Any
 
@@ -268,6 +269,7 @@ def highest_weight_generating_function(
             )
         series = coerced_s
 
+    alg_match_arg: dict[str, Any] | None = None
     if isinstance(algebra, dict) and (
         "manifest_algebra" in algebra
         or "config" in algebra
@@ -275,6 +277,7 @@ def highest_weight_generating_function(
     ):
         if hasattr(algebra, "_require_invertible_torus_map"):
             algebra._require_invertible_torus_map()
+        alg_match_arg = algebra
         algebra = (
             algebra.get("manifest_algebra")
             or algebra.get("config")
@@ -320,7 +323,7 @@ def highest_weight_generating_function(
             ]
         elif algebra is not None:
             decomp_sr = series.decompose(
-                algebra,
+                alg_match_arg if alg_match_arg is not None else algebra,
                 fugacities=fugacities,
                 grading_var=g_var,
                 slansky=eff_slansky,
@@ -348,7 +351,7 @@ def highest_weight_generating_function(
         deg_pairs = decompose_series_characters(
             series,
             fugacities=fugacities,
-            algebra=algebra,
+            algebra=alg_match_arg if alg_match_arg is not None else algebra,
             grading_var=g_var,
             slansky=eff_slansky,
             order=eff_limit,
@@ -380,14 +383,20 @@ def highest_weight_generating_function(
 
     # Infer expected weight tuple length
     inferred_rank = _algebra_total_rank(algebra)
-    if inferred_rank == 0:
+    if algebra is None and inferred_rank == 0:
         for _, order_dict in deg_pairs:
             if isinstance(order_dict, dict) and order_dict:
                 first_w = _flatten_tuple(next(iter(order_dict.keys())))
                 inferred_rank = len(first_w)
                 break
 
-    if hw_fugacities is None or hw_fugacities == "m":
+    if (
+        algebra is not None
+        and inferred_rank == 0
+        and (hw_fugacities is None or isinstance(hw_fugacities, str))
+    ):
+        hw_syms: list[sp.Symbol] = []
+    elif hw_fugacities is None or hw_fugacities == "m":
         hw_syms = _default_hw_symbols(canon_alg or algebra, inferred_rank)
     elif isinstance(hw_fugacities, str):
         hw_syms = _resolve_symbol_list(
@@ -433,18 +442,24 @@ def highest_weight_generating_function(
 
             hwg_poly += sp.expand(term * (g_var**k_deg))
 
+    inferred_max_deg: Any = (
+        max((k_d for k_d, _ in deg_pairs), default=0)
+        if isinstance(series, (SeriesResult, sp.Expr, dict))
+        else max(0, len(deg_pairs) - 1)
+    )
     raw_out_order = (
         eff_limit
         if eff_limit is not None
         else order_meta
         if order_meta is not None
-        else max(0, len(deg_pairs) - 1)
+        else inferred_max_deg
     )
-    eff_out_order = (
-        int(raw_out_order)
-        if isinstance(raw_out_order, float) and raw_out_order.is_integer()
-        else raw_out_order
+    is_int_raw_ord = (
+        isinstance(raw_out_order, (int, sp.Integer))
+        or (isinstance(raw_out_order, sp.Rational) and raw_out_order.q == 1)
+        or (isinstance(raw_out_order, float) and raw_out_order.is_integer())
     )
+    eff_out_order = int(raw_out_order) if is_int_raw_ord else raw_out_order
     double_charge_meta = (
         series.double_charge if isinstance(series, SeriesResult) else False
     )
@@ -670,7 +685,11 @@ def hwg_to_hs(
     expr_for_syms = (
         raw_expr if not isinstance(raw_expr, list) else sp.Add(*raw_expr)
     )
-    if (
+    if total_rank == 0 and (
+        hw_fugacities is None or isinstance(hw_fugacities, str)
+    ):
+        hw_syms = []
+    elif (
         isinstance(expr, SeriesResult)
         and expr.fugacities
         and len(expr.fugacities) == total_rank
@@ -709,7 +728,11 @@ def hwg_to_hs(
             default_prefix="m" if isinstance(hw_fugacities, str) else "m",
         )
 
-    if fugacities is None:
+    if len(hw_syms) == 0 and (
+        fugacities is None or isinstance(fugacities, str)
+    ):
+        fugs: list[sp.Symbol] = []
+    elif fugacities is None:
         fugs = [
             sp.Symbol(f"z{i + 1}", positive=True) for i in range(len(hw_syms))
         ]
@@ -822,28 +845,38 @@ def hwg_to_hs(
     asc = _extract_ascending_terms(series_expansion, g_var)
 
     if asc is not None:
+        if any(d < 0 for d, c in asc if c != 0):
+            raise ValueError(
+                "hwg_to_hs does not support negative grading exponents."
+            )
         lim_sym = sp.nsimplify(eff_order, rational=True)
         asc_lim = [(d, c) for d, c in asc if d <= lim_sym]
         if as_list:
-            has_half = any(
-                isinstance(d, sp.Rational) and d.q == 2 for d, _ in asc_lim
+            q_step = 1
+            for d, _ in asc_lim:
+                q_step = math.lcm(q_step, int(sp.Rational(d).q))
+            has_explicit_ord = (
+                order is not None or max_t is not None or max_order is not None
             )
-            if has_half:
-                max_2x = (
-                    int(round(2 * float(eff_order)))
-                    if (
-                        order is not None
-                        or max_t is not None
-                        or max_order is not None
-                    )
+            if q_step > 1:
+                max_qx = (
+                    int(math.floor(q_step * float(lim_sym) + 1e-12))
+                    if has_explicit_ord
                     else max(
-                        (int(2 * d) for d, _ in asc_lim if d >= 0), default=0
+                        (
+                            int(q_step * sp.Rational(d))
+                            for d, _ in asc_lim
+                            if d >= 0
+                        ),
+                        default=0,
                     )
                 )
-                cmap_2x = {int(2 * d): c for d, c in asc_lim}
+                cmap_qx = {
+                    int(q_step * sp.Rational(d)): c for d, c in asc_lim
+                }
                 return [
-                    _replace_in_poly(cmap_2x.get(k, sp.Integer(0)))
-                    for k in range(max_2x + 1)
+                    _replace_in_poly(cmap_qx.get(k, sp.Integer(0)))
+                    for k in range(max_qx + 1)
                 ]
             max_d = max((int(d) for d, _ in asc_lim if d >= 0), default=0)
             cmap = {int(d): c for d, c in asc_lim}
@@ -861,8 +894,12 @@ def hwg_to_hs(
         is_int_max = getattr(
             max_seen_rat, "is_Integer", isinstance(max_seen_rat, int)
         )
-        out_ord: int | float = (
-            int(max_seen_rat) if is_int_max else float(max_seen_rat)
+        out_ord: Any = (
+            int(max_seen_rat)
+            if is_int_max
+            else float(max_seen_rat)
+            if isinstance(max_seen_rat, sp.Rational) and max_seen_rat.q == 2
+            else max_seen_rat
         )
         return SeriesResult(
             total,

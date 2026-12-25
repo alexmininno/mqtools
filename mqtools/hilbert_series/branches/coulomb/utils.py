@@ -1351,7 +1351,8 @@ def delta_contribution(
             # Self-loop
             for w, q_self, rep, _ in _unpack_self_loop_channels(raw_w, alg_u):
                 if rep == "determinant":
-                    total += sp.Rational(1, 2) * w * abs(q_self * sum(m_u))
+                    if alg_u in ("U", "SU"):
+                        total += sp.Rational(1, 2) * w * abs(q_self * sum(m_u))
                 elif alg_u in _EXCEPTIONAL_ALGEBRAS:
                     q_abs_s = max(1, abs(q_self))
                     if rep in (None, "adjoint"):
@@ -3037,7 +3038,8 @@ def local_monopole_dim_2x(quiver, node_idx, m_vec, flavor_map=None):
                     else:
                         term1_l_2x += mult * 2 * q_abs * term2_2x
                 elif rep == "determinant":
-                    term1_l_2x += 2 * mult * abs(q_self * sum(m_vec))
+                    if alg in ("U", "SU"):
+                        term1_l_2x += 2 * mult * abs(q_self * sum(m_vec))
                 elif (rep is None and abs(q_self) > 1) or rep in (
                     "fundamental",
                     "antifundamental",
@@ -3326,6 +3328,22 @@ def _resolve_per_node_max_flux(
                 4 * base_order if is_fixed_charge else 2 * base_order,
             )
 
+        has_spin_doubled = any(
+            getattr(quiver.graph.nodes[u]["data"], "algebra", "U") == "SO"
+            and getattr(quiver.graph.nodes[u]["data"], "global_form", None)
+            in ("Spin", "Pin+", "Pin-")
+            and (
+                quiver.graph.nodes[u]["data"].rank == 1
+                or (
+                    quiver.graph.nodes[u]["data"].excess_number is not None
+                    and quiver.graph.nodes[u]["data"].excess_number < 0
+                )
+            )
+            for u in comp
+        )
+        if has_spin_doubled:
+            comp_base = max(comp_base, 2 * base_order)
+
         for u in comp:
             node_d = quiver.graph.nodes[u]["data"]
             node_base = comp_base
@@ -3336,14 +3354,6 @@ def _resolve_per_node_max_flux(
                         node_base,
                         (2 * base_flux * (n_u - 1) + n_u - 1) // n_u,
                     )
-            elif (
-                getattr(node_d, "algebra", "U") == "SO"
-                and getattr(node_d, "global_form", None)
-                in ("Spin", "Pin+", "Pin-")
-                and node_d.excess_number is not None
-                and node_d.excess_number < 0
-            ):
-                node_base = max(node_base, 2 * base_order)
             ratio_u = comp_ratios.get(u, Fraction(1, 1))
             default_map[u] = int(math.ceil(ratio_u * node_base))
 
@@ -3469,17 +3479,6 @@ def _compute_abelian_matter_kernel_fallback(
             for u_a in he.get("nodes", ())
         )
     ]
-
-    if len(components) == 1:
-        for i in quiver.graph.nodes():
-            nd_i = quiver.graph.nodes[i]["data"]
-            if (
-                nd_i.is_flavor
-                and getattr(nd_i, "N", 0) > 0
-                and all(nb == i for nb in quiver.graph.neighbors(i))
-                and not any(i in he["nodes"] for he in active_hyperedges)
-            ):
-                return [], []
 
     u_nodes = [
         int(u)
@@ -4789,7 +4788,11 @@ def _resolve_half_integer_cosets(
             ):
                 p_a = abs(int(q_a)) % 2
             elif r_clean in ("determinant", "det"):
-                p_a = (abs(int(q_a)) * int(n_a)) % 2
+                p_a = (
+                    (abs(int(q_a)) * int(n_a)) % 2
+                    if getattr(nd_a, "algebra", "U") == "U"
+                    else 0
+                )
             else:
                 p_a = 0
             if p_a == 1:

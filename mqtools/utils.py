@@ -219,6 +219,195 @@ _TOKEN_DEC_RE = re.compile(
     r"\s*\{\s*dec\s*=\s*(?P<dec>[^{}]*?)\s*\}\s*$",
     re.IGNORECASE,
 )
+_TOKEN_META_RE = re.compile(r"\s*\{(?P<body>[^{}]*)\}\s*$")
+
+
+def _split_top_level_commas(text: str) -> list[str]:
+    """Split `text` on commas outside `(...)`, `[...]`, and `{...}`.
+
+    Args:
+        text (str): Input string to split.
+
+    Returns:
+        list[str]: Non-empty stripped top-level comma-delimited segments.
+    """
+    parts: list[str] = []
+    depth = 0
+    start = 0
+    for idx, ch in enumerate(text):
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth = max(0, depth - 1)
+        elif ch == "," and depth == 0:
+            seg = text[start:idx].strip()
+            parts.append(seg)
+            start = idx + 1
+    tail = text[start:].strip()
+    if tail or parts:
+        parts.append(tail)
+    return parts
+
+
+def _split_top_level_double_dash(text: str) -> list[str]:
+    """Split `text` on `--` outside `(...)`, `[...]`, and `{...}`.
+
+    Args:
+        text (str): Hyperedge legs substring.
+
+    Returns:
+        list[str]: Stripped leg specification tokens.
+    """
+    parts: list[str] = []
+    depth = 0
+    start = 0
+    idx = 0
+    n = len(text)
+    while idx < n:
+        ch = text[idx]
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth = max(0, depth - 1)
+        elif depth == 0 and text[idx : idx + 2] == "--":
+            parts.append(text[start:idx].strip())
+            idx += 2
+            start = idx
+            continue
+        idx += 1
+    parts.append(text[start:].strip())
+    return parts
+
+
+def _mask_braces_for_edge_split(
+    text: str,
+) -> tuple[str, dict[str, str]]:
+    """Temporarily replace `{...}` blocks so `_EDGE_TOKEN_RE` ignores them.
+
+    Args:
+        text (str): Quiver chain or clause string.
+
+    Returns:
+        tuple[str, dict[str, str]]: Masked string and placeholder map.
+    """
+    placeholders: dict[str, str] = {}
+
+    def _repl(match: re.Match[str]) -> str:
+        """Replace a brace block with an alphanumeric placeholder.
+
+        Args:
+            match (re.Match[str]): Regex match over `{...}`.
+
+        Returns:
+            str: Placeholder token.
+        """
+        key = f"__MQBRACE{len(placeholders)}__"
+        placeholders[key] = match.group(0)
+        return key
+
+    masked = re.sub(r"\{[^{}]*\}", _repl, text)
+    return masked, placeholders
+
+
+def _unmask_braces(text: str, placeholders: dict[str, str]) -> str:
+    """Restore `{...}` placeholders produced by `_mask_braces_for_edge_split`.
+
+    Args:
+        text (str): Masked substring.
+        placeholders (dict[str, str]): Placeholder restoration dictionary.
+
+    Returns:
+        str: Restored substring.
+    """
+    out = text
+    for key, val in placeholders.items():
+        if key in out:
+            out = out.replace(key, val)
+    return out
+
+
+def _strip_token_meta_suffix(
+    text: str,
+    raw_token: str,
+    *,
+    allow_leg_attrs: bool = False,
+) -> tuple[str, dict[str, Any]]:
+    """Strip trailing `{...}` node/leg metadata blocks from `text`.
+
+    Args:
+        text (str): Working token substring.
+        raw_token (str): Original full token for error diagnostics.
+        allow_leg_attrs (bool, optional): Whether `q=<int>` and `rep=<name>`
+            hyperedge leg attributes are permitted. Defaults to `False`.
+
+    Returns:
+        tuple[str, dict[str, Any]]: Pair `(stripped_text, meta_dict)` with
+        optional keys `"dec"`, `"rebal"`, `"theta"`, `"q"`, and `"rep"`.
+
+    Raises:
+        ValueError: If `{...}` contains malformed or conflicting metadata.
+    """
+    meta: dict[str, Any] = {}
+    cur = text
+    while True:
+        m_meta = _TOKEN_META_RE.search(cur)
+        if m_meta is None:
+            break
+        body = m_meta.group("body").strip()
+        if not body:
+            raise ValueError(
+                f"Empty metadata braces in node token {raw_token!r}."
+            )
+        for item in _split_top_level_commas(body):
+            if not item:
+                raise ValueError(
+                    f"Empty metadata entry in node token {raw_token!r}."
+                )
+            low = item.lower()
+            if low in ("rebal", "rebalancing"):
+                meta["rebal"] = True
+                continue
+            if "=" not in item:
+                raise ValueError(
+                    f"Unsupported metadata entry {item!r} in {raw_token!r}."
+                )
+            k_raw, v_raw = item.split("=", 1)
+            k_norm = k_raw.strip().lower()
+            v_str = v_raw.strip()
+            if k_norm == "dec":
+                if not v_str:
+                    raise ValueError(
+                        f"Empty decoration tag in node token {raw_token!r}."
+                    )
+                if "dec" in meta and meta["dec"] != v_str:
+                    raise ValueError(
+                        "Conflicting decoration tags in node token "
+                        f"{raw_token!r}."
+                    )
+                meta["dec"] = v_str
+            elif k_norm in ("rebal", "rebalancing"):
+                meta["rebal"] = v_str.lower() in ("1", "true", "yes")
+            elif k_norm in ("theta", "discrete_theta"):
+                if v_str not in ("+", "-"):
+                    raise ValueError(
+                        f"Invalid discrete theta {v_str!r} in {raw_token!r}."
+                    )
+                meta["theta"] = v_str
+            elif allow_leg_attrs and k_norm in ("q", "charge"):
+                meta["q"] = int(v_str)
+            elif allow_leg_attrs and k_norm == "rep":
+                if not v_str:
+                    raise ValueError(
+                        f"Empty rep attribute in leg token {raw_token!r}."
+                    )
+                meta["rep"] = v_str
+            else:
+                raise ValueError(
+                    f"Unsupported metadata key {k_raw.strip()!r} in "
+                    f"{raw_token!r}."
+                )
+        cur = cur[: m_meta.start()].strip()
+    return cur, meta
 
 
 def _strip_token_dec_suffix(
@@ -236,15 +425,60 @@ def _strip_token_dec_suffix(
     Raises:
         ValueError: If `{dec=...}` is present with an empty tag.
     """
-    m_dec = _TOKEN_DEC_RE.search(text)
-    if m_dec is None:
-        return text, None
-    tag = m_dec.group("dec").strip()
-    if not tag:
-        raise ValueError(
-            f"Empty decoration tag in node token {raw_token!r}."
-        )
-    return text[: m_dec.start()].strip(), tag
+    stripped, meta = _strip_token_meta_suffix(text, raw_token)
+    return stripped, meta.get("dec")
+
+
+def _apply_node_meta(node: Any, meta: dict[str, Any], raw_token: str) -> None:
+    """Apply parsed `{...}` metadata onto a `QuiverNode`.
+
+    Args:
+        node (Any): Target `QuiverNode` instance.
+        meta (dict[str, Any]): Metadata dictionary from
+            `_strip_token_meta_suffix`.
+        raw_token (str): Original token string for error diagnostics.
+
+    Raises:
+        ValueError: If decoration tags conflict or `theta` is invalid for the
+            node algebra.
+    """
+    token_dec = meta.get("dec")
+    if token_dec is not None:
+        if node.decoration is not None and node.decoration != token_dec:
+            raise ValueError(
+                f"Conflicting decoration tags in node token {raw_token!r}."
+            )
+        node.decoration = token_dec
+    if meta.get("rebal"):
+        node.is_rebalancing = True
+    if "theta" in meta:
+        if node.algebra not in ("SO", "O"):
+            raise ValueError(
+                f"theta={meta['theta']!r} is only valid on orthogonal nodes "
+                f"in {raw_token!r}."
+            )
+        node.discrete_theta = meta["theta"]
+
+
+def _merge_token_meta(
+    acc: dict[str, Any], new_meta: dict[str, Any], raw_token: str
+) -> None:
+    """Merge `new_meta` into `acc`, raising on conflicting values.
+
+    Args:
+        acc (dict[str, Any]): Destination metadata dictionary.
+        new_meta (dict[str, Any]): Newly extracted metadata entries.
+        raw_token (str): Original token string for error diagnostics.
+
+    Raises:
+        ValueError: If decoration tags conflict across suffix positions.
+    """
+    for k, v in new_meta.items():
+        if k == "dec" and "dec" in acc and acc["dec"] != v:
+            raise ValueError(
+                f"Conflicting decoration tags in node token {raw_token!r}."
+            )
+        acc[k] = v
 
 
 def _parse_single_node_token(
@@ -266,13 +500,29 @@ def _parse_single_node_token(
     from .core import QuiverNode
     from .physics import _normalize_self_loop_rep
 
+    def _parse_inline_flav(flav_str: str) -> Any:
+        """Parse an inline flavor node token with optional `{...}` metadata.
+
+        Args:
+            flav_str (str): Inline flavor substring such as `"[U(2)]{rebal}"`.
+
+        Returns:
+            QuiverNode: Parsed flavor `QuiverNode`.
+        """
+        f_base, f_meta = _strip_token_meta_suffix(flav_str.strip(), flav_str)
+        f_node = QuiverNode.from_str(f_base)
+        _apply_node_meta(f_node, f_meta, flav_str)
+        return f_node
+
     loop_channels: list[Any] = []
     inline_flavor = None
-    cur, outer_dec = _strip_token_dec_suffix(token.strip(), token)
+    meta_acc: dict[str, Any] = {}
+    cur, outer_meta = _strip_token_meta_suffix(token.strip(), token)
+    _merge_token_meta(meta_acc, outer_meta, token)
     m_flav_outer = _INLINE_FLAVOR_RE.match(cur)
     if m_flav_outer and "@" in m_flav_outer.group("main"):
         cur = m_flav_outer.group("main").strip()
-        inline_flavor = QuiverNode.from_str(m_flav_outer.group("flav").strip())
+        inline_flavor = _parse_inline_flav(m_flav_outer.group("flav"))
 
     while "@" in cur:
         m = _LOOP_SUFFIX_RE.search(cur)
@@ -311,16 +561,8 @@ def _parse_single_node_token(
         cur = cur[: m.start()].strip()
 
     loop_channels.reverse()
-    core, post_loop_dec = _strip_token_dec_suffix(cur, token)
-    if (
-        outer_dec is not None
-        and post_loop_dec is not None
-        and outer_dec != post_loop_dec
-    ):
-        raise ValueError(
-            f"Conflicting decoration tags in node token {token!r}."
-        )
-    token_dec = outer_dec if outer_dec is not None else post_loop_dec
+    core, post_loop_meta = _strip_token_meta_suffix(cur, token)
+    _merge_token_meta(meta_acc, post_loop_meta, token)
 
     if not loop_channels:
         loop_weight: Any = 0
@@ -335,19 +577,10 @@ def _parse_single_node_token(
         m_flav = _INLINE_FLAVOR_RE.match(core)
         if m_flav:
             core = m_flav.group("main").strip()
-            inline_flavor = QuiverNode.from_str(m_flav.group("flav").strip())
+            inline_flavor = _parse_inline_flav(m_flav.group("flav"))
 
-    core, pre_flav_dec = _strip_token_dec_suffix(core, token)
-    if (
-        token_dec is not None
-        and pre_flav_dec is not None
-        and token_dec != pre_flav_dec
-    ):
-        raise ValueError(
-            f"Conflicting decoration tags in node token {token!r}."
-        )
-    if token_dec is None:
-        token_dec = pre_flav_dec
+    core, pre_flav_meta = _strip_token_meta_suffix(core, token)
+    _merge_token_meta(meta_acc, pre_flav_meta, token)
 
     if core.startswith("(") and core.endswith(")"):
         inner = core[1:-1].strip()
@@ -356,12 +589,7 @@ def _parse_single_node_token(
     else:
         node = QuiverNode.from_str(core)
 
-    if token_dec is not None:
-        if node.decoration is not None and node.decoration != token_dec:
-            raise ValueError(
-                f"Conflicting decoration tags in node token {token!r}."
-            )
-        node.decoration = token_dec
+    _apply_node_meta(node, meta_acc, token)
 
     return node, loop_weight, inline_flavor
 
@@ -432,21 +660,287 @@ def _parse_edge_connector(conn: str) -> Any:
     raise ValueError(f"Unsupported edge connector {conn!r} in quiver string.")
 
 
-def _parse_quiver_string_full(
-    spec: str,
-) -> tuple[list[Any], list[tuple[int, int, Any]], int]:
-    """Parse a quiver string (including `str(q)` output) into nodes and edges.
+def _append_loop_edge_if_nonzero(
+    edges: list[Any], node_id: int, loop_w: Any
+) -> None:
+    """Append a self-loop `(node_id, node_id, loop_w)` when `loop_w` is active.
 
     Args:
-        spec (str): Quiver string specification.
+        edges (list[Any]): Mutable edge list being assembled.
+        node_id (int): Host vertex index.
+        loop_w (Any): Parsed self-loop weight from `_parse_single_node_token`.
+    """
+    if isinstance(loop_w, tuple) and len(loop_w) > 0:
+        if isinstance(loop_w[0], tuple) or loop_w[0] > 0:
+            edges.append((node_id, node_id, loop_w))
+    elif isinstance(loop_w, int) and loop_w > 0:
+        edges.append((node_id, node_id, loop_w))
+
+
+def _parse_indexed_quiver_clauses(
+    clauses: list[str], spec: str
+) -> tuple[list[Any], list[Any]]:
+    """Parse indexed comma-separated quiver clauses into `(nodes, edges)`.
+
+    Supports binary/chain clauses `0:(2) - 1:(1)`, standalone vertices
+    `2:(1)@2`, and hyperedges `hyperedge[full, x1, ...](0:(2) -- 1:(2) ...)`.
+
+    Args:
+        clauses (list[str]): Top-level comma-split clause strings.
+        spec (str): Full input quiver specification for error messages.
 
     Returns:
-        tuple[list[Any], list[tuple[int, int, Any]], int]: Parsed node list,
-        weighted edge list, and decoupled `free_hypers` count.
+        tuple[list[Any], list[Any]]: Contiguous node list `0 .. max_id` and
+        parsed edge / hyperedge list.
 
     Raises:
-        ValueError: If `spec` contains an empty or malformed node or edge
-            token.
+        ValueError: If any clause is empty, malformed, defines conflicting
+            node attributes for the same vertex index, or leaves gaps in
+            `0 .. max_id`.
+    """
+    from .analysis import _canonical_quiver_node_key
+    from .core import _canonicalize_hyperedge_rep
+
+    nodes_by_id: dict[int, Any] = {}
+    edges: list[Any] = []
+    inline_flavors: list[tuple[int, Any]] = []
+
+    def _register_indexed_token(raw_tok: str) -> int:
+        """Parse `<id>:<node_token>` and register its vertex and self-loop.
+
+        Args:
+            raw_tok (str): Indexed node token string.
+
+        Returns:
+            int: Parsed non-negative integer vertex ID.
+
+        Raises:
+            ValueError: If `raw_tok` lacks an `<id>:` prefix or conflicts with
+                a previously registered vertex at the same index.
+        """
+        m_idx = re.match(r"^\s*(\d+)\s*:\s*(.+?)\s*$", raw_tok)
+        if not m_idx:
+            raise ValueError(
+                f"Expected indexed node token '<id>:<node>' in {spec!r}, "
+                f"got {raw_tok!r}."
+            )
+        nid = int(m_idx.group(1))
+        node_body = m_idx.group(2)
+        node, loop_w, flav_node = _parse_single_node_token(node_body)
+        if nid in nodes_by_id:
+            prev_key = _canonical_quiver_node_key(
+                nodes_by_id[nid],
+                include_rebalancing=True,
+                include_decoration=True,
+            )
+            new_key = _canonical_quiver_node_key(
+                node,
+                include_rebalancing=True,
+                include_decoration=True,
+            )
+            if prev_key != new_key:
+                raise ValueError(
+                    f"Conflicting definitions for vertex {nid} in {spec!r}: "
+                    f"{nodes_by_id[nid]!r} vs {node!r}."
+                )
+        else:
+            nodes_by_id[nid] = node
+        _append_loop_edge_if_nonzero(edges, nid, loop_w)
+        if flav_node is not None:
+            inline_flavors.append((nid, flav_node))
+        return nid
+
+    he_re = re.compile(
+        r"^hyperedge\s*\[(?P<hdr>[^\]]*)\]\s*\((?P<legs>.*)\)\s*$",
+        re.IGNORECASE,
+    )
+
+    for clause in clauses:
+        if not clause:
+            raise ValueError(
+                f"Empty comma-delimited clause in quiver string {spec!r}."
+            )
+        m_he = he_re.match(clause)
+        if m_he:
+            hdr_str = m_he.group("hdr").strip()
+            legs_str = m_he.group("legs").strip()
+            matter = "full"
+            mult = 1
+            hdr_charges: list[int] | None = None
+            hdr_reps: list[str] | None = None
+            if hdr_str:
+                for h_tok in _split_top_level_commas(hdr_str):
+                    if not h_tok:
+                        continue
+                    low_h = h_tok.lower()
+                    if low_h in ("full", "half"):
+                        matter = low_h
+                    elif re.fullmatch(r"x\s*\d+", low_h):
+                        mult = int(low_h[1:].strip())
+                    elif "=" in h_tok:
+                        hk, hv = h_tok.split("=", 1)
+                        hk_l = hk.strip().lower()
+                        hv_s = hv.strip()
+                        if hk_l in ("mult", "multiplicity"):
+                            mult = int(hv_s)
+                        elif hk_l == "matter" and hv_s.lower() in (
+                            "full",
+                            "half",
+                        ):
+                            matter = hv_s.lower()
+                        elif hk_l == "charges":
+                            if not (
+                                hv_s.startswith("(") and hv_s.endswith(")")
+                            ):
+                                raise ValueError(
+                                    f"Malformed hyperedge charges {hv_s!r} "
+                                    f"in {spec!r}."
+                                )
+                            hdr_charges = [
+                                int(x.strip())
+                                for x in hv_s[1:-1].split(",")
+                                if x.strip()
+                            ]
+                        elif hk_l == "reps":
+                            if not (
+                                hv_s.startswith("(") and hv_s.endswith(")")
+                            ):
+                                raise ValueError(
+                                    f"Malformed hyperedge reps {hv_s!r} "
+                                    f"in {spec!r}."
+                                )
+                            hdr_reps = [
+                                _canonicalize_hyperedge_rep(x.strip())
+                                for x in hv_s[1:-1].split(",")
+                                if x.strip()
+                            ]
+                        else:
+                            raise ValueError(
+                                f"Unsupported hyperedge option {h_tok!r} "
+                                f"in {spec!r}."
+                            )
+                    else:
+                        raise ValueError(
+                            f"Unsupported hyperedge header token {h_tok!r} "
+                            f"in {spec!r}."
+                        )
+
+            raw_legs = _split_top_level_double_dash(legs_str)
+            if len(raw_legs) < 2 or any(not lg for lg in raw_legs):
+                raise ValueError(
+                    f"Hyperedge requires >= 2 valid legs in {clause!r}."
+                )
+            leg_nodes: list[int] = []
+            leg_charges: list[int] = []
+            leg_reps: list[str] = []
+            has_leg_q = False
+            has_leg_r = False
+            for lg in raw_legs:
+                lg_stripped, lg_meta = _strip_token_meta_suffix(
+                    lg, lg, allow_leg_attrs=True
+                )
+                node_meta_items: list[str] = []
+                if "dec" in lg_meta:
+                    node_meta_items.append(f"dec={lg_meta['dec']}")
+                if lg_meta.get("rebal"):
+                    node_meta_items.append("rebal")
+                if "theta" in lg_meta:
+                    node_meta_items.append(f"theta={lg_meta['theta']}")
+                rebuilt = (
+                    f"{lg_stripped}{{{','.join(node_meta_items)}}}"
+                    if node_meta_items
+                    else lg_stripped
+                )
+                u_leg = _register_indexed_token(rebuilt)
+                leg_nodes.append(u_leg)
+                if "q" in lg_meta:
+                    has_leg_q = True
+                if "rep" in lg_meta:
+                    has_leg_r = True
+                leg_charges.append(int(lg_meta.get("q", 1)))
+                leg_reps.append(
+                    _canonicalize_hyperedge_rep(
+                        lg_meta.get("rep", "fundamental")
+                    )
+                )
+
+            final_q = (
+                tuple(hdr_charges)
+                if hdr_charges is not None
+                else tuple(leg_charges if has_leg_q else [1] * len(leg_nodes))
+            )
+            final_r = (
+                tuple(hdr_reps)
+                if hdr_reps is not None
+                else tuple(
+                    leg_reps
+                    if has_leg_r
+                    else ["fundamental"] * len(leg_nodes)
+                )
+            )
+            if len(final_q) != len(leg_nodes) or len(final_r) != len(
+                leg_nodes
+            ):
+                raise ValueError(
+                    f"Hyperedge charges/reps length mismatch in {clause!r}."
+                )
+            edges.append(
+                (tuple(leg_nodes), mult, final_q, matter, final_r)
+            )
+            continue
+
+        masked_c, brace_map = _mask_braces_for_edge_split(clause)
+        parts = _EDGE_TOKEN_RE.split(masked_c)
+        chain_ids: list[int] = []
+        chain_weights: list[Any] = []
+        idx = 0
+        while idx < len(parts):
+            node_tok = _unmask_braces(parts[idx], brace_map)
+            if not node_tok or not node_tok.strip():
+                raise ValueError(
+                    f"Empty node token in clause {clause!r} of {spec!r}."
+                )
+            uid = _register_indexed_token(node_tok)
+            chain_ids.append(uid)
+            if idx + 1 < len(parts):
+                conn_tok = _unmask_braces(parts[idx + 1], brace_map)
+                chain_weights.append(_parse_edge_connector(conn_tok))
+            idx += 2
+        for pos, w in enumerate(chain_weights):
+            edges.append((chain_ids[pos], chain_ids[pos + 1], w))
+
+    if not nodes_by_id:
+        raise ValueError(f"No vertices parsed from quiver string {spec!r}.")
+    max_id = max(nodes_by_id)
+    missing = [i for i in range(max_id + 1) if i not in nodes_by_id]
+    if missing:
+        raise ValueError(
+            f"Indexed quiver string {spec!r} is missing vertex indices "
+            f"{missing}."
+        )
+    nodes = [nodes_by_id[i] for i in range(max_id + 1)]
+    for parent_id, flav_node in inline_flavors:
+        flav_id = len(nodes)
+        nodes.append(flav_node)
+        edges.append((parent_id, flav_id, 1))
+    return nodes, edges
+
+
+def _parse_quiver_string_with_free_sectors(
+    spec: str,
+) -> tuple[list[Any], list[Any], int, int]:
+    """Parse a quiver string into `(nodes, edges, free_hypers, free_twisted)`.
+
+    Args:
+        spec (str): Linear or indexed quiver string (including `str(q)`).
+
+    Returns:
+        tuple[list[Any], list[Any], int, int]: Parsed node list, weighted
+        edge/hyperedge list, decoupled `free_hypers` count, and decoupled
+        `free_twisted_hypers` count.
+
+    Raises:
+        ValueError: If `spec` is empty or contains malformed tokens.
     """
     raw_lines = [ln.strip() for ln in spec.strip().splitlines() if ln.strip()]
     if not raw_lines:
@@ -458,51 +952,73 @@ def _parse_quiver_string_full(
                 f"Unexpected extra line {extra!r} in quiver string {spec!r}."
             )
     if first_line == "Empty Quiver":
-        return [], [], 0
-    m_only_fh = re.match(r"^(\d+)\s+free\s+hypers?$", first_line, re.IGNORECASE)
-    if m_only_fh:
-        return [], [], int(m_only_fh.group(1))
+        return [], [], 0, 0
+
+    m_only_free = re.fullmatch(
+        r"(?:(?P<fh>\d+)\s+free\s+hypers?"
+        r"(?:\s+\+\s+(?P<fth2>\d+)\s+free\s+twisted\s+hypers?)?"
+        r"|(?P<fth>\d+)\s+free\s+twisted\s+hypers?)",
+        first_line,
+        re.IGNORECASE,
+    )
+    if m_only_free:
+        fh_only = int(m_only_free.group("fh") or 0)
+        fth_only = int(
+            m_only_free.group("fth2") or m_only_free.group("fth") or 0
+        )
+        return [], [], fh_only, fth_only
 
     free_hypers = 0
-    m_fh = re.search(
-        r"\s+\+\s+(\d+)\s+free\s+hypers?\s*$", first_line, re.IGNORECASE
+    free_twisted_hypers = 0
+    tail_free_re = re.compile(
+        r"\s+\+\s+(\d+)\s+free\s+(twisted\s+)?hypers?\s*$",
+        re.IGNORECASE,
     )
-    if m_fh:
-        free_hypers = int(m_fh.group(1))
-        first_line = first_line[: m_fh.start()].strip()
+    while True:
+        m_tail = tail_free_re.search(first_line)
+        if not m_tail:
+            break
+        cnt = int(m_tail.group(1))
+        if m_tail.group(2):
+            free_twisted_hypers += cnt
+        else:
+            free_hypers += cnt
+        first_line = first_line[: m_tail.start()].strip()
 
-    first_line = re.sub(
-        r"\{\s*dec\s*=\s*([^{}]*?)\s*\}",
-        r"{dec=\1}",
-        first_line,
-        flags=re.IGNORECASE,
+    clauses = _split_top_level_commas(first_line)
+    is_indexed = len(clauses) > 1 or bool(
+        clauses
+        and re.match(
+            r"^(?:hyperedge\s*\[|\d+\s*:)", clauses[0], re.IGNORECASE
+        )
     )
-    parts = _EDGE_TOKEN_RE.split(first_line)
+    if is_indexed:
+        nodes_idx, edges_idx = _parse_indexed_quiver_clauses(clauses, spec)
+        return nodes_idx, edges_idx, free_hypers, free_twisted_hypers
+
+    masked_line, brace_map = _mask_braces_for_edge_split(first_line)
+    parts = _EDGE_TOKEN_RE.split(masked_line)
     nodes: list[Any] = []
-    edges: list[tuple[int, int, Any]] = []
+    edges: list[Any] = []
     inline_flavors: list[tuple[int, Any]] = []
     chain_ids: list[int] = []
     chain_weights: list[Any] = []
 
     idx = 0
     while idx < len(parts):
-        node_tok = parts[idx]
+        node_tok = _unmask_braces(parts[idx], brace_map)
         if not node_tok or not node_tok.strip():
             raise ValueError(f"Empty node token in quiver string {spec!r}.")
         node, loop_w, flav_node = _parse_single_node_token(node_tok)
         cur_node_id = len(nodes)
         nodes.append(node)
         chain_ids.append(cur_node_id)
-        if isinstance(loop_w, tuple) and len(loop_w) > 0:
-            if isinstance(loop_w[0], tuple) or loop_w[0] > 0:
-                edges.append((cur_node_id, cur_node_id, loop_w))
-        elif isinstance(loop_w, int) and loop_w > 0:
-            edges.append((cur_node_id, cur_node_id, loop_w))
+        _append_loop_edge_if_nonzero(edges, cur_node_id, loop_w)
         if flav_node is not None:
             inline_flavors.append((cur_node_id, flav_node))
 
         if idx + 1 < len(parts):
-            conn_tok = parts[idx + 1]
+            conn_tok = _unmask_braces(parts[idx + 1], brace_map)
             w = _parse_edge_connector(conn_tok)
             chain_weights.append(w)
         idx += 2
@@ -515,6 +1031,26 @@ def _parse_quiver_string_full(
         nodes.append(flav_node)
         edges.append((parent_id, flav_id, 1))
 
+    return nodes, edges, free_hypers, free_twisted_hypers
+
+
+def _parse_quiver_string_full(
+    spec: str,
+) -> tuple[list[Any], list[tuple[int, int, Any]], int]:
+    """Parse a quiver string (including `str(q)` output) into nodes and edges.
+
+    Args:
+        spec (str): Quiver string specification.
+
+    Returns:
+        tuple[list[Any], list[tuple[int, int, Any]], int]: Parsed node list,
+        weighted edge/hyperedge list, and decoupled `free_hypers` count.
+
+    Raises:
+        ValueError: If `spec` contains an empty or malformed node or edge
+            token.
+    """
+    nodes, edges, free_hypers, _ = _parse_quiver_string_with_free_sectors(spec)
     return nodes, edges, free_hypers
 
 
@@ -612,24 +1148,49 @@ def _format_single_loop_suffix(
     return f"@{m_prefix}{short_rep}{q_suffix}"
 
 
-def _format_node_ascii(node: Any, self_loop: Any = 0) -> str:
+def _format_node_ascii(
+    node: Any,
+    self_loop: Any = 0,
+    *,
+    indexed: bool = False,
+    include_rebalancing: bool = False,
+) -> str:
     """Format a QuiverNode for ASCII quiver display.
 
     Args:
         node (Any): `QuiverNode` instance.
         self_loop (Any, optional): Adjoint self-loop multiplicity or charge
             tuple on the node. Defaults to 0.
+        indexed (bool, optional): Whether the token follows an `<id>:` vertex
+            prefix (using `node.label` such as `U(1)` instead of `(1)`).
+            Defaults to `False`.
+        include_rebalancing (bool, optional): Whether to include a `rebal`
+            metadata tag when `node.is_rebalancing` is `True`. Defaults to
+            `False`.
 
     Returns:
         str: ASCII node token string.
     """
     dec = getattr(node, "decoration", None)
-    if node.is_flavor:
-        base = f"{node.label}{{dec={dec}}}" if dec is not None else node.label
+    meta_parts: list[str] = []
+    if dec is not None:
+        meta_parts.append(f"dec={dec}")
+    if include_rebalancing and getattr(node, "is_rebalancing", False):
+        meta_parts.append("rebal")
+    if getattr(node, "discrete_theta", None) in (
+        "-",
+        "1",
+        "pi",
+        1,
+        True,
+    ) and getattr(node, "global_form", None) not in ("O-", "Pin-"):
+        meta_parts.append("theta=-")
+    meta_str = f"{{{','.join(meta_parts)}}}" if meta_parts else ""
+    if node.is_flavor or indexed:
+        base = f"{node.label}{meta_str}"
     else:
-        base = f"({node.N})" if node.algebra == "U" else f"({node.label})"
-        if dec is not None:
-            base = f"{base}{{dec={dec}}}"
+        core_lbl = f"({node.N})" if node.algebra == "U" else f"({node.label})"
+        base = f"{core_lbl}{meta_str}"
     if not self_loop:
         return base
     from .physics import _unpack_self_loop_channels
@@ -773,7 +1334,7 @@ def _try_format_framed_gauge_path(
         nd_str = base_str
         if nid in flavor_by_gauge:
             flav_nd = quiver.graph.nodes[flavor_by_gauge[nid]]["data"]
-            nd_str = f"{nd_str}({flav_nd.decorated_label})"
+            nd_str = f"{nd_str}({_format_node_ascii(flav_nd, 0)})"
         loop_val = self_loops.get(nid, 0)
         if loop_val:
             full_str = _format_node_ascii(nd, loop_val)
@@ -802,12 +1363,23 @@ def _format_quiver_str(quiver: Any) -> str:
         str: Multi-line ASCII summary string.
     """
     fh = int(getattr(quiver, "free_hypers", 0))
+    fth = int(getattr(quiver, "free_twisted_hypers", 0))
     if quiver.n == 0:
+        free_segs: list[str] = []
         if fh > 0:
             noun = "free hyper" if fh == 1 else "free hypers"
+            free_segs.append(f"{fh} {noun}")
+        if fth > 0:
+            t_noun = (
+                "free twisted hyper" if fth == 1 else "free twisted hypers"
+            )
+            free_segs.append(f"{fth} {t_noun}")
+        if free_segs:
+            hdr = " + ".join(free_segs)
             return (
-                f"{fh} {noun}\n"
-                f"dim_CB = 0 | dim_HB = {fh} | balance = Good (excess: {{}})"
+                f"{hdr}\n"
+                f"dim_CB = {fth} | dim_HB = {fh} | "
+                "balance = Good (excess: {})"
             )
         return "Empty Quiver"
 
@@ -825,7 +1397,7 @@ def _format_quiver_str(quiver: Any) -> str:
         simple_g.remove_edge(u, u)
 
     degrees = dict(simple_g.degree())
-    is_path = not getattr(quiver, "hyperedges", None) and (
+    is_path_candidate = not getattr(quiver, "hyperedges", None) and (
         quiver.n == 1
         or (
             simple_g.number_of_edges() == quiver.n - 1
@@ -833,32 +1405,35 @@ def _format_quiver_str(quiver: Any) -> str:
             and sum(1 for d in degrees.values() if d == 1) == 2
         )
     )
-
-    if is_path:
+    path_order: list[int] | None = None
+    if is_path_candidate:
         if quiver.n == 1:
-            order = node_ids
+            cand_order = list(node_ids)
         else:
             endpoints = [n for n in node_ids if degrees[n] == 1]
             start = endpoints[0]
-            order = [start]
+            cand_order = [start]
             prev = None
             curr = start
-            while len(order) < quiver.n:
+            while len(cand_order) < quiver.n:
                 nbrs = [
                     nb for nb in sorted(simple_g.neighbors(curr)) if nb != prev
                 ]
                 if not nbrs:
                     break
                 prev, curr = curr, nbrs[0]
-                order.append(curr)
+                cand_order.append(curr)
+        path_order = cand_order
+
+    if path_order is not None:
         from .physics import _unpack_edge_channels
 
         parts = []
-        for idx, nid in enumerate(order):
+        for idx, nid in enumerate(path_order):
             nd = quiver.graph.nodes[nid]["data"]
             parts.append(_format_node_ascii(nd, self_loops.get(nid, 0)))
-            if idx + 1 < len(order):
-                nxt = order[idx + 1]
+            if idx + 1 < len(path_order):
+                nxt = path_order[idx + 1]
                 w = simple_g.edges[nid, nxt].get("weight", 1)
                 if isinstance(w, tuple):
                     nd_nxt = quiver.graph.nodes[nxt]["data"]
@@ -877,21 +1452,50 @@ def _format_quiver_str(quiver: Any) -> str:
     else:
         from .physics import _unpack_edge_channels
 
-        edge_parts = []
+        emitted_nodes: set[int] = set()
+
+        def _fmt_indexed_vertex(u_id: int) -> str:
+            """Format vertex `u_id`, attaching its self-loop on first emission.
+
+            Args:
+                u_id (int): Graph vertex identifier.
+
+            Returns:
+                str: Indexed vertex token such as `'0:(2)@'` or `'1:[U(3)]'`.
+            """
+            nd_obj = quiver.graph.nodes[u_id]["data"]
+            if u_id not in emitted_nodes:
+                emitted_nodes.add(u_id)
+                loop_w = self_loops.get(u_id, 0)
+                return (
+                    f"{u_id}:{_format_node_ascii(nd_obj, loop_w, indexed=True)}"
+                )
+            return f"{u_id}:{_format_node_ascii(nd_obj, 0, indexed=True)}"
+
+        edge_parts: list[str] = []
         for edge in quiver.edges:
             if isinstance(edge[0], (tuple, list)):
-                nodes_tup, mult, _charges, matter, _reps = edge
+                nodes_tup, mult, charges, matter, reps = edge
                 leg_str = " -- ".join(
-                    f"{u}:{quiver.graph.nodes[u]['data'].decorated_label}"
-                    for u in nodes_tup
+                    _fmt_indexed_vertex(int(u)) for u in nodes_tup
                 )
-                edge_parts.append(f"hyperedge[{matter}, x{mult}]({leg_str})")
+                hdr_parts = [str(matter), f"x{mult}"]
+                if any(int(q) != 1 for q in charges):
+                    q_inner = ",".join(str(int(q)) for q in charges)
+                    hdr_parts.append(f"charges=({q_inner})")
+                if any(str(r) != "fundamental" for r in reps):
+                    r_inner = ",".join(str(r) for r in reps)
+                    hdr_parts.append(f"reps=({r_inner})")
+                hdr_fmt = ", ".join(hdr_parts)
+                edge_parts.append(f"hyperedge[{hdr_fmt}]({leg_str})")
                 continue
             u, v, w = edge
+            if u == v:
+                continue
             nd_u = quiver.graph.nodes[u]["data"]
             nd_v = quiver.graph.nodes[v]["data"]
-            nu = nd_u.decorated_label
-            nv = nd_v.decorated_label
+            nu_tok = _fmt_indexed_vertex(u)
+            nv_tok = _fmt_indexed_vertex(v)
             if isinstance(w, tuple):
                 chans = _unpack_edge_channels(
                     w, u, v, nd_u.is_flavor, nd_v.is_flavor
@@ -900,19 +1504,20 @@ def _format_quiver_str(quiver: Any) -> str:
             else:
                 w_disp = w
             conn = _format_edge_ascii(w_disp).strip()
-            edge_parts.append(f"{u}:{nu} {conn} {v}:{nv}")
-        diagram_line = (
-            ", ".join(edge_parts)
-            if edge_parts
-            else ", ".join(
-                f"{i}:{quiver.graph.nodes[i]['data'].decorated_label}"
-                for i in node_ids
-            )
-        )
+            edge_parts.append(f"{nu_tok} {conn} {nv_tok}")
+
+        for i in node_ids:
+            if i not in emitted_nodes:
+                edge_parts.append(_fmt_indexed_vertex(i))
+
+        diagram_line = ", ".join(edge_parts)
 
     if fh > 0:
         noun = "free hyper" if fh == 1 else "free hypers"
         diagram_line = f"{diagram_line} + {fh} {noun}"
+    if fth > 0:
+        t_noun = "free twisted hyper" if fth == 1 else "free twisted hypers"
+        diagram_line = f"{diagram_line} + {fth} {t_noun}"
 
     if not hasattr(quiver, "dim_cb"):
         return diagram_line

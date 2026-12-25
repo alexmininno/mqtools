@@ -229,6 +229,27 @@ def _require_int_not_bool(value: Any, name: str) -> int:
     return int(value)
 
 
+def _validate_ncc_value(value: Any) -> int:
+    """Validate a connected-component count `ncc` value.
+
+    Args:
+        value (Any): Candidate non-negative integer component count.
+
+    Returns:
+        int: Validated non-negative integer `>= 0`.
+
+    Raises:
+        TypeError: If `value` is a `bool` or not an integer.
+        ValueError: If `value < 0`.
+    """
+    ncc_int = _require_int_not_bool(value, "ncc")
+    if ncc_int < 0:
+        raise ValueError(
+            f"ncc must be a non-negative integer, got {value!r}."
+        )
+    return ncc_int
+
+
 def _resolve_algebra_rank_n(
     algebra: str,
     rank: int | None,
@@ -1817,6 +1838,57 @@ class CoreQuiver:
             for h_spec in hyperedges:
                 self._append_hyperedge_spec(h_spec)
 
+    def __setattr__(self, name: str, value: Any) -> None:
+        """Validate attribute assignments such as `ncc` across subclasses.
+
+        Args:
+            name (str): Attribute identifier.
+            value (Any): Assigned value.
+        """
+        if name == "ncc":
+            value = _validate_ncc_value(value)
+        super().__setattr__(name, value)
+
+    def compute_connection(self) -> int:
+        """Assign cluster IDs to connected components of the quiver graph.
+
+        Updates `self.ncc` with the total number of connected components.
+
+        Returns:
+            int: Total number of connected components (`>= 0`).
+        """
+        from . import analysis
+
+        self.ncc = analysis.compute_connection(self)
+        return self.ncc
+
+    @property
+    def ncc(self) -> int:
+        """Return the number of connected components in the quiver.
+
+        Accounts for both 2-node edges and multi-node hyperedges.
+
+        Returns:
+            int: Total number of connected components.
+        """
+        cached = self.__dict__.get("_ncc")
+        if cached is None:
+            return self.compute_connection()
+        return int(cached)
+
+    @ncc.setter
+    def ncc(self, value: int) -> None:
+        """Store the precomputed number of connected components.
+
+        Args:
+            value (int): Non-negative connected component count.
+
+        Raises:
+            TypeError: If `value` is a boolean or non-integer.
+            ValueError: If `value < 0`.
+        """
+        self.__dict__["_ncc"] = _validate_ncc_value(value)
+
     def _add_single_edge_or_hyperedge(self, edge: Any) -> None:
         """Insert or merge a single 2-node edge, self-loop, or hyperedge.
 
@@ -1932,6 +2004,7 @@ class CoreQuiver:
                     (m_e, q_lo, q_hi) for (q_lo, q_hi), m_e in merged_ch.items()
                 )
             self.graph.add_edge(u_lo, u_hi, weight=stored_w)
+            self.__dict__.pop("_ncc", None)
             return
 
         if isinstance(weight, tuple):
@@ -1962,6 +2035,7 @@ class CoreQuiver:
                 if q0 < 0:
                     weight = (-q0, -q1)
             self.graph.add_edge(u, v, weight=weight)
+            self.__dict__.pop("_ncc", None)
             return
 
         if isinstance(weight, bool) or not isinstance(
@@ -1980,6 +2054,7 @@ class CoreQuiver:
             # matrices or template subtraction remainders) and is a no-op.
             return
         self.graph.add_edge(u, v, weight=weight)
+        self.__dict__.pop("_ncc", None)
 
     def add_edge(
         self,
@@ -2269,8 +2344,10 @@ class CoreQuiver:
             )
             if key_ex == key_new:
                 existing["multiplicity"] += norm["multiplicity"]
+                self.__dict__.pop("_ncc", None)
                 return existing
         he_list.append(norm)
+        self.__dict__.pop("_ncc", None)
         return norm
 
     def add_hyperedge(
@@ -2445,6 +2522,7 @@ class CoreQuiver:
             q_edge = -abs(q_val) if norm_rep == "antifundamental" else q_val
             w_edge: Any = 1 if q_edge == 1 else (1, q_edge, 1)
             self.graph.add_edge(node, f_idx, weight=w_edge)
+            self.__dict__.pop("_ncc", None)
             return self
         self._add_or_merge_self_loop(
             node,
@@ -2982,6 +3060,7 @@ class CoreQuiver:
             raise TypeError(f"Unsupported node specification: {node_spec!r}")
         new_id = max(self.graph.nodes()) + 1 if self.graph.nodes() else 0
         self.graph.add_node(int(new_id), data=qnode)
+        self.__dict__.pop("_ncc", None)
         return int(new_id)
 
     def remove_node(
@@ -3073,6 +3152,7 @@ class CoreQuiver:
                 if norm_he is not None:
                     new_hyperedges.append(norm_he)
         target.graph.graph["hyperedges"] = new_hyperedges
+        target.__dict__.pop("_ncc", None)
         return target
 
     def copy(self) -> Self:
@@ -3144,7 +3224,38 @@ class CoreQuiver:
                 if norm_he is not None:
                     new_hyperedges.append(norm_he)
         target.graph.graph["hyperedges"] = new_hyperedges
+        target.__dict__.pop("_ncc", None)
         return target
+
+    def __repr__(self) -> str:
+        """Return a developer representation of this CoreQuiver.
+
+        Returns:
+            str: Formatted `CoreQuiver(...)` summary string.
+        """
+        from .utils import _format_quiver_repr
+
+        return _format_quiver_repr(self)
+
+    def __str__(self) -> str:
+        """Return a human-readable ASCII summary of this CoreQuiver.
+
+        Returns:
+            str: Concise quiver topology string.
+        """
+        from .utils import _format_quiver_str
+
+        return _format_quiver_str(self)
+
+    def _repr_html_(self) -> str:
+        """Render an HTML summary table of this CoreQuiver for Jupyter.
+
+        Returns:
+            str: HTML table markup.
+        """
+        from .utils import _format_quiver_html
+
+        return _format_quiver_html(self)
 
     def __len__(self) -> int:
         """Return the number of nodes in the quiver.

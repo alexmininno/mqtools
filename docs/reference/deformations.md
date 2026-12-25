@@ -142,6 +142,7 @@ class mqtools.SubtractionMatch(
     deformer: BaseDeformer | None = None,
     multiplicity: int | None = None,
     result: Quiver | None = None,
+    parent: Quiver | None = None,
 ) -> SubtractionMatch
 ```
 
@@ -352,6 +353,9 @@ QuiverDeformer.deform_fi(
     return_all: bool = False,
     allow_bad_quivers: bool = False,
     allow_bad_leaves: bool = False,
+    max_paths: int = 64,
+    max_visits: int = 60000,
+    max_states: int = 256,
 ) -> Quiver | list[Quiver]
 
 QuiverDeformer.deform_fi_branches(
@@ -362,6 +366,9 @@ QuiverDeformer.deform_fi_branches(
     freeze_rebalancing: bool = False,
     allow_bad_quivers: bool = False,
     allow_bad_leaves: bool = False,
+    max_paths: int = 64,
+    max_visits: int = 60000,
+    max_states: int = 256,
 ) -> list[Quiver]
 ```
 
@@ -945,7 +952,7 @@ print([(m.name, m.multiplicity, m.quiver.dim_cb) for m in defs[:4]])
 ```
 
 ```text
-[('A1', 4, 17), ('A1', 1, 17), ('A1', 2, 17), ('A1', 3, 17)]
+[('A3', 3, 11), ('A4', 2, 11), ('D4', 2, 9), ('A4', 2, 11)]
 ```
 
 ---

@@ -13,8 +13,6 @@ import pytest
 import sympy as sp
 
 import mqtools as mq
-import mqtools.liealgebras.branching_rules as br_mod
-import mqtools.liealgebras.characters as char_mod
 from mqtools.liealgebras.branching_rules import BranchingEngine
 
 
@@ -22,11 +20,26 @@ def test_weyl_characters_fundamental_weight_basis_and_validation() -> None:
     """Verify Weyl character evaluation, `highest_weights_from`, and guards."""
     chi_fund = mq.irrep_character("SU(3)", "3")
     chi_adj = mq.adjoint_character("SU(3)")
-    assert chi_fund.subs({sp.Symbol("z_1"): 1, sp.Symbol("z_2"): 1}) == 3
-    assert chi_adj.subs({sp.Symbol("z_1"): 1, sp.Symbol("z_2"): 1}) == 8
+    z1_def, z2_def = chi_adj.fugacities
+    assert chi_fund.subs({z1_def: 1, z2_def: 1}) == 3
+    assert chi_adj.subs({z1_def: 1, z2_def: 1}) == 8
+    exp_su3_adj = (
+        z1_def * z2_def
+        + z1_def**2 / z2_def
+        + z2_def**2 / z1_def
+        + 2
+        + z2_def / z1_def**2
+        + z1_def / z2_def**2
+        + 1 / (z1_def * z2_def)
+    )
+    assert sp.expand(chi_adj.expr - exp_su3_adj) == 0
 
     rep_su2 = mq.Representation("SU(2)", "3")
-    assert sp.expand(rep_su2.character() - mq.adjoint_character("A1")) == 0
+    chi_a1_adj = mq.adjoint_character("A1")
+    [z_a1] = chi_a1_adj.fugacities
+    exp_a1_adj = z_a1**2 + 1 + 1 / z_a1**2
+    assert sp.expand(chi_a1_adj.expr - exp_a1_adj) == 0
+    assert sp.expand(rep_su2.character().expr - exp_a1_adj) == 0
 
     y1, y2 = sp.symbols("y1 y2")
     rep_fund = mq.irrep("A2", (1, 0))
@@ -51,8 +64,9 @@ def test_weyl_characters_fundamental_weight_basis_and_validation() -> None:
     with pytest.raises(ValueError, match="expected 2 Dynkin labels"):
         mq.irrep_character("A2", (1,))
 
-    chi_u1 = mq.irrep_character("A2 + U1", ((1, 0), (-2,)), ["y1", "y2", "q"])
-    assert chi_u1.subs({"y1": 1, "y2": 1, "q": 1}) == 3
+    q = sp.Symbol("q")
+    chi_u1 = mq.irrep_character("A2 + U1", ((1, 0), (-2,)), [y1, y2, q])
+    assert sp.expand(chi_u1.expr - (y1 + y2 / y1 + 1 / y2) / q**2) == 0
 
 
 def test_star_product_direct_evaluation() -> None:
@@ -113,14 +127,21 @@ def test_haar_measure_variants_and_direct_sums() -> None:
     m_su3_two, v_su3_two = mq.haar_measure("SU", 3)
     m_su3_one, v_su3_one = mq.haar_measure("SU(3)")
     assert v_su3_two == v_su3_one and len(v_su3_two) == 2
-    assert sp.expand(m_su3_two.expr - m_su3_one.expr) == 0
-    assert mq.integrate_series(1, "SU(3)", v_su3_two) == 1
+    z1, z2 = v_su3_one
+    exp_su3_haar = (1 - z1**2 / z2) * (1 - z2**2 / z1) * (1 - z1 * z2)
+    assert sp.expand(m_su3_one.expr - exp_su3_haar) == 0
+    assert sp.expand(m_su3_two.expr - exp_su3_haar) == 0
+    chi3 = mq.irrep_character("SU(3)", "3", [z1, z2]).expr
+    chi3b = mq.irrep_character("SU(3)", "3bar", [z1, z2]).expr
+    assert mq.integrate_series(chi3 * chi3b, "SU(3)", [z1, z2]) == 1
+    assert mq.integrate_series(chi3 * chi3, "SU(3)", [z1, z2]) == 0
 
     m_su1, v_su1 = mq.haar_measure("SU", 1)
     assert v_su1 == [] and m_su1.expr == 1
 
-    _, v_u3 = mq.haar_measure("U", 3)
-    assert len(v_u3) == 3
+    m_u3, v_u3 = mq.haar_measure("U", 3)
+    assert len(v_u3) == 3 and m_u3.expr != 1
+    assert mq.integrate_series(1, "U(3)", v_u3) == 1
 
     m_rs_a2, v_rs_a2 = mq.haar_measure(mq.RootSpace("A2"))
     assert len(v_rs_a2) == 2
@@ -182,9 +203,13 @@ def test_maximal_subalgebras_rs_classification_and_no_d2() -> None:
     assert "D2 + D9" not in d36_s and "A1 + A1 + D9" in d36_s
 
     c36_fund = mq.irrep("C36", (1,) + (0,) * 35)
-    assert c36_fund.branch_to("A1 + A1 + C9", embedding_type="S").dim == 72
+    assert dict(
+        c36_fund.branch_to("A1 + A1 + C9", embedding_type="S")
+    ) == {((1,), (1,), (1,) + (0,) * 8): 1}
     d36_fund = mq.irrep("D36", (1,) + (0,) * 35)
-    assert d36_fund.branch_to("A1 + A1 + D9", embedding_type="S").dim == 72
+    assert dict(
+        d36_fund.branch_to("A1 + A1 + D9", embedding_type="S")
+    ) == {((1,), (1,), (1,) + (0,) * 8): 1}
 
 
 def test_subalgebra_sorting_projections_levi_u1_and_cache_warning(
@@ -214,8 +239,12 @@ def test_subalgebra_sorting_projections_levi_u1_and_cache_warning(
     rs_subs = mq.get_subalgebras("E6", include_types="RS")
     assert "D5 + U1" in rs_subs and "F4" in rs_subs
 
-    for emb_t in ("S", "D", "non-semisimple"):
-        with pytest.raises(ValueError):
+    for emb_t, pat in (
+        ("S", "topologically unreachable"),
+        ("D", "topologically unreachable"),
+        ("non-semisimple", "has no 'U1' factor"),
+    ):
+        with pytest.raises(ValueError, match=pat):
             mq.projection_matrix("A2", "A2", embedding_type=emb_t)
 
     r_mats = mq.projection_matrix(
@@ -245,40 +274,53 @@ def test_subalgebra_sorting_projections_levi_u1_and_cache_warning(
             rep_a2, mq.RootSpace("A1"), np.zeros((1, 3), dtype=int)
         )
 
-    for alg in ("A1", "E6", "F4", "G2", "A12"):
-        rs = mq.RootSpace(alg)
-        cm = rs.cartan_matrix
-        for tgt, p_mat in BranchingEngine._discover_regular_subalgebras(alg):
-            if "U1" not in tgt:
-                continue
-            u1_row = p_mat[-1, :]
+    for alg, exp_min in (
+        ("A1", 1),
+        ("E6", 4),
+        ("F4", 3),
+        ("G2", 2),
+        ("A12", 6),
+    ):
+        cm = mq.RootSpace(alg).cartan_matrix
+        levi_u1 = mq.get_subalgebras(
+            alg, include_types="non-semisimple", include_details=True
+        )
+        assert len(levi_u1) >= exp_min
+        for entry in levi_u1:
+            assert "U1" in entry["target"]
+            u1_row = entry["projection"][-1, :]
             assert math.gcd(*(int(x) for x in u1_row)) == 1
-            prod = cm @ u1_row
-            assert int(np.count_nonzero(prod)) == 1
+            assert int(np.count_nonzero(cm @ u1_row)) == 1
 
-    gen_a5 = br_mod._ParametrizedSpecialEmbeddings.generate("A5")
-    assert len(gen_a5) > 0
-    assert all(
-        isinstance(name, str) and isinstance(mat, np.ndarray)
-        for name, mat in gen_a5
-    )
+    assert mq.get_subalgebras("A5", include_types="S") == [
+        "A1 + A2",
+        "A2",
+        "A3",
+        "C3",
+    ]
+    r6 = mq.irrep("A5", "fundamental")
+    assert dict(r6.branch_to("A2", embedding_type="S")) == {(0, 2): 1}
+    assert dict(r6.branch_to("A3", embedding_type="S")) == {(0, 1, 0): 1}
+    assert dict(r6.branch_to("C3", embedding_type="S")) == {(1, 0, 0): 1}
+    assert dict(r6.branch_to("A1 + A2", embedding_type="S")) == {
+        ((1,), (1, 0)): 1
+    }
 
-    orig_cache = BranchingEngine._branching_cache
     orig_exists = os.path.exists
     orig_open = builtins.open
     bad_json = tmp_path / "corrupt_cache.json"
     bad_json.write_text("{corrupt_json:", encoding="utf-8")
 
-    try:
-        BranchingEngine._branching_cache = None
-        monkeypatch.setattr(
+    with monkeypatch.context() as mp:
+        mp.setattr(BranchingEngine, "_branching_cache", None)
+        mp.setattr(
             os.path,
             "exists",
             lambda p: True
             if str(p).endswith("branching_cache.json")
             else orig_exists(p),
         )
-        monkeypatch.setattr(
+        mp.setattr(
             builtins,
             "open",
             lambda p, *a, **kw: orig_open(bad_json, *a, **kw)
@@ -286,10 +328,8 @@ def test_subalgebra_sorting_projections_levi_u1_and_cache_warning(
             else orig_open(p, *a, **kw),
         )
         with pytest.warns(mq.MqtoolsWarning, match=r"branching_cache\.json"):
-            subs_g2 = BranchingEngine.get_subalgebras("G2")
-        assert any(t == "A2" for t, _, _ in subs_g2)
-    finally:
-        BranchingEngine._branching_cache = orig_cache
+            subs_g2 = mq.get_subalgebras("G2")
+        assert "A2" in subs_g2
 
 
 def test_branching_rules_fluent_apis_and_special_embeddings() -> None:
@@ -329,7 +369,10 @@ def test_branching_rules_fluent_apis_and_special_embeddings() -> None:
     assert "F4" in e6.subalgebras(include_types="S")
     assert "D5 + U1" in e6.subalgebras(include_types="non-semisimple")
     assert e6.projection_matrix("F4", embedding_type="S").shape == (4, 6)
-    assert e6.decompose_irrep("F4", r27, embedding_type="S").dimension == 27
+    assert dict(e6.decompose_irrep("F4", r27, embedding_type="S")) == {
+        (0, 0, 0, 1): 1,
+        (0, 0, 0, 0): 1,
+    }
 
     hw_3 = mq.resolve_representation("A2", "3")
     hw_3bar = hw_3.conjugate
@@ -372,48 +415,52 @@ def test_branching_rules_fluent_apis_and_special_embeddings() -> None:
         == 3
     )
 
-    assert r27.branch_to("SO(10)").dimension == 27
-    assert r27.branch_to("SU(5)").dimension == 27
+    assert dict(r27.branch_to("SO(10)")) == {
+        (0, 0, 0, 0, 1): 1,
+        (1, 0, 0, 0, 0): 1,
+        (0, 0, 0, 0, 0): 1,
+    }
+    assert dict(r27.branch_to("SU(5)")) == {
+        (0, 1, 0, 0): 1,
+        (1, 0, 0, 0): 1,
+        (0, 0, 0, 1): 2,
+        (0, 0, 0, 0): 2,
+    }
     assert r27.branch_to("D5 + U1").branch_to("A4 + U1 + U1").dimension == 27
-    assert (
-        mq.irrep("D7", "fundamental")
-        .branch_to("G2", embedding_type="S")
-        .dimension
-        == 14
-    )
+    assert dict(
+        mq.irrep("D7", "fundamental").branch_to("G2", embedding_type="S")
+    ) == {(0, 1): 1}
 
 
 @pytest.mark.slow
 def test_high_rank_special_subalgebra_embeddings() -> None:
-    """Verify dimension conservation across high-rank special S-embeddings."""
-    for src_alg, tgt_alg, exp_dim in (
-        ("A26", "E6", 27),
-        ("C28", "E7", 56),
-        ("D12", "A1 + A1 + A3", 24),
-        ("B17", "B3 + C2", 35),
-        ("A34", "A6 + A4", 35),
+    """Verify irreducible branching across high-rank special S-embeddings."""
+    for src_alg, tgt_alg, exp_decomp in (
+        ("A26", "E6", {(1, 0, 0, 0, 0, 0): 1}),
+        ("C28", "E7", {(0, 0, 0, 0, 0, 0, 1): 1}),
+        ("D12", "A1 + A1 + A3", {((1,), (1,), (0, 1, 0)): 1}),
+        ("B17", "B3 + C2", {((1, 0, 0), (0, 1)): 1}),
+        ("A34", "A6 + A4", {((1, 0, 0, 0, 0, 0), (1, 0, 0, 0)): 1}),
     ):
-        assert (
-            mq.irrep(src_alg, "fundamental")
-            .branch_to(tgt_alg, embedding_type="S")
-            .dimension
-            == exp_dim
+        branched = mq.irrep(src_alg, "fundamental").branch_to(
+            tgt_alg, embedding_type="S"
         )
+        assert dict(branched) == exp_decomp
 
 
 def test_identify_algebra_basic_and_input_validation() -> None:
     """Verify `identify_algebra` basic matching, Depth-3 `D4`, and guards."""
-    assert char_mod._IDENTIFY_RANK_SLACK == 4
-    assert char_mod._IDENTIFY_MIN_MAX_RANK == 8
-    assert char_mod._IDENTIFY_DEFAULT_MAX_U1 == 4
-    assert char_mod._IDENTIFY_DEPTH3_MAX_BFS_STATES == 64
-    assert char_mod._IDENTIFY_DEPTH4_MAX_POOL_COMBINATIONS == 2_000_000
-
     x, t = sp.symbols("x t")
     series = 1 + (x**2 + 1 + 1 / x**2) * t**2
     m_a1 = mq.identify_algebra(series)
     assert isinstance(m_a1, mq.AlgebraMatch) and m_a1["algebra"] == "A1"
-    assert m_a1.rewrite(series) is not None
+    [y1] = m_a1.target_fugacities
+    assert (
+        sp.expand(
+            m_a1.rewrite(series).expr - (1 + (y1**2 + 1 + 1 / y1**2) * t**2)
+        )
+        == 0
+    )
     assert "$" in m_a1._repr_latex_() and "<div" in m_a1._repr_html_()
 
     with pytest.raises(ValueError, match="Empty expression"):
@@ -541,9 +588,20 @@ def test_identify_algebra_depth4_specializations_and_scalar_enumeration() -> (
     assert isinstance(m_frac, mq.AlgebraMatch)
     assert m_frac.algebra == "E7" and m_frac.manifest_algebra == "A1"
     assert z1 in m_frac.forward_map and len(m_frac.inverse_map) == 1
-    assert m_frac.rewrite().unrefine() == sr_frac.unrefine()
-    assert m_frac.decompose().unrefine() == sr_frac.unrefine()
+    assert m_frac.decompose().decompositions[1] == dict(e7_b)
+    m1_1 = sp.Symbol("m1_1")
+    exp_hwg_t1 = (
+        m1_1**26
+        + m1_1**22
+        + m1_1**18
+        + m1_1**16
+        + m1_1**14
+        + 2 * m1_1**10
+        + m1_1**6
+        + m1_1**2
+    )
     assert m_frac.to_hwg()[0] == 1
+    assert sp.expand(m_frac.to_hwg()[1] - exp_hwg_t1) == 0
 
     # 3. Large-dimension float64 relative-tolerance pre-filter on F4
     y = sp.symbols("y1:5")
@@ -553,6 +611,9 @@ def test_identify_algebra_depth4_specializations_and_scalar_enumeration() -> (
     )
     m_f4 = mq.identify_algebra(spec_char, [z1], depth=4, nodes=5, warn=False)
     assert isinstance(m_f4, mq.AlgebraMatch) and m_f4.depth == 4
+    assert m_f4.algebra == "F4" and m_f4.manifest_algebra == "F4"
+    tgt_f4 = mq.adjoint_character("F4", m_f4.target_fugacities).expr
+    assert sp.expand(tgt_f4.subs(m_f4.inverse_map) - spec_char) == 0
 
     # 4. Unrefined scalar dimension (k == 0) enumeration at Depth 4
     assert mq.identify_algebra(sp.Integer(14), [], depth=3) is None
@@ -682,14 +743,19 @@ def test_slansky_algebra_match_hwg_and_branching() -> None:
     hs_e6 = mq.affine_dynkin_quiver("E6").coulomb_hs(order=1, refined=True)
     m = hs_e6.identify_algebra()
     assert isinstance(m, mq.AlgebraMatch)
+    assert m.algebra == "E6"
     assert len(m.source_fugacities) == 6
-    assert m.rewrite_series() == m.rewrite()
-    assert m.rewrite_in_fugacities() == m.rewrite()
+    rw = m.rewrite()
+    adj_e6_tgt = mq.adjoint_character("E6", m.target_fugacities).expr
+    exp_rw = 1 + adj_e6_tgt * rw.grading_var
+    assert sp.expand(rw.expr - exp_rw) == 0
+    assert m.rewrite_series() == rw
+    assert m.rewrite_in_fugacities() == rw
 
     hwg_s = m.to_hwg(slansky=True)
     assert str(hwg_s) == "1 + m1_6*t"
     dec_s = m.decompose(slansky=True)
-    assert dec_s._decompositions[1] == {(0, 0, 0, 0, 0, 1): 1}
+    assert dec_s.decompositions[1] == {(0, 0, 0, 0, 0, 1): 1}
 
     hs_sl = mq.SeriesResult(
         1
@@ -714,8 +780,7 @@ def test_slansky_algebra_match_hwg_and_branching() -> None:
         == 27
     )
 
-    eng = BranchingEngine()
-    s_subs = [sub for sub, _, _ in eng.get_subalgebras("E6", include_types="S")]
+    s_subs = mq.get_subalgebras("E6", include_types="S")
     assert "F4" in s_subs and "D5 + U1" not in s_subs
 
 
@@ -1034,3 +1099,150 @@ def test_character_decomposition_truncation_virtual_pl_and_free_hypers() -> (
     virtual_pl = sp.expand(c22 - 2 * c11 - 5 * c00)
     dec_pl = mq.character_decomposition(virtual_pl, [f1, f2], "A2")
     assert dict(dec_pl) == {(2, 2): 1, (1, 1): -2, (0, 0): -5}
+
+
+
+def test_sequential_chain_factor_branching_and_slansky_subalgebras() -> None:
+    """Verify chain/per-factor `branch_to` and `RootSpace.subalgebras`."""
+    r27 = mq.irrep("E6", "27")
+    branched_chain = r27.branch_to(["D5 + U1", "A4 + U1 + U1"])
+    branched_manual = r27.branch_to("D5 + U1").branch_to("A4 + U1 + U1")
+    assert branched_chain == branched_manual
+
+    step1 = r27.branch_to("D5 + U1")
+    step2_factor = step1.branch_to("A4 + U1", factor=0)
+    assert step2_factor.root_space is not None
+    assert step2_factor.root_space.algebra == "A4 + U1 + U1"
+    exp_a4_u1_u1 = {
+        ((0, 1, 0, 0), (-1,), (1,)): 1,
+        ((0, 0, 0, 1), (3,), (1,)): 1,
+        ((0, 0, 0, 0), (-5,), (1,)): 1,
+        ((1, 0, 0, 0), (2,), (-2,)): 1,
+        ((0, 0, 0, 1), (-2,), (-2,)): 1,
+        ((0, 0, 0, 0), (0,), (4,)): 1,
+    }
+    assert dict(branched_chain) == dict(step2_factor) == exp_a4_u1_u1
+
+    rs_b = mq.RootSpace("E6", slansky=False)
+    rs_s = mq.RootSpace("E6", slansky=True)
+    subs_b = rs_b.subalgebras(include_details=True)
+    subs_s = rs_s.subalgebras(include_details=True)
+    d5_b = next(d for d in subs_b if d["target"] == "D5 + U1")
+    d5_s = next(d for d in subs_s if d["target"] == "D5 + U1")
+    perm_e6 = mq.get_slansky_permutation("E6")
+    assert np.array_equal(d5_b["projection"][:, perm_e6], d5_s["projection"])
+
+
+def test_slansky_character_inheritance_and_pure_abelian_identification() -> (
+    None
+):
+    """Verify `slansky=None` character inheritance and `u(1)^d` matching."""
+    rs_e6_sl = mq.RootSpace("E6", slansky=True)
+    rs_g2_sl = mq.RootSpace("G2", slansky=True)
+
+    adj_e6_sl = mq.adjoint_character(rs_e6_sl)
+    adj_e6_sl_explicit = mq.adjoint_character(rs_e6_sl, slansky=True)
+    ch_78_sl = mq.irrep_character(rs_e6_sl, (0, 0, 0, 0, 0, 1))
+    adj_e6_exp = mq.irrep_character("E6", "78", slansky=True)
+    assert sp.expand(adj_e6_sl.expr - adj_e6_exp.expr) == 0
+    assert sp.expand(ch_78_sl.expr - adj_e6_sl_explicit.expr) == 0
+    assert sp.expand(ch_78_sl.expr - adj_e6_sl.expr) == 0
+    assert ch_78_sl.unrefine() == adj_e6_sl_explicit.unrefine() == 78
+    adj_e6_b = mq.adjoint_character("E6")
+    perm_e6 = mq.get_slansky_permutation("E6")
+    perm_map = {
+        adj_e6_b.fugacities[perm_e6[i]]: adj_e6_sl_explicit.fugacities[i]
+        for i in range(6)
+    }
+    assert (
+        sp.expand(
+            adj_e6_b.expr.subs(perm_map, simultaneous=True)
+            - adj_e6_sl_explicit.expr
+        )
+        == 0
+    )
+
+    adj_g2_sl = mq.adjoint_character(rs_g2_sl)
+    adj_g2_exp = mq.irrep_character("G2", "14", slansky=True)
+    assert sp.expand(adj_g2_sl.expr - adj_g2_exp.expr) == 0
+
+    ch_351 = mq.irrep_character(rs_e6_sl, "351")
+    dec = mq.character_decomposition(
+        ch_351.expr + adj_e6_sl.expr, algebra=rs_e6_sl
+    )
+    assert dec.slansky is True
+    assert dict(dec) == {(0, 1, 0, 0, 0, 0): 1, (0, 0, 0, 0, 0, 1): 1}
+    assert dec.dimension == 351 + 78
+
+    hws = mq.highest_weights_from(adj_e6_sl, algebra=rs_e6_sl)
+    assert len(hws) == 1 and hws[0].slansky is True
+    assert tuple(hws[0]) == (0, 0, 0, 0, 0, 1) and hws[0].dim == 78
+
+    haar_sl, vars_sl = mq.haar_measure(rs_g2_sl)
+    haar_b, vars_b = mq.haar_measure(rs_g2_sl, slansky=False)
+    assert vars_sl == vars_b
+    swap_g2 = {vars_b[0]: vars_b[1], vars_b[1]: vars_b[0]}
+    assert (
+        sp.expand(haar_sl.expr - haar_b.expr.subs(swap_g2, simultaneous=True))
+        == 0
+    )
+
+    rs_comp_sl = mq.RootSpace("E6 + U1", slansky=True)
+    adj_comp_sl = mq.adjoint_character(rs_comp_sl)
+    assert adj_comp_sl.expr.subs(dict.fromkeys(adj_comp_sl.fugacities, 1)) == 79
+
+    m1 = mq.identify_algebra(sp.Integer(1))
+    assert m1 is not None and m1.algebra == "U1" and m1["depth"] == 1
+    m2 = mq.identify_algebra(sp.Integer(2))
+    assert m2 is not None and m2.algebra == "U1 + U1" and m2["depth"] == 2
+    assert mq.identify_algebra(sp.Integer(3), depth=3) is None
+
+    q_sqed3 = mq.Quiver("(1)-[3]")
+    hs_ref = q_sqed3.coulomb_hs(order=3, refined=True)
+    match_sqed3 = hs_ref.identify_algebra(nodes=q_sqed3)
+    assert match_sqed3 is not None and match_sqed3.algebra == "U1"
+
+    t, z1, z2, z3 = mq.symbols("t z1 z2 z3")
+    hs_u1_sq = mq.SeriesResult(
+        1 + 2 * t + (z1 * z3 + 1 / (z1 * z3) + z2 + 1 / z2 + 3) * t**2,
+        grading_var=t,
+        fugacities=[z1, z2, z3],
+        order=2,
+    )
+    m_u1_sq = hs_u1_sq.identify_algebra()
+    assert m_u1_sq is not None and m_u1_sq.algebra == "U1 + U1"
+
+    # Live quivers with k = 2 > d = 1 flavor fugacities (pure U(1) on C^2/Z_3
+    # and SU(2)-enhanced A1 on C^2/Z_2) and exact rewrite() reconstruction:
+    hs_hb_u1 = mq.Quiver("[U(1)]-(U(1))-(U(1))-[U(1)]").higgs_hs(
+        order=2, refined=True
+    )
+    assert len(hs_hb_u1.fugacities) == 2
+    m_hb_u1 = hs_hb_u1.identify_algebra()
+    assert m_hb_u1 is not None and m_hb_u1.algebra == "U1"
+    [y_u1] = m_hb_u1.target_fugacities
+    t_hb = hs_hb_u1.grading_var
+    exp_hb_u1 = (
+        1 + t_hb + (y_u1 + 1 / y_u1) * t_hb ** sp.Rational(3, 2) + t_hb**2
+    )
+    assert sp.expand(m_hb_u1.rewrite().expr - exp_hb_u1) == 0
+    assert (
+        sp.expand(
+            hs_hb_u1.expr.subs(m_hb_u1.forward_map) - m_hb_u1.rewrite().expr
+        )
+        == 0
+    )
+
+    hs_hb_a1 = mq.Quiver("[U(1)]-(U(1))-[U(1)]").higgs_hs(
+        order=2, refined=True
+    )
+    assert len(hs_hb_a1.fugacities) == 2
+    m_hb_a1 = hs_hb_a1.identify_algebra()
+    assert m_hb_a1 is not None and m_hb_a1.algebra == "A1"
+    [y_a1] = m_hb_a1.target_fugacities
+    exp_hb_a1 = (
+        1
+        + (y_a1**2 + 1 + 1 / y_a1**2) * t_hb
+        + (y_a1**4 + y_a1**2 + 1 + 1 / y_a1**2 + 1 / y_a1**4) * t_hb**2
+    )
+    assert sp.expand(m_hb_a1.rewrite().expr - exp_hb_a1) == 0

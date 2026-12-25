@@ -11,6 +11,7 @@ orthosymplectic magnetic quivers.
 from __future__ import annotations
 
 import warnings
+from typing import Any
 
 import matplotlib.pyplot as plt
 import pytest
@@ -29,11 +30,26 @@ from mqtools import (
     t_so_even,
 )
 from mqtools.deformation.base import pack_disjoint_quivers
-from mqtools.physics import (
-    _find_parity_anomalous_nodes,
-    _unpack_edge_channels,
-    _unpack_edge_weight,
-)
+
+
+def _parity_anomaly_warnings(quiver: Quiver) -> list[str]:
+    """Collect parity-anomaly `MqtoolsWarning` messages from `coulomb_hs`.
+
+    Args:
+        quiver (Quiver): Orthosymplectic or unitary quiver to inspect.
+
+    Returns:
+        list[str]: Recorded parity-anomaly warning messages.
+    """
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        quiver.coulomb_hs(order=0, warn=True)
+    return [
+        str(w.message)
+        for w in caught
+        if issubclass(w.category, MqtoolsWarning)
+        and "parity anomaly" in str(w.message).lower()
+    ]
 
 
 class TestSubQuiverAndEnumeration:
@@ -98,6 +114,7 @@ class TestSubQuiverAndEnumeration:
 
         fig, ax = plt.subplots()
         sub.plot(ax=ax)
+        assert len(ax.collections) >= 1
         plt.close(fig)
 
         q_default = sub.get_quiver()
@@ -234,7 +251,6 @@ class TestSubQuiverAndEnumeration:
         ]
         packed = pack_disjoint_quivers(branches)
         assert packed.dim_hb == 5
-        assert packed.graph.graph["_empty_branch_free_hypers"] == [2]
 
         comps = packed.connected_components()
         assert len(comps) == 3
@@ -262,10 +278,12 @@ class TestSubQuiverAndEnumeration:
 
     def test_subquiver_and_subtraction_input_validation(self) -> None:
         """Verify `TypeError` and `ValueError` guards on invalid inputs."""
-        with pytest.raises(TypeError):
-            mq.subquivers([1, 2])  # type: ignore[arg-type]
-        with pytest.raises(TypeError):
-            mq.available_subtractions(123)  # type: ignore[arg-type]
+        bad_seq: Any = [1, 2]
+        bad_int: Any = 123
+        with pytest.raises(TypeError, match="Expected Quiver"):
+            mq.subquivers(bad_seq)
+        with pytest.raises(TypeError, match="Expected Quiver"):
+            mq.available_subtractions(bad_int)
 
         tsu3 = mq.t_su(3)
         with pytest.raises(ValueError, match="Duplicate"):
@@ -283,30 +301,28 @@ class TestSubQuiverAndEnumeration:
 
         a2_aff = mq.affine_dynkin_quiver("A2")
         a2_k2 = mq.affine_dynkin_quiver("A2", k=2)
+        sub_a2 = QuiverSubtraction(a2_aff)
+        t_u1 = Quiver("(1)")
         with pytest.raises(ValueError, match="Insufficient rank"):
-            QuiverSubtraction(a2_aff).apply_subtraction(
+            sub_a2.apply_subtraction(
                 {0: 0, 1: 1, 2: 2}, a2_k2, allow_bad_quivers=True
             )
         with pytest.raises(ValueError, match="not found"):
-            QuiverSubtraction(a2_aff).apply_subtraction(
-                {99: 0}, Quiver("(1)"), allow_bad_quivers=True
-            )
+            sub_a2.apply_subtraction({99: 0}, t_u1, allow_bad_quivers=True)
 
-        assert _unpack_edge_channels((2, 1, 3), 0, 1) == [(2, 1, 3)]
+        q_nsl_ch = Quiver([1, 1], [(0, 1, (2, 1, 3))])
+        assert q_nsl_ch.edges == [(0, 1, (2, 1, 3))]
         with pytest.raises(ValueError, match="Malformed edge weight tuple"):
-            _unpack_edge_channels((1, 2, 1, 1, 2, 1), 0, 1)
+            Quiver([1, 1], [(0, 1, (1, 2, 1, 1, 2, 1))])
         with pytest.raises(ValueError, match="Malformed edge weight tuple"):
-            _unpack_edge_channels((5,), 0, 1)
-        with pytest.raises(
-            ValueError, match="multiple channels with distinct charges"
-        ):
-            _unpack_edge_weight([(1, 1, 1), (1, 2, 1)], 0, 1)
+            Quiver([1, 1], [(0, 1, (5,))])
 
         q_mc = Quiver([1, 1], [(0, 1, [(1, 1, 1), (1, 2, 1)])])
         adj = q_mc.adjacency_matrix()
         assert adj[0, 1] == 3 and adj[1, 0] == 2
         fig, ax = plt.subplots()
         q_mc.plot(ax=ax)
+        assert len(ax.collections) >= 1
         plt.close(fig)
 
 
@@ -346,6 +362,7 @@ class TestSubtractionMatchAndListErgonomics:
         res_str = sub_engine.apply_subtraction("e8", rank_limit=8)
         res_dict = sub_engine.apply_subtraction(m0.mapping, tmpl)
 
+        assert res_legacy.n == 0 and int(res_legacy.dim_cb) == 0
         assert res_apply.is_isomorphic(res_legacy)
         assert res_match.is_isomorphic(res_legacy)
         assert res_index.is_isomorphic(res_legacy)
@@ -364,11 +381,23 @@ class TestSubtractionMatchAndListErgonomics:
         subs = d4.available_subtractions(rank_limit=4)
         assert isinstance(subs, SubtractionMatchList)
         assert len(subs) > 0
+        assert subs[0].apply().n == 0 and int(subs[0].apply().dim_cb) == 0
         assert d4.subtract("d4", rank_limit=4).is_isomorphic(subs[0].apply())
         assert d4.subtract(0, rank_limit=4).is_isomorphic(subs[0].apply())
         assert d4.subtract(subs[0]).is_isomorphic(subs[0].apply())
+        d4_k2_sub = mq.affine_dynkin_quiver("D4", k=2).subtract("d4")
+        assert int(d4_k2_sub.dim_cb) == 5 and d4_k2_sub.is_isomorphic(d4)
 
         all_subq = d4.subquivers(k=3, connected=True)
+        assert len(all_subq) == 6
+        assert [sq.node_indices for sq in all_subq] == [
+            [0, 1, 2],
+            [0, 2, 3],
+            [0, 2, 4],
+            [1, 2, 3],
+            [1, 2, 4],
+            [2, 3, 4],
+        ]
         assert all(
             isinstance(sq, SubQuiver) and isinstance(sq, Quiver)
             for sq in all_subq
@@ -387,7 +416,7 @@ class TestSubtractionMatchAndListErgonomics:
         assert "E6^(1)" in defs_all
         assert "NONEXISTENT_SLICE" not in defs_hb
 
-        with pytest.raises(KeyError):
+        with pytest.raises(KeyError, match="NONEXISTENT_SLICE"):
             _ = defs_hb["NONEXISTENT_SLICE"]
 
         d5_match = defs_hb["D5"]
@@ -401,11 +430,11 @@ class TestSubtractionMatchAndListErgonomics:
 
         only_e6_finite = defs_all.filter("E6")
         only_e6_affine = defs_all.filter("E6^(1)")
-        assert all(m.transition == "E6" for m in only_e6_finite)
-        assert all(m.transition == "E6^(1)" for m in only_e6_affine)
         assert len(only_e6_finite) == 6
         assert len(defs_hb.filter("E6")) == 3
         assert len(only_e6_affine) >= 1
+        assert all(m.transition == "E6" for m in only_e6_finite)
+        assert all(m.transition == "E6^(1)" for m in only_e6_affine)
 
         sliced = defs_hb[:2]
         assert len(sliced) == 2
@@ -450,10 +479,10 @@ class TestUnframingAndSubgraphHyperedgeGuards:
         )
         cg2_unframed = cg2_framed.unframe()
         assert cg2_unframed.status == "Good"
-        assert int(cg2_unframed.dim_cb) == int(cg2_framed.dim_cb)
-        assert str(cg2_unframed.coulomb_hs(order=3)) == str(
-            cg2_framed.coulomb_hs(order=3)
-        )
+        assert int(cg2_unframed.dim_cb) == int(cg2_framed.dim_cb) == 2
+        exp_cg2 = "1 + 4*t + 8*t**(3/2) + 9*t**2 + 20*t**(5/2) + 30*t**3"
+        assert str(cg2_unframed.coulomb_hs(order=3)) == exp_cg2
+        assert str(cg2_framed.coulomb_hs(order=3)) == exp_cg2
 
         ac2_framed = Quiver(
             [
@@ -466,15 +495,16 @@ class TestUnframingAndSubgraphHyperedgeGuards:
         )
         ac2_unframed = ac2_framed.unframe()
         assert ac2_unframed.status == "Good"
-        assert int(ac2_unframed.dim_cb) == int(ac2_framed.dim_cb)
-        assert str(ac2_unframed.coulomb_hs(order=3)) == str(
-            ac2_framed.coulomb_hs(order=3)
-        )
+        assert int(ac2_unframed.dim_cb) == int(ac2_framed.dim_cb) == 2
+        exp_ac2 = "1 + 4*t + 6*t**(3/2) + 9*t**2 + 16*t**(5/2) + 26*t**3"
+        assert str(ac2_unframed.coulomb_hs(order=3)) == exp_ac2
+        assert str(ac2_framed.coulomb_hs(order=3)) == exp_ac2
 
     def test_unframe_rejects_non_unitary_and_preserves_hyperedges(self) -> None:
         """Verify `unframe()` rejects non-unitary framing and keeps edges."""
+        q_tso6 = mq.t_so_even(6)
         with pytest.raises(ValueError, match="only to unitary quivers"):
-            mq.t_so_even(6).unframe()
+            q_tso6.unframe()
 
         q_su_framed = Quiver("SU(2)-[4]")
         with pytest.raises(
@@ -563,10 +593,12 @@ class TestUnframingAndSubgraphHyperedgeGuards:
             .frame(3)
             .unframe()
         )
+        sub_loop = QuiverSubtraction(q_loop)
+        a2_aff_tmpl = mq.affine_dynkin_quiver("A2")
         with pytest.raises(ValueError, match="self-loop"):
-            QuiverSubtraction(q_loop).apply_subtraction(
+            sub_loop.apply_subtraction(
                 {0: 0, 1: 1, 2: 2},
-                mq.affine_dynkin_quiver("A2"),
+                a2_aff_tmpl,
                 allow_bad_quivers=True,
             )
 
@@ -589,9 +621,7 @@ class TestUnframingAndSubgraphHyperedgeGuards:
         )
         assert len(avail) > 0
         for item in avail:
-            sub_q = item[1] if isinstance(item, tuple) else item
-            node_set = set(getattr(sub_q, "node_indices", ()))
-            assert node_set.isdisjoint({5, 6})
+            assert set(item.nodes).isdisjoint({5, 6})
 
 
 class TestKraftProcesiQuiverSubtraction:
@@ -831,12 +861,12 @@ class TestKraftProcesiQuiverSubtraction:
         res_q = mq.OrthosymplecticQuotientSubtraction(q_quot).apply_subtraction(
             {0: 0}, template=t_quot
         )
-        assert all(nd.N > 0 for nd in res_q.nodes)
         assert [nd.label for nd in res_q.nodes] == [
             "USp(4)",
             "[SO(6)]",
             "USp(2)",
         ]
+        assert all(nd.N > 0 for nd in res_q.nodes)
 
         q_odd_diff = Quiver(
             ["SO(7)", "USp(2)", "[SO(6)]"],
@@ -844,11 +874,52 @@ class TestKraftProcesiQuiverSubtraction:
             graph_type="OS",
         )
         t_so7 = Quiver(["SO(7)"], [], graph_type="OS")
-        with pytest.warns(MqtoolsWarning, match="odd half-hypermultiplet"):
+        with pytest.warns(MqtoolsWarning, match=r"diff=3\.5 \(half_diff=7\)"):
             res_odd = q_odd_diff.subtract(
                 t_so7, mapping={0: 0}, allow_bad_quivers=True
             )
         assert res_odd.graph[0][2]["weight"] == 4
+
+        # N == 1 (mod 4) half-integer excess deficits (SO(5): 2.5 -> weight 4,
+        # O(1): 0.5 -> weight 2) must not truncate under int(...) in either
+        # QuiverSubtraction or OrthosymplecticQuotientSubtraction.
+        q_so5_parent = Quiver(
+            ["[USp(8)]", "SO(5)", "USp(4)", "[SO(5)]"],
+            [(0, 1, 1), (1, 2, 1), (2, 3, 1)],
+            graph_type="OS",
+        )
+        assert q_so5_parent.status == "Good"
+        t_so5 = Quiver(["SO(5)"], [], graph_type="OS")
+        with pytest.warns(MqtoolsWarning, match=r"diff=2\.5 \(half_diff=5\)"):
+            res_so5 = q_so5_parent.subtract(t_so5, mapping={1: 0})
+        assert res_so5.status == "Good"
+        assert res_so5.graph[1][3]["weight"] == 4
+
+        q_o1_parent = Quiver(
+            ["O(1)", "USp(6)", "[SO(13)]"],
+            [(0, 1, 1), (1, 2, 1)],
+            graph_type="OS",
+        )
+        assert q_o1_parent.status == "Good"
+        t_o1 = Quiver(["O(1)"], [], graph_type="OS")
+        with pytest.warns(MqtoolsWarning, match=r"diff=0\.5 \(half_diff=1\)"):
+            res_o1_kp = q_o1_parent.subtract(t_o1, mapping={0: 0})
+        assert res_o1_kp.status == "Good"
+        assert res_o1_kp.graph[0][2]["weight"] == 2
+
+        with pytest.warns(MqtoolsWarning, match=r"diff=0\.5 \(half_diff=1\)"):
+            res_o1_quot = mq.OrthosymplecticQuotientSubtraction(
+                q_o1_parent
+            ).apply_subtraction({0: 0}, template=t_o1)
+        assert res_o1_quot.status == "Good"
+        assert res_o1_quot.graph[0][2]["weight"] == 2
+
+        res_o1_flav = q_o1_parent.subtract(
+            t_o1, mapping={0: 0}, rebalancing_mode="flavor"
+        )
+        assert res_o1_flav.status == "Good"
+        assert _parity_anomaly_warnings(res_o1_flav) == []
+        assert res_o1_flav.nodes[-1].label == "[SO(1)]"
 
     def test_kleinian_algebra_filters_and_fallback_name_lookup(self) -> None:
         """Verify Kleinian algebra family filters and fallback string lookup."""
@@ -1032,50 +1103,45 @@ class TestKraftProcesiQuiverSubtraction:
         )
 
         eng_fl = QuiverSubtraction(Quiver(["[U(2)]", "U(2)"], [(0, 1, 1)]))
+        t_u1 = Quiver("(1)")
+        t_fl1 = Quiver("[1]")
+        q_u2 = Quiver("(2)")
+        eng_u = QuiverSubtraction(q_u2)
+        sq_no_map = SubQuiver(q_u2, [0])
+        sq_mapped = SubQuiver(q_u2, [0], mapping={0: 0})
+        sub_a2_1 = QuiverSubtraction(a2_1)
+        t_u525 = Quiver("(5)=2=(5)")
+        bad_float_target: Any = 3.14
+        bad_str_tmpl: Any = "bad"
+        t_so2_plain = Quiver(["SO(2)"], [])
+        t_so4_os = Quiver(["SO(4)"], [], graph_type="OS")
+
         with pytest.raises(ValueError, match="flavor node"):
-            eng_fl.apply_subtraction(
-                {0: 0}, Quiver("(1)"), allow_bad_quivers=True
-            )
-        eng_u = QuiverSubtraction(Quiver("(2)"))
+            eng_fl.apply_subtraction({0: 0}, t_u1, allow_bad_quivers=True)
         with pytest.raises(ValueError, match="flavor node"):
-            eng_u.apply_subtraction(
-                {0: 0}, Quiver("[1]"), allow_bad_quivers=True
-            )
+            eng_u.apply_subtraction({0: 0}, t_fl1, allow_bad_quivers=True)
         with pytest.raises(ValueError, match="Template quiver"):
             eng_u.apply_subtraction({0: 0}, allow_bad_quivers=True)
         with pytest.raises(ValueError, match="must have mapping"):
-            eng_u.apply_subtraction(
-                SubQuiver(Quiver("(2)"), [0]),
-                Quiver("(1)"),
-                allow_bad_quivers=True,
-            )
+            eng_u.apply_subtraction(sq_no_map, t_u1, allow_bad_quivers=True)
         with pytest.raises(ValueError, match="Template quiver"):
-            eng_u.apply_subtraction(
-                SubQuiver(Quiver("(2)"), [0], mapping={0: 0}),
-                allow_bad_quivers=True,
-            )
+            eng_u.apply_subtraction(sq_mapped, allow_bad_quivers=True)
         with pytest.raises(ValueError, match="No valid subtraction"):
-            QuiverSubtraction(a2_1).apply_subtraction(Quiver("(5)=2=(5)"))
+            sub_a2_1.apply_subtraction(t_u525)
         with pytest.raises(ValueError, match="Unsupported subtraction"):
-            QuiverSubtraction(a2_1).apply_subtraction(3.14)  # type: ignore[arg-type]
+            sub_a2_1.apply_subtraction(bad_float_target)
         with pytest.raises(TypeError, match="Expected template Quiver"):
-            QuiverSubtraction(a2_1).apply_subtraction({0: 0}, "bad")  # type: ignore[arg-type]
+            sub_a2_1.apply_subtraction({0: 0}, bad_str_tmpl)
         with pytest.raises(ValueError, match="cannot be empty"):
-            QuiverSubtraction(a2_1).apply_subtraction({}, Quiver("(1)"))
+            sub_a2_1.apply_subtraction({}, t_u1)
         with pytest.raises(ValueError, match="injective"):
-            QuiverSubtraction(a2_1).apply_subtraction(
-                {0: 0, 1: 0}, Quiver("(1)")
-            )
+            sub_a2_1.apply_subtraction({0: 0, 1: 0}, t_u1)
         with pytest.raises(ValueError, match="Template node index"):
-            QuiverSubtraction(a2_1).apply_subtraction({0: 9}, Quiver("(1)"))
+            sub_a2_1.apply_subtraction({0: 9}, t_u1)
         with pytest.raises(ValueError, match="Algebra mismatch"):
-            QuiverSubtraction(a2_1).apply_subtraction(
-                {0: 0}, Quiver(["SO(2)"], [])
-            )
+            sub_a2_1.apply_subtraction({0: 0}, t_so2_plain)
         with pytest.raises(ValueError, match="Insufficient defining"):
-            QuiverSubtraction(q_g2b).apply_subtraction(
-                {0: 0}, Quiver(["SO(4)"], [], graph_type="OS")
-            )
+            eng_g2b.apply_subtraction({0: 0}, t_so4_os)
 
         q_self = Quiver([2], [(0, 0, 1)])
         t_self = Quiver([1], [(0, 0, 1)])
@@ -1083,6 +1149,8 @@ class TestKraftProcesiQuiverSubtraction:
             {0: 0}, t_self, allow_bad_quivers=True
         )
         assert res_self.n == 2 and res_self.nodes[1].is_rebalancing
+        assert [nd.rank for nd in res_self.nodes] == [1, 1]
+        assert res_self.edges == [(0, 0, 1), (0, 1, 2)]
 
         q_gf = Quiver(
             ["O-(6)", "Spin(2)", "USp(6)"],
@@ -1132,7 +1200,7 @@ class TestKraftProcesiQuiverSubtraction:
             )
             assert q_kp.status == "Good"
             assert q_kp.ncc == 1
-            assert _find_parity_anomalous_nodes(q_kp) == []
+            assert _parity_anomaly_warnings(q_kp) == []
 
             with warnings.catch_warnings(record=True) as caught:
                 warnings.simplefilter("always")
@@ -1143,7 +1211,7 @@ class TestKraftProcesiQuiverSubtraction:
             assert mq_warns == []
             assert child.status == "Good"
             assert child.ncc == 1
-            assert _find_parity_anomalous_nodes(child) == []
+            assert _parity_anomaly_warnings(child) == []
             assert int(q_kp.dim_cb - child.dim_cb) == 3
 
             assert child.nodes[0].label == spec_lbl
@@ -1285,7 +1353,7 @@ class TestKraftProcesiQuiverSubtraction:
         )
         assert q_split.status == "Good"
         assert q_split.ncc == 1
-        assert _find_parity_anomalous_nodes(q_split) == []
+        assert _parity_anomaly_warnings(q_split) == []
 
         subs_all = mq.available_subtractions(
             q_split, templates=[("D3_OS", os_d3)], keep_connected=False
@@ -1294,7 +1362,7 @@ class TestKraftProcesiQuiverSubtraction:
         res_split = subs_all[0].apply()
         assert res_split.status == "Good"
         assert res_split.ncc == 2
-        assert _find_parity_anomalous_nodes(res_split) == []
+        assert _parity_anomaly_warnings(res_split) == []
 
         subs_conn_os = mq.available_subtractions(
             q_split, templates=[("D3_OS", os_d3)], keep_connected=True

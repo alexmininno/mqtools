@@ -1149,7 +1149,10 @@ def _eval_bifund_leg(
     ):
         p_str = fugacities.strip()
         if expected_len == 1:
-            fugs = [sp.Symbol(p_str, positive=True)]
+            if alg_str == "U1" or re.search(r"\d", p_str):
+                fugs = [sp.Symbol(p_str, positive=True)]
+            else:
+                fugs = [sp.Symbol(f"{p_str}_1", positive=True)]
         else:
             fugs = [
                 sp.Symbol(f"{p_str}_{i + 1}", positive=True)

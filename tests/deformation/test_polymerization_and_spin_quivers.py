@@ -274,7 +274,7 @@ class TestUnitaryNslAndOsPolymerization:
         assert q_fused_fn.status == "Good"
         assert q_fused_fn.dim_cb == 6
 
-        with pytest.raises(KeyError):
+        with pytest.raises(KeyError, match="99"):
             mq.fuse_quivers(q_left, q_right, 99, 0)
         with pytest.raises(ValueError, match="must be a flavor node"):
             mq.fuse_quivers(q_left, q_right, 0, 0)
@@ -326,19 +326,19 @@ class TestSpinMagneticQuiversAndImplosion:
         assert q_free.coulomb_hs(order=2) == expected_hs
 
     @pytest.mark.parametrize(
-        ("k_spin", "block_pair", "n_s_arg", "expected_dim"),
+        ("k_spin", "block_pair", "n_s_arg", "expected_dim", "expected_g_dim"),
         [
-            (2, (2, 2), 4, 3),
-            (2, (2, 4), 6, 5),
-            (2, (4, 4), 8, 7),
-            (3, (2, 8), 5, 7),
-            (3, (4, 8), 6, 9),
-            (3, (8, 8), 8, 13),
-            (4, (4, 8), (3, 3), 6),
-            (4, (8, 8), (4, 4), 10),
-            (5, (8, 16), 6, 14),
-            (5, (16, 16), 8, 22),
-            (6, (16, 16), 8, 17),
+            (2, (2, 2), 4, 3, 15),
+            (2, (2, 4), 6, 5, 35),
+            (2, (4, 4), 8, 7, 63),
+            (3, (2, 8), 5, 7, 45),
+            (3, (4, 8), 6, 9, 66),
+            (3, (8, 8), 8, 13, 120),
+            (4, (4, 8), (3, 3), 6, 30),
+            (4, (8, 8), (4, 4), 10, 56),
+            (5, (8, 16), 6, 14, 66),
+            (5, (16, 16), 8, 22, 120),
+            (6, (16, 16), 8, 17, 64),
         ],
     )
     def test_spin_2_to_6_matches_spin_polymerization(
@@ -347,74 +347,126 @@ class TestSpinMagneticQuiversAndImplosion:
         block_pair: tuple[int, int],
         n_s_arg: int | tuple[int, int],
         expected_dim: int,
+        expected_g_dim: int,
     ) -> None:
-        """Verify `Spin(2..6)` catalog quivers match `Spin(K)` gluing.
+        """Verify `Spin(2..6)` catalog quivers match `Spin(K)` gluing & HS.
 
         Args:
             k_spin (int): Orthogonal rank `K` in `Spin(K)`.
             block_pair (tuple[int, int]): Free spinor block sizes `(n_1, n_2)`.
             n_s_arg (int | tuple[int, int]): Catalog spinor matter argument.
             expected_dim (int): Expected Coulomb branch quaternionic dimension.
+            expected_g_dim (int): Global flavor Lie-algebra dimension at O(t)
+                from `arXiv:2608.11482` Tables 2--5 and Sec. 3.3--3.4.
         """
+        t = mq.symbols("t")
         b1 = mq.spinor_free_quiver(block_pair[0])
         b2 = mq.spinor_free_quiver(block_pair[1])
         q_poly = mq.chain_polymerize(b1, b2, f"Spin({k_spin})")
         q_cat = mq.spin_magnetic_quiver(k_spin, n_s_arg)
         assert isinstance(q_cat, Quiver)
+        assert q_cat.status == "Good"
         assert q_poly.is_isomorphic(q_cat)
         assert q_cat.dim_cb == expected_dim
+        assert q_cat.coulomb_hs(order=1) == 1 + expected_g_dim * t
 
     def test_spin_catalog_chiral_multicone_and_infinite_coupling(self) -> None:
         """Verify `Spin(0..7)` chiral, multi-cone, and 5d IC entries."""
-        # Spin(2) odd spinor count with charged flavor edge (Table 3).
+        t = mq.symbols("t")
+
+        # Spin(2) odd spinor count with charged flavor edge (Table 3, CB = a_4).
         q_s2_5 = mq.spin_magnetic_quiver(2, 5)
         assert isinstance(q_s2_5, Quiver)
+        assert q_s2_5.status == "Good"
         assert q_s2_5.dim_cb == 4
+        assert q_s2_5.coulomb_hs(order=2) == 1 + 24 * t + 200 * t**2
 
         # Spin(4) asymmetric chiral pair (N_S, N_C) = (2, 3) and (3, 2).
         q_s4_23 = mq.spin_magnetic_quiver(4, (2, 3))
         q_s4_32 = mq.spin_magnetic_quiver(4, (3, 2))
         assert isinstance(q_s4_23, Quiver)
         assert isinstance(q_s4_32, Quiver)
+        assert q_s4_23.status == "Good"
         assert q_s4_23.is_isomorphic(q_s4_32)
         assert q_s4_23.dim_cb == 4
+        assert q_s4_23.coulomb_hs(order=1) == 1 + 18 * t
 
-        # Spin(5) finite- and infinite-coupling 2-cone unions at n_s = 4.
+        # Spin(5) finite- and infinite-coupling 2-cone unions at n_s = 4
+        # (arXiv:2608.11482 Sec. 3.3.2, USp(4) + 4F ~= Spin(5) + 4S).
         u_s5_fc = mq.spin_magnetic_quiver(5, 4, infinite_coupling=False)
         u_s5_ic = mq.spin_magnetic_quiver(5, 4, infinite_coupling=True)
         cones_s5_list = mq.spin_magnetic_quiver(5, 4, return_union=False)
         assert isinstance(u_s5_fc, QuiverUnion)
         assert isinstance(u_s5_ic, QuiverUnion)
         assert isinstance(cones_s5_list, list)
+        assert u_s5_fc.status == "Good"
+        assert u_s5_ic.status == "Good"
         assert len(u_s5_fc.cones) == 2
         assert len(u_s5_ic.cones) == 2
         assert len(cones_s5_list) == 2
         assert [c.dim_cb for c in u_s5_ic.cones] == [6, 7]
+        assert u_s5_fc.intersections()[frozenset({0, 1})].dim_cb == 5
+        assert u_s5_ic.intersections()[frozenset({0, 1})].dim_cb == 5
+        assert u_s5_fc.cones[0].coulomb_hs(order=2) == 1 + 28 * t + 335 * t**2
+        hb_s5_4 = Quiver("(USp(4))-[SO(8)]", graph_type="OS").higgs_hs(order=2)
+        assert u_s5_fc.coulomb_hs(order=2) == 1 + 28 * t + 370 * t**2
+        assert u_s5_fc.coulomb_hs(order=2) == hb_s5_4
+        assert (
+            u_s5_ic.coulomb_hs(order=2)
+            == 1 + 29 * t + 16 * t ** sp.Rational(3, 2) + 399 * t**2
+        )
 
-        # Spin(6) 2-cone baryonic + mesonic union at n_s = 5.
+        # Spin(6) 2-cone baryonic + mesonic unions at n_s = 5 and n_s = 6
+        # (arXiv:2608.11482 Sec. 3.4.1, SU(4) + 5F and SU(4) + 6F).
         u_s6_5 = mq.spin_magnetic_quiver(6, 5)
         assert isinstance(u_s6_5, QuiverUnion)
+        assert u_s6_5.status == "Good"
         assert len(u_s6_5.cones) == 2
         assert sorted(c.dim_cb for c in u_s6_5.cones) == [5, 6]
+        assert u_s6_5.intersections()[frozenset({0, 1})].dim_cb == 4
+        assert u_s6_5.coulomb_hs(order=2) == 1 + 25 * t + 310 * t**2
+        assert u_s6_5.coulomb_hs(order=2) == Quiver("[5]-(SU(4))").higgs_hs(
+            order=2
+        )
+
+        u_s6_6 = mq.spin_magnetic_quiver(6, 6)
+        assert isinstance(u_s6_6, QuiverUnion)
+        assert u_s6_6.status == "Good"
+        assert len(u_s6_6.cones) == 2
+        assert [c.dim_cb for c in u_s6_6.cones] == [9, 9]
+        assert u_s6_6.intersections()[frozenset({0, 1})].dim_cb == 8
+        assert u_s6_6.coulomb_hs(order=2) == 1 + 36 * t + 660 * t**2
+        assert u_s6_6.coulomb_hs(order=2) == Quiver("[6]-(SU(4))").higgs_hs(
+            order=2
+        )
 
         # Spin(7) single-cone n_s = 3 (FC & IC) and 2-cone n_s = 4 with
-        # explicit intersection quiver.
+        # explicit intersection quiver (arXiv:2608.11482 Sec. 3.4.2).
         q_s7_3_fc = mq.spin_magnetic_quiver(7, 3, infinite_coupling=False)
         q_s7_3_ic = mq.spin_magnetic_quiver(7, 3, infinite_coupling=True)
         assert isinstance(q_s7_3_fc, Quiver)
         assert isinstance(q_s7_3_ic, Quiver)
+        assert q_s7_3_fc.status == "Good"
+        assert q_s7_3_ic.status == "Good"
         assert q_s7_3_fc.dim_cb == 6
         assert q_s7_3_ic.dim_cb == 7
+        assert q_s7_3_fc.coulomb_hs(order=1) == 1 + 21 * t
+        assert q_s7_3_ic.coulomb_hs(order=1) == 1 + 22 * t
 
         u_s7_4_fc = mq.spin_magnetic_quiver(7, 4, infinite_coupling=False)
         u_s7_4_ic = mq.spin_magnetic_quiver(7, 4, infinite_coupling=True)
         assert isinstance(u_s7_4_fc, QuiverUnion)
         assert isinstance(u_s7_4_ic, QuiverUnion)
+        assert u_s7_4_fc.status == "Good"
+        assert u_s7_4_ic.status == "Good"
         assert len(u_s7_4_fc.cones) == 2
         assert len(u_s7_4_ic.cones) == 2
         inter_map = u_s7_4_fc.intersections()
         assert frozenset({0, 1}) in inter_map
         assert inter_map[frozenset({0, 1})].dim_cb == 10
+        assert u_s7_4_ic.intersections()[frozenset({0, 1})].dim_cb == 10
+        assert u_s7_4_fc.coulomb_hs(order=1) == 1 + 36 * t
+        assert u_s7_4_ic.coulomb_hs(order=1) == 1 + 37 * t
 
         # Validation guards.
         with pytest.raises(ValueError, match="spinor_free_quiver"):

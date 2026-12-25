@@ -523,7 +523,7 @@ display(hd_g2)
 # $\operatorname{Sym}^4(\mathbb{C}^2)$ after overall $\mathrm{U}(1)$
 # decoupling, admitting both an $A_1$ decay and a $2A_1$ fission, while two
 # trifundamental hypermultiplets on $(1)-(2)$ coupled to two $\mathrm{U}(2)$
-# nodes produce four leaves.
+# nodes produce five quasi-good leaves.
 
 # %%
 q_pq = mq.Quiver([2, 3], [(0, 1, (1, 2, 3))])

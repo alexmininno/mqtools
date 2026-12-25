@@ -97,14 +97,11 @@ class TestQuiverUnionAndInclusionExclusion:
         assert cloned.is_isomorphic(union)
         assert cloned.get_wl_hash() == union.get_wl_hash()
 
-        # When all three cones meet along the same A1 spine, inclusion-exclusion
-        # collapses to sum(cone_HS) - 3 * HS(A1) + HS(A1) = sum(cone_HS) - 2*A1.
-        cone_sum = sum(
-            (c.coulomb_hs(order=3).expr for c in union.cones),
-            sp.Integer(0),
-        )
-        a1_hs = a1_slice.coulomb_hs(order=3).expr
-        expected_shared = sp.expand(cone_sum - 2 * a1_hs)
+        # When all three A1 x A1 cones meet along the same A1 spine,
+        # inclusion-exclusion evaluates analytically to:
+        # 3 * ((1 + t)/(1 - t)^2)^2 - 2 * ((1 + t)/(1 - t)^2)
+        # = 1 + 12*t + 47*t^2 + 118*t^3 + O(t^4).
+        expected_shared = _poly_t({0: 1, 1: 12, 2: 47, 3: 118})
         assert sp.expand(union.coulomb_hs(order=3).expr) == expected_shared
         assert sp.expand(union.hilbert_series(order=3).expr) == expected_shared
 
@@ -241,8 +238,10 @@ class TestQuiverUnionAndInclusionExclusion:
         try:
             fig_method = union.plot(show=False, return_fig=True)
             assert isinstance(fig_method, Figure)
+            assert len(fig_method.axes) == 3
             fig_top = mq.plot_quiver(union, show=False, return_fig=True)
             assert isinstance(fig_top, Figure)
+            assert len(fig_top.axes) == 3
         finally:
             if fig_method is not None:
                 plt.close(fig_method)
@@ -252,7 +251,8 @@ class TestQuiverUnionAndInclusionExclusion:
 
         tikz_method = union.to_tikz()
         tikz_top = mq.to_tikz(union)
-        assert "\\begin{tikzpicture}" in tikz_method
+        assert tikz_method.count("\\begin{tikzpicture}") == 3
+        assert tikz_method.count("\\cup") == 2
         assert tikz_method == tikz_top
 
         json_path = tmp_path / "d4_su2_union.json"
@@ -696,7 +696,7 @@ class TestProductGroupSymplectizationQuotients:
         assert not u_dec.is_isomorphic(u_plain, include_decoration=True)
         assert u_dec.is_isomorphic(u_plain, include_decoration=False)
 
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="Unsupported format"):
             u_fresh.save(tmp_path / "invalid.xyz", format="unsupported_fmt")
 
         # Item 8: top-level hilbert_series / coulomb / higgs QuiverUnion
@@ -734,3 +734,44 @@ class TestProductGroupSymplectizationQuotients:
         assert isinstance(res_auto, mq.Quiver)
         assert res_auto.status == "Good"
         assert res_auto.dim_cb == q_usp_chain.dim_cb - 3
+
+
+    def test_quiver_union_hilbert_series_both_returns_tuple(self) -> None:
+        """Verify `QuiverUnion.hilbert_series(branch='both')` returns tuple."""
+        # Two copies of SQED_3 ([3]-(1)) glued at the origin {0}:
+        # Coulomb branch is A_2 U_{0} A_2 (2*(1 + t + 2*t^(3/2) + t^2) - 1),
+        # Higgs branch is a_2 U_{0} a_2 (2*(1 + 8*t + 27*t^2) - 1).
+        c1 = mq.Quiver("[3]-(1)")
+        origin = mq.Quiver([])
+        u = mq.QuiverUnion([c1, c1.copy()], intersections={(0, 1): origin})
+
+        res_method = u.hilbert_series(branch="both", order=2)
+        res_top = mq.hilbert_series(u, branch="both", order=2)
+        assert isinstance(res_method, tuple) and len(res_method) == 2
+        assert isinstance(res_top, tuple) and len(res_top) == 2
+        cb_u, hb_u = res_method
+        assert sp.expand(cb_u.expr) == _poly_t(
+            {0: 1, 1: 2, sp.Rational(3, 2): 4, 2: 2},
+            t_sym=cb_u.grading_var,
+        )
+        assert sp.expand(hb_u.expr) == _poly_t(
+            {0: 1, 1: 16, 2: 54},
+            t_sym=hb_u.grading_var,
+        )
+        assert sp.expand(res_top[0].expr) == sp.expand(cb_u.expr)
+        assert sp.expand(res_top[1].expr) == sp.expand(hb_u.expr)
+
+        # Self-mirror A_1 x A_1 = (1)=(1)=(1) glued along A_1 = (1)=(1):
+        # 2 * ((1+t)/(1-t)^2)^2 - (1+t)/(1-t)^2 = 1 + 9*t + 33*t^2 + O(t^3).
+        c_sm = mq.Quiver("(1)=(1)=(1)")
+        inter_sm = mq.Quiver("(1)=(1)")
+        u_sm = mq.QuiverUnion(
+            [c_sm, c_sm.copy()], intersections={(0, 1): inter_sm}
+        )
+        cb_sm, hb_sm = u_sm.hilbert_series(branch="both", order=2)
+        assert sp.expand(cb_sm.expr) == _poly_t(
+            {0: 1, 1: 9, 2: 33}, t_sym=cb_sm.grading_var
+        )
+        assert sp.expand(hb_sm.expr) == _poly_t(
+            {0: 1, 1: 9, 2: 33}, t_sym=hb_sm.grading_var
+        )

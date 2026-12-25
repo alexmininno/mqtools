@@ -15,14 +15,12 @@ uneven-rank extension anomalies.
 
 from __future__ import annotations
 
-import inspect
 from typing import Any
 
 import pytest
 import sympy as sp
 
 import mqtools as mq
-from mqtools.hilbert_series.branches.coulomb import evaluation as ev
 from mqtools.hilbert_series.branches.coulomb.evaluation import (
     _solve_bdg_wreathing_parities,
 )
@@ -449,10 +447,11 @@ def test_wreathed_2cycle_sign_in_doubled_grading_and_hyperedges() -> None:
 
 def test_wreathed_symmetry_breaking_decoupling_warning_and_redirect() -> None:
     """Verify wreathed decoupling warnings avoid `None` and select fixed U."""
+    t = sp.Symbol("t", positive=True)
     q_a2 = mq.affine_dynkin_quiver("A2")
     with pytest.warns(mq.MqtoolsWarning, match="breaks the symmetry") as rec_z3:
         hs_z3 = q_a2.wreathed_hs("Z3", order=1, decoupling_node=0)
-    assert hs_z3.coeff(0) == 1
+    assert hs_z3.expr == 1 + 2 * t
     assert all("pivotal node None" not in str(w.message) for w in rec_z3)
     assert all("None" not in str(w.message) for w in rec_z3)
 
@@ -465,18 +464,34 @@ def test_wreathed_symmetry_breaking_decoupling_warning_and_redirect() -> None:
     hs_z2_direct = q_a2.wreathed_hs(
         generators=[[(0, 1)]], order=1, decoupling_node=2
     )
-    assert hs_z2_redirect == hs_z2_direct
+    assert hs_z2_redirect.expr == hs_z2_direct.expr == 1 + 3 * t
     assert all("None" not in str(w.message) for w in rec_z2)
-    assert "isinstance(g_set, list)" not in inspect.getsource(
-        ev._normalize_discrete_gauging
+
+    # Behavioral check: tuple discrete_gauging specs and tuple node sequences
+    # match list specifications on public coulomb_hs evaluation.
+    hs_dg_list = q_a2.coulomb_hs(
+        order=2,
+        discrete_gauging=[
+            {"action": "charge_conjugation", "nodes": [0, 1, 2]}
+        ],
     )
+    hs_dg_tuple = q_a2.coulomb_hs(
+        order=2,
+        discrete_gauging=(
+            {"action": "charge_conjugation", "nodes": (0, 1, 2)},
+        ),
+    )
+    assert hs_dg_tuple.expr == hs_dg_list.expr == 1 + 3 * t + 15 * t**2
 
 
 @pytest.mark.slow
 def test_wreathed_refined_integer_coefficients_and_characters() -> None:
     """Verify wreathed refined HS preserves integer coefficients and HWGs."""
     q_d4 = mq.affine_dynkin_quiver("D4")
-    for sub in q_d4.get_subgroups():
+    d4_subs = q_d4.get_subgroups()
+    assert len(d4_subs) == 30
+    d4_by_name: dict[str, list[int]] = {}
+    for sub in d4_subs:
         hs_ref_dp = q_d4.wreathed_hs(
             group=sub, order=2, refined=True, force_dfs=False, num_cpus=1
         )
@@ -492,26 +507,41 @@ def test_wreathed_refined_integer_coefficients_and_characters() -> None:
         _assert_integer_polynomial_coefficients(hs_ref_dp.expr)
         assert sp.expand(hs_ref_dp.expr - hs_ref_p4.expr) == 0
         assert hs_ref_dp.unrefine() == hs_unref_dp == hs_unref_dfs
+        d4_by_name[sub.name] = hs_unref_dp.to_list()
+    assert d4_by_name["1"] == [1, 28, 300]
+    assert d4_by_name["S4"] == [1, 8, 48]
 
     hs_part = q_d4.wreathed_hs(
         "S4", order=2, refined=[0, 1], force_dfs=False, num_cpus=1
     )
     _assert_integer_polynomial_coefficients(hs_part.expr)
-    assert hs_part.unrefine() == q_d4.wreathed_hs(
-        "S4", order=2, refined=False, num_cpus=1
-    )
+    assert hs_part.unrefine().to_list() == [1, 8, 48]
 
     q_e6 = mq.affine_dynkin_quiver("E6")
-    for sub in q_e6.get_subgroups():
+    e6_subs = q_e6.get_subgroups()
+    assert len(e6_subs) == 6
+    expected_e6 = {
+        "1": ("E6", [1, 78, 2430]),
+        "Z2": ("F4", [1, 52, 1377]),
+        "Z3": ("D4 + U1 + U1", [1, 30, 828]),
+        "S3": ("D4", [1, 28, 576]),
+    }
+    for sub in e6_subs:
         hs_e6_ref = q_e6.wreathed_hs(group=sub, order=2, refined=True)
         _assert_integer_polynomial_coefficients(hs_e6_ref.expr)
         match = hs_e6_ref.identify_algebra(nodes=q_e6, use_pl=True)
-        assert isinstance(match, dict)
+        assert (
+            match["algebra"],
+            hs_e6_ref.unrefine().to_list(),
+        ) == expected_e6[sub.name]
         hwg = match.to_hwg()
         _assert_integer_polynomial_coefficients(hwg.expr)
 
     q_a3 = mq.affine_dynkin_quiver("A3")
-    for sub in q_a3.get_subgroups():
+    a3_subs = q_a3.get_subgroups()
+    assert len(a3_subs) == 10
+    a3_by_name: dict[str, list[int]] = {}
+    for sub in a3_subs:
         hs_a3_ref = q_a3.wreathed_hs(
             group=sub, order=2, refined=True, warn=False
         )
@@ -520,6 +550,9 @@ def test_wreathed_refined_integer_coefficients_and_characters() -> None:
         )
         _assert_integer_polynomial_coefficients(hs_a3_ref.expr)
         assert hs_a3_ref.unrefine() == hs_a3_unref
+        a3_by_name[sub.name] = hs_a3_unref.to_list()
+    assert a3_by_name["1"] == [1, 15, 84]
+    assert a3_by_name["D4"] == [1, 2, 16]
 
 
 def test_affine_a2_s3_and_a4_d5_closed_forms_arxiv_2609_20917() -> None:
@@ -560,6 +593,8 @@ def test_affine_a2_to_a7_all_subgroups_match_canonical_lift(
     q = mq.affine_dynkin_quiver(f"A{rank_n}")
     lift = mq.canonical_automorphism_lift(f"A{rank_n}")
     reps = _wreathing_subgroup_reps(q)
+    expected_class_counts = {2: 4, 3: 8, 4: 4, 5: 10, 6: 4, 7: 11}
+    assert len(reps) == expected_class_counts[rank_n]
     ref_order = 2 if rank_n <= 5 else 1
 
     for sg in reps:
@@ -567,7 +602,7 @@ def test_affine_a2_to_a7_all_subgroups_match_canonical_lift(
         pred_dim = _reductive_dim(pred_alg)
         hs_unr = q.wreathed_hs(sg, order=3, double_charge=True)
         _assert_integer_series_coefficients(hs_unr.expr)
-        coeffs = hs_unr.to_list(order=3)
+        coeffs = hs_unr.to_list()
         assert coeffs[0] == 1
         assert all(isinstance(c, int) and c >= 0 for c in coeffs)
         assert int(hs_unr.coeff(2)) == pred_dim, (
@@ -579,10 +614,9 @@ def test_affine_a2_to_a7_all_subgroups_match_canonical_lift(
             sg, order=ref_order, refined=True, double_charge=True
         )
         _assert_integer_series_coefficients(hs_ref.expr)
-        assert (
-            hs_ref.unrefine().to_list(order=ref_order)
-            == hs_unr.to_list(order=ref_order)
-        )
+        assert hs_ref.unrefine().to_list(
+            order=2 * ref_order
+        ) == hs_unr.to_list(order=2 * ref_order)
 
         alg_info = hs_ref.identify_algebra()
         ident_str = _canonicalize_alg_string(
@@ -591,7 +625,7 @@ def test_affine_a2_to_a7_all_subgroups_match_canonical_lift(
         pred_str = _canonicalize_alg_string(pred_alg)
         has_semisimple = any(p != "U1" for p in pred_str.split(" + ") if p)
         if not has_semisimple:
-            assert ident_str == ""
+            assert ident_str == (pred_str if pred_dim in (1, 2) else "")
         elif ident_str != pred_str:
             assert len(hs_ref.fugacities) == 1
             z_diag = hs_ref.fugacities[0]
@@ -618,7 +652,7 @@ def test_rank1_d5_all_d8_subgroups_arxiv_2609_20917() -> None:
         hs_ref = q_d5.wreathed_hs(sg, order=2, refined=True, double_charge=True)
         _assert_integer_series_coefficients(hs_unr.expr)
         _assert_integer_series_coefficients(hs_ref.expr)
-        assert hs_ref.unrefine().to_list(order=2) == hs_unr.to_list(order=2)
+        assert hs_ref.unrefine().to_list(order=4) == hs_unr.to_list(order=4)
         assert int(hs_unr.coeff(2)) == _reductive_dim(pred_alg)
         spin1_dims_by_order.setdefault(sg.order, []).append(
             int(hs_unr.coeff(2))
@@ -637,17 +671,26 @@ def test_complete_graphs_k3_k4_k5_and_discrete_wreathing_anomaly() -> None:
     q_k3 = _complete_graph_quiver(3, edge_multiplicity=1)
     reps_k3 = _wreathing_subgroup_reps(q_k3)
     assert len(reps_k3) == 4
+    k3_lists: list[list[int]] = []
     for sg in reps_k3:
         hs_u = q_k3.wreathed_hs(sg, order=3, double_charge=True)
         hs_r = q_k3.wreathed_hs(sg, order=2, refined=True, double_charge=True)
         _assert_integer_series_coefficients(hs_u.expr)
         _assert_integer_series_coefficients(hs_r.expr)
-        assert hs_r.unrefine().to_list(order=2) == hs_u.to_list(order=2)
+        assert hs_r.unrefine().to_list() == hs_u.to_list(order=4)
+        k3_lists.append(hs_u.to_list())
+    assert k3_lists == [
+        [1, 0, 8, 0, 27, 0, 64],
+        [1, 0, 3, 0, 15, 0, 30],
+        [1, 0, 2, 0, 9, 0, 22],
+        [1, 0, 0, 0, 6, 0, 9],
+    ]
 
     q_k4 = _complete_graph_quiver(4, edge_multiplicity=1)
     reps_k4 = _wreathing_subgroup_reps(q_k4)
     assert len(reps_k4) == 11
     valid_k4_names: list[str] = []
+    valid_k4_lists: list[list[int]] = []
     anomalous_k4_names: list[str] = []
     for sg in reps_k4:
         try:
@@ -660,30 +703,96 @@ def test_complete_graphs_k3_k4_k5_and_discrete_wreathing_anomaly() -> None:
         hs_r = q_k4.wreathed_hs(sg, order=2, refined=True, double_charge=True)
         _assert_integer_series_coefficients(hs_u.expr)
         _assert_integer_series_coefficients(hs_r.expr)
-        assert hs_r.unrefine().to_list(order=2) == hs_u.to_list(order=2)
+        assert hs_r.unrefine().to_list() == hs_u.to_list(order=4)
+        valid_k4_lists.append(hs_u.to_list())
 
     assert len(valid_k4_names) == 7
     assert sorted(anomalous_k4_names) == ["D4", "S4", "Z2 x Z2", "Z4"]
+    assert valid_k4_lists == [
+        [1, 0, 3, 8, 12, 24, 48],
+        [1, 0, 1, 4, 6, 12, 24],
+        [1, 0, 2, 4, 6, 12, 25],
+        [1, 0, 1, 4, 4, 8, 18],
+        [1, 0, 0, 2, 3, 6, 12],
+        [1, 0, 1, 2, 2, 4, 10],
+        [1, 0, 0, 2, 1, 2, 6],
+    ]
 
     q_k4_k2 = _complete_graph_quiver(4, edge_multiplicity=2)
     reps_k4_k2 = _wreathing_subgroup_reps(q_k4_k2)
     assert len(reps_k4_k2) == 11
+    k4_k2_lists: list[list[int]] = []
     for sg in reps_k4_k2:
-        hs_u = q_k4_k2.wreathed_hs(sg, order=2, double_charge=True)
+        hs_u = q_k4_k2.wreathed_hs(sg, order=3, double_charge=True)
         _assert_integer_series_coefficients(hs_u.expr)
+        k4_k2_lists.append(hs_u.to_list())
+    assert k4_k2_lists == [
+        [1, 0, 3, 0, 6, 0, 18],
+        [1, 0, 1, 0, 4, 0, 8],
+        [1, 0, 2, 0, 4, 0, 12],
+        [1, 0, 1, 0, 2, 0, 8],
+        [1, 0, 0, 0, 2, 0, 4],
+        [1, 0, 1, 0, 3, 0, 7],
+        [1, 0, 0, 0, 3, 0, 3],
+        [1, 0, 1, 0, 2, 0, 7],
+        [1, 0, 0, 0, 2, 0, 3],
+        [1, 0, 0, 0, 1, 0, 3],
+        [1, 0, 0, 0, 1, 0, 3],
+    ]
+    assert (
+        q_k4_k2.wreathed_hs(
+            reps_k4_k2[-1], order=4, double_charge=True
+        ).expr
+        == 1 + t**4 + 3 * t**6 + 5 * t**8
+    )
 
     q_k5 = _complete_graph_quiver(5, edge_multiplicity=1)
     reps_k5 = _wreathing_subgroup_reps(q_k5)
     assert len(reps_k5) == 19
+    k5_lists: list[list[int]] = []
+    k5_ref_lists: list[list[int]] = []
     for sg in reps_k5:
         hs_u = q_k5.wreathed_hs(sg, order=2, double_charge=True)
         _assert_integer_series_coefficients(hs_u.expr)
+        k5_lists.append(hs_u.to_list())
         if sg.order in {1, 2, 5, 120}:
             hs_r = q_k5.wreathed_hs(
-                sg, order=1, refined=True, double_charge=True
+                sg, order=2, refined=True, double_charge=True
             )
             _assert_integer_series_coefficients(hs_r.expr)
-            assert hs_r.unrefine().to_list(order=1) == hs_u.to_list(order=1)
+            if sg.order in {1, 2}:
+                assert len(hs_r.fugacities) > 0
+            assert hs_r.unrefine().to_list() == hs_u.to_list()
+            k5_ref_lists.append(hs_r.unrefine().to_list())
+
+    assert k5_lists == [
+        [1, 0, 4, 0, 20],
+        [1, 0, 2, 0, 12],
+        [1, 0, 3, 0, 9],
+        [1, 0, 2, 0, 10],
+        [1, 0, 1, 0, 5],
+        [1, 0, 2, 0, 5],
+        [1, 0, 1, 0, 8],
+        [1, 0, 0, 0, 4],
+        [1, 0, 1, 0, 5],
+        [1, 0, 1, 0, 7],
+        [1, 0, 2, 0, 4],
+        [1, 0, 1, 0, 3],
+        [1, 0, 0, 0, 4],
+        [1, 0, 1, 0, 3],
+        [1, 0, 1, 0, 6],
+        [1, 0, 0, 0, 1],
+        [1, 0, 1, 0, 2],
+        [1, 0, 0, 0, 3],
+        [1, 0, 0, 0, 1],
+    ]
+    assert k5_ref_lists == [
+        [1, 0, 4, 0, 20],
+        [1, 0, 2, 0, 12],
+        [1, 0, 3, 0, 9],
+        [1, 0, 0, 0, 4],
+        [1, 0, 0, 0, 1],
+    ]
 
     hs_k5_s5 = q_k5.wreathed_hs(reps_k5[-1], order=4, double_charge=True)
     assert hs_k5_s5.expr == 1 + t**4 + t**6 + 7 * t**8
@@ -705,22 +814,31 @@ def test_k5_subgroup_functoriality_and_centralizer_symmetry() -> None:
     q_k5 = _complete_graph_quiver(5, edge_multiplicity=1)
     nodes5 = list(range(5))
     par_s5 = _solve_bdg_wreathing_parities(q_k5, q_k5.symmetries, nodes5)
-    for sg in _wreathing_subgroup_reps(q_k5):
+    assert len(par_s5) == 120
+    k5_reps = _wreathing_subgroup_reps(q_k5)
+    assert len(k5_reps) == 19
+    checked_parities = 0
+    for sg in k5_reps:
         par_sg = _solve_bdg_wreathing_parities(q_k5, sg, nodes5)
         for pk, cmap in par_sg.items():
             assert cmap == par_s5[pk], f"Functoriality mismatch on {sg}: {pk}"
+            checked_parities += 1
+    assert checked_parities > 0
 
+    # At order=3, double_charge=True (t^6, arXiv:2306.17682), z1 and z2 survive
+    # BDG transposition signs via multiplication by odd Cartan phi_3 - phi_4.
     hs_z2_ref = q_k5.wreathed_hs(
-        generators=[[(3, 4)]], order=2, refined=True, double_charge=True
+        generators=[[(3, 4)]], order=3, refined=True, double_charge=True
     )
     z1, z2 = sp.Symbol("z1", positive=True), sp.Symbol("z2", positive=True)
+    assert {z1, z2}.issubset(hs_z2_ref.expr.free_symbols)
     expr_swapped = sp.expand(
         hs_z2_ref.expr.subs(
             {z1: sp.Symbol("_tmp", positive=True), z2: z1}
         ).subs({sp.Symbol("_tmp", positive=True): z2})
     )
     assert sp.expand(hs_z2_ref.expr - expr_swapped) == 0
-    assert hs_z2_ref.unrefine().to_list() == [1, 0, 3, 0, 9]
+    assert hs_z2_ref.unrefine().to_list() == [1, 0, 3, 0, 9, 0, 39]
 
     s4_fix0 = mq.generate_subgroup([[(1, 2)], [(2, 3)], [(3, 4)]], nodes=nodes5)
     hs_s4 = q_k5.wreathed_hs(s4_fix0, order=4, double_charge=True)
@@ -733,12 +851,15 @@ def test_nonabelian_edge_cutting_and_uneven_rank_anomalies() -> None:
     hs_d5_d4 = q_d5.wreathed_hs("D4", order=4)
     assert hs_d5_d4.pl().to_list() == [0, 12, 114, -188, -4834]
 
+    # Evaluate up to order=3, double_charge=True (t^6) so Delta=3 monopoles
+    # and S_3 non-abelian edge-cutting signs contribute (arXiv:2306.17682).
     q_k3_u2 = mq.Quiver([2, 2, 2], [(0, 1, 2), (1, 2, 2), (0, 2, 2)])
-    hs_k3_u2_s3 = q_k3_u2.wreathed_hs("S3", order=2, double_charge=True)
+    hs_k3_u2_s3 = q_k3_u2.wreathed_hs("S3", order=3, double_charge=True)
     hs_k3_u2_s3_ref = q_k3_u2.wreathed_hs(
-        "S3", order=2, refined=True, double_charge=True
+        "S3", order=3, refined=True, double_charge=True
     )
-    assert hs_k3_u2_s3_ref.unrefine().to_list() == hs_k3_u2_s3.to_list()
+    assert hs_k3_u2_s3.to_list() == [1, 0, 0, 0, 2, 0, 5]
+    assert hs_k3_u2_s3_ref.unrefine().to_list() == [1, 0, 0, 0, 2, 0, 5]
 
     q_k4_u2 = mq.Quiver(
         [2, 2, 2, 2], [(i, j, 1) for i in range(4) for j in range(i + 1, 4)]

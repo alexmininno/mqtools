@@ -11,7 +11,6 @@ singularity (ICSS) quiver stability criterion (`arXiv:2504.05373`,
 from __future__ import annotations
 
 import time
-from fractions import Fraction
 from pathlib import Path
 
 import pytest
@@ -27,7 +26,6 @@ from mqtools import (
     Quiver,
 )
 from mqtools.deformation.base import pack_disjoint_quivers
-from mqtools.deformation.decay_fission import _os_effective_balances
 
 
 def _build_g2quiver_fig10() -> Quiver:
@@ -213,21 +211,52 @@ class TestUnitaryNslLoopAndHyperedgeDecayFission:
         assert len(hd.edges) == 5
         assert _extract_edge_slices(hd) == {"m", "A1", "2A1"}
 
-    def test_trifundamental_hyperedge_quiver_six_leaves(self) -> None:
-        """Verify trifundamental hyperedge quiver `(1)-(2,2,2)` (6 leaves)."""
+    def test_trifundamental_hyperedge_quiver_five_quasi_good_leaves(
+        self,
+    ) -> None:
+        """Verify trifundamental `(1)-(2,2,2)` 5-leaf stratification.
+
+        By `arXiv:2504.05373` Definition 1, quasi-good fission/decay factors
+        cannot contain free hypermultiplets (`t^(1/2)` terms, i.e. `"Ugly"`
+        subquivers such as `(1)-(2,1,2)` whose Coulomb branch has `2*t^(1/2)`).
+        Excluding `(1)-(2,1,2)` leaves the exact 5-vertex conical chain
+        `[1,2,2,2] --(decay A1)--> [2,2,2] --(fission slice_d2)--> 2*[1,1,1]
+        --(decay 2A1)--> [1,1,1] --(decay A1)--> []`.
+        """
         q_tri = Quiver(
             [1, 2, 2, 2],
             [(0, 1, 1)],
             hyperedges=[{"nodes": (1, 2, 3), "multiplicity": 2}],
         )
         assert q_tri.status == "Good"
+        q_ugly_sub = Quiver(
+            [1, 2, 1, 2],
+            [(0, 1, 1)],
+            hyperedges=[{"nodes": (1, 2, 3), "multiplicity": 2}],
+        )
+        assert q_ugly_sub.status == "Ugly"
 
         hd = mq.decay_and_fission(q_tri)
-        assert len(hd.nodes) == 6
-        assert len(hd.edges) == 6
-        edge_kinds = {data["kind"] for _, _, data in hd.edges}
-        assert edge_kinds == {"decay", "fission"}
-        assert {"A1", "2A1", "A5"}.issubset(_extract_edge_slices(hd))
+        assert len(hd.nodes) == 5
+        assert len(hd.edges) == 4
+        assert not any(
+            th.is_isomorphic(q_ugly_sub) for th in hd.theories.values()
+        )
+        ordered = sorted(
+            hd.edges,
+            key=lambda item: int(hd.theories[item[0]].dim_cb),
+            reverse=True,
+        )
+        assert [(d["kind"], d["types"][0]) for _, _, d in ordered] == [
+            ("decay", "A1"),
+            ("fission", "slice_d2"),
+            ("decay", "2A1"),
+            ("decay", "A1"),
+        ]
+        assert [
+            int(hd.theories[u].dim_cb) - int(hd.theories[v].dim_cb)
+            for u, v, _ in ordered
+        ] == [1, 2, 1, 1]
 
     def test_decay_transition_properties_and_methods(self) -> None:
         """Verify `DecayTransition` fields, `.apply()`, and `.branches()`."""
@@ -276,10 +305,10 @@ class TestUnitaryNslLoopAndHyperedgeDecayFission:
 
     def test_engine_validation_and_ugly_controls(self) -> None:
         """Verify input validation, `max_depth`, and `allow_ugly` warnings."""
-        with pytest.raises(TypeError):
+        with pytest.raises(TypeError, match="Quiver instance"):
             DecayAndFission("1 - 2 - 1")  # type_check: runtime validation
         q_good = mq.t_su(3).unframe()
-        with pytest.raises(TypeError):
+        with pytest.raises(TypeError, match="allow_ugly must be a bool"):
             DecayAndFission(q_good, allow_ugly=1)  # type_check: non-bool
         with pytest.raises(ValueError, match="max_depth"):
             mq.decay_and_fission(q_good, max_depth=-1)
@@ -328,22 +357,19 @@ class TestIcssQuiverStabilityCriterion:
             mq.affine_dynkin_quiver("D4", k=2),
             Quiver([], []),
             Quiver([1, 2], [(0, 1, 3)]),
-            mq.affine_dynkin_quiver("A2", k=1).copy(),
+            Quiver(
+                [1, 1, 1],
+                [(0, 1, 1), (1, 2, 1), (0, 2, 1)],
+                free_hypers=1,
+            ),
         ],
     )
     def test_unstable_and_degenerate_quivers(self, quiver: Quiver) -> None:
         """Verify `False` stability on multi-leaf, empty, ugly, free hypers."""
-        target = quiver
-        if quiver.n == 3 and quiver.status == "Good":
-            target = Quiver(
-                [1, 1, 1],
-                [(0, 1, 1), (1, 2, 1), (0, 2, 1)],
-                free_hypers=1,
-            )
-        assert mq.is_quiver_stable(target) is False
-        assert mq.is_isolated_singularity(target) is False
-        assert target.is_stable is False
-        assert target.is_isolated_singularity() is False
+        assert mq.is_quiver_stable(quiver) is False
+        assert mq.is_isolated_singularity(quiver) is False
+        assert quiver.is_stable is False
+        assert quiver.is_isolated_singularity() is False
 
     def test_stability_type_validation(self) -> None:
         """Verify `is_quiver_stable` rejects non-`Quiver` arguments."""
@@ -355,28 +381,30 @@ class TestOrthosymplecticDecayAndFission:
     """Test `arXiv:2412.15202` orthosymplectic decay, fission, collapsing."""
 
     def test_so6_fractional_balance_rules_1_and_2(self) -> None:
-        """Verify `SO(6)` `5/4` and `5/8` fractional balance adjustments."""
+        """Verify `arXiv:2412.15202` `SO(6)` `5/4` and `5/8` balance rules."""
         q_eq23 = _build_os_eq_2_3_quiver(n_tails=4, n_leaves=1)
-        bals, ok = _os_effective_balances(q_eq23)
-        assert ok is True
-        assert bals[0] == Fraction(5, 8)
+        assert q_eq23.excess[0] == 0
+        assert [(t.kind, t.slice) for t in mq.available_decays(q_eq23)] == [
+            ("decay", "A1"),
+            ("decay", "A3"),
+        ]
 
         # Decaying the stand-alone USp(2) leaf leaves 4 USp(2)-SO(2) tails:
-        # naive integer excess is 4 - 5 = -1, whereas Rule 1 gives 4*(5/4)-5 = 0
+        # naive integer excess is 4 - 5 = -1 ("Bad"), whereas Rule 1 gives
+        # 4*(5/4) - 5 = 0 >= 0 so public decay, fission, and Hasse succeed.
         q_four_tails = _build_os_eq_2_3_quiver(n_tails=4, n_leaves=0)
         assert q_four_tails.excess[0] == -1
-        bals_four, ok_four = _os_effective_balances(
-            q_four_tails,
-            allow_b_minus_1=False,
-        )
-        assert ok_four is True
-        assert bals_four[0] == Fraction(0, 1)
+        assert [
+            (t.kind, t.slice) for t in mq.available_decays(q_four_tails)
+        ] == [("decay", "A1")]
+        assert [
+            (t.kind, t.slice) for t in mq.available_fissions(q_four_tails)
+        ] == [("fission", "A1")]
+        hd_four = mq.decay_and_fission(q_four_tails)
+        assert len(hd_four.nodes) == 4 and len(hd_four.edges) == 3
 
         # 3 tails + 1 leaf gives b = 3*(5/4) + 5/8 - 5 = -5/8 in (-1, 0): Bad!
         q_frac_bad = _build_os_eq_2_3_quiver(n_tails=3, n_leaves=1)
-        bals_bad, ok_bad = _os_effective_balances(q_frac_bad)
-        assert ok_bad is False
-        assert bals_bad[0] == Fraction(-5, 8)
         with pytest.raises(ValueError, match="Rule 1/2"):
             mq.decay_and_fission(q_frac_bad)
 
@@ -480,7 +508,7 @@ class TestGrowthAndFusionAndPersistence:
     def test_growth_and_fusion_validation(self) -> None:
         """Verify `growth_and_fusion` rejects malformed and OS inputs."""
         a1 = mq.elementary_slice_quiver("A1")
-        with pytest.raises(TypeError):
+        with pytest.raises(TypeError, match="Sequence of 1 or 2 Quiver"):
             mq.growth_and_fusion("A1", "A1")  # runtime check
         with pytest.raises(ValueError, match="1 quiver"):
             mq.growth_and_fusion([a1, a1, a1], "A1")
@@ -519,6 +547,8 @@ class TestGrowthAndFusionAndPersistence:
         esq_loaded = mq.load(esq_path)
         assert isinstance(esq_loaded, ElementarySliceQuivers)
         assert esq_loaded.names == esq.names
+        assert len(esq.names) >= 5
+        assert all(esq_loaded[n].is_isomorphic(esq[n]) for n in esq.names)
 
         # 3. OrthosymplecticSliceQuivers
         osq = mq.os_slice_quivers(rank_limit=4, framed=False)
@@ -527,6 +557,12 @@ class TestGrowthAndFusionAndPersistence:
         osq_loaded = mq.load(osq_path)
         assert isinstance(osq_loaded, OrthosymplecticSliceQuivers)
         assert osq_loaded.names == osq.names
+        assert len(osq.names) >= 8
+        assert all(
+            osq_loaded[n].is_isomorphic(osq[n])
+            and osq_loaded[n].graph_type == "OS"
+            for n in osq.names
+        )
 
         # 4. Decorated Quiver
         dec_q = Quiver.from_string("1 - 2 - 1").set_decoration(

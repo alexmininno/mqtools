@@ -1794,13 +1794,17 @@ def _unitary_fission_slice_label(
     k_a: Sequence[int],
     k_b: Sequence[int],
     mu: int,
+    delta_cb: int = 1,
 ) -> str:
     """Compute the transverse slice label for fission `k -> k_a + k_b`.
 
-    Follows `2401.08757` Section 2.3: compares co-length-weighted rank gcds
-    `G(k_a)` and `G(k_b)`, returning `mu * m` when `G(k_a) != G(k_b)`,
-    `mu * A1` when topological loop genus `g <= 1` and `G(k_a) == G(k_b)`, and
-    `mu * D_{g + 1}` when `g >= 2` and `G(k_a) == G(k_b)`.
+    Follows `2401.08757` Section 2.3 on codimension-1 binary-edge fissions:
+    compares co-length-weighted rank gcds `G(k_a)` and `G(k_b)`, returning
+    `mu * m` when `G(k_a) != G(k_b)`, `mu * A1` when topological loop genus
+    `g <= 1` and `G(k_a) == G(k_b)`, and `mu * D_{g + 1}` (`mu * A3` for
+    `g == 2`) when `g >= 2` and `G(k_a) == G(k_b)`. When multi-leg hyperedges
+    enlarge the matter kernel so `delta_cb > 1` (`2610.37766`, `2612.00127`),
+    returns `mu * slice_d{delta_cb}`.
 
     Args:
         quiver (Quiver): Connected irreducible unitary component.
@@ -1808,10 +1812,14 @@ def _unitary_fission_slice_label(
         k_a (Sequence[int]): First fission fragment rank vector.
         k_b (Sequence[int]): Second fission fragment rank vector.
         mu (int): Multiplicity of `quiver` in the parent multiset.
+        delta_cb (int, optional): Quaternionic Coulomb-branch codimension of
+            the fission transition. Defaults to `1`.
 
     Returns:
         str: Canonical fission transverse slice label.
     """
+    if delta_cb > 1:
+        return _apply_slice_multiplicity(f"slice_d{delta_cb}", mu)
     all_ids = set(gauge_ids)
     w_global = _compute_component_colengths(quiver, all_ids)
 
@@ -1975,6 +1983,7 @@ def _single_unitary_component_transitions(
                 ka,
                 kb,
                 mu,
+                delta_cb=delta_cb,
             )
             out.append(("fission", s_lbl, (qa, qb), delta_cb))
         else:

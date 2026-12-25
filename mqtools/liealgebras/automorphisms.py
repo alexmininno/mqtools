@@ -10,6 +10,7 @@ fixed-point reductive subalgebra identification.
 
 from __future__ import annotations
 
+import contextlib
 import functools
 import math
 import numbers
@@ -22,7 +23,7 @@ import networkx as nx
 import numpy as np
 from networkx.algorithms import isomorphism
 
-from ..analysis import SymmetryGroup
+from ..analysis import SubgroupList, SymmetryGroup
 from .groups import (
     GlobalLieGroup,
     _normalize_semisimple_components,
@@ -812,6 +813,45 @@ class KacAutomorphism:
             slansky=True,
         )
 
+    def _bourbaki_key(
+        self,
+    ) -> tuple[str, int, int, int, tuple[int, ...]]:
+        """Return canonical Bourbaki identity tuple for equality and hashing.
+
+        Returns:
+            tuple[str, int, int, int, tuple[int, ...]]: Normalized tuple
+            `(algebra, order, effective_order, twist, kac_labels)`.
+        """
+        b = self.in_bourbaki()
+        return (
+            b.algebra,
+            b.order,
+            b.effective_order,
+            b.twist,
+            b.kac_labels,
+        )
+
+    def __eq__(self, other: object) -> bool:
+        """Compare two `KacAutomorphism` instances in Bourbaki coordinates.
+
+        Args:
+            other (object): Object to compare against.
+
+        Returns:
+            bool: True if `other` represents the same Kac automorphism.
+        """
+        if not isinstance(other, KacAutomorphism):
+            return NotImplemented
+        return self._bourbaki_key() == other._bourbaki_key()
+
+    def __hash__(self) -> int:
+        """Hash this `KacAutomorphism` in canonical Bourbaki coordinates.
+
+        Returns:
+            int: Hash value independent of `self.slansky`.
+        """
+        return hash(self._bourbaki_key())
+
     def lifting_obstruction(
         self,
         global_group: GlobalLieGroup | str | RootSpace | None = None,
@@ -1059,7 +1099,10 @@ def outer_automorphism_group(
         allow_factor_permutations=allow_factor_permutations,
     )
     cycles = [_perm_dict_to_cycles(d, nodes) for d in dicts]
-    return SymmetryGroup(cycles, nodes=nodes)
+    sg_out = SymmetryGroup(cycles, nodes=nodes)
+    sg_out._algebra = canon
+    sg_out._slansky = use_slansky
+    return sg_out
 
 
 def affine_diagram_automorphisms(
@@ -2922,15 +2965,15 @@ class AffineDiagramHomomorphism:
             warn=warn,
         )
 
-    def conjugacy_classes_of_subgroups(self) -> list[SymmetryGroup]:
+    def conjugacy_classes_of_subgroups(self) -> SubgroupList:
         """Return one `SymmetryGroup` per subgroup conjugacy class.
 
         Two subgroups `H_1, H_2 <= Aut(tilde_D_g)` are conjugate when
         `g H_1 g^-1 = H_2` for some `g in Aut(tilde_D_g)`.
 
         Returns:
-            list[SymmetryGroup]: Conjugacy class representatives ordered by
-            subgroup cardinality and cycle representation.
+            SubgroupList: Conjugacy class representatives ordered by subgroup
+            cardinality and cycle representation.
         """
         all_subs = self.group.subgroups(list(self.nodes))
         g_dicts = list(self._group_dicts.values())
@@ -2971,10 +3014,17 @@ class AffineDiagramHomomorphism:
                 list(cyc)
                 for cyc in sorted(best_set, key=lambda cyc: (len(cyc), cyc))
             ]
-            reps.append(SymmetryGroup(sorted_cycs, nodes=list(self.nodes)))
+            sg = SymmetryGroup(sorted_cycs, nodes=list(self.nodes))
+            sg._algebra = self.algebra
+            sg._slansky = self.slansky
+            reps.append(sg)
 
-        reps.sort(key=lambda sg: (sg.order, list(sg)))
-        return reps
+        reps.sort(key=lambda sg_item: (sg_item.order, list(sg_item)))
+        res_list = SubgroupList(reps)
+        res_list._ambient = self.group
+        with contextlib.suppress(AttributeError):
+            res_list.ambient = self.group
+        return res_list
 
     def subgroups_summary(
         self,
@@ -3000,6 +3050,9 @@ class AffineDiagramHomomorphism:
         )
         rows: list[dict[str, Any]] = []
         for sub in subs:
+            if getattr(sub, "_algebra", None) is None:
+                sub._algebra = self.algebra
+                sub._slansky = self.slansky
             f_alg = self.fixed_point_subalgebra(sub)
             f_dim = 0 if f_alg == "0" else dim_of(f_alg)
             f_rk = (

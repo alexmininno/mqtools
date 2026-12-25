@@ -8,7 +8,6 @@ hyperedges, lattice constraints, and 3d mirror cross-checks.
 
 from __future__ import annotations
 
-import inspect
 import typing
 from fractions import Fraction
 
@@ -37,8 +36,6 @@ from mqtools.hilbert_series.branches.coulomb.utils import (
     local_monopole_dim_2x,
     mixing_dim_2x,
 )
-from mqtools.hilbert_series.branches.higgs import evaluation as h_ev
-from mqtools.hilbert_series.branches.higgs import utils as h_utils
 from mqtools.hilbert_series.branches.higgs.utils import (
     ResPoly,
     get_dynkin,
@@ -111,25 +108,17 @@ def test_get_dynkin_orthogonal_pin_su_and_so4_semisimple() -> None:
     )
     assert val == 12
 
-    assert get_dynkin("O+(3)", irrep="fundamental") == get_dynkin(
-        "SO(3)", irrep="fundamental"
-    )
-    assert get_dynkin("O-(5)", irrep="fundamental") == get_dynkin(
-        "SO(5)", irrep="fundamental"
-    )
-    assert get_dynkin("Pin+(6)", irrep="adjoint") == get_dynkin(
-        "SO(6)", irrep="adjoint"
-    )
-    assert get_dynkin("Pin-(7)", irrep="fundamental") == get_dynkin(
-        "SO(7)", irrep="fundamental"
-    )
-    assert get_dynkin("Pin(5)", irrep="fundamental") == get_dynkin(
-        "SO(5)", irrep="fundamental"
-    )
+    assert get_dynkin("O+(3)", irrep="fundamental") == [2]
+    assert get_dynkin("O-(5)", irrep="fundamental") == [1, 0]
+    assert get_dynkin("Pin+(6)", irrep="adjoint") == [0, 1, 1]
+    assert get_dynkin("Pin-(7)", irrep="fundamental") == [1, 0, 0]
+    assert get_dynkin("Pin(5)", irrep="fundamental") == [1, 0]
     assert get_dynkin("SU", 3) == [1, 0]
     assert get_dynkin("SU", 3, irrep="adjoint") == [1, 1]
 
-    with pytest.raises(ValueError) as exc_info:
+    with pytest.raises(
+        ValueError, match="Unknown Lie algebra"
+    ) as exc_info:
         get_dynkin("NotAnAlgebra")
     assert "invalid literal for int()" not in str(exc_info.value)
 
@@ -138,12 +127,15 @@ def test_get_dynkin_orthogonal_pin_su_and_so4_semisimple() -> None:
     with pytest.raises(ValueError, match="v_algebra"):
         higgs_bifundamental_character("SU(2)", [1])
 
-    for bad_args in (
-        ("U(1)", True, "U(1)", 1),
-        ("U(1)", 1, "U(1)", False),
-        ("A", True, "U(1)", 1),
+    for bad_args, pat in (
+        (("U(1)", True, "U(1)", 1), r"Unsupported boolean highest_weight True"),
+        (
+            ("U(1)", 1, "U(1)", False),
+            r"Unsupported boolean highest_weight False",
+        ),
+        (("A", True, "U(1)", 1), r"Unsupported boolean highest_weight True"),
     ):
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match=pat):
             mq.higgs_bifundamental_character(*bad_args)
 
     hints = typing.get_type_hints(mq.higgs_bifundamental_character)
@@ -166,8 +158,6 @@ def test_respoly_rational_conversion_validation_and_tolerances() -> None:
     rp.data_dict[(0, 0)] = 7
     assert sorted(rp.vals) == [2, 3, 7]
     assert rp.actual_vars == [z1, z2]
-    av_doc = ResPoly.actual_vars.fget.__doc__ or ""
-    assert av_doc.startswith("Alias returning self.fugacities.")
 
     with pytest.raises(ValueError, match="length"):
         ResPoly({(1,): 1}, [z1, z2])
@@ -175,23 +165,35 @@ def test_respoly_rational_conversion_validation_and_tolerances() -> None:
         ResPoly({(1, 0, 0): 1}, [z1, z2])
     with pytest.raises(ValueError, match="int"):
         ResPoly({(True, 0): 1}, [z1, z2])
+    bad_dict: typing.Any = {"bad": 1}
     with pytest.raises(ValueError, match="tuple"):
-        ResPoly({"bad": 1}, [z1])  # type: ignore[dict-item]
+        ResPoly(bad_dict, [z1])
 
     for bad_coeff in (sp.oo, -sp.oo, sp.zoo, sp.nan):
         with pytest.raises(ValueError, match="Non-finite"):
             ResPoly(bad_coeff * z, [z])
 
-    assert h_utils._ZERO_PRUNE_TOL == 1e-12
-    assert h_utils._IMAG_TOL == 1e-10
-    assert h_utils._INT_ROUND_TOL == 1e-9
-    assert h_utils._NEG_SYZYGY_TOL == -1e-7
-    ev_src = inspect.getsource(h_ev)
-    assert "Greedy min-degree / min-fill elimination" in ev_src
+    # Public numerical pruning/rounding and multi-node gauge elimination
+    # (arXiv:0807.3720, T(SU(3))-like linear chain [2]-1-1-[2])
+    t = sp.Symbol("t", positive=True)
+    rp_prune = ResPoly(
+        {(1,): complex(5e-13, 1e-13), (0,): complex(1.0 + 1e-13, -1e-13)},
+        [z],
+    )
+    assert rp_prune.to_sympy() == 1
+    assert mq.Quiver("[2]-1-1-[2]").higgs_hs(order=2) == (
+        1 + 7 * t + 8 * t ** sp.Rational(3, 2) + 26 * t**2
+    )
 
 
 def test_hyperedge_rank2_baryon_charges_and_abelian_kernel() -> None:
-    """Verify rank-2 hyperedge charges, cc folding, and U(1) kernel checks."""
+    """Verify rank-2 hyperedge charges, cc folding, and U(1) kernel checks.
+
+    Benchmarks anchored to Molien-Weyl and monopole expansions (arXiv:0807.3720,
+    arXiv:1309.2657) and disconnected charge-conjugation cosets
+    (arXiv:2010.05889).
+    """
+    t = sp.Symbol("t", positive=True)
     q_det = mq.Quiver.from_string("(2)@det@det-[4]")
     q_he = mq.Quiver(
         ["U(2)", "[4]", "[1]"],
@@ -205,8 +207,19 @@ def test_hyperedge_rank2_baryon_charges_and_abelian_kernel() -> None:
             }
         ],
     )
-    assert q_he.higgs_hs(order=3) == q_det.higgs_hs(order=3)
-    assert q_he.coulomb_hs(order=3) == q_det.coulomb_hs(order=3)
+    expected_det_hb = (
+        1
+        + 19 * t
+        + 24 * t ** sp.Rational(3, 2)
+        + 173 * t**2
+        + 328 * t ** sp.Rational(5, 2)
+        + 1162 * t**3
+    )
+    expected_det_cb = 1 + t + 5 * t**2 + 8 * t**3
+    assert q_he.higgs_hs(order=3) == q_det.higgs_hs(order=3) == expected_det_hb
+    assert (
+        q_he.coulomb_hs(order=3) == q_det.coulomb_hs(order=3) == expected_det_cb
+    )
 
     q_sym_he = mq.Quiver(
         ["U(1)", "[2]", "[1]"],
@@ -230,7 +243,19 @@ def test_hyperedge_rank2_baryon_charges_and_abelian_kernel() -> None:
             }
         ],
     )
-    assert q_sym_he.higgs_hs(order=3) == q_q2_he.higgs_hs(order=3)
+    expected_sym_he = (
+        1
+        + 4 * t
+        + 6 * t ** sp.Rational(3, 2)
+        + 9 * t**2
+        + 16 * t ** sp.Rational(5, 2)
+        + 26 * t**3
+    )
+    assert (
+        q_sym_he.higgs_hs(order=3)
+        == q_q2_he.higgs_hs(order=3)
+        == expected_sym_he
+    )
 
     q_cc_det = mq.Quiver(
         ["U(2)", "[4]", "[2]"],
@@ -247,8 +272,7 @@ def test_hyperedge_rank2_baryon_charges_and_abelian_kernel() -> None:
         order=2,
         discrete_gauging={"action": "charge_conjugation", "nodes": [0]},
     )
-    assert hs_cc is not None
-    assert all(isinstance(c, int) and c >= 0 for c in hs_cc.to_list())
+    assert hs_cc == 1 + 6 * t + 6 * t ** sp.Rational(3, 2) + 66 * t**2
 
     q_framed_kernel_tri = mq.Quiver(
         ["U(1)", "U(1)", "[U(2)]"],
@@ -261,9 +285,15 @@ def test_hyperedge_rank2_baryon_charges_and_abelian_kernel() -> None:
     assert q_framed_kernel_tri.classification == "Good"
     assert mq.dim_cb(q_framed_kernel_tri) == 1
     assert mq.dim_hb(q_framed_kernel_tri) == 3
-    assert q_framed_kernel_tri.higgs_hs(order=3) == q_sqed4.higgs_hs(order=3)
-    assert q_framed_kernel_tri.coulomb_hs(order=3) == q_sqed4.coulomb_hs(
-        order=3
+    assert (
+        q_framed_kernel_tri.higgs_hs(order=3)
+        == q_sqed4.higgs_hs(order=3)
+        == 1 + 15 * t + 84 * t**2 + 300 * t**3
+    )
+    assert (
+        q_framed_kernel_tri.coulomb_hs(order=3)
+        == q_sqed4.coulomb_hs(order=3)
+        == 1 + t + 3 * t**2 + 3 * t**3
     )
 
     q_bad_tri = mq.Quiver([2, 4, 4], []).add_hyperedge(
@@ -300,12 +330,40 @@ def test_exceptional_rank2_symmetric_and_su2_traceless_antisymmetric() -> None:
     q_g2_sym_tr.add_matter(0, "symmetric", traceless=True)
     q_g2_adj = mq.Quiver("G2-[U(1)]")
     q_g2_adj.add_matter(0, "adjoint")
-    hs_sym = q_g2_sym.higgs_hs(order=1)
-    hs_sym_tr = q_g2_sym_tr.higgs_hs(order=1)
-    hs_adj = q_g2_adj.higgs_hs(order=1)
-    assert hs_sym != hs_adj
-    assert hs_sym[sp.Rational(1, 2)] == 2
-    assert hs_sym_tr[sp.Rational(1, 2)] == 0
+    hs_sym = q_g2_sym.higgs_hs(order=2)
+    hs_sym_tr = q_g2_sym_tr.higgs_hs(order=2)
+    hs_adj = q_g2_adj.higgs_hs(order=2)
+    assert hs_adj == 1 + 6 * t + 42 * t**2
+    assert hs_sym_tr == 1 + 6 * t + 16 * t ** sp.Rational(3, 2) + 71 * t**2
+    assert hs_sym == (
+        1
+        + 2 * t ** sp.Rational(1, 2)
+        + 9 * t
+        + 32 * t ** sp.Rational(3, 2)
+        + 126 * t**2
+    )
+
+    # Abelian U(1) q_self charge multiplier Q_eff = 2 * |q_self| on Sym^2(C_+1)
+    q_multi_loop = mq.Quiver(
+        ["U(1)", "[2]"],
+        [(0, 1, 1), (0, 0, ((1, 1, 1, "adjoint"), (1, 2, 2, "symmetric")))],
+    )
+    assert q_multi_loop.coulomb_hs(order=4) == (
+        1 + t + t**2 + 3 * t**3 + 3 * t**4
+    )
+    assert q_multi_loop.higgs_hs(order=2).to_list()[:5] == [1, 2, 7, 12, 26]
+    q_w_sym_q2 = mq.Quiver(
+        ["U(1)", "U(1)", "[2]", "[2]"],
+        [
+            (0, 2, 1),
+            (1, 3, 1),
+            (0, 0, (1, 2, 2, "symmetric")),
+            (1, 1, (1, 2, 2, "symmetric")),
+        ],
+    )
+    assert q_w_sym_q2.wreathed_hs("Z2", branch="higgs", order=2) == (
+        1 + 4 * t + 19 * t**2
+    )
 
 
 def test_higgs_lattice_constraints_snf_and_wreathing_invariance() -> None:
@@ -331,8 +389,7 @@ def test_higgs_lattice_constraints_snf_and_wreathing_invariance() -> None:
         order=2,
         lattice_constraints=[{"nodes": [0, 2], "coefficients": [2, -3]}],
     )
-    assert hs_coprime is not None
-    assert all(isinstance(c, int) and c >= 0 for c in hs_coprime.to_list())
+    assert hs_coprime == 1 + 19 * t + 173 * t**2
 
     q_23 = mq.Quiver(["U(1)", "U(1)", "[2]", "[2]"], [(0, 2, 1), (1, 3, 1)])
     hs_23 = q_23.higgs_hs(
@@ -343,14 +400,16 @@ def test_higgs_lattice_constraints_snf_and_wreathing_invariance() -> None:
         1 + 7 * t + 26 * t**2 + 24 * t ** sp.Rational(5, 2) + 70 * t**3
     )
 
+    # Antidiagonal U(1) under Z2 wreathing matches O+(2)-[USp(4)]
+    # (arXiv:2007.04667, arXiv:2010.05889)
     hs_23_z2 = q_23.wreathed_hs(
         "Z2",
         branch="higgs",
-        order=2,
+        order=4,
         lattice_constraints=[{"nodes": [0, 1], "coefficients": [1, 1]}],
     )
-    assert hs_23_z2 is not None
-    assert all(isinstance(c, int) and c >= 0 for c in hs_23_z2.to_list())
+    assert hs_23_z2 == 1 + 10 * t + 49 * t**2 + 165 * t**3 + 440 * t**4
+    assert hs_23_z2 == mq.Quiver("O+(2)-[USp(4)]").higgs_hs(order=4)
 
     q_su3_su2 = mq.Quiver(["[2]", "SU(3)", "SU(2)"], [(0, 1, 1), (1, 2, 1)])
     q_u3_u2 = mq.Quiver("[2]-3-2")
@@ -362,8 +421,11 @@ def test_higgs_lattice_constraints_snf_and_wreathing_invariance() -> None:
             {"nodes": [2], "coefficients": [1]},
         ],
     )
-    assert hs_u_constr is not None
-    assert hs_u_constr == q_su3_su2.higgs_hs(order=2)
+    assert (
+        hs_u_constr
+        == q_su3_su2.higgs_hs(order=2)
+        == 1 + 5 * t + 4 * t ** sp.Rational(3, 2) + 16 * t**2
+    )
 
     q_s3 = mq.Quiver(
         ["U(1)", "U(1)", "U(1)", "[2]", "[2]", "[2]"],
@@ -455,8 +517,8 @@ def test_incomplete_higgsing_and_non_simply_laced_warnings() -> None:
     q_fh = mq.Quiver("1-[1]", free_hypers=1)
     assert q_fh.higgs_hs(order=2) == mq.pe(2 * t ** sp.Rational(1, 2), order=2)
 
-    doc_hb = mq.hilbert_series_higgs_branch.__doc__ or ""
-    assert "|q_u| != |q_v|" in doc_hb and "(q_u, -q_v)" in doc_hb
+    q_asym_opp = mq.Quiver(["U(1)", "[2]"], [(0, 1, (1, 2, -1))])
+    assert q_asym_opp.higgs_hs(order=2) == 1 + 3 * t + 5 * t**2
     assert mq.affine_dynkin_quiver("B2").higgs_hs(order=2).expr == 1
     with pytest.warns(mq.MqtoolsWarning, match="non-simply-laced"):
         assert mq.affine_dynkin_quiver("F4").higgs_hs(order=2) is None
@@ -477,14 +539,9 @@ def test_higgs_memory_caps_verbose_output_and_hs_kwargs(
     t_g = hs.grading_var
     assert hs.expr == 1 + 3 * t_g + 5 * t_g**2
 
-    with pytest.raises(MemoryError) as exc_cap:
+    with pytest.raises(MemoryError, match="max_mem_gb") as exc_cap:
         mq.hilbert_series(q_sqed, branch="higgs", order=2, max_mem_gb=1e-9)
-    assert "max_mem_gb" in str(exc_cap.value)
     assert "--mem_limit" not in str(exc_cap.value)
-
-    doc_w = mq.hilbert_series_higgs_branch_wreathed.__doc__ or ""
-    assert "t^(L_c)" in doc_w
-    assert "t^(L_O / 2)" in doc_w
 
     q_sqed.higgs_hs(order=2, verbose=True)
     captured = capsys.readouterr().out
@@ -499,17 +556,17 @@ def test_higgs_memory_caps_verbose_output_and_hs_kwargs(
         hs_a2_z3 = q_a2.wreathed_hs(
             "Z3", branch="higgs", decoupling_node=0, order=2
         )
-    assert hs_a2_z3 is not None
+    assert hs_a2_z3 == 1 + t_g + 2 * t_g ** sp.Rational(3, 2) + t_g**2
     assert all("pivotal node None" not in str(w.message) for w in rec)
 
     q_mem = mq.Quiver("1-[2]", hs_kwargs={"max_mem_gb": 1e-9})
-    with pytest.raises(MemoryError):
+    with pytest.raises(MemoryError, match="max_mem_gb"):
         q_mem.higgs_hs(order=2)
-    with pytest.raises(MemoryError):
+    with pytest.raises(MemoryError, match="max_mem_gb"):
         q_mem.wreathed_hs("1", branch="higgs", order=2)
 
     q_terms = mq.Quiver("1-[2]", hs_kwargs={"max_terms": 1})
-    with pytest.raises(MemoryError):
+    with pytest.raises(MemoryError, match="max_terms"):
         q_terms.higgs_hs(order=2)
 
     q_verb = mq.Quiver("1-[2]", hs_kwargs={"verbose": True})
@@ -758,7 +815,10 @@ def test_charge_q_gauge_gauge_edges_and_decoupling() -> None:
     hs_dp = q_framed.coulomb_hs(order=4, force_dfs=False).to_list()
     hs_dfs = q_framed.coulomb_hs(order=4, force_dfs=True).to_list()
     hs_ref_un = q_framed.coulomb_hs(order=4, refined=True).unrefine().to_list()
-    assert hs_dp == hs_dfs == hs_ref_un
+    # Non-unit charge-(2,1) gauge-gauge benchmark (arXiv:2004.04082)
+    assert hs_dp == hs_dfs == hs_ref_un == [1, 0, 2, 2, 5, 6, 12, 12, 21]
+    t = sp.Symbol("t", positive=True)
+    assert q_framed.higgs_hs(order=3) == 1 + 7 * t + 38 * t**2 + 126 * t**3
 
     assert mixing_dim_2x((2,), (3,), (2, 1)) == abs(2 * 2 - 1 * 3)
     assert mixing_dim_2x((2,), (3,), (3, 2, 1)) == 3 * abs(2 * 2 - 1 * 3)
@@ -815,7 +875,7 @@ def test_cut_vertex_branch_decomposition_with_flavors_and_self_loops() -> None:
     hs_dp = q_star.coulomb_hs(order=4, force_dfs=False).to_list()
     hs_dfs = q_star.coulomb_hs(order=4, force_dfs=True).to_list()
     hs_ref = q_star.coulomb_hs(order=4, refined=True).unrefine().to_list()
-    assert hs_dp == hs_dfs == hs_ref
+    assert hs_dp == hs_dfs == hs_ref == [1, 0, 7, 8, 26, 40, 88, 120, 233]
 
     q_wreathed_star = Quiver(
         ["U(2)", "U(1)", "U(1)", "[1]", "[1]", "[1]"],
@@ -823,7 +883,8 @@ def test_cut_vertex_branch_decomposition_with_flavors_and_self_loops() -> None:
     )
     hs_w_dp = q_wreathed_star.wreathed_hs(order=3, force_dfs=False).to_list()
     hs_w_dfs = q_wreathed_star.wreathed_hs(order=3, force_dfs=True).to_list()
-    assert hs_w_dp == hs_w_dfs
+    # Wreathed monopole series (arXiv:2007.04667)
+    assert hs_w_dp == hs_w_dfs == [1, 2, 7, 18, 44, 92, 189]
 
     q_so_mixed = Quiver.from_string("SO(4) - USp(2) - SO(5)")
     branches_so = decompose_branches(q_so_mixed, 1)
@@ -856,6 +917,7 @@ def test_wreathed_coulomb_hs_cut_charged_edge_and_e4() -> None:
     assert (
         q_charge3.wreathed_hs(order=3).to_list()
         == q_mult3.wreathed_hs(order=3).to_list()
+        == [1, 1, 8, 12]
     )
 
     q_u2_charge2 = Quiver(
@@ -869,6 +931,7 @@ def test_wreathed_coulomb_hs_cut_charged_edge_and_e4() -> None:
     assert (
         q_u2_charge2.wreathed_hs(order=2).to_list()
         == q_u2_mult2.wreathed_hs(order=2).to_list()
+        == [1, 1, 7]
     )
 
     q_e4 = Quiver(
@@ -912,13 +975,16 @@ def test_orthosymplectic_excess_classification_and_so_odd_lattice() -> None:
     )
     assert q_so3_good.excess == {0: 1, 1: 0, 2: 0}
     assert q_so3_good.classify_quiver() == "Good"
+    # Integer-lattice orthosymplectic monopole formula (arXiv:1403.0585)
     assert (
         q_so3_good.coulomb_hs(order=2).to_list()
         == q_so3_good.coulomb_hs(order=2, half_integer=False).to_list()
+        == [1, 2, 12]
     )
     assert (
         q_so3_good.wreathed_hs(order=2).to_list()
         == q_so3_good.wreathed_hs(order=2, half_integer=False).to_list()
+        == [1, 1, 8]
     )
 
 
@@ -933,18 +999,23 @@ def test_higgs_discrete_gauging_o1_and_orthogonal() -> None:
     )
     assert hs_o1 == [1, 0, 3, 0, 5, 0, 7]
 
+    # Disconnected O(2) Higgs branch with USp(4) flavor (arXiv:2010.05889)
+    t = sp.Symbol("t", positive=True)
+    expected_o2 = 1 + 10 * t + 49 * t**2 + 165 * t**3 + 440 * t**4
     q_so2 = mq.Quiver("SO(2)-[USp(4)]")
     q_o2 = mq.Quiver("O+(2)-[USp(4)]")
-    assert (
-        q_so2.higgs_hs(order=4, discrete_gauging={"nodes": [0]}).expr
-        == q_o2.higgs_hs(order=4).expr
+    assert q_so2.higgs_hs(order=4, discrete_gauging={"nodes": [0]}) == (
+        expected_o2
     )
+    assert q_o2.higgs_hs(order=4) == expected_o2
+    hs_o2_ref = q_o2.higgs_hs(order=3, refined=True)
     assert (
         q_so2.higgs_hs(
             order=3, refined=True, discrete_gauging={"nodes": [0]}
         ).expr
-        == q_o2.higgs_hs(order=3, refined=True).expr
+        == hs_o2_ref.expr
     )
+    assert hs_o2_ref.unrefine() == 1 + 10 * t + 49 * t**2 + 165 * t**3
 
     dg_diag = {"group": "Z2", "nodes": [0, 2]}
     q_sym = mq.Quiver(
@@ -960,7 +1031,7 @@ def test_higgs_discrete_gauging_o1_and_orthogonal() -> None:
     cb_both, hb_both = q_sym.wreathed_hs(
         branch="both", group=[[], [(0, 2)]], order=2
     )
-    assert cb_both is not None and hb_both is not None
+    assert cb_both.to_list(order=2) == [1, 1, 10]
     assert hb_both.to_list(order=2) == [1, 6, 20]
 
 
@@ -1076,11 +1147,12 @@ def test_higgs_discrete_gauging_unitary_mirror_and_wreathed() -> None:
         cb_f, hb_f = mq.hilbert_series(
             q_flav_dg, branch="both", order=2, discrete_gauging=dg_flav
         )
-    assert cb_f is not None and hb_f is None
+    assert cb_f == 1 + t + 3 * t**2 and hb_f is None
 
 
 def test_higgs_flavor_reflection_discrete_gauging_returns_none() -> None:
     """Verify flavor_reflection discrete_gauging warns and returns None."""
+    t = sp.Symbol("t", positive=True)
     q_osp = mq.Quiver("SO(2)-[USp(4)]")
     dg = {"action": "flavor_reflection", "flavor_node": 1}
 
@@ -1098,7 +1170,7 @@ def test_higgs_flavor_reflection_discrete_gauging_returns_none() -> None:
     cb_hs, hb_hs = mq.hilbert_series(
         q_osp, branch="both", order=2, discrete_gauging=dg, warn=False
     )
-    assert cb_hs is not None
+    assert cb_hs == 1 + t + 3 * t**2
     assert hb_hs is None
 
 
@@ -1122,6 +1194,7 @@ def test_wreathed_higgs_exports_and_dispatch_entry_points() -> None:
     with pytest.raises(ValueError, match="Unknown branch"):
         q_sym.wreathed_hs("Z2", branch="invalid_branch", order=2)
 
+    t = sp.Symbol("t", positive=True)
     cb_res, hb_res = q_sym.wreathed_hs(
         "Z2",
         branch="wreathed_both",
@@ -1130,8 +1203,8 @@ def test_wreathed_higgs_exports_and_dispatch_entry_points() -> None:
         max_terms=500_000,
         verbose=False,
     )
-    assert cb_res is not None
-    assert hb_res is not None
+    assert cb_res == 1 + t + 3 * t**2
+    assert hb_res == 1 + 7 * t + 44 * t**2
 
     q = Quiver.affine("D4")
     order = 6
@@ -1217,30 +1290,53 @@ def test_wreathed_higgs_exports_and_dispatch_entry_points() -> None:
 
 
 def test_wreathed_flipped_orthosymplectic_and_opposite_sign_edges() -> None:
-    """Verify matrix-transposition traces on flipped wreathed Higgs edges."""
+    """Verify matrix-transposition traces on flipped wreathed Higgs edges.
+
+    Wreathed Molien-Weyl benchmarks anchored to twisted conjugacy integration
+    on disconnected semidirect products (arXiv:2007.04667).
+    """
+    t = sp.Symbol("t", positive=True)
     q_usp = mq.Quiver(
         ["[SO(4)]", "USp(2)", "USp(2)", "[SO(4)]"],
         [(0, 1, 1), (1, 2, 2), (2, 3, 1)],
     )
     hs_usp = q_usp.wreathed_hs("Z2", branch="higgs", order=3)
-    assert hs_usp is not None
-    assert all(isinstance(c, int) and c >= 0 for c in hs_usp.to_list())
+    assert hs_usp == (
+        1
+        + 9 * t
+        + 20 * t ** sp.Rational(3, 2)
+        + 64 * t**2
+        + 188 * t ** sp.Rational(5, 2)
+        + 459 * t**3
+    )
 
     q_so2 = mq.Quiver(
         ["[USp(2)]", "SO(2)", "SO(2)", "[USp(2)]"],
         [(0, 1, 1), (1, 2, 2), (2, 3, 1)],
     )
     hs_so2 = q_so2.wreathed_hs("Z2", branch="higgs", order=3)
-    assert hs_so2 is not None
-    assert all(isinstance(c, int) and c >= 0 for c in hs_so2.to_list())
+    assert hs_so2 == (
+        1
+        + 10 * t
+        + 20 * t ** sp.Rational(3, 2)
+        + 86 * t**2
+        + 196 * t ** sp.Rational(5, 2)
+        + 605 * t**3
+    )
 
     q_opp = mq.Quiver(
         ["[U(2)]", "U(1)", "U(1)", "[U(2)]"],
         [(0, 1, 1), (1, 2, ((1, 1, 1), (1, 1, -1))), (2, 3, 1)],
     )
     hs_opp = q_opp.wreathed_hs("Z2", branch="higgs", order=3)
-    assert hs_opp is not None
-    assert all(isinstance(c, int) and c >= 0 for c in hs_opp.to_list())
+    assert hs_opp == (
+        1
+        + 4 * t
+        + 6 * t ** sp.Rational(3, 2)
+        + 19 * t**2
+        + 24 * t ** sp.Rational(5, 2)
+        + 73 * t**3
+    )
 
 
 def test_wreathed_symplectic_orientation_sign_on_flipped_unitary_edges() -> (
@@ -1476,7 +1572,11 @@ def test_symmetric_product_plethystic_identities_u_su_so_usp() -> None:
 
 
 def test_wreathed_orientation_reversing_edges_self_loops_and_charges() -> None:
-    """Verify orientation-reversing edges, self-loops, and charged edges."""
+    """Verify orientation-reversing edges, self-loops, and charged edges.
+
+    Closed-form Kleinian C^2 / Gamma and symmetric-product orbifold benchmarks
+    for wreathed quivers (arXiv:2007.04667).
+    """
     t = sp.Symbol("t", positive=True)
 
     q_a1 = Quiver("1 == 1")
@@ -1485,8 +1585,7 @@ def test_wreathed_orientation_reversing_edges_self_loops_and_charges() -> None:
     assert q_a1.wreathed_hs(order=8, group="1", branch="higgs") == hs_a1_unw
 
     hs_a1_w = q_a1.wreathed_hs(order=8, group=[(0, 1)], branch="higgs")
-    coeffs_a1_w = hs_a1_w.to_list()
-    assert all(isinstance(c, int) and c >= 0 for c in coeffs_a1_w)
+    assert hs_a1_w == pe(t + 2 * t**2 - t**4, order=8)
 
     q_a2 = Quiver.affine("A2")
     hs_a2_unw = q_a2.higgs_hs(order=8)
@@ -1494,24 +1593,24 @@ def test_wreathed_orientation_reversing_edges_self_loops_and_charges() -> None:
 
     hs_a2_z3 = q_a2.wreathed_hs(order=8, group="Z3", branch="higgs")
     hs_a2_s3 = q_a2.wreathed_hs(order=8, group="S3", branch="higgs")
-    assert all(isinstance(c, int) and c >= 0 for c in hs_a2_z3.to_list())
-    assert all(isinstance(c, int) and c >= 0 for c in hs_a2_s3.to_list())
+    assert hs_a2_z3 == pe(t + 2 * t ** sp.Rational(3, 2) - t**3, order=8)
+    assert hs_a2_s3 == pe(t**2 + t**3 + t**4 - t**8, order=8)
 
     q_loop = Quiver(
         [QuiverNode(1), QuiverNode(1), QuiverNode(1, is_flavor=True)],
         [(0, 0, 1), (1, 1, 1), (0, 2, 1), (1, 2, 1)],
     )
     hs_loop_w = q_loop.wreathed_hs(order=4, group=[(0, 1)], branch="higgs")
-    assert all(isinstance(c, int) and c >= 0 for c in hs_loop_w.to_list())
+    assert hs_loop_w == pe(2 * t ** sp.Rational(1, 2) + 3 * t - t**2, order=4)
 
-    q_charged = Quiver(
+    q_charged_cyc = Quiver(
         [QuiverNode(1), QuiverNode(1), QuiverNode(1)],
-        [(0, 1, (2, 2)), (0, 2, (2, 2))],
+        [(0, 1, (2, 2)), (0, 2, (2, 2)), (1, 2, (2, 2))],
     )
-    hs_charged_w = q_charged.wreathed_hs(
+    hs_charged_w = q_charged_cyc.wreathed_hs(
         order=4, group=[(1, 2)], branch="higgs"
     )
-    assert all(isinstance(c, int) and c >= 0 for c in hs_charged_w.to_list())
+    assert hs_charged_w == pe(t**2 + t**3 + t**4 - t**8, order=4)
 
 
 def test_refined_wreathed_higgs_branch_and_options() -> None:
@@ -1531,6 +1630,10 @@ def test_refined_wreathed_higgs_branch_and_options() -> None:
 
     hs_unref = q.wreathed_hs(
         order=order, group=grp, branch="higgs", refined=False
+    )
+    t_var = hs_unref.grading_var
+    assert hs_unref.expr == (
+        1 + 3 * t_var + 19 * t_var**2 + 53 * t_var**3 + 151 * t_var**4
     )
     hs_ref = q.wreathed_hs(order=order, group=grp, branch="higgs", refined=True)
 
@@ -1709,43 +1812,43 @@ def test_finite_permutation_group_identification() -> None:
 
 
 def test_fugacity_list_normalization_and_scalar_cleaning() -> None:
-    """Verify fugacity normalization and scalar tolerance cleaning helpers."""
-    assert h_utils._normalize_fugacity_list(None) == []
-    syms = h_utils._normalize_fugacity_list("x, y  z")
-    assert [s.name for s in syms] == ["x", "y", "z"]
-    assert all(s.is_positive for s in syms)
+    """Verify ResPoly public fugacity parsing and scalar tolerance cleaning."""
+    rp_none = ResPoly({(): 7}, None)
+    assert rp_none.fugacities == []
+    assert rp_none.get_constant_term() == 7
+
+    rp_str = ResPoly({(1, 0, -1): complex(3.0 + 1e-13, -1e-13)}, "x, y  z")
+    assert [s.name for s in rp_str.fugacities] == ["x", "y", "z"]
+    assert all(s.is_positive for s in rp_str.fugacities)
+    x_s, _, z_s = rp_str.fugacities
+    assert rp_str.to_sympy() == 3 * x_s / z_s
 
     x = sp.Symbol("x", positive=True)
-    assert h_utils._normalize_fugacity_list(x) == [x]
-    assert h_utils._normalize_fugacity_list(1) == [sp.Integer(1)]
-    assert h_utils._normalize_fugacity_list(2.5) == [sp.Float(2.5)]
+    assert ResPoly({(1,): sp.Integer(-4)}, x).to_sympy() == -4 * x
+    assert ResPoly({(2,): 5}, 1).to_sympy() == 5
+    assert ResPoly({(1,): 2}, 2.5).to_sympy() == sp.Float(5.0)
 
-    frac = Fraction(1, 2)
-    mixed = h_utils._normalize_fugacity_list(["a, b", 1, x, frac])
-    assert len(mixed) == 5
-    assert mixed[2] == sp.Integer(1)
-    assert mixed[3] == x
-    assert mixed[4] == frac
+    mixed_rp = ResPoly({(1, 0, 1, 1): 1}, ["a, b", 1, x])
+    assert len(mixed_rp.fugacities) == 4
+    assert mixed_rp.fugacities[2] == sp.Integer(1)
+    assert mixed_rp.fugacities[3] == x
 
-    singleton_set = frozenset({x})
-    assert h_utils._normalize_fugacity_list(singleton_set) == [singleton_set]
-
-    assert h_utils._clean_scalar_coeff(7) == 7
-    assert h_utils._clean_scalar_coeff(sp.Integer(-4)) == -4
-    c_int = h_utils._clean_scalar_coeff(complex(3.0 + 1e-13, -1e-13))
+    c_int = ResPoly(
+        {(): complex(3.0 + 1e-13, -1e-13)}, None
+    ).get_constant_term()
     assert c_int == 3 and isinstance(c_int, int)
-    c_real = h_utils._clean_scalar_coeff(complex(2.5, 1e-13))
+    c_real = ResPoly({(): complex(2.5, 1e-13)}, None).get_constant_term()
     assert c_real == 2.5 and isinstance(c_real, float)
-    c_imag = h_utils._clean_scalar_coeff(complex(2.0, 0.5))
+    c_imag = ResPoly({(): complex(2.0, 0.5)}, None).get_constant_term()
     assert c_imag == complex(2.0, 0.5)
 
-    f_int = h_utils._clean_scalar_coeff(5.0 - 1e-12)
+    f_int = ResPoly({(): 5.0 - 1e-12}, None).get_constant_term()
     assert f_int == 5 and isinstance(f_int, int)
-    f_val = h_utils._clean_scalar_coeff(sp.Float(1.25))
+    f_val = ResPoly({(): sp.Float(1.25)}, None).get_constant_term()
     assert f_val == 1.25 and isinstance(f_val, float)
 
     exact_rat = sp.Rational(3, 2)
-    assert h_utils._clean_scalar_coeff(exact_rat) == exact_rat
+    assert ResPoly({(): exact_rat}, None).get_constant_term() == exact_rat
 
 
 def test_get_dynkin_classical_exceptional_and_slansky_conventions() -> None:
@@ -1802,6 +1905,27 @@ def test_get_dynkin_classical_exceptional_and_slansky_conventions() -> None:
             assert mq.weyl_dimension(alg, hw_f, slansky=sl) == fund_dim
             assert mq.weyl_dimension(alg, hw_af, slansky=sl) == fund_dim
             assert mq.weyl_dimension(alg, hw_adj, slansky=sl) == adj_dim
+            if alg == "E6":
+                assert hw_af != hw_f
+            else:
+                assert hw_af == hw_f
+
+    assert get_dynkin("E6", irrep="antifundamental", slansky=False) == [
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+    ]
+    assert get_dynkin("E6", irrep="antifundamental", slansky=True) == [
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+    ]
 
     assert get_dynkin("E", 6) == [1, 0, 0, 0, 0, 0]
     assert get_dynkin("E", 7) == [0, 0, 0, 0, 0, 0, 1]
@@ -1812,9 +1936,10 @@ def test_get_dynkin_classical_exceptional_and_slansky_conventions() -> None:
 
 def test_get_dynkin_invalid_algebra_rank_and_irrep_guards() -> None:
     """Verify ValueError guards in get_dynkin for invalid algebras and ranks."""
-    for bad_alg in ("", "   ", 123):
+    bad_algs: tuple[typing.Any, ...] = ("", "   ", 123)
+    for bad_alg in bad_algs:
         with pytest.raises(ValueError, match="Unrecognized algebra"):
-            get_dynkin(bad_alg)  # type: ignore[arg-type]
+            get_dynkin(bad_alg)
 
     for comp_args in (
         ("SU(2) + SU(3)", None),
@@ -1824,18 +1949,19 @@ def test_get_dynkin_invalid_algebra_rank_and_irrep_guards() -> None:
         with pytest.raises(ValueError, match="Composite direct-sum"):
             get_dynkin(*comp_args)
 
-    for bad_rank in (True, False, 2.5):
+    bad_ranks: tuple[typing.Any, ...] = (True, False, 2.5)
+    for bad_rank in bad_ranks:
         with pytest.raises(ValueError, match="rank must be an integer"):
-            get_dynkin("A", bad_rank)  # type: ignore[arg-type]
+            get_dynkin("A", bad_rank)
 
-    for neg_spec in (
-        ("U", 0),
-        ("SU", 0),
-        ("A", -1),
-        ("USp", -1),
-        ("SO", -1),
+    for neg_spec, pat in (
+        (("U", 0), r"U\(N\) requires N >= 1"),
+        (("SU", 0), r"SU\(N\) requires N >= 1"),
+        (("A", -1), r"Cartan family 'A' requires rank >= 0"),
+        (("USp", -1), r"USp requires rank >= 0"),
+        (("SO", -1), r"SO requires rank >= 0"),
     ):
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match=pat):
             get_dynkin(*neg_spec)
 
     with pytest.raises(ValueError, match="Unsupported representation"):
@@ -1848,7 +1974,7 @@ def test_laurent_expr_to_dict_symbolic_parameters_and_cancellation() -> None:
     z_plain = sp.Symbol("z")
     a, b = sp.symbols("a b")
 
-    assert h_utils._laurent_expr_to_dict(sp.Integer(0), [z_pos]) == {}
+    assert ResPoly.from_sympy(sp.Integer(0), [z_pos]).data_dict == {}
 
     sr = mq.SeriesResult(z_pos**2 + 3 + 2 / z_pos, fugacities=[z_pos])
     rp_sr = ResPoly.from_sympy(sr, [z_pos])
@@ -1930,18 +2056,25 @@ def test_bifundamental_trivial_and_abelian_so2_endpoints() -> None:
         )
         assert sp.expand(ch.expr) == y + 1 / y
 
-    c_none, cb_none, syms_none = h_utils._eval_bifund_leg(
-        "SO(1)", None, None, False
+    ch_so1 = higgs_bifundamental_character(
+        "U(1)", 1, "SO(1)", None, u_fugacities=[y], v_fugacities=None
     )
-    assert c_none.expr == 1 and cb_none.expr == 1 and syms_none == []
+    assert sp.expand(ch_so1.expr) == y + 1 / y
+    assert list(ch_so1.fugacities) == [y]
 
-    c_a0, _, syms_a0 = h_utils._eval_bifund_leg(
-        "A", "trivial", None, False
+    ch_a0 = higgs_bifundamental_character(
+        "A", "trivial", "U(1)", 1, u_fugacities=None, v_fugacities=[y]
     )
-    assert c_a0.expr == 1 and syms_a0 == []
+    assert sp.expand(ch_a0.expr) == y + 1 / y
+    assert list(ch_a0.fugacities) == [y]
 
-    for bad_a0_hw in ("spinor", 2, [1], {"dynkin": []}):
-        with pytest.raises(ValueError):
+    for bad_a0_hw, pat in (
+        ("spinor", "Unsupported representation"),
+        (2, "Unsupported dimension/charge"),
+        ([1], "expects 0 Dynkin labels"),
+        ({"dynkin": []}, "Unsupported representation"),
+    ):
+        with pytest.raises(ValueError, match=pat):
             higgs_bifundamental_character("U(1)", 1, "SU(1)", bad_a0_hw)
 
     for bad_alg in ("", "   ", "U(1) + U(1)"):
@@ -1981,9 +2114,15 @@ def test_bifundamental_trivial_and_abelian_so2_endpoints() -> None:
         == x**2 / y + y / x**2
     )
 
-    for bad_u1_hw in ({"dynkin": [1]}, [1, 2], None):
-        with pytest.raises(ValueError):
-            h_utils._eval_bifund_leg("U(1)", bad_u1_hw, [x], False)
+    for bad_u1_hw, pat in (
+        ({"dynkin": [1]}, "requires key 'q' or 'charge'"),
+        ([1, 2], "must have length 1"),
+        (1.5, "Unsupported highest_weight"),
+    ):
+        with pytest.raises(ValueError, match=pat):
+            higgs_bifundamental_character(
+                "U(1)", bad_u1_hw, "U(1)", 1, [x], [y]
+            )
 
     ch_so2_fund = higgs_bifundamental_character(
         "SO(2)", {"dynkin": [2]}, "U(1)", 1, [x], [y]
@@ -2042,14 +2181,14 @@ def test_bifundamental_unitary_un_representations_and_guards() -> None:
         (x1 + 1 / x1) * (y + 1 / y)
     )
 
-    for bad_un_hw in (
-        "spinor",
-        {"dynkin": [1, 0]},
-        {"dynkin": [1], "q": 1},
-        (-1, 0, -1),
-        1,
+    for bad_un_hw, pat in (
+        ("spinor", "Unsupported representation"),
+        ({"dynkin": [1, 0]}, "requires both 'dynkin'"),
+        ({"dynkin": [1], "q": 1}, "must have length 2"),
+        ((-1, 0, -1), "non-negative"),
+        (1, "Unsupported highest_weight"),
     ):
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match=pat):
             higgs_bifundamental_character(
                 "U(1)", 1, "U(3)", bad_un_hw, 1, [x1, x2, y]
             )
@@ -2106,8 +2245,13 @@ def test_bifundamental_semisimple_shorthands_and_exceptional_characters() -> (
         == 2 * 27 * 14
     )
 
-    for bad_semi_hw in ({"q": 1}, 1, [1, 0, 0], [1, -1]):
-        with pytest.raises(ValueError):
+    for bad_semi_hw, pat in (
+        ({"q": 1}, "requires 'dynkin' or 'hw'"),
+        (1, "got scalar integer"),
+        ([1, 0, 0], "Expected 2 Dynkin labels"),
+        ([1, -1], "non-negative"),
+    ):
+        with pytest.raises(ValueError, match=pat):
             higgs_bifundamental_character("SU(3)", bad_semi_hw, "U(1)", 1, 1, 1)
 
 
@@ -2117,23 +2261,28 @@ def test_laurent_expr_to_dict_rejects_non_laurent_expressions() -> None:
     z_plain = sp.Symbol("z")
     x, y = sp.symbols("x y", positive=True)
 
-    for bad_laurent in (
+    for bad_exp in (
         z ** sp.Rational(1, 2),
         sp.sqrt(z),
         z**0.5,
         z**2.0,
         z ** sp.Symbol("k"),
         z ** sp.Symbol("k", integer=True),
+    ):
+        with pytest.raises(ValueError, match="non-integer exponent"):
+            ResPoly(bad_exp, [z])
+
+    for bad_non_monom in (
         1 / (1 - z),
         1 / (1 - z_plain),
         sp.sin(z),
         sp.exp(z),
         2**z,
     ):
-        with pytest.raises(ValueError):
-            ResPoly(bad_laurent, [z])
+        with pytest.raises(ValueError, match="not a Laurent polynomial"):
+            ResPoly(bad_non_monom, [z])
 
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="not a Laurent polynomial"):
         ResPoly(1 / (1 - (x + y)), [x + y])
 
     assert ResPoly(z * z_plain, [z]).data_dict == {(2,): 1}
@@ -2204,33 +2353,33 @@ def test_get_dynkin_cartan_domain_bounds_and_conflicting_ranks() -> None:
     assert get_dynkin("F", 4) == [0, 0, 0, 1]
     assert get_dynkin("G", 2) == [1, 0]
 
-    for bad_spec in (
-        ("B", 0),
-        ("C", 0),
-        ("D", 0),
-        ("B0",),
-        ("C0",),
-        ("D0",),
-        ("E", 0),
-        ("E", 5),
-        ("E", 9),
-        ("F", 0),
-        ("F", 2),
-        ("F", 5),
-        ("G", 0),
-        ("G", 1),
-        ("G", 3),
-        ("E6", 5),
-        ("F4", 2),
-        ("G2", 3),
-        ("SU(3)", 5),
-        ("SO(3)", 2),
-        ("SO(2)", 2),
-        ("U(3)", 5),
-        ("U(1)", 2),
-        ("SU(1)", 1),
+    for bad_spec, pat in (
+        (("B", 0), "requires rank >= 1"),
+        (("C", 0), "requires rank >= 1"),
+        (("D", 0), "requires rank >= 1"),
+        (("B0",), "requires rank >= 1"),
+        (("C0",), "requires rank >= 1"),
+        (("D0",), "requires rank >= 1"),
+        (("E", 0), r"requires rank in \{6, 7, 8\}"),
+        (("E", 5), r"requires rank in \{6, 7, 8\}"),
+        (("E", 9), r"requires rank in \{6, 7, 8\}"),
+        (("F", 0), "requires rank == 4"),
+        (("F", 2), "requires rank == 4"),
+        (("F", 5), "requires rank == 4"),
+        (("G", 0), "requires rank == 2"),
+        (("G", 1), "requires rank == 2"),
+        (("G", 3), "requires rank == 2"),
+        (("E6", 5), "Conflicting rank=5"),
+        (("F4", 2), "Conflicting rank=2"),
+        (("G2", 3), "Conflicting rank=3"),
+        (("SU(3)", 5), "Conflicting rank=5"),
+        (("SO(3)", 2), "Conflicting rank=2"),
+        (("SO(2)", 2), "Conflicting rank=2"),
+        (("U(3)", 5), "Conflicting rank=5"),
+        (("U(1)", 2), "Conflicting rank=2"),
+        (("SU(1)", 1), "Conflicting rank=1"),
     ):
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match=pat):
             get_dynkin(*bad_spec)
 
 

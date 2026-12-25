@@ -457,9 +457,9 @@ def test_kac_automorphisms_grading_global_conjugacy_and_validation() -> None:
     assert ka.algebra == "A2" and ka.kac_labels == (1, 1, 0)
     assert isinstance(hash(ka), int)
 
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=r"order=5 does not match"):
         mq.KacAutomorphism("A2", 5, 2, 1, (1, 1, 0))
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="non-negative"):
         mq.KacAutomorphism("A2", 2, 2, 1, (1, -1, 2))
 
     for bad_int in (True, False, 2.0):
@@ -480,20 +480,47 @@ def test_kac_automorphisms_grading_global_conjugacy_and_validation() -> None:
 
 def test_chevalley_automorphism_lifts_fixed_subalgebras_and_triality() -> None:
     """Verify Chevalley matrix homomorphisms, fixed subalgebras, and SVD."""
+    expected_orders = {"A2": 6, "A4": 10, "D4": 24, "E6": 6, "A2 + A1": 12}
     for alg in ("A2", "A4", "D4", "E6", "A2 + A1"):
         hom = mq.canonical_automorphism_lift(alg)
         elems = list(hom.group)
+        assert len(elems) == expected_orders[alg]
         nodes = list(hom.nodes)
-        for g1 in elems[:6]:
+        sample = elems if len(elems) <= 12 else elems[:6] + elems[-3:]
+        for g1 in sample:
             m1 = hom.matrix(g1)
             assert m1.dtype in (np.int64, np.int32, int)
-            for g2 in elems[:6]:
+            assert abs(round(float(np.linalg.det(m1)))) == 1
+            if g1:
+                assert not np.array_equal(
+                    m1, np.eye(hom.dimension, dtype=int)
+                )
+            for g2 in sample:
                 m2 = hom.matrix(g2)
                 d1 = mq.SymmetryGroup([g1], nodes=nodes).to_dicts(nodes)[0]
                 d2 = mq.SymmetryGroup([g2], nodes=nodes).to_dicts(nodes)[0]
                 d12 = {u: d1[d2[u]] for u in hom.nodes}
                 m12 = hom.matrix(d12)
                 assert np.array_equal(m1 @ m2, m12)
+
+    assert (
+        int(
+            np.trace(
+                mq.canonical_automorphism_lift("E6").matrix(
+                    [(1, 6), (3, 5)]
+                )
+            )
+        )
+        == 26
+    )
+    assert (
+        int(
+            np.trace(
+                mq.canonical_automorphism_lift("A2 + A1").matrix([(3, 4)])
+            )
+        )
+        == 7
+    )
 
     # Reject string, non-bijective, out-of-domain, and overlapping-cycle inputs
     hom_e6_b = mq.canonical_automorphism_lift("E6")
@@ -629,6 +656,10 @@ def test_affine_diagram_quiver_alignment_and_guards() -> None:
         perm_map = lift.align_quiver(q)
         assert set(perm_map.keys()) == set(range(q.n))
         assert set(perm_map.values()) == set(range(q.n))
+        comarks = mq.kac_marks(alg, dual=True, include_affine=True)
+        assert [nd.rank for nd in q.nodes] == [
+            comarks[perm_map[u]] for u in range(q.n)
+        ]
 
     q_e6 = mq.affine_dynkin_quiver("E6")
     sgs_e6 = mq.find_all_subgroups(q_e6).representatives()
@@ -644,7 +675,12 @@ def test_affine_diagram_quiver_alignment_and_guards() -> None:
         assert fixed_lie == cb_lie
 
     q_e6_k2 = mq.affine_dynkin_quiver("E6", k=2)
-    assert set(lift_e6.align_quiver(q_e6_k2).values()) == set(range(7))
+    pm_k2 = lift_e6.align_quiver(q_e6_k2)
+    assert set(pm_k2.values()) == set(range(7))
+    comarks_e6 = mq.kac_marks("E6", dual=True, include_affine=True)
+    assert [nd.rank for nd in q_e6_k2.nodes] == [
+        2 * comarks_e6[pm_k2[u]] for u in range(q_e6_k2.n)
+    ]
 
     # Cyclic A2^(1) decoupling at fixed node matches Chevalley fixed A1
     q_a2 = mq.affine_dynkin_quiver("A2")
@@ -709,9 +745,9 @@ def test_stiefel_whitney_lifting_obstructions_and_warnings() -> None:
     obs_diag12 = mq.lifting_obstruction([(0, 1, 2, 3)], "PSU(4)", order=12)
     assert obs_diag12.order == 12 and obs_diag12.obstruction_class == (2,)
 
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="positive multiple"):
         mq.lifting_obstruction([(0, 1, 2, 3)], "PSU(4)", order=6)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=">= 1"):
         mq.lifting_obstruction([(0, 1, 2, 3)], "PSU(4)", order=-99)
     v4_d4 = mq.affine_diagram_automorphisms("D4", inner_only=True)
     with pytest.raises(ValueError, match="non-cyclic"):
@@ -961,10 +997,15 @@ def test_root_space_delegates_and_rich_summaries() -> None:
 
 
 def test_smith_normal_form_and_abelian_factor_invariants() -> None:
-    """Verify exact integer Smith Normal Form unimodularity and divisibility."""
-    assert groups_mod._format_abelian_factors(()) == "1"
-    assert groups_mod._format_abelian_factors((1,)) == "1"
-    assert groups_mod._format_abelian_factors((1, 2, 1, 4)) == "Z2 x Z4"
+    """Verify center invariant-factor names and integer Smith Normal Form."""
+    assert mq.center_of("E8").group_name == "1"
+    assert mq.center_of("E8").invariant_factors == ()
+    assert mq.center_of("D4 + A3").group_name == "Z2 x Z2 x Z4"
+    assert mq.center_of("D4 + A3").invariant_factors == (2, 2, 4)
+    assert mq.center_of("D4 + D4").invariant_factors == (2, 2, 2, 2)
+    assert mq.center_of("A1 + A1 + A2").invariant_factors == (2, 6)
+    assert mq.center_of("A1 + A1 + A2").group_name == "Z2 x Z6"
+    assert mq.center_of("E6").invariant_factors == (3,)
 
     matrices = (
         np.array([[2, 0, 0], [0, 2, 0], [0, 0, 3]], dtype=int),
@@ -1093,28 +1134,30 @@ def test_global_group_parsing_boundaries_and_admissibility() -> None:
     assert [g.name for g in mq.global_forms("E8")] == ["E8"]
 
     invalid_specs = (
-        "SU(3)/Z2",
-        "SU(1)/Z1",
-        "SU(1)",
-        "PSU(1)",
-        "Spin(2)",
-        "PSO(2)",
-        "SO(2)",
-        "Ss(4)",
-        "Ss(10)",
-        "Sc(4)",
-        "Sc(10)",
-        "(Spin(8))/Z2",
+        ("SU(3)/Z2", "quotient specification"),
+        ("SU(1)/Z1", "quotient specification"),
+        ("SU(1)", "requires N >= 2"),
+        ("PSU(1)", "requires N >= 2"),
+        ("Spin(2)", "requires M >= 3"),
+        ("PSO(2)", "requires M >= 3"),
+        ("SO(2)", "requires M >= 3"),
+        ("Ss(4)", "Semi-spin group"),
+        ("Ss(10)", "Semi-spin group"),
+        ("Sc(4)", "Semi-spin group"),
+        ("Sc(10)", "Semi-spin group"),
+        ("(Spin(8))/Z2", "unique central subgroup"),
     )
-    for bad_spec in invalid_specs:
-        with pytest.raises(ValueError):
+    for bad_spec, pat in invalid_specs:
+        with pytest.raises(ValueError, match=pat):
             mq.lie_group(bad_spec)
 
     psu3 = mq.lie_group("PSU(3)")
     assert psu3.admits_representation(8) is True
     assert psu3.admits_representation(3) is False
-    with pytest.raises(TypeError):
+    with pytest.raises(TypeError, match="boolean"):
         psu3.admits_representation(True)
+    with pytest.raises(TypeError, match="boolean"):
+        psu3.allows_representation(False)
     with pytest.raises(TypeError, match="integers"):
         psu3.admits_representation((1.5, 0))
 
@@ -1205,19 +1248,18 @@ def test_lifting_obstruction_order_one_slansky_semisimple_and_guards() -> None:
     with pytest.raises(ValueError, match="all zero"):
         mq.lifting_obstruction([(0, 0, 0), (1, 0)], "(SU(3) x SU(2))/Z6")
 
-    # Direct boundary order=0 checks on internal helpers
+    # Public order=0 rejection across Kac, sequence, group, and diagram APIs
+    ka_id_a2 = mq.kac_automorphism("A2", (1, 0, 0))
+    psu3_grp = mq.lie_group("PSU(3)")
+    hom_a2_ord = mq.canonical_automorphism_lift("A2")
     with pytest.raises(ValueError, match=">= 1"):
-        mq.liealgebras.anomalies._evaluate_coweight_obstruction(
-            mq.lie_group("PSU(3)"), (0, 0), 0
-        )
-    with pytest.raises(ValueError, match="positive multiple"):
-        mq.liealgebras.anomalies._obstruction_for_kac_sequence(
-            [mq.kac_automorphism("A2", (1, 0, 0))], mq.lie_group("PSU(3)"), 0
-        )
+        ka_id_a2.lifting_obstruction(psu3_grp, order=0)
     with pytest.raises(ValueError, match=">= 1"):
-        mq.liealgebras.anomalies._obstruction_for_diagram_subgroup(
-            [], mq.lie_group("PSU(3)"), order=0
-        )
+        mq.lifting_obstruction([ka_id_a2], psu3_grp, order=0)
+    with pytest.raises(ValueError, match=">= 1"):
+        psu3_grp.lifting_obstruction([], order=0)
+    with pytest.raises(ValueError, match=">= 1"):
+        hom_a2_ord.lifting_obstruction([], psu3_grp, order=0)
 
     # Non-coprime Kac tuple with gcd(*seq) == 2 > 1
     obs_non_coprime = mq.lifting_obstruction((2, 2, 0), "PSU(3)")
@@ -1269,8 +1311,18 @@ def test_lifting_obstruction_order_one_slansky_semisimple_and_guards() -> None:
     obs_d4_a1 = mq.lifting_obstruction([(0, 1), (3, 4)], "PSO(8) x SO(3)")
     assert obs_d4_a1.order == 2 and obs_d4_a1.lands_in_group is True
 
-    with pytest.raises(TypeError):
+    with pytest.raises(TypeError, match="Kac label"):
+        mq.lifting_obstruction(((True, 1, 0), (1, 1)), "(SU(3) x SU(2))/Z6")
+    with pytest.raises(TypeError, match="Kac label"):
         mq.lifting_obstruction([(True, 1, 0), (1, 1)], "(SU(3) x SU(2))/Z6")
+    with pytest.raises(TypeError, match="Kac label"):
+        mq.lifting_obstruction(((1.5, 1, 0), (1, 1)), "(SU(3) x SU(2))/Z6")
+    with pytest.raises(ValueError, match=r"length rank \+ 1"):
+        mq.lifting_obstruction(((0, 2), (3, 4)), "(SU(3) x SU(2))/Z6")
+    with pytest.raises(ValueError, match="per-factor Kac tuple"):
+        mq.lifting_obstruction(
+            ((0, 1, 2), (3, 4), (1, 1)), "(SU(3) x SU(2))/Z6"
+        )
 
 
 def test_semisimple_diagram_vs_kac_disambiguation_and_cousins() -> None:
@@ -1401,8 +1453,11 @@ def test_global_group_parenthesized_products_quotients_and_zero_guards() -> (
     )
     assert mq.lie_group("((SU(2) x SU(2))/Z2)") == mq.lie_group("SO(4)")
     assert mq.lie_group("(SU(3) x SU(2))") == mq.lie_group("SU(3) x SU(2)")
-    assert not groups_mod._has_balanced_outer_parens("(SU(2)))(")
-    assert not groups_mod._has_balanced_outer_parens("(()))")
+    assert mq.lie_group("(SU(2)) x (SU(2))") == mq.lie_group("SU(2) x SU(2)")
+    with pytest.raises(ValueError, match="Unbalanced parentheses"):
+        mq.lie_group("(SU(2)))(")
+    with pytest.raises(ValueError, match="Unbalanced parentheses"):
+        mq.lie_group("(()))")
 
     # Depth-0 direct products combining parenthesized diagonal quotients
     g_mix = mq.lie_group("(SU(3) x SU(2))/Z6 x SU(2)")
@@ -1421,51 +1476,84 @@ def test_global_group_parenthesized_products_quotients_and_zero_guards() -> (
 
     # Zero-rank algebras rejected across all group/automorphism entry points
     for zero_alg in ("A0", "B0", "C0", "D0", "SU(1)", "SO(1)", "Spin(1)"):
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match=r"requires|rank|trivial|>= [123]"):
             mq.lie_group(zero_alg)
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match=r"requires|rank|trivial|>= 1"):
             mq.center_of(zero_alg)
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match=r"requires|rank|trivial|>= 1"):
             mq.global_forms(zero_alg)
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match=r"requires|rank|trivial|>= 1"):
             mq.simply_connected_group(zero_alg)
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match=r"requires|rank|trivial|>= 1"):
             mq.adjoint_group(zero_alg)
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match=r"requires|rank|trivial|>= 1"):
             mq.canonical_automorphism_lift(zero_alg)
 
     # Z0, non-simply-connected bases, ambiguous, and malformed specs
     bad_group_specs = (
-        "SU(2)/Z0",
-        "SU(3)/Z0",
-        "Spin(8)/(Z2 x Z0)",
-        "Spin(8)/(Z0 x Z2)",
-        "E6/Z0",
-        "(SU(2) x SU(2))/Z0",
-        "Spin(8)/Z2",
-        "(Spin(8))/Z2",
-        "D2/Z2",
-        "Spin(4)/Z2",
-        "Spin(8)/Z4",
-        "Spin(10)/(Z2 x Z2)",
-        "SO(8)/Z2",
-        "SO(10)/Z2",
-        "PSU(3)/Z1",
-        "(SO(3) x SU(2))/Z2",
-        "(SU(3)",
-        "SU(3))",
-        "((SU(2) x SU(2))/Z2",
-        "Spin(8)/(Z2 x Z2",
-        "()",
-        "Spin(8)/()",
-        "Spin(8)/foo",
-        "Spin(8)/(Z2 x foo)",
-        "Spin(8)/Z2/Z2",
-        "/Z2",
-        "Spin(8)/",
-        "SU(3) *",
-        "* SU(3)",
+        ("SU(2)/Z0", "quotient specification"),
+        ("SU(3)/Z0", "quotient specification"),
+        ("Spin(8)/(Z2 x Z0)", "orders must be >= 1"),
+        ("Spin(8)/(Z0 x Z2)", "orders must be >= 1"),
+        ("E6/Z0", "orders must be >= 1"),
+        ("(SU(2) x SU(2))/Z0", "orders must be >= 1"),
+        ("Spin(8)/Z2", "unique central subgroup"),
+        ("(Spin(8))/Z2", "unique central subgroup"),
+        ("D2/Z2", "unique central subgroup"),
+        ("Spin(4)/Z2", "unique central subgroup"),
+        ("Spin(8)/Z4", "unique central subgroup"),
+        ("Spin(10)/(Z2 x Z2)", "unique central subgroup"),
+        ("SO(8)/Z2", "must be simply connected"),
+        ("SO(10)/Z2", "must be simply connected"),
+        ("PSU(3)/Z1", "must be simply connected"),
+        ("(SO(3) x SU(2))/Z2", "must be simply connected"),
+        ("(SU(3)", "Unbalanced parentheses"),
+        ("SU(3))", "Unbalanced parentheses"),
+        ("((SU(2) x SU(2))/Z2", "Unbalanced parentheses"),
+        ("Spin(8)/(Z2 x Z2", "Unbalanced parentheses"),
+        ("()", "Empty Lie group specification"),
+        ("Spin(8)/()", "Empty central quotient"),
+        ("Spin(8)/foo", "Invalid central quotient"),
+        ("Spin(8)/(Z2 x foo)", "Invalid central quotient factor"),
+        ("Spin(8)/Z2/Z2", "Multiple top-level quotients"),
+        ("/Z2", "Malformed quotient"),
+        ("Spin(8)/", "Malformed quotient"),
+        ("SU(3) *", "Malformed direct product"),
+        ("* SU(3)", "Malformed direct product"),
     )
-    for bad in bad_group_specs:
-        with pytest.raises(ValueError):
+    for bad, pat in bad_group_specs:
+        with pytest.raises(ValueError, match=pat):
             mq.lie_group(bad)
+
+
+
+def test_kac_automorphism_bourbaki_eq_and_subgroup_metadata() -> None:
+    """Verify Bourbaki `KacAutomorphism` equality and subgroup lifting."""
+    auts_b = mq.kac_automorphisms(
+        "E6", order=2, conjugacy="none", slansky=False
+    )
+    auts_s = mq.kac_automorphisms(
+        "E6", order=2, conjugacy="none", slansky=True
+    )
+    assert len(auts_b) == 8
+    assert set(auts_b) == set(auts_s)
+    for ab in auts_b:
+        assert ab == ab.in_slansky()
+        assert hash(ab) == hash(ab.in_slansky())
+
+    hom = mq.canonical_automorphism_lift("D4", slansky=True)
+    reps = hom.conjugacy_classes_of_subgroups()
+    assert isinstance(reps, mq.SubgroupList)
+    assert reps.ambient == hom.group
+    assert len(reps) == 11
+    for sg in reps:
+        obs_d4 = mq.lifting_obstruction(sg, warn=False)
+        assert obs_d4.global_group.name == "PSO(8)"
+        assert obs_d4.global_group.slansky is True
+
+    out_e6 = mq.outer_automorphism_group("E6", slansky=True)
+    obs_e6 = mq.lifting_obstruction(out_e6, warn=False)
+    assert obs_e6.global_group.name == "E6/Z3"
+    assert obs_e6.global_group.slansky is True
+    with pytest.raises(ValueError, match="does not match"):
+        mq.lifting_obstruction(out_e6, "PSO(8)")

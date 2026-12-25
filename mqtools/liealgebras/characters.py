@@ -110,21 +110,21 @@ def _fug_roots(algebra, fugacities, slansky: bool = False):
         sp.Expr: Symbolic sum
         `sum_{alpha != 0 in Phi} prod_i x_i**(alpha_i)`.
     """
+    use_sl = bool(slansky)
     if isinstance(algebra, str):
-        if algebra == "U1":
+        if algebra in ("U1", "A0"):
             return 0
-        rs = RootSpace(algebra)
-        alg_str = algebra
+        rs_eval = RootSpace(algebra, slansky=use_sl)
     else:
-        rs = algebra
-        alg_str = rs.algebra
+        if algebra.algebra in ("U1", "A0"):
+            return 0
+        rs_eval = (
+            algebra
+            if algebra.slansky == use_sl
+            else RootSpace(algebra.algebra, slansky=use_sl)
+        )
 
-    pos_roots = rs.get_positive_roots_dynkin()
-    if slansky:
-        pos_roots = [
-            tuple(dynkin_bourbaki_to_slansky(alg_str, tuple(r)))
-            for r in pos_roots
-        ]
+    pos_roots = rs_eval.get_positive_roots_dynkin()
 
     all_roots = pos_roots + [tuple(-x for x in r) for r in pos_roots]
 
@@ -300,8 +300,45 @@ def _coerce_character_fugacities(
     return out
 
 
+def _resolve_slansky_flag(
+    slansky: bool | None,
+    *objs: Any,
+) -> bool:
+    """Resolve optional `slansky` override from bound Lie algebra objects.
+
+    Args:
+        slansky (bool | None): Explicit user flag or `None` to inherit.
+        *objs (Any): Candidate `RootSpace`, `Representation`, `HighestWeight`,
+            `RepSum`, or `SeriesResult` instances.
+
+    Returns:
+        bool: Resolved Slansky convention flag.
+    """
+    if slansky is not None:
+        return bool(slansky)
+    for obj in objs:
+        if obj is None:
+            continue
+        if isinstance(obj, RootSpace):
+            return bool(obj.slansky)
+        if isinstance(obj, Representation):
+            return bool(obj.root_space.slansky)
+        if isinstance(obj, HighestWeight) and obj.algebra:
+            return bool(getattr(obj, "_slansky", False))
+        rs_attr = getattr(obj, "root_space", None)
+        if isinstance(rs_attr, RootSpace):
+            return bool(rs_attr.slansky)
+        sl_attr = getattr(obj, "_slansky", None)
+        if isinstance(sl_attr, bool):
+            return sl_attr
+    return False
+
+
 def irrep_character(
-    algebra, highest_weight, fugacities=None, slansky: bool = False
+    algebra,
+    highest_weight,
+    fugacities=None,
+    slansky: bool | None = None,
 ):
     """Compute representation character polynomial.
 
@@ -319,9 +356,9 @@ def irrep_character(
             Ordered list of fugacity variables `(z_1, ..., z_r)` or a string
             prefix such as `"x"`. If None, variables `z1, z2, ...` are
             dynamically constructed. Defaults to None.
-        slansky (bool, optional): If True, interprets and evaluates the Dynkin
-            labels in the Slansky convention rather than Bourbaki. Defaults
-            to False.
+        slansky (bool | None, optional): Numbering convention override. When
+            `None`, inherits from `algebra` or `highest_weight`, else defaults
+            to Bourbaki (`False`). Defaults to None.
 
     Returns:
         SeriesResult: Character polynomial `chi_R(z)` wrapped in
@@ -329,23 +366,35 @@ def irrep_character(
     """
     from mqtools.hilbert_series.result import SeriesResult
 
-    if isinstance(algebra, RootSpace) and not slansky:
-        slansky = algebra.slansky
+    use_slansky = _resolve_slansky_flag(slansky, algebra, highest_weight)
 
-    if isinstance(algebra, str) and algebra not in ("D1", "A0"):
-        algebra = canonicalize_algebra(algebra)
+    if isinstance(algebra, RootSpace):
+        alg_norm: str | RootSpace = (
+            algebra
+            if algebra.slansky == use_slansky
+            else RootSpace(algebra.algebra, slansky=use_slansky)
+        )
+        alg_key = algebra.algebra
+    elif isinstance(algebra, str) and algebra not in ("D1", "A0"):
+        alg_norm = canonicalize_algebra(algebra)
+        alg_key = alg_norm
+    else:
+        alg_norm = algebra
+        alg_key = str(algebra)
 
     if isinstance(highest_weight, (str, int, Representation)) or (
         isinstance(highest_weight, HighestWeight) and highest_weight.algebra
     ):
         highest_weight = tuple(
-            resolve_representation(algebra, highest_weight, slansky=slansky)
+            resolve_representation(
+                alg_norm, highest_weight, slansky=use_slansky
+            )
         )
-    elif algebra == "A0":
+    elif alg_key == "A0":
         highest_weight = _validate_dominant_dynkin_tuple(
             highest_weight, 0, context="irrep_character"
         )
-    elif algebra in ("U1", "D1"):
+    elif alg_key in ("U1", "D1"):
         highest_weight = _validate_dominant_dynkin_tuple(
             highest_weight,
             1,
@@ -353,17 +402,28 @@ def irrep_character(
             allow_negative_mask=(True,),
         )
     else:
+        rs_val = (
+            alg_norm
+            if isinstance(alg_norm, RootSpace)
+            else RootSpace(alg_norm, slansky=use_slansky)
+        )
         highest_weight = _validate_dominant_dynkin_tuple(
-            highest_weight, algebra, context="irrep_character"
+            highest_weight, rs_val, context="irrep_character"
         )
 
     rank = len(highest_weight)
     fugs = _coerce_character_fugacities(fugacities, rank)
-    poly = sp.Add(*_fug_rep(algebra, highest_weight, fugs, slansky=slansky))
+    poly = sp.Add(
+        *_fug_rep(alg_norm, highest_weight, fugs, slansky=use_slansky)
+    )
     return SeriesResult(poly, fugacities=fugs)
 
 
-def adjoint_character(algebra, fugacities=None, slansky: bool = False):
+def adjoint_character(
+    algebra,
+    fugacities=None,
+    slansky: bool | None = None,
+):
     """Compute adjoint representation character for Lie algebra configurations.
 
     Evaluates the character `chi_adj(z)` of the adjoint
@@ -381,8 +441,9 @@ def adjoint_character(algebra, fugacities=None, slansky: bool = False):
             Ordered list of fugacity variables matching the total rank of the
             algebra, or a string prefix such as `"x"`. If None, variables
             `z1, z2, ...` are dynamically generated. Defaults to None.
-        slansky (bool, optional): If True, evaluates in the Slansky Dynkin
-            labeling convention rather than Bourbaki. Defaults to False.
+        slansky (bool | None, optional): Numbering convention override. When
+            `None`, inherits `algebra.slansky` if `algebra` is a `RootSpace`,
+            else defaults to Bourbaki (`False`). Defaults to None.
 
     Returns:
         SeriesResult: Adjoint representation character polynomial wrapped in
@@ -390,11 +451,16 @@ def adjoint_character(algebra, fugacities=None, slansky: bool = False):
     """
     from mqtools.hilbert_series.result import SeriesResult
 
-    if isinstance(algebra, str) and algebra not in ("D1", "A0"):
-        algebra = canonicalize_algebra(algebra)
+    use_slansky = _resolve_slansky_flag(slansky, algebra)
+    if isinstance(algebra, RootSpace):
+        alg_str = algebra.algebra
+    elif isinstance(algebra, str) and algebra not in ("D1", "A0"):
+        alg_str = canonicalize_algebra(algebra)
+    else:
+        alg_str = algebra
 
-    if isinstance(algebra, str) and " + " in algebra:
-        alg_strings = algebra.split(" + ")
+    if isinstance(alg_str, str) and " + " in alg_str:
+        alg_strings = alg_str.split(" + ")
         total_rank = sum(
             1 if alg == "U1" else RootSpace(alg).rank for alg in alg_strings
         )
@@ -404,27 +470,37 @@ def adjoint_character(algebra, fugacities=None, slansky: bool = False):
         for alg in alg_strings:
             r = 1 if alg == "U1" else RootSpace(alg).rank
             sub_vars = fugs[var_idx : var_idx + r]
-            char_val += adjoint_character(alg, sub_vars, slansky=slansky).expr
+            char_val += adjoint_character(
+                alg, sub_vars, slansky=use_slansky
+            ).expr
             var_idx += r
         return SeriesResult(char_val, fugacities=fugs)
 
-    if isinstance(algebra, str):
-        if algebra in ("U1", "D1"):
+    if isinstance(alg_str, str):
+        if alg_str in ("U1", "D1"):
             fugs = _coerce_character_fugacities(fugacities, 1)
             return SeriesResult(sp.Integer(1), fugacities=fugs)
-        if algebra == "A0":
+        if alg_str == "A0":
             return SeriesResult(sp.Integer(0), fugacities=[])
-        rs = RootSpace(algebra)
+        rs = (
+            algebra
+            if isinstance(algebra, RootSpace)
+            and algebra.slansky == use_slansky
+            else RootSpace(alg_str, slansky=use_slansky)
+        )
     else:
         rs = algebra
 
     fugs = _coerce_character_fugacities(fugacities, rs.rank)
-    poly = _fug_roots(rs, fugs, slansky=slansky) + rs.rank
+    poly = _fug_roots(rs, fugs, slansky=use_slansky) + rs.rank
     return SeriesResult(poly, fugacities=fugs)
 
 
 def make_character(
-    configs, fugacities=None, third_arg=None, slansky: bool = False
+    configs,
+    fugacities=None,
+    third_arg=None,
+    slansky: bool | None = None,
 ):
     """Evaluate composite characters for algebra configs or weight dicts.
 
@@ -436,15 +512,16 @@ def make_character(
 
     Args:
         configs: Algebra configuration string(s) (e.g. `["A2 + U1", "B2"]`)
-            or a single algebra string when `fugacities` is a weight
-            dictionary.
+            or a single algebra string/`RootSpace` when `fugacities` is a
+            weight dictionary.
         fugacities: Fugacity variables (or weight dictionary when `configs` is
-            an algebra string). Defaults to `None`.
+            an algebra string/`RootSpace`). Defaults to `None`.
         third_arg: Optional fugacity specification when called as
             `make_character(algebra, weight_dict, fugacities)`. Defaults to
             `None`.
-        slansky (bool, optional): If True, uses the Slansky convention. Defaults
-            to False.
+        slansky (bool | None, optional): Numbering convention override. When
+            `None`, inherits from `RootSpace` or bound representations, else
+            defaults to `False`. Defaults to None.
 
     Returns:
         list[SeriesResult] | SeriesResult: Evaluated character(s).
@@ -452,10 +529,16 @@ def make_character(
     from mqtools.hilbert_series.result import SeriesResult
 
     if isinstance(configs, (str, RootSpace)) and isinstance(fugacities, dict):
+        use_sl = _resolve_slansky_flag(slansky, configs, fugacities)
+        has_bound_ctx = (
+            slansky is not None
+            or isinstance(configs, RootSpace)
+            or getattr(fugacities, "root_space", None) is not None
+        )
         alg = canonicalize_algebra(configs)
         weight_map = fugacities
         fugs_spec = third_arg
-        rs = RootSpace(alg)
+        rs = RootSpace(alg, slansky=use_sl)
         fugs = _coerce_character_fugacities(fugs_spec, rs.rank)
         total = sp.Integer(0)
         for k, v in weight_map.items():
@@ -465,7 +548,10 @@ def make_character(
                 mult, hw = k, v
             else:
                 hw, mult = k, v
-            total += mult * irrep_character(alg, hw, fugs, slansky=slansky).expr
+            item_sl = use_sl if has_bound_ctx else None
+            total += (
+                mult * irrep_character(alg, hw, fugs, slansky=item_sl).expr
+            )
         return SeriesResult(sp.expand(total), fugacities=fugs)
 
     if isinstance(configs, (str, RootSpace)):
@@ -481,7 +567,7 @@ def haar_measure(
     rank: int | None = None,
     epsilon: int = 0,
     fugacity_prefix: str = "z",
-    slansky: bool = False,
+    slansky: bool | None = None,
 ):
     """Return Haar measure and variables for the specified algebra.
 
@@ -503,8 +589,9 @@ def haar_measure(
             Ignored for other algebras. Defaults to 0.
         fugacity_prefix (str, optional): Prefix for generated fugacity symbols.
             Defaults to `"z"`.
-        slansky (bool, optional): If True, evaluates the Haar measure in the
-            Slansky basis. Defaults to False.
+        slansky (bool | None, optional): Numbering convention override. When
+            `None`, inherits `algebra.slansky` if `algebra` is a `RootSpace`,
+            else defaults to `False`. Defaults to None.
 
     Returns:
         tuple[SeriesResult, list[sp.Symbol]]: Tuple
@@ -525,8 +612,10 @@ def haar_measure(
             raise ValueError(
                 "Cannot specify 'rank' when 'algebra' is a RootSpace instance."
             )
-        slansky = bool(slansky) or algebra.slansky
+        slansky = algebra.slansky if slansky is None else bool(slansky)
         algebra = algebra.algebra
+    else:
+        slansky = False if slansky is None else bool(slansky)
 
     if not isinstance(algebra, str):
         raise TypeError(
@@ -847,7 +936,10 @@ def monomial_coefficient(expr, fugacities, exponents=None):
 
 
 def highest_weights_from(
-    expr, fugacities=None, algebra="A", slansky: bool = False
+    expr,
+    fugacities=None,
+    algebra="A",
+    slansky: bool | None = None,
 ):
     """Extract highest weights of all irreducible summands in a character.
 
@@ -863,8 +955,9 @@ def highest_weights_from(
             `expr`.
         algebra (str | RootSpace, optional): Target Lie algebra. Defaults to
             "A".
-        slansky (bool, optional): If True, uses the Slansky convention.
-            Defaults to False.
+        slansky (bool | None, optional): Numbering convention override. When
+            `None`, inherits from `algebra` or `expr`, else defaults to
+            `False`. Defaults to None.
 
     Returns:
         list[HighestWeight]: Dominant highest-weight tuples of all irreducible
@@ -934,7 +1027,7 @@ def character_decomposition(
     fugacities=None,
     algebra="A",
     max_iter: int | None = None,
-    slansky: bool = False,
+    slansky: bool | None = None,
 ):
     """Decompose polynomial into a sum of irreducible characters.
 
@@ -954,8 +1047,9 @@ def character_decomposition(
         max_iter (int | None, optional): Maximum peeling iterations. When
             `None`, peels until the polynomial is exhausted or fails Weyl-orbit
             consistency. Defaults to `None`.
-        slansky (bool, optional): If True, uses the Slansky convention.
-            Defaults to False.
+        slansky (bool | None, optional): Numbering convention override. When
+            `None`, inherits from `algebra` or `expr`, else defaults to
+            `False`. Defaults to None.
 
     Returns:
         RepSum: Mapping from highest weights to multiplicities.
@@ -1026,11 +1120,15 @@ def character_decomposition(
         # Infer rank from fugacities when only the family letter is given
         fugs_init = _coerce_character_fugacities(fugacities, 0, expr=raw_expr)
         algebra = f"{algebra}{len(fugs_init)}"
-    rs = (
-        RootSpace(canonicalize_algebra(algebra), slansky=slansky)
-        if isinstance(algebra, str)
-        else algebra
-    )
+    use_slansky = _resolve_slansky_flag(slansky, algebra, expr)
+    if isinstance(algebra, RootSpace):
+        rs = (
+            algebra
+            if algebra.slansky == use_slansky
+            else RootSpace(algebra.algebra, slansky=use_slansky)
+        )
+    else:
+        rs = RootSpace(canonicalize_algebra(algebra), slansky=use_slansky)
     fugs = _coerce_character_fugacities(fugacities, rs.rank, expr=raw_expr)
     inv_cartan = rs.cartan_matrix_inv
     var_to_idx = {v: i for i, v in enumerate(fugs)}
@@ -1151,21 +1249,13 @@ def character_decomposition(
 
             Args:
                 weight (tuple[int | sp.Rational, ...]): Candidate dominant
-                    weight tuple.
+                    weight tuple in `rs.slansky` coordinates.
 
             Returns:
                 tuple[float, float, tuple[float, ...]]: Tuple of root-height
                     level, L1 norm, and float weight tuple.
             """
-            if " + " not in rs.algebra and rs.algebra != "U1":
-                w_b = (
-                    dynkin_slansky_to_bourbaki(rs.algebra, weight)
-                    if slansky
-                    else weight
-                )
-            else:
-                w_b = weight
-            w_float = [float(x) for x in w_b]
+            w_float = [float(x) for x in weight]
             return (
                 float(sum(np.array(w_float) @ inv_cartan)),
                 float(sum(abs(float(x)) for x in weight)),
@@ -1204,7 +1294,7 @@ def character_decomposition(
 
         # O(|Omega(highest_w)|) Hash-Table Weight Subtraction
         for weight, mult in _composite_weight_system(
-            rs, highest_w, slansky=slansky
+            rs, highest_w, slansky=use_slansky
         ):
             new_c = poly_dict.get(weight, 0) - coef * mult
             if not isinstance(new_c, (int, float, sp.Integer, sp.Rational)):
@@ -3189,6 +3279,206 @@ def identify_algebra(
     else:
         max_rank = max(k + _IDENTIFY_RANK_SLACK, _IDENTIFY_MIN_MAX_RANK)
         max_u1 = _IDENTIFY_DEFAULT_MAX_U1
+
+    if k == 0:
+        series_active_k0: list[sp.Symbol] = []
+        if _full_series is not None and not is_osp:
+            full_expr_0, g_var_0, _ = _full_series
+            series_active_k0 = sorted(
+                [
+                    s
+                    for s in getattr(full_expr_0, "free_symbols", set())
+                    if s != g_var_0 and s.name != "t"
+                ],
+                key=lambda x: str(x),
+            )
+        if series_active_k0 and len(series_active_k0) >= d and not is_osp:
+            vars_source_found = series_active_k0
+            k = len(vars_source_found)
+
+    if (
+        not is_osp
+        and not getattr(expr, "free_symbols", set())
+        and expr == sp.Integer(d)
+    ):
+        cand_fugs_u1 = list(vars_source_found)
+        series_active_u1: list[sp.Symbol] = []
+        if _full_series is not None:
+            full_expr_u1, g_var_u1, _ = _full_series
+            series_active_u1 = sorted(
+                [
+                    s
+                    for s in getattr(full_expr_u1, "free_symbols", set())
+                    if s != g_var_u1 and s.name != "t"
+                ],
+                key=lambda x: str(x),
+            )
+            for sym_a in series_active_u1:
+                if sym_a not in cand_fugs_u1:
+                    cand_fugs_u1.append(sym_a)
+
+        def _resolve_u1_targets(rank_d: int) -> list[sp.Symbol]:
+            """Resolve `rank_d` target fugacity symbols for pure `U1^d`.
+
+            Args:
+                rank_d (int): Number of abelian `U1` factors.
+
+            Returns:
+                list[sp.Symbol]: Ordered target fugacity symbols of length
+                `rank_d`.
+            """
+            if target_fugacities is None or (
+                isinstance(target_fugacities, (list, tuple))
+                and len(target_fugacities) == 0
+            ):
+                return [sp.Symbol(f"y{i + 1}") for i in range(rank_d)]
+            if isinstance(target_fugacities, str):
+                return _coerce_character_fugacities(target_fugacities, rank_d)
+            out_t = [
+                sp.Symbol(v) if isinstance(v, str) else v
+                for v in target_fugacities
+            ]
+            if len(out_t) < rank_d:
+                out_t = out_t + [
+                    sp.Symbol(f"y{i + 1}")
+                    for i in range(len(out_t), rank_d)
+                ]
+            return out_t[:rank_d]
+
+        if len(cand_fugs_u1) == 0 and d in (1, 2):
+            req_depth = 1 if d == 1 else 2
+            if depth < req_depth:
+                return [] if return_all else None
+            alg_u1 = "U1" if d == 1 else "U1 + U1"
+            t_vars_u1 = _resolve_u1_targets(d)
+            m_u1_unrefined = AlgebraMatch(
+                {
+                    "config": alg_u1,
+                    "manifest_algebra": alg_u1,
+                    "mapping": {},
+                    "depth": req_depth,
+                },
+                source_fugacities=[],
+                target_fugacities=t_vars_u1,
+            )
+            return [m_u1_unrefined] if return_all else m_u1_unrefined
+
+        if len(cand_fugs_u1) >= d:
+            req_depth = 1 if d == 1 else 2
+            if depth < req_depth:
+                return [] if return_all else None
+            alg_u1 = " + ".join(["U1"] * d)
+            t_vars_u1 = _resolve_u1_targets(d)
+            if len(cand_fugs_u1) == d:
+                u1_map: dict[sp.Symbol, sp.Expr] = {
+                    cand_fugs_u1[i]: t_vars_u1[i] for i in range(d)
+                }
+            else:
+                exp_rows: list[list[Any]] = []
+                seen_rows: set[tuple[Any, ...]] = set()
+                if _full_series is not None:
+                    from mqtools.hilbert_series.result import (
+                        _extract_ascending_terms,
+                    )
+
+                    full_expr_u1, g_var_u1, _ = _full_series
+                    asc_u1 = _extract_ascending_terms(full_expr_u1, g_var_u1)
+                    if not asc_u1:
+                        asc_u1 = _extract_ascending_terms(
+                            sp.expand(full_expr_u1), g_var_u1
+                        )
+                    for _, coeff_u1 in asc_u1:
+                        c_exp = sp.expand(coeff_u1)
+                        for term_u1 in sp.Add.make_args(c_exp):
+                            p_dict = term_u1.as_powers_dict()
+                            row = tuple(
+                                sp.nsimplify(p_dict.get(v, 0), rational=True)
+                                for v in cand_fugs_u1
+                            )
+                            if any(val != 0 for val in row) and (
+                                row not in seen_rows
+                            ):
+                                seen_rows.add(row)
+                                exp_rows.append(list(row))
+                chosen_idxs: list[int] = []
+                if exp_rows:
+                    _, piv_cols = sp.Matrix(exp_rows).rref()
+                    chosen_idxs = [int(c_idx) for c_idx in piv_cols[:d]]
+                if len(chosen_idxs) < d:
+                    active_set_u1 = set(series_active_u1)
+                    for idx_c, sym_c in enumerate(cand_fugs_u1):
+                        if sym_c in active_set_u1 and idx_c not in chosen_idxs:
+                            chosen_idxs.append(idx_c)
+                            if len(chosen_idxs) == d:
+                                break
+                if len(chosen_idxs) < d:
+                    for idx_c in range(len(cand_fugs_u1)):
+                        if idx_c not in chosen_idxs:
+                            chosen_idxs.append(idx_c)
+                            if len(chosen_idxs) == d:
+                                break
+                chosen_idxs.sort()
+                chosen_map = {
+                    idx_c: t_vars_u1[pos]
+                    for pos, idx_c in enumerate(chosen_idxs)
+                }
+                u1_map = {
+                    sym_c: chosen_map.get(idx_c, sp.Integer(1))
+                    for idx_c, sym_c in enumerate(cand_fugs_u1)
+                }
+
+            m_u1_refined = AlgebraMatch(
+                {
+                    "config": alg_u1,
+                    "manifest_algebra": alg_u1,
+                    "mapping": u1_map,
+                    "depth": req_depth,
+                },
+                source_fugacities=cand_fugs_u1,
+                target_fugacities=t_vars_u1,
+            )
+            valid_u1 = True
+            if _full_series is not None:
+                from mqtools.hilbert_series.result import (
+                    _extract_ascending_terms,
+                )
+                from mqtools.hilbert_series.utils.utils import (
+                    rewrite_in_fugacities,
+                )
+
+                full_e, g_v, adj_d = _full_series
+                asc_chk = _extract_ascending_terms(full_e, g_v)
+                adj_rat = sp.nsimplify(adj_d, rational=True)
+                is_hs_chk = any(d_k == 0 and c_k == 1 for d_k, c_k in asc_chk)
+                for d_k, c_k in asc_chk:
+                    if d_k <= adj_rat or c_k == 0:
+                        continue
+                    try:
+                        rew_k = rewrite_in_fugacities(c_k, u1_map)
+                        rew_e = (
+                            rew_k.expr
+                            if hasattr(rew_k, "expr")
+                            else sp.sympify(rew_k)
+                        )
+                        if rew_e == 0:
+                            continue
+                        rs_chk = character_decomposition(
+                            rew_e, t_vars_u1, alg_u1
+                        )
+                        if is_hs_chk and any(
+                            isinstance(
+                                mv, (int, float, sp.Integer, sp.Rational)
+                            )
+                            and mv < 0
+                            for mv in rs_chk.values()
+                        ):
+                            valid_u1 = False
+                            break
+                    except (ValueError, ZeroDivisionError):
+                        valid_u1 = False
+                        break
+            if valid_u1:
+                return [m_u1_refined] if return_all else m_u1_refined
 
     if k == 0:
         if depth < 4:

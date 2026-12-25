@@ -1207,7 +1207,7 @@ class ElementarySliceQuivers:
     def save(
         self, path: str | Path, format: str | None = None, **kwargs: Any
     ) -> Path:
-        """Save the materialized slice catalog to disk as a `QuiverDatabase`.
+        """Save this `ElementarySliceQuivers` catalog to disk.
 
         Args:
             path (str | Path): Destination filesystem path (`.mqdb`, `.json`,
@@ -1220,25 +1220,9 @@ class ElementarySliceQuivers:
         Returns:
             Path: Resolved output filesystem path.
         """
-        from ..io import QuiverDatabase, QuiverRecord
         from ..io import save as _save_mqtools
 
-        records = [
-            QuiverRecord(id=nm, label=nm, quiver=q, category="elementary_slice")
-            for nm, q in self.items()
-        ]
-        db = QuiverDatabase(
-            records,
-            metadata={
-                "catalog_type": "ElementarySliceQuivers",
-                "rank_limit": self.rank_limit,
-                "algebra": self.algebra,
-                "unique": self.unique,
-                "k": self.k,
-                "include_non_normal": self.include_non_normal,
-            },
-        )
-        return _save_mqtools(db, path, format=format, **kwargs)
+        return _save_mqtools(self, path, format=format, **kwargs)
 
     def _repr_html_(self) -> str:
         """Return an HTML table summary for Jupyter notebook display.
@@ -2463,7 +2447,7 @@ class OrthosymplecticSliceQuivers:
     def save(
         self, path: str | Path, format: str | None = None, **kwargs: Any
     ) -> Path:
-        """Save the materialized OS slice catalog to disk as a `QuiverDatabase`.
+        """Save this `OrthosymplecticSliceQuivers` catalog to disk.
 
         Args:
             path (str | Path): Destination filesystem path (`.mqdb`, `.json`,
@@ -2476,26 +2460,9 @@ class OrthosymplecticSliceQuivers:
         Returns:
             Path: Resolved output filesystem path.
         """
-        from ..io import QuiverDatabase, QuiverRecord
         from ..io import save as _save_mqtools
 
-        records = [
-            QuiverRecord(id=nm, label=nm, quiver=q, category="os_slice")
-            for nm, q in self.items()
-        ]
-        db = QuiverDatabase(
-            records,
-            metadata={
-                "catalog_type": "OrthosymplecticSliceQuivers",
-                "rank_limit": self.rank_limit,
-                "algebra": self.algebra,
-                "unique": self.unique,
-                "k": self.k,
-                "framed": self.framed,
-                "subtraction_chains": self.subtraction_chains,
-            },
-        )
-        return _save_mqtools(db, path, format=format, **kwargs)
+        return _save_mqtools(self, path, format=format, **kwargs)
 
     def _repr_html_(self) -> str:
         """Return an HTML table summary for Jupyter notebook display.

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import importlib
 from typing import Any
 
 import pytest
@@ -233,11 +232,15 @@ class TestAdjointAndBranchingDimensions:
         Args:
             algebra (str): Classical Lie algebra identifier under test.
         """
-        for orb in mq.nilpotent_orbits(algebra):
+        orbs = mq.nilpotent_orbits(algebra)
+        assert len(orbs) >= 4
+        for orb in orbs:
             assert orb.dim == orb.dim_from_branching(slansky=False)
             assert orb.dim == orb.dim_from_branching(slansky=True)
-            assert orb.centralizer_dim == mq.dim_of(algebra) - orb.dim
-            assert orb.quaternionic_dim == orb.dim // 2
+            assert orb.centralizer_dim == sum(
+                orb.branch_sl2_adjoint().values()
+            )
+            assert orb.dim % 2 == 0 and orb.quaternionic_dim == orb.dim // 2
 
     def test_classical_dimension_helpers_and_partition_enumeration(
         self,
@@ -433,14 +436,19 @@ class TestClassicalCentralizersSpecialnessAndSpaltensteinDuality:
         self,
     ) -> None:
         """Verify classical `d_BV` idempotency and `USp'(2n) -> USp(2n)` map."""
+        expected_dual_n = {"A": 5, "B": 6, "C": 7, "D": 8}
         for fam, dual_fam, n_val in [
             ("A", "A", 5),
             ("B", "C", 7),
             ("C", "B", 6),
             ("D", "D", 8),
         ]:
-            for p in mq.get_partitions(n_val, fam):
+            parts = mq.get_partitions(n_val, fam)
+            assert len(parts) >= 7
+            for p in parts:
                 d1 = mq.spaltenstein_dual(p, fam)
+                assert sum(d1) == expected_dual_n[fam]
+                assert mq.is_partition(d1, dual_fam)
                 d2 = mq.spaltenstein_dual(d1, dual_fam)
                 d3 = mq.spaltenstein_dual(d2, fam)
                 assert d3 == d1
@@ -472,7 +480,7 @@ class TestNilpotentOrbitListOrderingAndIdentification:
         assert "A9" not in orbs
         assert orbs.by_dim(60).labels == ["A4", "D4"]
 
-        with pytest.raises(KeyError):
+        with pytest.raises(KeyError, match="NON_EXISTENT"):
             _ = orbs["NON_EXISTENT"]
 
         su4 = mq.nilpotent_orbits("SU(4)")
@@ -511,30 +519,12 @@ class TestNilpotentOrbitListOrderingAndIdentification:
         ]
         assert mq.identify_classical("USp_prime", 4, 6).labels == ["[2, 2]"]
 
-    def test_catalog_typed_orbit_metadata_and_unreachable_family_guard(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """Verify `_ExceptionalOrbitInfo` and unreachable Cartan family guards.
-
-        Args:
-            monkeypatch (pytest.MonkeyPatch): Pytest monkeypatch fixture.
-        """
-        no_mod = importlib.import_module("mqtools.liealgebras.nilpotent_orbits")
-        assert hasattr(no_mod, "_ExceptionalOrbitInfo")
-
-        monkeypatch.setattr(
-            no_mod, "_canonicalize_orbit_algebra", lambda _a: "Z1"
-        )
-        monkeypatch.setattr(no_mod, "rank_of", lambda _a: 1)
-        monkeypatch.setattr(
-            no_mod,
-            "classical_partition_to_weighted_dynkin",
-            lambda *_a, **_k: [0],
-        )
-        with pytest.raises(ValueError, match="Unsupported Cartan family 'Z'"):
-            no_mod.NilpotentOrbitCatalog.get_orbits("Z1")
-        with pytest.raises(ValueError, match="Unsupported Cartan family 'Z'"):
-            no_mod.NilpotentOrbitCatalog.get_orbit("Z1", [1, 1])
+    def test_catalog_invalid_algebra_rejection(self) -> None:
+        """Verify public catalog rejects unknown Lie algebra identifiers."""
+        with pytest.raises(ValueError, match="Unknown Lie algebra"):
+            mq.nilpotent_orbits("Z1")
+        with pytest.raises(ValueError, match="Unknown Lie algebra"):
+            mq.get_nilpotent_orbit("Z1", [1, 1])
 
 
 class TestPartitionsCollapseDominanceAndValidation:
@@ -563,35 +553,35 @@ class TestPartitionsCollapseDominanceAndValidation:
         assert mq.is_partition((2, 2, 1, 1), "O(6)")
         assert mq.collapse_partition((4, 2), "SO(6)") == [3, 3]
 
-        for bad_str in (
-            "SO(2)",
-            "O(2)",
-            "SO(1)",
-            "D1",
-            "B0",
-            "USp(5)",
-            "SU(1)",
+        for bad_str, pat in (
+            ("SO(2)", "requires N >= 3"),
+            ("O(2)", "requires N >= 3"),
+            ("SO(1)", "requires N >= 3"),
+            ("D1", "requires rank >= 2"),
+            ("B0", "rank in 'B0' must be >= 1"),
+            ("USp(5)", "even dimension"),
+            ("SU(1)", "requires N >= 2"),
         ):
-            with pytest.raises(ValueError):
+            with pytest.raises(ValueError, match=pat):
                 mq.get_partitions(bad_str)
 
-        for bad_n, bad_alg in (
-            (5, "SO_even"),
-            (5, "USp"),
-            (5, "USp_prime"),
-            (2, "SO"),
-            (2, "SO_even"),
-            (4, "SO_odd"),
+        for bad_n, bad_alg, pat in (
+            (5, "SO_even", "even n >= 4"),
+            (5, "USp", "even n >= 2"),
+            (5, "USp_prime", "even n >= 2"),
+            (2, "SO", "even n >= 4"),
+            (2, "SO_even", "even n >= 4"),
+            (4, "SO_odd", "odd n >= 3"),
         ):
-            with pytest.raises(ValueError):
+            with pytest.raises(ValueError, match=pat):
                 mq.get_partitions(bad_n, bad_alg)
 
         bad_part_str: Any = "31"
-        with pytest.raises(TypeError):
+        with pytest.raises(TypeError, match="sequence of non-negative"):
             mq.dual_partition(bad_part_str)
-        with pytest.raises(TypeError):
+        with pytest.raises(TypeError, match="elements must be integers"):
             mq.dual_partition([True, False])
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="non-negative"):
             mq.dual_partition([-2, -1])
         assert mq.dual_partition([3, 1, 0]) == [2, 1, 1]
 
@@ -616,26 +606,34 @@ class TestOrbitEdgeCasesWeightedDynkinAndClosures:
         ) == [1, 1]
 
         for bad_spec in ("USp'(0)", "Sp_prime(0)", "USp'(3)", "Sp'(5)"):
-            with pytest.raises(ValueError):
+            with pytest.raises(ValueError, match="even dimension"):
                 mq.nilpotent_orbits(bad_spec)
 
-        for bad_series, bad_n in (
-            ("C", 0),
-            ("A", 0),
-            ("D", 2),
-            ("D", 5),
-            ("B", 4),
-            ("C", 3),
+        for bad_series, bad_n, pat in (
+            ("C", 0, "positive integer"),
+            ("A", 0, "positive integer"),
+            ("D", 2, "even partition sum >= 4"),
+            ("D", 5, "even partition sum >= 4"),
+            ("B", 4, "odd partition sum >= 3"),
+            ("C", 3, "even partition sum >= 2"),
+            ("SO", 2, "partition sum >= 3"),
         ):
-            with pytest.raises(ValueError):
+            with pytest.raises(ValueError, match=pat):
                 mq.identify_classical(bad_series, bad_n, 0)
 
-        with pytest.raises(ValueError):
-            mq.classical_partition_to_weighted_dynkin("A", [])
-        bad_part_items: Any = [1, "2"]
-        with pytest.raises(ValueError):
-            mq.classical_partition_to_weighted_dynkin("A", bad_part_items)
-        with pytest.raises(ValueError):
+        for alg_tok in ("A", "A2"):
+            with pytest.raises(
+                ValueError, match="non-empty list of positive integers"
+            ):
+                mq.classical_partition_to_weighted_dynkin(alg_tok, [])
+            bad_part_items: Any = [1, "2"]
+            with pytest.raises(
+                ValueError, match="all parts must be positive integers"
+            ):
+                mq.classical_partition_to_weighted_dynkin(
+                    alg_tok, bad_part_items
+                )
+        with pytest.raises(ValueError, match="not a classical Lie algebra"):
             mq.classical_partition_to_weighted_dynkin("E6", [2, 1])
 
     def test_classical_weighted_dynkin_characteristics_and_catalog_helpers(
@@ -710,7 +708,7 @@ class TestOrbitEdgeCasesWeightedDynkinAndClosures:
 
         orb_a1 = mq.get_nilpotent_orbit("E6", "A1")
         assert mq.NilpotentOrbitCatalog.get_orbit("E6", orb_a1) is orb_a1
-        with pytest.raises(KeyError):
+        with pytest.raises(KeyError, match="NON_EXISTENT"):
             mq.NilpotentOrbitCatalog.get_orbit("E6", "NON_EXISTENT")
 
     def test_spinor_int_bool_validation_and_centralizer_ordering(self) -> None:
@@ -737,15 +735,15 @@ class TestOrbitEdgeCasesWeightedDynkinAndClosures:
 
         bad_spinors: tuple[Any, ...] = (True, False, 0, 3)
         for bad_sp in bad_spinors:
-            with pytest.raises(ValueError):
+            with pytest.raises(ValueError, match="Invalid spinor orbit label"):
                 mq.get_nilpotent_orbit("D4", [4, 4], spinor=bad_sp)
 
         with pytest.raises(ValueError, match="Conflicting spinor"):
             mq.get_nilpotent_orbit("D4", "[4, 4]^I", spinor="II")
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="integer partition"):
             mq.get_nilpotent_orbit("A2", "not_a_partition")
         bad_label_int: Any = 123
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="integer partition"):
             mq.get_nilpotent_orbit("A2", bad_label_int)
 
         # Non-abelian centralizer factors sorted by descending dimension
@@ -776,9 +774,9 @@ class TestOrbitEdgeCasesWeightedDynkinAndClosures:
         assert o_ii.dominates(o_i) is False
 
         bad_dom_target: Any = "[4, 4]^I"
-        with pytest.raises(TypeError):
+        with pytest.raises(TypeError, match="Expected NilpotentOrbit"):
             o_i.dominates(bad_dom_target)
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="different algebras"):
             o_i.dominates(mq.get_nilpotent_orbit("E6", "A1"))
 
         a2_custom = mq.NilpotentOrbit("A2", "custom", 0, [0, 0])
@@ -794,9 +792,9 @@ class TestOrbitEdgeCasesWeightedDynkinAndClosures:
         assert "[4, 4]^I" in d4_orbs
         assert "[4, 4]^III" not in d4_orbs
         assert "[9, 9]" not in d4_orbs
-        with pytest.raises(KeyError):
+        with pytest.raises(KeyError, match=r"\[9, 9\]"):
             _ = d4_orbs["[9, 9]"]
-        with pytest.raises(KeyError):
+        with pytest.raises(KeyError, match=r"\[9, 9\]"):
             _ = d4_orbs[[9, 9]]
 
         sub_d4 = mq.NilpotentOrbitList([o_i], algebra="D4")
@@ -806,13 +804,19 @@ class TestOrbitEdgeCasesWeightedDynkinAndClosures:
         assert sliced.algebra == "D4" and len(sliced) == 2
 
         empty_list = mq.NilpotentOrbitList([], algebra="A1")
-        for prop in ("zero", "minimal", "principal", "regular", "subregular"):
-            with pytest.raises(ValueError):
+        for prop, pat in (
+            ("zero", "zero-dimensional"),
+            ("minimal", "positive-dimensional"),
+            ("principal", "is empty"),
+            ("regular", "is empty"),
+            ("subregular", "is empty"),
+        ):
+            with pytest.raises(ValueError, match=pat):
                 getattr(empty_list, prop)
         zero_only = mq.NilpotentOrbitList([d4_orbs.zero], algebra="D4")
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="positive-dimensional"):
             _ = zero_only.minimal
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="subregular"):
             _ = zero_only.subregular
 
         for fn in (mq.dim_su, mq.dim_so, mq.dim_usp):
@@ -823,9 +827,7 @@ class TestOrbitEdgeCasesWeightedDynkinAndClosures:
         assert mq.dim_usp(4, [3, 1]) == -1
 
     def test_closure_hasse_subgraphs_and_sl_kraft_procesi_slices(self) -> None:
-        """Verify `closure_hasse_diagram` filters and `_sl_cover_slice`."""
-        no_mod = importlib.import_module("mqtools.liealgebras.nilpotent_orbits")
-
+        """Verify `closure_hasse_diagram` filters and `sl_N` slice edges."""
         dag_g2_full = mq.NilpotentOrbitCatalog.closure_hasse_diagram("G2")
         assert dag_g2_full.number_of_nodes() == 5
         assert dag_g2_full.number_of_edges() == 4
@@ -852,18 +854,16 @@ class TestOrbitEdgeCasesWeightedDynkinAndClosures:
         assert set(dag_a3_sub.nodes()) == {"[3, 1]", "[2, 2]", "[2, 1, 1]"}
         assert dag_a3_sub.number_of_edges() == 2
 
+        dag_a3 = mq.NilpotentOrbitCatalog.closure_hasse_diagram("A3")
+        assert not dag_a3.has_edge("[4]", "[2, 1, 1]")
+        assert not dag_a3.has_edge("[4]", "[2, 2]")
+
         dag_a5 = mq.NilpotentOrbitCatalog.closure_hasse_diagram("A5")
         a5_slices = {
             (u, v): d["slice"] for u, v, d in dag_a5.edges(data=True)
         }
         assert a5_slices[("[3, 3]", "[3, 2, 1]")] == "A2"
         assert a5_slices[("[2, 2, 1, 1]", "[2, 1, 1, 1, 1]")] == "A3^(1)"
-
-        sl_slice = no_mod._sl_cover_slice
-        assert sl_slice([3, 3], [3, 2, 1]) == "A2"
-        assert sl_slice([2, 2, 1, 1], [2, 1, 1, 1, 1]) == "A3^(1)"
-        assert sl_slice([3, 1], [2, 3]) is None
-        assert sl_slice([3, 1], [1, 2]) is None
-        assert sl_slice([2, 1], [1, 2]) is None
-        assert sl_slice([2, 2], [1, 3]) is None
-        assert sl_slice([4], [2, 1, 1]) is None
+        assert not dag_a5.has_edge("[3, 3]", "[2, 2, 2]")
+        assert not dag_a5.has_edge("[4, 1, 1]", "[3, 3]")
+        assert not dag_a5.has_edge("[3, 3]", "[4, 1, 1]")

@@ -31,6 +31,331 @@ if TYPE_CHECKING:
     from matplotlib.figure import Figure
 
 
+def _strip_slice_decorations(raw: str) -> tuple[int, str]:
+    """Extract `(multiplicity, core_token)` from a raw slice label.
+
+    Handles `(k)S`, `kS`, `k*S`, `k(S)`, `[kS]^+`, `[kS]^++`, `(S)`, trailing
+    `(xN)`, and `_OS` / `_framed` / `_electric` / `_KP` suffixes.
+
+    Args:
+        raw (str): Raw transition slice label.
+
+    Returns:
+        tuple[int, str]: Positive integer union multiplicity and stripped core
+        slice identifier.
+    """
+    s = raw.strip()
+    if not s:
+        return 1, ""
+
+    mult = 1
+    m_x = re.match(r"^(.*?)\s*\(x(\d+)\)$", s)
+    if m_x:
+        s = m_x.group(1).strip()
+        mult *= int(m_x.group(2))
+
+    m_brk = re.match(r"^\[(.+)\]\^\++$", s)
+    if m_brk:
+        s = m_brk.group(1).strip()
+
+    while True:
+        m_par = re.match(r"^\(([^()]+)\)$", s)
+        if m_par:
+            s = m_par.group(1).strip()
+        else:
+            break
+
+    m_kp = re.match(r"^\((\d+)\)\s*(.+)$", s)
+    if m_kp:
+        mult *= int(m_kp.group(1))
+        s = m_kp.group(2).strip()
+    else:
+        m_np = re.match(r"^(\d+)\(([^()]+)\)$", s)
+        if m_np:
+            mult *= int(m_np.group(1))
+            s = m_np.group(2).strip()
+        else:
+            m_lead = re.match(r"^(\d+)\s*\*?\s*([A-Za-z].*)$", s)
+            if m_lead:
+                mult *= int(m_lead.group(1))
+                s = m_lead.group(2).strip()
+
+    while True:
+        m_par2 = re.match(r"^\(([^()]+)\)$", s)
+        if m_par2:
+            s = m_par2.group(1).strip()
+        else:
+            break
+
+    for suf in ("_OS", "_os", "_framed", "_electric", "_KP", "_sub"):
+        if s.endswith(suf) and len(s) > len(suf):
+            s = s[: -len(suf)].strip()
+
+    return mult, s
+
+
+def _canonical_slice_keys(label: str) -> frozenset[str]:
+    """Map a raw KP, decorated, decay, or FJLS slice label to synonym keys.
+
+    Normalizes affine Cartan labels (`A1^(1) -> A1`, `Ak^(1) -> ak`, etc.),
+    low-rank coincidences (`a1 == c1 == A1`, `b2 == c2`, `d3 == a3`,
+    `D3 == A3`, `D2 == 2A1`), Kleinian outer-automorphism FJLS forms
+    (`Bk == A_{2k-1}^+`, `Ck == D_{k+1}^+`, `F4 == E6^+`, `G2 == D4^++`),
+    cone-union notations (`2A1 == [2A1]^+ == (2)A1`, `3A1 == [3A1]^++`), and
+    exotic slice synonyms (`m == A0`, `h_{2,2} == a2/S2`, `cg2 == ac_2 == a2^+`,
+    `ac_k == ak^+`, `ae6 == e6^+`, `ag2 == d4^++ / chi`, `Y(4) == tau`).
+
+    Args:
+        label (str): Candidate slice label string.
+
+    Returns:
+        frozenset[str]: Non-empty set of canonical equivalence keys (or empty
+        frozenset if `label` is blank).
+    """
+    mult, core = _strip_slice_decorations(label)
+    if not core:
+        return frozenset()
+
+    s = core.replace(" ", "")
+
+    # Affine untwisted & twisted Dynkin labels -> minimal-orbit slice tokens
+    m_aff = re.match(r"^([A-Za-z]+)_?(\d+)\^\((\d+)\)$", s)
+    if m_aff:
+        fam = m_aff.group(1).upper()
+        rk = int(m_aff.group(2))
+        tw = int(m_aff.group(3))
+        if tw == 1:
+            if fam in ("A", "C") and rk == 1:
+                s = "A1"
+            elif fam == "B" and rk == 2:
+                s = "c2"
+            elif fam == "D" and rk == 3:
+                s = "a3"
+            else:
+                s = f"{fam.lower()}{rk}"
+        elif tw == 2:
+            if fam == "A":
+                s = "A1" if rk == 1 else f"a{rk}"
+            elif fam == "D":
+                s = "a3" if rk == 3 else f"d{rk}"
+            elif fam == "E" and rk == 6:
+                s = "e6"
+        elif tw == 3 and fam == "D" and rk == 4:
+            s = "d4"
+
+    # Exotic & non-normal FJLS / ElementarySliceQuivers synonyms
+    if s in ("m", "A0", "A_0"):
+        keys = {"m"}
+    elif s == "m'":
+        keys = {"m'"}
+    elif s in ("Y(4)", "tau"):
+        keys = {"tau"}
+    elif s == "mu":
+        keys = {"mu"}
+    elif s in ("chi",):
+        keys = {"chi", "ag2_chi"}
+    elif s in ("d4^++", "d_4^++"):
+        keys = {"d4^++", "ag2_d4pp"}
+    elif s in ("ag2", "ag_2"):
+        keys = {"ag2", "ag2_chi", "ag2_d4pp"}
+    elif s in ("cg2", "cg_2", "ac_2", "ac2", "a2^+", "a_2^+"):
+        keys = {"a2^+"}
+    elif s in ("ae6", "ae_6", "e6^+", "e_6^+"):
+        keys = {"e6^+"}
+    elif s in ("cf4", "cf_4", "f4^+", "f_4^+"):
+        keys = {"f4^+"}
+    elif re.match(r"^(?:ac_?|a_?)(\d+)\+?$", s) and (
+        s.startswith("ac") or s.endswith("^+")
+    ):
+        m_ack = re.match(r"^(?:ac_?|a_?)(\d+)(?:\^\+)?$", s)
+        rk_ac = int(m_ack.group(1)) if m_ack else 2
+        keys = {"A1"} if rk_ac == 1 else {f"a{rk_ac}^+"}
+    elif re.match(r"^h_?\{?(\d+),(\d+)\}?$", s):
+        m_h = re.match(r"^h_?\{?(\d+),(\d+)\}?$", s)
+        k_h = int(m_h.group(1)) if m_h else 2
+        l_h = int(m_h.group(2)) if m_h else 2
+        keys = {f"h_{k_h}_{l_h}"}
+        if l_h == 2:
+            keys.add(f"a{k_h}/S2")
+    elif re.match(r"^a_?(\d+)/S_?(\d+)$", s):
+        m_orb = re.match(r"^a_?(\d+)/S_?(\d+)$", s)
+        k_o = int(m_orb.group(1)) if m_orb else 2
+        l_o = int(m_orb.group(2)) if m_orb else 2
+        keys = {f"a{k_o}/S{l_o}"}
+        if l_o == 2:
+            keys.add(f"h_{k_o}_2")
+    elif s in ("E6^+", "E_6^+", "F4", "F_4"):
+        keys = {"F4"}
+    elif s in ("D4^++", "D_4^++", "G2", "G_2"):
+        keys = {"G2"}
+    elif re.match(r"^A_?(\d+)\^\+$", s):
+        m_ap = re.match(r"^A_?(\d+)\^\+$", s)
+        rk_ap = int(m_ap.group(1)) if m_ap else 1
+        if rk_ap % 2 == 1 and rk_ap >= 3:
+            b_rk = (rk_ap + 1) // 2
+            keys = {"B2", "C2"} if b_rk == 2 else {f"B{b_rk}"}
+        else:
+            keys = {f"A{rk_ap}^+"}
+    elif re.match(r"^D_?(\d+)\^\+$", s):
+        m_dp = re.match(r"^D_?(\d+)\^\+$", s)
+        rk_dp = int(m_dp.group(1)) if m_dp else 3
+        c_rk = rk_dp - 1
+        if c_rk == 1:
+            keys = {"A1"}
+        elif c_rk == 2:
+            keys = {"B2", "C2"}
+        else:
+            keys = {f"C{c_rk}"}
+    else:
+        s_clean = s.replace("{", "").replace("}", "").replace("_", "")
+        m_kl = re.match(r"^([ABCDEFG])(\d+)$", s_clean)
+        m_mn = re.match(r"^([abcdefg])(\d+)$", s_clean)
+        if m_kl:
+            fam_k, rk_k = m_kl.group(1), int(m_kl.group(2))
+            if fam_k in ("A", "B", "C") and rk_k == 1:
+                keys = {"A1"}
+            elif fam_k == "D" and rk_k == 2:
+                mult *= 2
+                keys = {"A1"}
+            elif fam_k == "D" and rk_k == 3:
+                keys = {"A3"}
+            elif fam_k in ("B", "C") and rk_k == 2:
+                keys = {"B2", "C2"}
+            else:
+                keys = {f"{fam_k}{rk_k}"}
+        elif m_mn:
+            fam_m, rk_m = m_mn.group(1), int(m_mn.group(2))
+            if fam_m in ("a", "b", "c") and rk_m == 1:
+                keys = {"A1"}
+            elif fam_m == "d" and rk_m == 2:
+                mult *= 2
+                keys = {"A1"}
+            elif fam_m == "d" and rk_m == 3:
+                keys = {"a3"}
+            elif fam_m in ("b", "c") and rk_m == 2:
+                keys = {"c2"}
+            else:
+                keys = {f"{fam_m}{rk_m}"}
+        else:
+            keys = {s_clean}
+
+    if mult > 1:
+        return frozenset(f"{mult}*{k}" for k in keys)
+    return frozenset(keys)
+
+
+def _slices_equivalent(slice_a: str, slice_b: str) -> bool:
+    """Test whether two slice labels represent the same singularity geometry.
+
+    Args:
+        slice_a (str): First slice label (e.g. `"A1^(1)"`, `"2A1"`, `"Y(4)"`).
+        slice_b (str): Second slice label (e.g. `"A1"`, `"[2A1]^+"`, `"tau"`).
+
+    Returns:
+        bool: `True` if `slice_a` and `slice_b` share a canonical slice key.
+    """
+    keys_a = _canonical_slice_keys(slice_a)
+    keys_b = _canonical_slice_keys(slice_b)
+    return bool(keys_a and keys_b and (keys_a & keys_b))
+
+
+def _edge_slice_lists_equivalent(
+    list_a: list[str] | tuple[str, ...],
+    list_b: list[str] | tuple[str, ...],
+) -> bool:
+    """Check bijection equivalence between two multi-label edge slice lists.
+
+    Args:
+        list_a (list[str] | tuple[str, ...]): Slice labels on first edge.
+        list_b (list[str] | tuple[str, ...]): Slice labels on second edge.
+
+    Returns:
+        bool: `True` if both lists are non-empty, have equal length, and admit
+        a pairwise slice-equivalence matching.
+    """
+    if not list_a or not list_b or len(list_a) != len(list_b):
+        return False
+    if len(list_a) == 1:
+        return _slices_equivalent(list_a[0], list_b[0])
+
+    used = [False] * len(list_b)
+
+    def _match_from(idx: int) -> bool:
+        """Backtrack pairwise slice equivalence from index `idx`.
+
+        Args:
+            idx (int): Current index in `list_a`.
+
+        Returns:
+            bool: `True` if `list_a[idx:]` matches unused entries of `list_b`.
+        """
+        if idx == len(list_a):
+            return True
+        tok_a = list_a[idx]
+        for j, tok_b in enumerate(list_b):
+            if not used[j] and _slices_equivalent(tok_a, tok_b):
+                used[j] = True
+                if _match_from(idx + 1):
+                    return True
+                used[j] = False
+        return False
+
+    return _match_from(0)
+
+
+def _is_stratification_edge(edata: dict[str, Any]) -> bool:
+    """Return whether `edata` belongs to the moduli-space leaf stratification.
+
+    Includes solid KP/decay edges, dual-mode `"both"` edges, dotted Higgs
+    phase edges, and dashed `DecayAndFission` fission covering edges, while
+    excluding external hyper-Kahler quotient jumps.
+
+    Args:
+        edata (dict[str, Any]): Edge attribute dictionary on `HasseDiagram`.
+
+    Returns:
+        bool: `True` if the edge is a moduli-space stratification transition.
+    """
+    style = edata.get("style", "solid")
+    if style in ("solid", "both", "dotted"):
+        return True
+    return bool(
+        edata.get("kind") == "fission" or edata.get("fission_types")
+    )
+
+
+def _extract_edge_slice_labels(edata: dict[str, Any]) -> list[str]:
+    """Extract stratification slice labels from a diagram or orbit edge.
+
+    Args:
+        edata (dict[str, Any]): Edge attribute dictionary from `BaseDiagram`,
+            `HasseDiagram`, `OrbitHasseDiagram`, or
+            `NilpotentOrbitCatalog.closure_hasse_diagram`.
+
+    Returns:
+        list[str]: Ordered list of slice label strings on the edge.
+    """
+    if "slice" in edata and edata["slice"] is not None:
+        return [str(edata["slice"])]
+    if "fjls_slice" in edata and edata["fjls_slice"] is not None:
+        return [str(edata["fjls_slice"])]
+    if "kp_sig" in edata and edata["kp_sig"]:
+        return [str(x) for x in edata["kp_sig"]]
+    for key in (
+        "kp_types",
+        "higgs_types",
+        "decay_types",
+        "fission_types",
+        "types",
+    ):
+        vals = edata.get(key)
+        if vals:
+            return [str(x) for x in vals]
+    if "label" in edata and edata["label"] is not None:
+        return [str(edata["label"])]
+    return []
+
+
 def _format_diagram_edge_label_latex(label: str) -> str:
     """Format a diagram transition label for LaTeX math mode inside TikZ.
 
@@ -1896,17 +2221,141 @@ class BaseDiagram:
             return fig
         return None
 
-    def get_minimal_theories(self) -> list[int]:
+    def get_minimal_theories(self) -> list[Any]:
         """Return the node IDs of the minimal theories in the diagram.
 
         A minimal theory is defined as a node with no outgoing edges
         (out-degree 0).
 
         Returns:
-            list[int]: Node IDs corresponding to minimal theories.
+            list[Any]: Node IDs corresponding to minimal theories.
         """
         self._ensure_built()
         return [n for n in self.graph.nodes() if self.graph.out_degree(n) == 0]
+
+    def get_maximal_theories(self) -> list[Any]:
+        """Return the node IDs of the maximal theories in the diagram.
+
+        A maximal theory is defined as a root node with no incoming edges
+        (in-degree 0).
+
+        Returns:
+            list[Any]: Node IDs corresponding to maximal theories.
+        """
+        self._ensure_built()
+        return [n for n in self.graph.nodes() if self.graph.in_degree(n) == 0]
+
+    def is_isomorphic(
+        self,
+        other: BaseDiagram | nx.DiGraph,
+        *,
+        match_slices: bool = True,
+        use_transitive_reduction: bool = True,
+    ) -> bool:
+        """Test poset and slice-label isomorphism against another diagram.
+
+        Supports cross-comparing `HasseDiagram`, `OrbitHasseDiagram`,
+        `DeformerDiagram`, `BaseDiagram`, and NetworkX `DiGraph` instances as
+        slice-labeled directed acyclic graphs.
+
+        Args:
+            other (BaseDiagram | nx.DiGraph): Target diagram container or
+                NetworkX `DiGraph` to compare against.
+            match_slices (bool, optional): If `True`, require covering edges
+                to carry canonically equivalent elementary slice labels.
+                Defaults to `True`.
+            use_transitive_reduction (bool, optional): If `True`, transitively
+                reduce both directed graphs to covering relations before
+                testing isomorphism. Defaults to `True`.
+
+        Returns:
+            bool: `True` if the two diagrams are isomorphic.
+
+        Raises:
+            TypeError: If `other` is not a `BaseDiagram` or `nx.DiGraph`.
+        """
+        from .hasse import HasseDiagram
+
+        self._ensure_built()
+
+        def _to_clean_dag(obj: Any) -> nx.DiGraph:
+            """Extract a slice-annotated stratification `DiGraph` from `obj`.
+
+            Args:
+                obj (Any): Diagram container or `nx.DiGraph`.
+
+            Returns:
+                nx.DiGraph: Extracted directed graph with `"slices"` edge
+                attributes.
+
+            Raises:
+                TypeError: If `obj` has no compatible directed graph.
+            """
+            if isinstance(obj, HasseDiagram):
+                obj._ensure_built()
+                src_g = obj.graph
+                is_hd = True
+            elif isinstance(obj, BaseDiagram) or (
+                hasattr(obj, "graph") and isinstance(obj.graph, nx.DiGraph)
+            ):
+                if hasattr(obj, "_ensure_built"):
+                    obj._ensure_built()
+                src_g = obj.graph
+                is_hd = False
+            elif isinstance(obj, nx.DiGraph):
+                src_g = obj
+                is_hd = False
+            else:
+                raise TypeError(
+                    "Expected BaseDiagram, HasseDiagram, OrbitHasseDiagram, "
+                    f"or nx.DiGraph for is_isomorphic, got "
+                    f"{type(obj).__name__}."
+                )
+
+            dag = nx.DiGraph()
+            dag.add_nodes_from(src_g.nodes())
+            edge_slices: dict[tuple[Any, Any], list[str]] = {}
+            for u, v, d in src_g.edges(data=True):
+                if is_hd and not _is_stratification_edge(d):
+                    continue
+                dag.add_edge(u, v)
+                edge_slices[(u, v)] = _extract_edge_slice_labels(d)
+
+            if (
+                use_transitive_reduction
+                and dag.number_of_edges() > 0
+                and nx.is_directed_acyclic_graph(dag)
+            ):
+                tr_g = nx.transitive_reduction(dag)
+            else:
+                tr_g = dag.copy()
+
+            out_g = nx.DiGraph()
+            out_g.add_nodes_from(tr_g.nodes())
+            for u, v in tr_g.edges():
+                out_g.add_edge(u, v, slices=edge_slices.get((u, v), []))
+            return out_g
+
+        g1 = _to_clean_dag(self)
+        g2 = _to_clean_dag(other)
+
+        if (
+            g1.number_of_nodes() != g2.number_of_nodes()
+            or g1.number_of_edges() != g2.number_of_edges()
+        ):
+            return False
+
+        if not match_slices:
+            return bool(nx.is_isomorphic(g1, g2))
+
+        matcher = nx.isomorphism.DiGraphMatcher(
+            g1,
+            g2,
+            edge_match=lambda e1, e2: _edge_slice_lists_equivalent(
+                e1["slices"], e2["slices"]
+            ),
+        )
+        return bool(matcher.is_isomorphic())
 
     def plot_theory_gallery(
         self,

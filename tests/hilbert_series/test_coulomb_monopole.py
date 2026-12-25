@@ -16,7 +16,9 @@ from __future__ import annotations
 import inspect
 import itertools
 import json
+import operator
 import warnings
+from typing import Any
 
 import matplotlib.pyplot as plt
 import pytest
@@ -25,9 +27,6 @@ from matplotlib.figure import Figure
 
 import mqtools as mq
 from mqtools.hilbert_series.branches.coulomb import utils as cb_utils
-from mqtools.hilbert_series.branches.coulomb.core import (
-    _postprocess_coulomb_result,
-)
 from mqtools.hilbert_series.branches.coulomb.evaluation import (
     _warn_quiver_quality,
 )
@@ -146,7 +145,15 @@ def test_unframed_charge_conjugation_discrete_gauging() -> None:
             "nodes": [1, 2],
         },
     )
-    assert hs_tri_unfr.expr == hs_tri_fram.expr
+    expected_tri = (
+        1
+        + t
+        + t ** sp.Rational(3, 2)
+        + 9 * t**2
+        + 7 * t ** sp.Rational(5, 2)
+        + 13 * t**3
+    )
+    assert hs_tri_unfr.expr == hs_tri_fram.expr == expected_tri
 
     q_u2 = mq.Quiver(["U(2)", "U(2)"], [(0, 1, 4)])
     hs_u2_cc = q_u2.coulomb_hs(
@@ -206,19 +213,20 @@ def test_classical_tensor_self_loop_non_unit_charge() -> None:
                 deg = d_val + sp.Rational(e2, 2)
                 if deg <= 2:
                     manual += c_val * (t**deg)
+    assert hs_asym.expr == 1 + t + 5 * t**2
     assert sp.expand(hs_asym.expr - manual) == 0
 
     q_sym = mq.Quiver("U(2)-[U(6)]")
     q_sym.add_matter(0, rep="symmetric", count=1, charge=2)
-    assert sp.Rational(
-        mq.local_monopole_dim_2x(q_sym, 0, (1, -1)), 2
-    ) == mq.delta_contribution(q_sym, {0: (1, -1)})
+    # At m=(1,-1): fund=6, sym(q=2)=4, vec=-2 => Delta=8 (vs Delta=6 at q=1)
+    assert mq.delta_contribution(q_sym, {0: (1, -1)}) == 8
+    assert mq.local_monopole_dim_2x(q_sym, 0, (1, -1)) == 16
 
     q_adj = mq.Quiver("U(2)-[U(6)]")
     q_adj.add_matter(0, rep="adjoint", count=1, charge=3)
-    assert sp.Rational(
-        mq.local_monopole_dim_2x(q_adj, 0, (1, 0)), 2
-    ) == mq.delta_contribution(q_adj, {0: (1, 0)})
+    # At m=(1,0): fund=3, adj(q=3)=3, vec=-1 => Delta=5 (vs Delta=3 at q=1)
+    assert mq.delta_contribution(q_adj, {0: (1, 0)}) == 5
+    assert mq.local_monopole_dim_2x(q_adj, 0, (1, 0)) == 10
 
 
 def test_auto_max_flux_hyperedge_arity_scaling() -> None:
@@ -478,11 +486,10 @@ def test_order_and_branch_validation() -> None:
         with pytest.raises(ValueError, match="order"):
             mq.hilbert_series_higgs_branch(q_triv, order=bad_num)
 
-    for bad_branch in (123, None, ["coulomb"]):
+    bad_branches: tuple[Any, ...] = (123, None, ["coulomb"])
+    for bad_branch in bad_branches:
         with pytest.raises(TypeError, match="branch"):
-            mq.hilbert_series(q_triv, branch=bad_branch)  # type: ignore[arg-type]
-
-    assert "np.inf" not in (_postprocess_coulomb_result.__doc__ or "")
+            mq.hilbert_series(q_triv, branch=bad_branch)
 
 
 def test_flux_length_node_validation_and_flavor_only_wreathed() -> None:
@@ -547,13 +554,16 @@ def test_hilbert_series_half_integer_and_kwarg_partition() -> None:
         q_osp, branch="both", order=2, parity=1, discrete_theta=0
     )
     assert cb_both.expr == hs_full.expr
-    assert hb_both is not None
+    assert (
+        hb_both.expr
+        == 1 + 15 * hb_both.grading_var + 84 * hb_both.grading_var**2
+    )
     assert (
         mq.hilbert_series(q_osp, branch="coulomb", order=2, parity=1).expr
         == hs_full.expr
     )
 
-    with pytest.raises(TypeError):
+    with pytest.raises(TypeError, match="unknown_kwarg"):
         mq.hilbert_series(q_osp, branch="coulomb", order=1, unknown_kwarg=1)
 
 
@@ -595,7 +605,7 @@ def test_generate_fluxes_and_mixing_dim_2x_general_algebras() -> None:
     )
     assert mix_q == mix_kw == tot_2x - loc_sum == 4
 
-    with pytest.raises(TypeError):
+    with pytest.raises(TypeError, match="bad_kw"):
         mq.mixing_dim_2x((1,), (1,), bad_kw=3)
 
 
@@ -620,8 +630,9 @@ def test_hilbert_series_docstrings_and_narrow_classify_quiver_catch() -> None:
             """
             raise RuntimeError("unexpected bug inside classify_quiver")
 
+    broken_q: Any = _BrokenQuiver()
     with pytest.raises(RuntimeError, match="unexpected bug"):
-        _warn_quiver_quality(_BrokenQuiver(), warn=True)  # type: ignore[arg-type]
+        _warn_quiver_quality(broken_q, warn=True)
 
     u_doc = cb_utils.__doc__ or ""
     assert "prefactor" in u_doc
@@ -789,16 +800,41 @@ def test_so2_and_o2_global_forms_with_charge_two_matter() -> None:
         q_so2_mix, order=4, refined=True, discrete_gauging={"nodes": [0]}
     )
 
-    for g_lbl in ("Spin(2)", "O+(2)", "O-(2)", "Pin+(2)", "Pin-(2)"):
+    t = sp.Symbol("t", positive=True)
+    exp_hb_conn = (
+        1
+        + 7 * t
+        + 12 * t ** sp.Rational(3, 2)
+        + 26 * t**2
+        + 56 * t ** sp.Rational(5, 2)
+        + 100 * t**3
+    )
+    exp_hb_disc = (
+        1
+        + 6 * t
+        + 6 * t ** sp.Rational(3, 2)
+        + 20 * t**2
+        + 28 * t ** sp.Rational(5, 2)
+        + 65 * t**3
+    )
+    exp_cb_map = {
+        "Spin(2)": 1 + t + t**2 + t**3,
+        "O+(2)": 1 + t**2 + t**3,
+        "O-(2)": 1 + t**2 + t**3,
+        "Pin+(2)": 1 + t**2,
+        "Pin-(2)": 1 + t**2,
+    }
+    for g_lbl, exp_cb in exp_cb_map.items():
         qg = mq.Quiver(
             [g_lbl, "[USp(2)]", "[USp(2)]"],
             [(0, 1, 1), (0, 2, (1, 2, 1))],
         )
         assert mq.dim_hb(qg) == 3
-        assert (
-            mq.hilbert_series_higgs_branch(qg, order=3, refined=False)
-            is not None
-        )
+        hb_g = mq.hilbert_series_higgs_branch(qg, order=3, refined=False)
+        cb_g = mq.hilbert_series_coulomb_branch(qg, order=3, refined=False)
+        exp_hb = exp_hb_conn if g_lbl == "Spin(2)" else exp_hb_disc
+        assert hb_g.expr.subs(hb_g.grading_var, t) == exp_hb
+        assert cb_g.expr == exp_cb
 
     q_o2_odd = mq.Quiver(["O(2)", "[SO(1)]"], [(0, 1, (1, 2, 1))])
     with pytest.warns(mq.MqtoolsWarning, match="odd half-hypermultiplet"):
@@ -827,14 +863,19 @@ def test_neutral_so2_adjoint_excess_and_uncharged_abelian_rejection() -> None:
             is None
         )
 
-    q_u1_framed = mq.Quiver(["U(1)", "[U(1)]"], [(0, 0, 1)])
+    # Disconnected [U(1)] flavor does not block per-component U(1) decoupling
+    # on unframed U(1)@, while a bare isolated U(1) with no matter is rejected.
+    q_u1_disc_flav = mq.Quiver(["U(1)", "[U(1)]"], [(0, 0, 1)])
+    assert mq.dim_hb(q_u1_disc_flav) == 1
+
+    q_u1_bare = mq.Quiver(["U(1)", "[U(1)]"], [])
     with pytest.warns(
         mq.MqtoolsWarning, match="carries no charged hypermultiplets"
     ):
-        assert mq.dim_hb(q_u1_framed) is None
+        assert mq.dim_hb(q_u1_bare) is None
     assert (
         mq.hilbert_series_higgs_branch(
-            q_u1_framed, order=3, refined=False, warn=False
+            q_u1_bare, order=3, refined=False, warn=False
         )
         is None
     )
@@ -868,8 +909,10 @@ def test_wreathed_hyperedge_and_self_loop_charge_two_on_so2() -> None:
     hs_wr = mq.hilbert_series_higgs_branch(
         q_wr, order=3, refined=False, wreathed=True
     )
-    assert hs_unwr is not None and hs_wr is not None
-    assert hs_wr != hs_unwr
+    t_u = hs_unwr.grading_var
+    t_w = hs_wr.grading_var
+    assert hs_unwr.expr == 1 + 8 * t_u + 33 * t_u**2 + 112 * t_u**3
+    assert hs_wr.expr == 1 + 4 * t_w + 19 * t_w**2 + 58 * t_w**3
 
     q_2node = mq.Quiver(
         ["SO(2)", "[USp(2)]", "[USp(2)]"],
@@ -934,8 +977,14 @@ def test_so2_unitary_mixed_edge_and_orthosymplectic_w_refinement() -> None:
 
     q_ortho = mq.Quiver(["SO(2)", "[USp(4)]"], [(0, 1, 1)])
     hs_ref = mq.hilbert_series_coulomb_branch(q_ortho, order=2, refined=True)
-    sym_names = {s.name for s in hs_ref.expr.free_symbols}
-    assert any(n.startswith("w") for n in sym_names)
+    t = hs_ref.grading_var
+    w_syms = [s for s in hs_ref.expr.free_symbols if s.name.startswith("w")]
+    assert len(w_syms) == 1
+    w = w_syms[0]
+    assert (
+        sp.expand(hs_ref.expr - (1 + (1 + 2 * w) * t + (3 + 2 * w) * t**2))
+        == 0
+    )
 
 
 def test_affine_non_simply_laced_minimal_nilpotent_orbits() -> None:
@@ -983,7 +1032,7 @@ def test_per_node_max_flux_dict_and_nsl_branch_cut_vertex() -> None:
     )
     hs_cut = q_nsl_cut.coulomb_hs(order=3, force_dfs=False).to_list()
     hs_dfs = q_nsl_cut.coulomb_hs(order=3, force_dfs=True).to_list()
-    assert hs_cut == hs_dfs
+    assert hs_cut == hs_dfs == [1, 7, 27, 95]
 
 
 def test_neutral_u1_loop_and_collective_ugly_monopoles() -> None:
@@ -1052,7 +1101,7 @@ def test_su_n_ge_3_asymmetric_weyl_flux_floor() -> None:
     hs_default = q_su3.coulomb_hs(order=3).to_list()
     hs_ref5 = q_su3.coulomb_hs(order=3, max_flux=5).to_list()
     hs_naive3 = q_su3.coulomb_hs(order=3, max_flux=3).to_list()
-    assert hs_default == hs_ref5
+    assert hs_default == hs_ref5 == [1, 0, 81, 330, 2025, 8910, 33231]
     assert hs_naive3 != hs_ref5
 
 
@@ -1143,7 +1192,7 @@ def test_higgs_branch_validity_warnings_and_abelian_charge_q() -> None:
         with pytest.warns(UserWarning, match="Lagrangian hypermultiplet"):
             assert q.dim_hb is None
         with pytest.warns(UserWarning, match="Lagrangian hypermultiplet"):
-            assert q.dim_hb == None  # noqa: E711
+            assert operator.eq(q.dim_hb, None)
         with pytest.warns(UserWarning, match="Lagrangian hypermultiplet"):
             assert q.higgs_dim is None
         with pytest.warns(UserWarning, match="Lagrangian hypermultiplet"):
@@ -1305,14 +1354,14 @@ def test_warning_muting_controls(
         warnings.simplefilter("error", UserWarning)
         with mq.mute_warnings():
             assert q_nsl.dim_hb is None
-            assert q_nsl.dim_hb == None  # noqa: E711
+            assert operator.eq(q_nsl.dim_hb, None)
             assert q_nsl.higgs_dim is None
             with mq.mute_warnings():
                 assert q_nsl.higgs_hs(order=2) is None
             _ = q_bad.coulomb_hs(order=2)
             _ = mq.pl(2 + 2 * t, t, order=2)
 
-    with pytest.warns(mq.MqtoolsWarning):
+    with pytest.warns(mq.MqtoolsWarning, match="Lagrangian hypermultiplet"):
         assert q_nsl.higgs_dim is None
 
     try:
@@ -1354,8 +1403,11 @@ def test_usp_adjoint_vs_antisymmetric_self_loops_and_parsing() -> None:
     q_dict = mq.Quiver(["USp(4)"], [(0, 0, {"mult": 2, "rep": "adjoint"})])
     assert q_2adj.edges == q_adj2.edges == q_dict.edges
 
+    # Pure N=8 USp(4)@adj has Delta(m) == 0 for all m != 0 => "Bad"
+    # (Gaiotto--Witten arXiv:0807.3720, CHZ arXiv:1305.1829).
     assert q_adj.excess == {0: 1}
-    assert q_adj.classify_quiver() == "Good"
+    assert q_adj.classify_quiver() == "Bad"
+    assert q_adj2.classify_quiver() == "Good"
     assert q_asym.excess == {0: -3}
     assert q_asym.classify_quiver() == "Bad"
     assert q_bare.excess == {0: -3}
@@ -1367,6 +1419,7 @@ def test_usp_adjoint_vs_antisymmetric_self_loops_and_parsing() -> None:
 
     q_usp2_adj = mq.Quiver.from_string("[SO(2)] - USp(2)@adj")
     assert q_usp2_adj.excess == {1: 2}
+    assert q_usp2_adj.classify_quiver() == "Good"
     assert q_usp2_adj.is_good
     assert q_usp2_adj.coulomb_hs(order=4, half_integer=False).to_list() == [
         1,
@@ -1377,6 +1430,7 @@ def test_usp_adjoint_vs_antisymmetric_self_loops_and_parsing() -> None:
     ]
 
     q_hb_adj = mq.Quiver.from_string("[SO(4)] - USp(2)@adj")
+    assert q_hb_adj.classify_quiver() == "Good"
     q_hb_asym = mq.Quiver.from_string("[SO(4)] - USp(2)@asym")
     q_hb_asym_tr = mq.Quiver(
         ["[SO(4)]", "USp(2)"],
@@ -1429,16 +1483,11 @@ def test_partial_central_quotient_subsets() -> None:
         ["U(1)", "U(2)", "SU(2)", "U(2)", "U(1)"],
         [(0, 1, 1), (1, 2, 1), (3, 2, (1, 2, 1)), (4, 1, (1, 2, 1))],
     )
-    assert cb_utils._resolve_half_integer_cosets(q_c4, True) == [
-        {3, 4},
-        {3},
-        {4},
-    ]
-    assert _resolve_half_integer_coset(q_c4, True) == {3, 4}
-    assert _resolve_half_integer_coset(q_c4, [3, 4]) == {3, 4}
-    assert _resolve_half_integer_coset(
-        q_c4, {0: 0, 1: 0, 2: 0, 3: 1, 4: 1}
-    ) == {3, 4}
+    for bad_mask in ({0}, {1}, {2}, [0, 3]):
+        with pytest.raises(ValueError, match="Half-integer"):
+            q_c4.coulomb_hs(
+                order=1, decoupling_node=False, half_integer=bad_mask
+            )
 
     hs_int = q_c4.coulomb_hs(
         order=3, decoupling_node=False, half_integer=False
@@ -1448,6 +1497,9 @@ def test_partial_central_quotient_subsets() -> None:
     ).to_list()
     hs_4 = q_c4.coulomb_hs(
         order=3, decoupling_node=False, half_integer={4}
+    ).to_list()
+    hs_list = q_c4.coulomb_hs(
+        order=3, decoupling_node=False, half_integer=[3, 4]
     ).to_list()
     hs_set = q_c4.coulomb_hs(
         order=3, decoupling_node=False, half_integer={3, 4}, force_dfs=False
@@ -1462,7 +1514,7 @@ def test_partial_central_quotient_subsets() -> None:
         order=3, decoupling_node=False, half_integer=True
     ).to_list()
     assert hs_int == [1, 12, 182, 1754]
-    assert hs_set == hs_dict == [1, 24, 362, 3514]
+    assert hs_set == hs_list == hs_dict == [1, 24, 362, 3514]
     assert hs_auto == [1, 39, 680, 6872]
     assert hs_auto == [
         hs_int[i]
@@ -1502,22 +1554,43 @@ def test_spin_quiver_node_and_parsing() -> None:
 
 
 def test_spin3_isomorphic_to_su2_coulomb_and_higgs() -> None:
-    """Verify `Spin(3)` with `[USp(6)]` matches `SU(2)` CB and `SO(3)` HB."""
+    """Verify `Spin(3)-[USp(6)]` matches `SU(2)@3adj`, `SU(2)`, and `SO(3)`."""
     q_spin3 = mq.Quiver("Spin(3)-[USp(6)]")
     q_su2 = mq.Quiver("SU(2)-[SO(6)]")
+    q_su2_3adj = mq.Quiver.from_string("SU(2)@3adj")
     q_so3 = mq.Quiver("SO(3)-[USp(6)]")
 
+    t = sp.Symbol("t", positive=True)
     hs_cb_spin = mq.hilbert_series_coulomb_branch(q_spin3, order=6)
     hs_cb_su2 = mq.hilbert_series_coulomb_branch(q_su2, order=6)
-    assert sp.expand(hs_cb_spin.expr - hs_cb_su2.expr) == 0
+    hs_cb_su2_3adj = mq.hilbert_series_coulomb_branch(q_su2_3adj, order=6)
+    expected_d6_hat = 1 + t**2 + 2 * t**4 + t**5 + 2 * t**6
+    assert (
+        hs_cb_spin.expr
+        == hs_cb_su2_3adj.expr
+        == hs_cb_su2.expr
+        == expected_d6_hat
+    )
 
     hs_hb_spin = mq.hilbert_series_higgs_branch(
-        q_spin3, order=4, refined=False
+        q_spin3, order=2, refined=False
+    )
+    hs_hb_su2_3adj = mq.hilbert_series_higgs_branch(
+        q_su2_3adj, order=2, refined=False
     )
     hs_hb_so3 = mq.hilbert_series_higgs_branch(
-        q_so3, order=4, refined=False
+        q_so3, order=2, refined=False
     )
-    assert sp.expand(hs_hb_spin.expr - hs_hb_so3.expr) == 0
+    t_hb = hs_hb_spin.grading_var
+    expected_hb = (
+        1 + 21 * t_hb + 14 * t_hb ** sp.Rational(3, 2) + 216 * t_hb**2
+    )
+    assert (
+        hs_hb_spin.expr
+        == hs_hb_su2_3adj.expr
+        == hs_hb_so3.expr
+        == expected_hb
+    )
 
     h_spin, _ = mq.haar_measure("Spin(3)")
     h_so, _ = mq.haar_measure("SO(3)")
@@ -1534,10 +1607,14 @@ def test_spin7_vs_so7_coulomb_and_higgs() -> None:
 
     hs_spin7 = mq.hilbert_series_coulomb_branch(q_spin7, order=4)
     hs_so7 = mq.hilbert_series_coulomb_branch(q_so7, order=4)
-    t = sp.Symbol("t")
-    diff = sp.Poly(sp.expand(hs_so7.expr - hs_spin7.expr), t)
-    assert all(c >= 0 for c in diff.coeffs())
-    assert diff.as_expr() != 0
+    t = hs_spin7.grading_var
+    assert hs_spin7.expr == 1 + 2 * t**2 + t**3 + 6 * t**4
+    assert hs_so7.expr == 1 + t + 3 * t**2 + 4 * t**3 + 9 * t**4
+
+    hb_spin7 = mq.hilbert_series_higgs_branch(q_spin7, order=2, refined=False)
+    hb_so7 = mq.hilbert_series_higgs_branch(q_so7, order=2, refined=False)
+    t_hb = hb_spin7.grading_var
+    assert hb_spin7.expr == hb_so7.expr == 1 + 78 * t_hb + 3015 * t_hb**2
 
 
 def test_spin_wreathed_coulomb_and_higgs() -> None:
@@ -1554,12 +1631,17 @@ def test_spin_wreathed_coulomb_and_higgs() -> None:
     assert len(syms) == 2
 
     res_cb = mq.hilbert_series_coulomb_branch_wreathed(q, order=4, group="Z2")
-    assert res_cb.expr != 0
+    t_cb = res_cb.grading_var
+    assert res_cb.expr == 1 + t_cb**2 + 3 * t_cb**4
 
     res_hb = mq.hilbert_series_higgs_branch_wreathed(
         q, order=2, group="Z2", refined=False
     )
-    assert res_hb.expr != 0
+    t_hb = res_hb.grading_var
+    assert (
+        res_hb.expr
+        == 1 + 21 * t_hb + 14 * t_hb ** sp.Rational(3, 2) + 447 * t_hb**2
+    )
 
 
 def test_parallel_and_negative_unitary_edges() -> None:
@@ -1639,12 +1721,20 @@ def test_wreathed_parallel_signed_edges() -> None:
     res_cb = mq.hilbert_series_coulomb_branch_wreathed(
         q, order=4, group="Z2", decoupling_node=False
     )
-    assert res_cb.expr != 0
+    t_cb = res_cb.grading_var
+    assert (
+        res_cb.expr
+        == 1 + t_cb + 4 * t_cb**2 + 9 * t_cb**3 + 15 * t_cb**4
+    )
 
     res_hb = mq.hilbert_series_higgs_branch_wreathed(
         q, order=2, group="Z2", refined=False
     )
-    assert res_hb.expr != 0
+    t_hb = res_hb.grading_var
+    assert (
+        res_hb.expr
+        == 1 + 4 * t_hb + 6 * t_hb ** sp.Rational(3, 2) + 19 * t_hb**2
+    )
 
 
 def test_rank2_and_determinant_self_loops() -> None:
@@ -1664,8 +1754,32 @@ def test_rank2_and_determinant_self_loops() -> None:
     hs_hb_asym = mq.hilbert_series_higgs_branch(
         q_u2_asym, order=4, refined=False, decoupling_node=False
     )
-    assert int(hs_cb_asym.expr.subs(hs_cb_asym.grading_var, 0)) == 1
-    assert int(hs_hb_asym.expr.subs(hs_hb_asym.grading_var, 0)) == 1
+    assert hs_cb_asym.to_list() == [
+        1,
+        0,
+        1,
+        2,
+        3,
+        4,
+        6,
+        8,
+        11,
+        14,
+        19,
+        22,
+        29,
+    ]
+    assert hs_hb_asym.to_list() == [
+        1,
+        0,
+        16,
+        12,
+        120,
+        140,
+        635,
+        840,
+        2644,
+    ]
 
     q_so3_sym = mq.Quiver(
         [
@@ -1680,8 +1794,10 @@ def test_rank2_and_determinant_self_loops() -> None:
     hs_hb_so3 = mq.hilbert_series_higgs_branch(
         q_so3_sym, order=2, refined=False
     )
-    assert int(hs_cb_so3.expr.subs(hs_cb_so3.grading_var, 0)) == 1
-    assert int(hs_hb_so3.expr.subs(hs_hb_so3.grading_var, 0)) == 1
+    t_so3 = hs_cb_so3.grading_var
+    assert hs_cb_so3.expr == 1 + t_so3**2 + 2 * t_so3**4
+    assert hs_cb_so3.to_list() == [1, 0, 1, 0, 2]
+    assert hs_hb_so3.to_list() == [1, 2, 16, 58, 261]
 
     q_u3_det = mq.Quiver(
         [
@@ -1697,8 +1813,10 @@ def test_rank2_and_determinant_self_loops() -> None:
     hs_hb_det = mq.hilbert_series_higgs_branch(
         q_u3_det, order=2, refined=False, decoupling_node=False
     )
-    assert int(hs_cb_det.expr.subs(hs_cb_det.grading_var, 0)) == 1
-    assert int(hs_hb_det.expr.subs(hs_hb_det.grading_var, 0)) == 1
+    t_det = hs_hb_det.grading_var
+    assert hs_cb_det.to_list() == [1, 0, 1, 2, 3, 4, 8, 10, 15]
+    assert hs_hb_det.expr == 1 + 36 * t_det + 670 * t_det**2
+    assert hs_hb_det.to_list() == [1, 36, 670]
 
     q_multi_loop = mq.Quiver(
         [
@@ -1717,15 +1835,31 @@ def test_rank2_and_determinant_self_loops() -> None:
     hs_hb_ml = mq.hilbert_series_higgs_branch(
         q_multi_loop, order=4, refined=False, decoupling_node=False
     )
-    assert int(hs_cb_ml.expr.subs(hs_cb_ml.grading_var, 0)) == 1
-    assert int(hs_hb_ml.expr.subs(hs_hb_ml.grading_var, 0)) == 1
+    t_ml = hs_cb_ml.grading_var
+    assert (
+        hs_cb_ml.expr
+        == 1
+        + t_ml
+        + t_ml**2
+        + 3 * t_ml**3
+        + 3 * t_ml**4
+        + 3 * t_ml**5
+        + 5 * t_ml**6
+    )
+    assert hs_hb_ml.to_list() == [1, 2, 7, 12, 26, 50, 90, 154, 243]
 
     tikz = mq.to_tikz(q_multi_loop)
     assert r"\begin{tikzpicture}" in tikz
+    assert "(n0)" in tikz and "(n1)" in tikz
+    assert r"\mathrm{Sym}^2(q=2)" in tikz
+    assert "(n0) -- (n1)" in tikz
     fig = mq.plot_quiver(
         q_multi_loop, label="algebra", show=False, return_fig=True
     )
-    assert fig is not None
+    assert isinstance(fig, Figure)
+    assert len(fig.axes) == 1
+    assert len(fig.axes[0].texts) == 3
+    assert len(fig.axes[0].patches) >= 1
     plt.close(fig)
 
 
@@ -1852,17 +1986,21 @@ class TestExceptionalGaugeGroups:
     """Tests for `G2`, `F4`, `E6`, `E7`, and `E8` gauge and flavor nodes."""
 
     @pytest.mark.parametrize(
-        ("alg", "expected_rk", "expected_n"),
+        ("alg", "expected_rk", "expected_n", "expected_ex"),
         [
-            ("G2", 2, 7),
-            ("F4", 4, 26),
-            ("E6", 6, 27),
-            ("E7", 7, 56),
-            ("E8", 8, 248),
+            ("G2", 2, 7, 6),
+            ("F4", 4, 26, 7),
+            ("E6", 6, 27, 6),
+            ("E7", 7, 56, 7),
+            ("E8", 8, 248, 8),
         ],
     )
     def test_exceptional_node_specs_and_excess(
-        self, alg: str, expected_rk: int, expected_n: int
+        self,
+        alg: str,
+        expected_rk: int,
+        expected_n: int,
+        expected_ex: int,
     ) -> None:
         """Verify rank, defining dimension, and excess for `G2`..`E8`.
 
@@ -1870,14 +2008,14 @@ class TestExceptionalGaugeGroups:
             alg (str): Exceptional Lie algebra label.
             expected_rk (int): Expected Cartan rank.
             expected_n (int): Expected fundamental representation dimension.
+            expected_ex (int): Expected excess number for `[U(10)]` flavor.
         """
         q = mq.Quiver.from_string(f"[U(10)] - ({alg})")
         d = q.graph.nodes[1]["data"]
         assert d.algebra == alg
         assert d.rank == expected_rk
         assert expected_n == d.N
-        ex = q.compute_excess()[1]
-        assert isinstance(ex, int)
+        assert q.compute_excess()[1] == expected_ex
 
     def test_g2_coulomb_and_higgs_hilbert_series(self) -> None:
         """Verify Coulomb and Higgs branch Hilbert series for `G2` SQCD."""
@@ -1896,52 +2034,46 @@ class TestExceptionalGaugeGroups:
 
     def test_f4_e6_e7_e8_zero_flux_and_first_monopole_dims(self) -> None:
         """Verify Casimir prefactors and Weyl chamber fluxes for `F4`..`E8`."""
-        assert list(_exceptional_casimir_degrees("G2", (0, 0))) == [2, 6]
-        assert list(_exceptional_casimir_degrees("F4", (0, 0, 0, 0))) == [
-            2,
-            6,
-            8,
-            12,
-        ]
-        assert list(_exceptional_casimir_degrees("E6", (0,) * 6)) == [
-            2,
-            5,
-            6,
-            8,
-            9,
-            12,
-        ]
-        assert list(_exceptional_casimir_degrees("E7", (0,) * 7)) == [
-            2,
-            6,
-            8,
-            10,
-            12,
-            14,
-            18,
-        ]
-        assert list(_exceptional_casimir_degrees("E8", (0,) * 8)) == [
-            2,
-            8,
-            12,
-            14,
-            18,
-            20,
-            24,
-            30,
-        ]
+        t = sp.Symbol("t", positive=True)
+        expected_casimirs = {
+            ("G2", 2): (2, 6),
+            ("F4", 4): (2, 6, 8, 12),
+            ("E6", 6): (2, 5, 6, 8, 9, 12),
+            ("E7", 7): (2, 6, 8, 10, 12, 14, 18),
+            ("E8", 8): (2, 8, 12, 14, 18, 20, 24, 30),
+        }
+        for (alg, rk), degs in expected_casimirs.items():
+            expected_pref = sp.prod(1 / (1 - t**d) for d in degs)
+            actual_pref = mq.prefactor(
+                (0,) * rk, grading_var=t, algebra=alg
+            ).expr
+            assert sp.simplify(actual_pref - expected_pref) == 0
 
-        g2_fluxes = _generate_weyl_chamber_fluxes("G2", 2, 2, False)
+        g2_fluxes = list(mq.generate_fluxes(2, 2, algebra="G2"))
         assert (0, 0) in g2_fluxes
         assert (1, 0) in g2_fluxes
 
-        f4_fluxes = _generate_weyl_chamber_fluxes("F4", 4, 1, False)
+        f4_fluxes = list(mq.generate_fluxes(4, 1, algebra="F4"))
         assert (0, 0, 0, 0) in f4_fluxes
         assert (1, 1, 0, 0) in f4_fluxes
 
-        q_f4 = mq.Quiver.from_string("[SO(18)] - (F4)")
-        d2x = local_monopole_dim_2x(q_f4, 1, (1, 1, 0, 0))
-        assert d2x > 0
+        # FS(26_F4) = +1: [USp(18)]-(F4) has 18 half-hypers (FS = -1,
+        # 2*Delta = 76), [SO(18)]=2=(F4) has 18 full hypers (2*Delta = 184),
+        # and odd [SO(18)]-(F4) warns on Frobenius--Schur indicator +1.
+        assert (
+            local_monopole_dim_2x(
+                mq.Quiver.from_string("[USp(18)] - (F4)"), 1, (1, 1, 0, 0)
+            )
+            == 76
+        )
+        assert (
+            local_monopole_dim_2x(
+                mq.Quiver.from_string("[SO(18)] =2= (F4)"), 1, (1, 1, 0, 0)
+            )
+            == 184
+        )
+        with pytest.warns(mq.MqtoolsWarning, match="Frobenius--Schur"):
+            _ = mq.Quiver.from_string("[SO(18)] - (F4)").coulomb_hs(order=1)
 
     def test_wreathed_g2_quiver(self) -> None:
         """Verify `S_2` wreathing of a symmetric quiver with `G2` nodes."""
@@ -1981,37 +2113,60 @@ class TestExceptionalGaugeGroups:
         assert hs_e7 == [1, 0, 0, 0, 2, 0, 1]
 
         q_e8 = mq.Quiver.from_string("[U(2)] - (E8)")
+        assert (
+            mq.local_monopole_dim_2x(q_e8, 1, (0, 0, 0, 0, 0, 0, 0, 1)) == 116
+        )
         hs_e8 = q_e8.hilbert_series(branch="coulomb", order=3, as_list=True)
         assert hs_e8 == [1, 0, 0, 0, 1, 0, 0]
 
-        q_f4_sym = mq.Quiver.from_string("(F4) - [U(4)] - (F4)")
+        # Balanced [U(3)] gives Delta(m_min) = 3*6 - 16 = 2 so non-zero F_4
+        # monopoles actively enter at t^2 and t^3 under S_2 wreathing.
+        q_f4_sym = mq.Quiver.from_string("(F4) - [U(3)] - (F4)")
         aut_f4 = mq.get_symmetries(q_f4_sym)
+        assert q_f4_sym.coulomb_hs(order=3, as_list=True) == [
+            1,
+            0,
+            0,
+            0,
+            4,
+            0,
+            2,
+        ]
         assert q_f4_sym.hilbert_series(
             branch="coulomb", group=aut_f4, order=3, as_list=True
-        ) == [1, 0, 0, 0, 1, 0, 0]
+        ) == [1, 0, 0, 0, 2, 0, 1]
 
     def test_weyl_chamber_fluxes_include_minuscule_coweights_for_adjoint_form(
         self,
     ) -> None:
         """Verify `Ad(E6)` and `Ad(E7)` include minuscule coweights (`mf=1`)."""
-        f_e6_sc = set(
-            _generate_weyl_chamber_fluxes("E6", 6, 1, global_form="SC")
-        )
-        f_e6_ad = set(
-            _generate_weyl_chamber_fluxes("E6", 6, 1, global_form="Ad")
-        )
-        assert (1, 0, 0, 0, 0, 0) not in f_e6_sc
-        assert (1, 0, 0, 0, 0, 0) in f_e6_ad
-        assert (0, 0, 0, 0, 0, 1) in f_e6_ad
+        f_e6_sc = set(mq.generate_fluxes(6, 1, algebra="E6", global_form="SC"))
+        f_e6_ad = set(mq.generate_fluxes(6, 1, algebra="E6", global_form="Ad"))
+        assert f_e6_sc == {
+            (0, 0, 0, 0, 0, 0),
+            (0, 1, 0, 0, 0, 0),
+        }
+        assert f_e6_ad == {
+            (0, 0, 0, 0, 0, 0),
+            (0, 1, 0, 0, 0, 0),
+            (1, 0, 0, 0, 0, 0),
+            (0, 0, 0, 0, 0, 1),
+        }
+        assert set(mq.generate_fluxes(6, 1, algebra="E6_Ad")) == f_e6_ad
 
-        f_e7_sc = set(
-            _generate_weyl_chamber_fluxes("E7", 7, 1, global_form="SC")
-        )
-        f_e7_ad = set(
-            _generate_weyl_chamber_fluxes("E7", 7, 1, global_form="Ad")
-        )
-        assert (0, 0, 0, 0, 0, 0, 1) not in f_e7_sc
-        assert (0, 0, 0, 0, 0, 0, 1) in f_e7_ad
+        f_e7_sc = set(mq.generate_fluxes(7, 1, algebra="E7", global_form="SC"))
+        f_e7_ad = set(mq.generate_fluxes(7, 1, algebra="E7", global_form="Ad"))
+        assert f_e7_sc == {
+            (0,) * 7,
+            (1, 0, 0, 0, 0, 0, 0),
+        }
+        assert f_e7_ad == {
+            (0,) * 7,
+            (1, 0, 0, 0, 0, 0, 0),
+            (0, 1, 0, 0, 0, 0, 0),
+            (0, 0, 0, 0, 0, 0, 1),
+        }
+        assert set(mq.generate_fluxes(7, 1, algebra="E7_Ad")) == f_e7_ad
 
     def test_coulomb_hs_adjoint_e6_e7_center_trivial_vs_dirac_violation(
         self,
@@ -2030,14 +2185,27 @@ class TestExceptionalGaugeGroups:
         assert hs_sc[0] == 1 and hs_ad[0] == 1
         assert hs_ad[32] == hs_sc[32] + 2
 
+        # Minuscule omega_7^v in P^v(E7) \ Q^v(E7) has Delta = 27 on 2 adjoints
+        q_e7_sc_2adj = mq.Quiver(
+            [mq.QuiverNode(rank=7, algebra="E7", global_form="SC")],
+            [(0, 0, (2, 1, "adjoint"))],
+        )
+        q_e7_ad_2adj = mq.Quiver(
+            [mq.QuiverNode(rank=7, algebra="E7", global_form="Ad")],
+            [(0, 0, (2, 1, "adjoint"))],
+        )
+        hs_e7_sc = q_e7_sc_2adj.coulomb_hs(order=27, as_list=True, max_flux=1)
+        hs_e7_ad = q_e7_ad_2adj.coulomb_hs(order=27, as_list=True, max_flux=1)
+        assert hs_e7_sc[54] == 0 and hs_e7_ad[54] == 1
+
         q_e7_ad_asym = mq.Quiver(
             [mq.QuiverNode(rank=7, algebra="E7", global_form="Ad")],
             [(0, 0, (1, 1, "antisymmetric"))],
         )
         hs_e7 = q_e7_ad_asym.coulomb_hs(
-            order=1, as_list=True, max_flux=1, warn=False
+            order=2, as_list=True, max_flux=1, warn=False
         )
-        assert hs_e7[0] == 1
+        assert hs_e7 == [1, 0, 0, 0, 1]
 
         q_e7_nsl = mq.Quiver(
             [
@@ -2051,9 +2219,9 @@ class TestExceptionalGaugeGroups:
         )
         assert d_sym == sp.Integer(27 + 30)
         hs_e7_nsl = q_e7_nsl.coulomb_hs(
-            order=1, as_list=True, max_flux=1, warn=False
+            order=2, as_list=True, max_flux=1, warn=False
         )
-        assert hs_e7_nsl[0] == 1
+        assert hs_e7_nsl == [1, 0, 0, 0, 2]
 
         q_e6_bad_dirac = mq.Quiver(
             [
@@ -2137,7 +2305,9 @@ def test_ungauge_mode_fixed_charge_higgs_and_wreathed() -> None:
         ungauge_mode="fixed-charge",
         refined=False,
     )
-    assert hs_h_ref.unrefine().to_list(order=4) == hs_h_un.to_list(order=4)
+    expected_hb_fc = [1, 4, 13, 32, 70, 136, 246, 416, 671]
+    assert hs_h_un.to_list(order=4) == expected_hb_fc
+    assert hs_h_ref.unrefine().to_list(order=4) == expected_hb_fc
 
     hs_w_c = q.wreathed_hs(
         branch="coulomb",
@@ -2147,7 +2317,26 @@ def test_ungauge_mode_fixed_charge_higgs_and_wreathed() -> None:
         ungauge_mode="standard",
         refined=False,
     )
-    assert hs_w_c is not None
+    assert hs_w_c.to_list(order=2) == [1, 3, 11]
+
+    q_sym_u2 = mq.Quiver(
+        ["U(1)", "U(2)", "U(1)", "[U(2)]"],
+        [(0, 1, 1), (1, 2, 1), (1, 3, 1)],
+    )
+    assert q_sym_u2.wreathed_hs(
+        branch="coulomb",
+        generators=[[(0, 2)]],
+        order=2,
+        decoupling_node=1,
+        ungauge_mode="standard",
+    ).to_list(order=2) == [1, 6, 29]
+    assert q_sym_u2.wreathed_hs(
+        branch="coulomb",
+        generators=[[(0, 2)]],
+        order=2,
+        decoupling_node=1,
+        ungauge_mode="fixed-charge",
+    ).to_list(order=2) == [1, 9, 46]
 
 
 def test_lattice_constraints_coulomb_higgs_and_wreathed() -> None:
@@ -2208,7 +2397,7 @@ def test_lattice_constraints_coulomb_higgs_and_wreathed() -> None:
         lattice_constraints=lc_nodes,
         refined=False,
     )
-    assert hs_wc.to_list(order=2)[0] == 1
+    assert hs_wc.to_list(order=2) == [1, 0, 8]
 
     q_h = mq.Quiver(
         [
@@ -2230,7 +2419,8 @@ def test_lattice_constraints_coulomb_higgs_and_wreathed() -> None:
         lattice_constraints=lc_h,
         refined=True,
     )
-    assert hs_h_ref.unrefine().to_list(order=4) == hs_h_un.to_list(order=4)
+    assert hs_h_un.to_list(order=4) == [1, 15, 84, 300, 825]
+    assert hs_h_ref.unrefine().to_list(order=4) == [1, 15, 84, 300, 825]
 
     hs_wh = q_h.wreathed_hs(
         branch="higgs",
@@ -2239,7 +2429,8 @@ def test_lattice_constraints_coulomb_higgs_and_wreathed() -> None:
         lattice_constraints=lc_h,
         refined=False,
     )
-    assert hs_wh is not None
+    # Z_2-wreathed SQED_4 ~= O^+(2)-[USp(4)] (arXiv:2007.04667)
+    assert hs_wh.to_list(order=4) == [1, 10, 49, 165, 440]
 
 
 def test_hyperedges_coulomb_higgs_wreathed_and_excess_numbers() -> None:
@@ -2273,7 +2464,7 @@ def test_hyperedges_coulomb_higgs_wreathed_and_excess_numbers() -> None:
         decoupling_node=False,
         refined=False,
     )
-    assert hs_u1cube_w.to_list(order=2)[0] == 1
+    assert hs_u1cube_w.to_list(order=2) == [1, 0, 5, 10, 18]
 
     q_ab = mq.Quiver(
         [
@@ -2295,20 +2486,19 @@ def test_hyperedges_coulomb_higgs_wreathed_and_excess_numbers() -> None:
     assert q_ab.is_good
     hs_ab_c_ref = q_ab.coulomb_hs(order=2, decoupling_node=False, refined=True)
     hs_ab_c_un = q_ab.coulomb_hs(order=2, decoupling_node=False, refined=False)
-    assert hs_ab_c_ref.unrefine().to_list(order=2) == hs_ab_c_un.to_list(
-        order=2
-    )
+    assert hs_ab_c_un.to_list(order=2) == [1, 2, 9]
+    assert hs_ab_c_ref.unrefine().to_list(order=2) == [1, 2, 9]
 
     hs_ab_h_ref = q_ab.higgs_hs(order=4, refined=True)
     hs_ab_h_un = q_ab.higgs_hs(order=4, refined=False)
-    assert hs_ab_h_ref.unrefine().to_list(order=4) == hs_ab_h_un.to_list(
-        order=4
-    )
+    expected_ab_h = [1, 0, 10, 16, 52, 112, 244, 448, 877]
+    assert hs_ab_h_un.to_list(order=4) == expected_ab_h
+    assert hs_ab_h_ref.unrefine().to_list(order=4) == expected_ab_h
 
     hs_ab_wh = q_ab.wreathed_hs(
         branch="higgs", group=[[(0, 1)]], order=4, refined=False
     )
-    assert hs_ab_wh is not None
+    assert hs_ab_wh.to_list(order=4) == [1, 0, 7, 12, 32, 68, 145, 256, 491]
 
     q_exc = mq.Quiver(
         [
@@ -2326,9 +2516,10 @@ def test_hyperedges_coulomb_higgs_wreathed_and_excess_numbers() -> None:
             }
         ],
     )
-    assert isinstance(q_exc.is_good, bool)
+    assert q_exc.is_good is True
+    assert q_exc.compute_excess() == {0: 2, 1: 53}
     hs_exc = q_exc.coulomb_hs(order=2, refined=False, as_list=True, warn=False)
-    assert hs_exc[0] == 1
+    assert hs_exc == [1, 0, 0, 0, 2]
 
     with pytest.raises(ValueError, match="Unsupported representation"):
         q_ab.add_hyperedge(
@@ -2371,7 +2562,7 @@ def test_discrete_gauging_coulomb_and_wreathed() -> None:
         discrete_gauging=dg_spec,
         refined=False,
     )
-    assert hs_diag_w.to_list(order=2)[0] == 1
+    assert hs_diag_w.to_list(order=2) == [1, 4, 25]
 
     q_tso6 = mq.Quiver(
         [
@@ -2420,22 +2611,28 @@ def test_add_matter_method_and_top_level_wrapper() -> None:
     q_add.add_matter(0, rep="fundamental", count=4)
 
     q_str = mq.Quiver.from_string("(2)@asym@det-[4]")
-    assert q_add.excess == q_str.excess
-    assert q_add.coulomb_hs(
-        order=3, decoupling_node=False, refined=False
-    ).to_list(order=3) == q_str.coulomb_hs(
-        order=3, decoupling_node=False, refined=False
-    ).to_list(order=3)
-    assert q_add.higgs_hs(order=4, refined=False).to_list(
-        order=4
-    ) == q_str.higgs_hs(order=4, refined=False).to_list(order=4)
+    assert q_add.excess == q_str.excess == {0: 2}
+    assert (
+        q_add.coulomb_hs(
+            order=3, decoupling_node=False, refined=False
+        ).to_list(order=3)
+        == q_str.coulomb_hs(
+            order=3, decoupling_node=False, refined=False
+        ).to_list(order=3)
+        == [1, 1, 5, 8]
+    )
+    assert (
+        q_add.higgs_hs(order=4, refined=False).to_list(order=4)
+        == q_str.higgs_hs(order=4, refined=False).to_list(order=4)
+        == [1, 0, 19, 24, 173, 328, 1162, 2312, 6130]
+    )
 
     q_su2 = mq.Quiver("(SU(2))")
     q_su2.add_matter(0, rep="sym", count=1, traceless=True)
     q_su2.add_matter(0, rep="fund", count=2)
     assert q_su2.graph.edges[0, 0]["weight"] == (1, 1, "symmetric", True)
 
-    with pytest.raises(KeyError):
+    with pytest.raises(KeyError, match="99"):
         q_su2.add_matter(99, rep="adj", count=1)
     with pytest.raises(ValueError, match="positive"):
         q_su2.add_matter(0, rep="adj", count=0)
@@ -2661,6 +2858,9 @@ def test_exceptional_ad_dirac_quantization_guards() -> None:
             },
         ],
     )
+    assert q_e6_ok.coulomb_hs(
+        order=2, max_flux=1, as_list=True, warn=False
+    ) == [1, 0, 0, 0, 1]
     q_e6_ok.graph.graph["hyperedges"].append(
         {"nodes": (0, 2), "multiplicity": 0, "charges": (1, 1)}
     )
@@ -2673,16 +2873,20 @@ def test_exceptional_ad_dirac_quantization_guards() -> None:
         "antisymmetric",
     ):
         q_e6_sl = mq.Quiver([n_e6_ad], [(0, 0, (1, 1, bad_rep))])
-        with pytest.raises(ValueError, match=r"Ad\(E6\)"):
-            cb_utils._validate_node_ad_dirac_quantization(q_e6_sl, 0)
+        with pytest.raises(
+            ValueError, match=r"Dirac quantization violated.*Ad\(E6\)"
+        ):
+            q_e6_sl.coulomb_hs(order=1)
 
     q_e6_he = mq.Quiver(
         [n_e6_ad, n_u1_fl],
         [],
         hyperedges=[{"nodes": (0, 1), "multiplicity": 1, "charges": (1, 1)}],
     )
-    with pytest.raises(ValueError, match=r"Ad\(E6\).*hyperedge"):
-        cb_utils._validate_node_ad_dirac_quantization(q_e6_he, 0)
+    with pytest.raises(
+        ValueError, match=r"Dirac quantization violated.*Ad\(E6\).*hyperedge"
+    ):
+        q_e6_he.coulomb_hs(order=1)
 
     q_e7_ok = mq.Quiver(
         [n_e7_ad, n_flav0, n_u1_fl],
@@ -2696,26 +2900,35 @@ def test_exceptional_ad_dirac_quantization_guards() -> None:
             {"nodes": (0, 2), "multiplicity": 1, "charges": (2, 1)},
         ],
     )
+    assert q_e7_ok.coulomb_hs(
+        order=2, max_flux=1, as_list=True, warn=False
+    ) == [1, 0, 0, 0, 1]
     q_e7_ok.graph.graph["hyperedges"].append(
         {"nodes": (0, 2), "multiplicity": 0, "charges": (1, 1)}
     )
     cb_utils._validate_exceptional_ad_dirac_quantization(q_e7_ok)
 
     q_e7_sl = mq.Quiver([n_e7_ad], [(0, 0, (1, 1, "fundamental"))])
-    with pytest.raises(ValueError, match=r"Ad\(E7\).*self-loop"):
-        cb_utils._validate_node_ad_dirac_quantization(q_e7_sl, 0)
+    with pytest.raises(
+        ValueError, match=r"Dirac quantization violated.*Ad\(E7\).*self-loop"
+    ):
+        q_e7_sl.coulomb_hs(order=1)
 
     q_e7_edge = mq.Quiver([n_e7_ad, n_u1_fl], [(0, 1, 1)])
-    with pytest.raises(ValueError, match=r"Ad\(E7\).*edge"):
-        cb_utils._validate_node_ad_dirac_quantization(q_e7_edge, 0)
+    with pytest.raises(
+        ValueError, match=r"Dirac quantization violated.*Ad\(E7\).*edge"
+    ):
+        q_e7_edge.coulomb_hs(order=1)
 
     q_e7_he = mq.Quiver(
         [n_e7_ad, n_u1_fl],
         [],
         hyperedges=[{"nodes": (0, 1), "multiplicity": 1, "charges": (1, 1)}],
     )
-    with pytest.raises(ValueError, match=r"Ad\(E7\).*hyperedge"):
-        cb_utils._validate_node_ad_dirac_quantization(q_e7_he, 0)
+    with pytest.raises(
+        ValueError, match=r"Dirac quantization violated.*Ad\(E7\).*hyperedge"
+    ):
+        q_e7_he.coulomb_hs(order=1)
 
 
 def test_casimir_prefactor_and_series_2x_parity() -> None:
@@ -2730,25 +2943,27 @@ def test_casimir_prefactor_and_series_2x_parity() -> None:
     assert cb_utils.prefactor(0, grading_var=u_sym).expr == 1 / (1 - u_sym)
     assert cb_utils.prefactor_series_2x(0, 4) == {0: 1, 2: 1, 4: 1}
 
-    cases: list[tuple[tuple[int, ...], str, int | None, str | None, int]] = [
-        ((0, 0), "U", None, None, 0),
-        ((1, 0), "U", None, None, 0),
-        ((0, 0, 0), "SU", 3, None, 0),
-        ((1, 0, -1), "SU", 3, None, 0),
-        ((0, 0), "USp", 4, None, 0),
-        ((1, 0), "USp", 4, None, 0),
-        ((2,), "SO", 2, None, 0),
-        ((1, 0), "SO", 5, None, 0),
-        ((1, 0), "SO", 4, None, 0),
-        ((1, 0, 0), "SO", 6, None, 0),
-        ((1, 0), "O+", 4, None, 0),
-        ((1, 0), "O+", 4, None, 1),
-        ((1, 2), "SO", 4, "O-", 1),
-        ((1, 0), "SO", 5, "O-", 1),
-        ((0, 0), "G2", 7, None, 0),
-        ((1, 0), "G2", 7, None, 0),
+    cases: list[
+        tuple[tuple[int, ...], str, int | None, str | None, int, sp.Expr]
+    ] = [
+        ((0, 0), "U", None, None, 0, 1 / ((1 - t) * (1 - t**2))),
+        ((1, 0), "U", None, None, 0, 1 / (1 - t) ** 2),
+        ((0, 0, 0), "SU", 3, None, 0, 1 / ((1 - t**2) * (1 - t**3))),
+        ((1, 0, -1), "SU", 3, None, 0, 1 / (1 - t) ** 2),
+        ((0, 0), "USp", 4, None, 0, 1 / ((1 - t**2) * (1 - t**4))),
+        ((1, 0), "USp", 4, None, 0, 1 / ((1 - t) * (1 - t**2))),
+        ((2,), "SO", 2, None, 0, 1 / (1 - t)),
+        ((1, 0), "SO", 5, None, 0, 1 / ((1 - t) * (1 - t**2))),
+        ((1, 0), "SO", 4, None, 0, 1 / (1 - t) ** 2),
+        ((1, 0, 0), "SO", 6, None, 0, 1 / ((1 - t) * (1 - t**2) ** 2)),
+        ((1, 0), "O+", 4, None, 0, 1 / ((1 - t) * (1 - t**2))),
+        ((1, 0), "O+", 4, None, 1, t / ((1 - t) * (1 - t**2))),
+        ((1, 2), "SO", 4, "O-", 1, 1 / (1 - t) ** 2),
+        ((1, 0), "SO", 5, "O-", 1, sp.Integer(0)),
+        ((0, 0), "G2", 7, None, 0, 1 / ((1 - t**2) * (1 - t**6))),
+        ((1, 0), "G2", 7, None, 0, 1 / ((1 - t) * (1 - t**2))),
     ]
-    for m_vec, alg, n_val, gf, eta in cases:
+    for m_vec, alg, n_val, gf, eta, exp_rat in cases:
         rat_sr = cb_utils.prefactor(
             m_vec,
             grading_var=t,
@@ -2757,6 +2972,7 @@ def test_casimir_prefactor_and_series_2x_parity() -> None:
             global_form=gf,
             parity_eta=eta,
         )
+        assert sp.simplify(rat_sr.expr - exp_rat) == 0
         s2_dict = cb_utils.prefactor_series_2x(
             m_vec,
             8,
@@ -2801,84 +3017,67 @@ def test_node_rep_weights_2x_and_hyperedge_d2_contributions() -> None:
     assert cb_utils._get_node_rep_weights_2x(
         (2, 2, 0), n_u3, "determinant", 3
     ) == (12,)
-    assert (
-        len(cb_utils._get_node_rep_weights_2x((2, 0, -2), n_u3, "adjoint"))
-        == 9
-    )
-    assert (
-        len(cb_utils._get_node_rep_weights_2x((2, 0, -2), n_su3, "adjoint"))
-        == 8
-    )
-    assert (
-        len(
-            cb_utils._get_node_rep_weights_2x(
-                (2, 0, -2), n_u3, "antisymmetric"
-            )
-        )
-        == 3
-    )
-    assert (
-        len(cb_utils._get_node_rep_weights_2x((2, 0, -2), n_u3, "symmetric"))
-        == 6
-    )
+    assert sorted(
+        cb_utils._get_node_rep_weights_2x((2, 0, -2), n_u3, "adjoint")
+    ) == [-4, -2, -2, 0, 0, 0, 2, 2, 4]
+    assert sorted(
+        cb_utils._get_node_rep_weights_2x((2, 0, -2), n_su3, "adjoint")
+    ) == [-4, -2, -2, 0, 0, 2, 2, 4]
+    assert sorted(
+        cb_utils._get_node_rep_weights_2x((2, 0, -2), n_u3, "antisymmetric")
+    ) == [-2, 0, 2]
+    assert sorted(
+        cb_utils._get_node_rep_weights_2x((2, 0, -2), n_u3, "symmetric")
+    ) == [-4, -2, 0, 0, 2, 4]
 
     n_usp4 = mq.QuiverNode(rank=2, algebra="USp")
-    assert len(
+    assert sorted(
         cb_utils._get_node_rep_weights_2x((2, 1), n_usp4, "fundamental")
-    ) == 4
-    assert (
-        len(cb_utils._get_node_rep_weights_2x((2, 1), n_usp4, "adjoint")) == 10
-    )
-    assert (
-        len(cb_utils._get_node_rep_weights_2x((2, 1), n_usp4, "symmetric"))
-        == 10
-    )
-    assert (
-        len(cb_utils._get_node_rep_weights_2x((2, 1), n_usp4, "antisymmetric"))
-        == 6
-    )
+    ) == [-2, -1, 1, 2]
+    assert sorted(
+        cb_utils._get_node_rep_weights_2x((2, 1), n_usp4, "adjoint")
+    ) == [-4, -3, -2, -1, 0, 0, 1, 2, 3, 4]
+    assert sorted(
+        cb_utils._get_node_rep_weights_2x((2, 1), n_usp4, "symmetric")
+    ) == [-4, -3, -2, -1, 0, 0, 1, 2, 3, 4]
+    assert sorted(
+        cb_utils._get_node_rep_weights_2x((2, 1), n_usp4, "antisymmetric")
+    ) == [-3, -1, 0, 0, 1, 3]
     assert cb_utils._get_node_rep_weights_2x(
         (2, 1), n_usp4, "determinant"
     ) == (0,)
 
     n_so5 = mq.QuiverNode(N=5, algebra="SO")
     n_op4 = mq.QuiverNode.from_str("O+(4)")
-    assert (
-        len(cb_utils._get_node_rep_weights_2x((2, 1), n_so5, "fundamental"))
-        == 5
-    )
-    assert (
-        len(cb_utils._get_node_rep_weights_2x((2, 1), n_so5, "adjoint")) == 10
-    )
-    assert (
-        len(cb_utils._get_node_rep_weights_2x((2, 1), n_so5, "symmetric"))
-        == 15
-    )
+    assert sorted(
+        cb_utils._get_node_rep_weights_2x((2, 1), n_so5, "fundamental")
+    ) == [-2, -1, 0, 1, 2]
+    assert sorted(
+        cb_utils._get_node_rep_weights_2x((2, 1), n_so5, "adjoint")
+    ) == [-3, -2, -1, -1, 0, 0, 1, 1, 2, 3]
+    assert sorted(
+        cb_utils._get_node_rep_weights_2x((2, 1), n_so5, "symmetric")
+    ) == [-4, -3, -2, -2, -1, -1, 0, 0, 0, 1, 1, 2, 2, 3, 4]
     assert cb_utils._get_node_rep_weights_2x((2, 1), n_op4, "determinant") == (
         0,
     )
 
     n_g2 = mq.QuiverNode(rank=2, algebra="G2")
-    assert (
-        len(cb_utils._get_node_rep_weights_2x((2, 0), n_g2, "adjoint")) == 14
-    )
-    assert (
-        len(cb_utils._get_node_rep_weights_2x((2, 0), n_g2, "fundamental"))
-        == 7
-    )
-    assert (
-        len(
-            cb_utils._get_node_rep_weights_2x((2, 0), n_g2, "antifundamental")
-        )
-        == 7
-    )
-    assert (
-        len(cb_utils._get_node_rep_weights_2x((2, 0), n_g2, "antisymmetric"))
-        == 21
-    )
-    assert (
-        len(cb_utils._get_node_rep_weights_2x((2, 0), n_g2, "symmetric")) == 28
-    )
+    assert sorted(
+        cb_utils._get_node_rep_weights_2x((2, 0), n_g2, "adjoint")
+    ) == [-4, -2, -2, -2, -2, 0, 0, 0, 0, 2, 2, 2, 2, 4]
+    assert sorted(
+        cb_utils._get_node_rep_weights_2x((2, 0), n_g2, "fundamental")
+    ) == [-2, -2, 0, 0, 0, 2, 2]
+    assert sorted(
+        cb_utils._get_node_rep_weights_2x((2, 0), n_g2, "antifundamental")
+    ) == [-2, -2, 0, 0, 0, 2, 2]
+    assert sorted(
+        cb_utils._get_node_rep_weights_2x((2, 0), n_g2, "antisymmetric")
+    ) == [-4] + [-2] * 6 + [0] * 7 + [2] * 6 + [4]
+    assert sorted(
+        cb_utils._get_node_rep_weights_2x((2, 0), n_g2, "symmetric")
+    ) == [-4] * 3 + [-2] * 6 + [0] * 10 + [2] * 6 + [4] * 3
     assert cb_utils._get_node_rep_weights_2x((2, 0), n_g2, "determinant") == (
         0,
     )
@@ -2972,26 +3171,30 @@ def test_monopole_dimension_primitives_and_edge_mixing() -> None:
     with pytest.raises(TypeError, match="bool"):
         local_monopole_dim_2x(q_u1, 0, (True,))
 
-    for rep in (
-        "fundamental",
-        "antifundamental",
-        "symmetric",
-        "antisymmetric",
-        "adjoint",
-    ):
+    expected_g2_2x = {
+        "fundamental": -20,
+        "antifundamental": -20,
+        "symmetric": 36,
+        "antisymmetric": 12,
+        "adjoint": 0,
+    }
+    for rep, exp_2x in expected_g2_2x.items():
         q_g2_sl = mq.Quiver(["G2"], [(0, 0, (1, 1, rep))])
-        d_g2 = delta_contribution(q_g2_sl, {0: (2, 1)})
-        assert local_monopole_dim_2x(q_g2_sl, 0, (2, 1)) == int(2 * d_g2)
+        assert local_monopole_dim_2x(q_g2_sl, 0, (2, 1)) == exp_2x
+        assert delta_contribution(q_g2_sl, {0: (2, 1)}) == sp.Rational(
+            exp_2x, 2
+        )
 
-    for alg_lbl, m_test, rep in (
-        ("U(2)", (2, -1), "fundamental"),
-        ("SO(4)", (2, 1), "fundamental"),
-        ("SO(4)", (2, 1), "symmetric"),
-        ("SO(3)", (2,), "adjoint"),
+    for alg_lbl, m_test, rep, exp_sl_2x in (
+        ("U(2)", (2, -1), "fundamental", -3),
+        ("SO(4)", (2, 1), "fundamental", -2),
+        ("SO(4)", (2, 1), "symmetric", 12),
+        ("SO(3)", (2,), "adjoint", 0),
     ):
         q_sl = mq.Quiver([alg_lbl], [(0, 0, (1, 1, rep))])
-        assert local_monopole_dim_2x(q_sl, 0, m_test) == int(
-            2 * delta_contribution(q_sl, {0: m_test})
+        assert local_monopole_dim_2x(q_sl, 0, m_test) == exp_sl_2x
+        assert (
+            int(2 * delta_contribution(q_sl, {0: m_test})) == exp_sl_2x
         )
 
     q_zero_ch = mq.Quiver(["U(1)", "[U(2)]"], [(0, 0, 0), (0, 1, 1)])
@@ -3062,18 +3265,17 @@ def test_monopole_dimension_primitives_and_edge_mixing() -> None:
     with pytest.raises(TypeError, match="unexpected positional"):
         mq.mixing_dim_2x((1,), (1,), 1, "extra")
 
-    for alg_lbl, alg_key, n_v, m_v in (
-        ("U(3)", "U", 3, (2, 0, -1)),
-        ("SU(3)", "SU", 3, (1, 0, -1)),
-        ("SO(4)", "SO", 4, (2, 1)),
-        ("SO(5)", "SO", 5, (2, 1)),
-        ("USp(4)", "USp", 4, (2, 1)),
-        ("G2", "G2", 7, (2, 1)),
+    for alg_lbl, alg_key, n_v, m_v, exp_vec_2x in (
+        ("U(3)", "U", 3, (2, 0, -1), 12),
+        ("SU(3)", "SU", 3, (1, 0, -1), 8),
+        ("SO(4)", "SO", 4, (2, 1), 8),
+        ("SO(5)", "SO", 5, (2, 1), 14),
+        ("USp(4)", "USp", 4, (2, 1), 20),
+        ("G2", "G2", 7, (2, 1), 32),
     ):
         q_pure = mq.Quiver([alg_lbl], [])
-        assert cb_utils._get_vector_dim_2x(m_v, alg_key, n_v) == int(
-            -2 * delta_contribution(q_pure, {0: m_v})
-        )
+        assert cb_utils._get_vector_dim_2x(m_v, alg_key, n_v) == exp_vec_2x
+        assert int(-2 * delta_contribution(q_pure, {0: m_v})) == exp_vec_2x
 
 
 def test_flux_algebra_normalization_generation_and_counting() -> None:
@@ -3110,35 +3312,35 @@ def test_flux_algebra_normalization_generation_and_counting() -> None:
     assert gen("G2", 2, -1) == []
 
     grid_specs = [
-        ("U", 1, 2, False, None, True, False, None, False),
-        ("U", 3, 2, False, None, True, False, None, False),
-        ("U", 2, 2, False, None, False, False, None, True),
-        ("SU", 1, 1, False, 1, False, False, None, False),
-        ("SU", 3, 1, True, 3, False, False, None, False),
-        ("SU", 4, 2, True, 4, False, False, None, False),
-        ("SU", 3, 2, False, 3, True, False, None, False),
-        ("USp", 1, 2, False, 2, True, False, None, False),
-        ("USp", 2, 2, False, 4, True, False, None, False),
-        ("USp", 2, 2, False, 4, False, False, None, False),
-        ("SO", 1, 2, False, 2, False, False, None, False),
-        ("SO", 1, 2, False, 2, True, False, None, False),
-        ("SO", 2, 2, False, 4, False, False, None, False),
-        ("SO", 2, 2, False, 4, True, False, None, False),
-        ("SO", 2, 2, False, 5, False, False, None, False),
-        ("O+", 2, 2, False, 4, False, False, "O+", False),
-        ("SO", 2, 1, True, 4, False, True, "Spin", False),
-        ("SO", 2, 1, True, 4, False, False, "Spin", False),
-        ("SO", 2, 1, True, 4, False, False, "Pin+", False),
-        ("G2", 2, 2, False, 7, False, False, None, False),
-        ("G2", 2, 2, False, 7, True, False, None, False),
-        ("F4", 4, 1, True, 26, True, True, None, True),
-        ("E6", 6, 1, False, 27, True, False, "Ad", False),
-        ("E7", 7, 1, False, 56, True, False, "Ad", False),
-        ("E8", 8, 2, False, 248, True, False, None, False),
-        ("Custom", 2, 1, False, None, True, False, None, False),
-        ("Custom", 2, 1, False, None, False, False, None, False),
+        ("U", 1, 2, False, None, True, False, None, False, 1),
+        ("U", 3, 2, False, None, True, False, None, False, 6),
+        ("U", 2, 2, False, None, False, False, None, True, 5),
+        ("SU", 1, 1, False, 1, False, False, None, False, 1),
+        ("SU", 3, 1, True, 3, False, False, None, False, 0),
+        ("SU", 4, 2, True, 4, False, False, None, False, 5),
+        ("SU", 3, 2, False, 3, True, False, None, False, 1),
+        ("USp", 1, 2, False, 2, True, False, None, False, 1),
+        ("USp", 2, 2, False, 4, True, False, None, False, 3),
+        ("USp", 2, 2, False, 4, False, False, None, False, 6),
+        ("SO", 1, 2, False, 2, False, False, None, False, 5),
+        ("SO", 1, 2, False, 2, True, False, None, False, 1),
+        ("SO", 2, 2, False, 4, False, False, None, False, 9),
+        ("SO", 2, 2, False, 4, True, False, None, False, 3),
+        ("SO", 2, 2, False, 5, False, False, None, False, 6),
+        ("O+", 2, 2, False, 4, False, False, "O+", False, 6),
+        ("SO", 2, 1, True, 4, False, True, "Spin", False, 3),
+        ("SO", 2, 1, True, 4, False, False, "Spin", False, 1),
+        ("SO", 2, 1, True, 4, False, False, "Pin+", False, 1),
+        ("G2", 2, 2, False, 7, False, False, None, False, 6),
+        ("G2", 2, 2, False, 7, True, False, None, False, 3),
+        ("F4", 4, 1, True, 26, True, True, None, True, 2),
+        ("E6", 6, 1, False, 27, True, False, "Ad", False, 3),
+        ("E7", 7, 1, False, 56, True, False, "Ad", False, 3),
+        ("E8", 8, 2, False, 248, True, False, None, False, 2),
+        ("Custom", 2, 1, False, None, True, False, None, False, 2),
+        ("Custom", 2, 1, False, None, False, False, None, False, 6),
     ]
-    for alg, fl, mf, hi, nv, flz, de, gf, faz in grid_specs:
+    for alg, fl, mf, hi, nv, flz, de, gf, faz, exp_cnt in grid_specs:
         tuples = gen(
             algebra=alg,
             flux_len=fl,
@@ -3161,7 +3363,17 @@ def test_flux_algebra_normalization_generation_and_counting() -> None:
             global_form=gf,
             fix_any_zero=faz,
         )
-        assert counted == len(tuples)
+        assert len(tuples) == counted == exp_cnt, (
+            alg,
+            fl,
+            mf,
+            hi,
+            nv,
+            flz,
+            de,
+            gf,
+            faz,
+        )
 
 
 def test_polynomial_truncation_fast_and_expanded_paths() -> None:
@@ -3395,10 +3607,6 @@ def test_flux_bounds_auto_decoupling_and_routing_complexity() -> None:
 
 def test_flux_primitive_node_strings_cartan_labels_and_validation() -> None:
     """Verify node strings, Cartan tokens, G2 mixing, and error guards."""
-    hs_core_src = inspect.getsource(mq.hilbert_series.core)
-    assert "from ..quiver import Quiver" in hs_core_src
-    assert "from ...quiver import Quiver" not in hs_core_src
-
     norm = cb_utils._normalize_flux_primitive_algebra
     expected_norms: list[
         tuple[str, tuple[str, int | None, str | None, int | None]]
@@ -3533,9 +3741,11 @@ def test_flux_primitive_node_strings_cartan_labels_and_validation() -> None:
         == 7
     )
     q_g2_so3 = mq.Quiver("(G2)-(SO(3))")
-    assert mq.mixing_dim_2x(
-        (1, 0), (2,), u_algebra="G2", v_algebra="SO(3)"
-    ) == mq.mixing_dim_2x(q_g2_so3, 0, 1, (1, 0), (2,))
+    assert (
+        mq.mixing_dim_2x((1, 0), (2,), u_algebra="G2", v_algebra="SO(3)")
+        == mq.mixing_dim_2x(q_g2_so3, 0, 1, (1, 0), (2,))
+        == 16
+    )
     q_so1_u1 = mq.Quiver("(SO(1))-(U(1))")
     assert (
         mq.mixing_dim_2x((), (1,), u_algebra="SO(1)", v_algebra="U(1)")
@@ -3587,113 +3797,126 @@ def test_flux_primitive_node_strings_cartan_labels_and_validation() -> None:
         mq.prefactor((), grading_var=t, algebra="O(1)", parity_eta=1).expr == 0
     )
 
-    for bad_spec in (
-        "",
-        "   ",
-        "[SO(5)]",
-        "[U(2)]",
-        "[G2]",
-        "Sp(2)",
-        "sp(2)",
-        "Sp",
-        "USp(3)",
-        "SU(1)",
-        "Spin(1)",
-        "Pin+(1)",
-        "E5",
-        "F2",
-        "G3",
-        "U2",
-        "E8_Ad",
-    ):
-        with pytest.raises(ValueError):
+    bad_spec_patterns = (
+        ("", r"must not be empty"),
+        ("   ", r"must not be empty"),
+        ("[SO(5)]", r"Flavor node specification"),
+        ("[U(2)]", r"Flavor node specification"),
+        ("[G2]", r"Flavor node specification"),
+        ("Sp(2)", r"Unsupported algebra 'Sp'"),
+        ("sp(2)", r"Unsupported algebra 'sp'"),
+        ("Sp", r"Unsupported algebra 'Sp'"),
+        ("USp(3)", r"even dimension"),
+        ("SU(1)", r"requires N >= 2"),
+        ("Spin(1)", r"global_form='Spin' requires N >= 2"),
+        ("Pin+(1)", r"global_form='Pin\+' requires N >= 2"),
+        ("E5", r"Unsupported exceptional Cartan label 'E5'"),
+        ("F2", r"Unsupported exceptional Cartan label 'F2'"),
+        ("G3", r"Unsupported exceptional Cartan label 'G3'"),
+        ("U2", r"Unsupported Cartan label 'U2'"),
+        ("E8_Ad", r"Unsupported adjoint exceptional specification 'E8_Ad'"),
+    )
+    for bad_spec, pat in bad_spec_patterns:
+        with pytest.raises(ValueError, match=pat):
             norm(bad_spec)
-        with pytest.raises(ValueError):
-            mq.prefactor((0,), algebra=bad_spec)
-        with pytest.raises(ValueError):
-            mq.prefactor_series_2x((0,), 4, algebra=bad_spec)
+        with pytest.raises(ValueError, match=pat):
+            mq.prefactor(0, algebra=bad_spec)
+        with pytest.raises(ValueError, match=pat):
+            mq.prefactor_series_2x(0, 4, algebra=bad_spec)
 
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=r"Flavor node specification"):
         list(mq.generate_fluxes(2, 1, algebra="[SO(5)]"))
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=r"Unsupported algebra 'Sp'"):
         list(mq.generate_fluxes(1, 1, algebra="Sp(2)"))
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=r"Flavor node specification"):
         mq.mixing_dim_2x((1, 0), (1,), u_algebra="[SO(5)]", v_algebra="U(1)")
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=r"Unsupported algebra 'Sp'"):
         mq.mixing_dim_2x((1,), (1,), u_algebra="Sp(2)", v_algebra="U(1)")
 
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=r"conflicts with algebra 'SO\(3\)'"):
         list(mq.generate_fluxes(2, 1, algebra="SO(3)"))
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=r"conflicts with algebra 'B3'"):
         list(mq.generate_fluxes(2, 1, algebra="B3"))
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=r"conflicts with algebra 'G2'"):
         list(mq.generate_fluxes(3, 1, algebra="G2"))
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=r"rank must be non-negative"):
         list(mq.generate_fluxes(-1, 1))
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=r"conflicts with algebra 'SO\(3\)'"):
         mq.mixing_dim_2x((1,), (1,), u_algebra="SO(3)", u_N=5)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=r"expects a flux vector of length 2"):
         mq.mixing_dim_2x((1,), (1,), u_algebra="SO(5)", v_algebra="U(1)")
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=r"expects a flux vector of length 2"):
         mq.mixing_dim_2x((1,), (1,), u_algebra="G2", v_algebra="U(1)")
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=r"N must be non-negative"):
         norm("SO", N=-1)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=r"rank must be non-negative"):
         norm("SO", rank=-1)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=r"even dimension"):
         norm("USp", N=3)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=r"requires N >= 2"):
         norm("SU", N=1)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=r"global_form='Spin' requires N >= 2"):
         norm("Spin", N=1)
-    with pytest.raises(ValueError):
+    with pytest.raises(
+        ValueError, match=r"global_form='Spin' requires rank >= 1"
+    ):
         norm("Spin", rank=0)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=r"Conflicting global_form='O-'"):
         norm("O+(4)", global_form="O-")
-    with pytest.raises(ValueError):
+    with pytest.raises(
+        ValueError, match=r"not supported for algebra='U'"
+    ):
         norm("U(2)", global_form="Spin")
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=r"Conflicting global_form='SC'"):
         norm("E6_Ad", global_form="SC")
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=r"even dimension"):
         mq.prefactor_series_2x((1,), 4, algebra="USp", N=3)
 
-    with pytest.raises(TypeError):
-        norm(True)  # type: ignore[arg-type]
-    with pytest.raises(TypeError):
+    bad_alg: Any = True
+    bad_gf: Any = True
+    bad_n_float: Any = 2.5
+    bad_hi_int: Any = 1
+    with pytest.raises(TypeError, match=r"algebra must be a string"):
+        norm(bad_alg)
+    with pytest.raises(TypeError, match=r"N must be an integer"):
         norm("SO", N=True)
-    with pytest.raises(TypeError):
+    with pytest.raises(TypeError, match=r"rank must be an integer"):
         norm("SO", rank=False)
-    with pytest.raises(TypeError):
-        norm("SO", global_form=True)  # type: ignore[arg-type]
-    with pytest.raises(TypeError):
-        norm("SO", N=2.5)  # type: ignore[arg-type]
-    with pytest.raises(TypeError):
+    with pytest.raises(TypeError, match=r"global_form must be a string"):
+        norm("SO", global_form=bad_gf)
+    with pytest.raises(TypeError, match=r"N must be an integer"):
+        norm("SO", N=bad_n_float)
+    with pytest.raises(TypeError, match=r"rank must be an integer"):
         list(mq.generate_fluxes(True, 1))
-    with pytest.raises(TypeError):
+    with pytest.raises(TypeError, match=r"max_flux must be an integer"):
         list(mq.generate_fluxes(1, False))
-    with pytest.raises(TypeError):
+    with pytest.raises(TypeError, match=r"N must be an integer"):
         list(mq.generate_fluxes(1, 1, algebra="SO", N=True))
-    with pytest.raises(TypeError):
-        list(mq.generate_fluxes(1, 1, half_integer=1))  # type: ignore[arg-type]
-    with pytest.raises(TypeError):
+    with pytest.raises(TypeError, match=r"half_integer must be a bool"):
+        list(mq.generate_fluxes(1, 1, half_integer=bad_hi_int))
+    with pytest.raises(TypeError, match=r"m_vec must not be a bool"):
         mq.prefactor(True)
-    with pytest.raises(TypeError):
+    with pytest.raises(
+        TypeError, match=r"Flux sequence entries must be integers"
+    ):
         mq.prefactor((True,))
-    with pytest.raises(TypeError):
+    with pytest.raises(TypeError, match=r"N must be an integer"):
         mq.prefactor((1,), N=True)
-    with pytest.raises(TypeError):
+    with pytest.raises(TypeError, match=r"parity_eta must be an integer"):
         mq.prefactor((1,), parity_eta=True)
-    with pytest.raises(TypeError):
+    with pytest.raises(TypeError, match=r"m_vec must not be a bool"):
         mq.prefactor_series_2x(True, 4)
-    with pytest.raises(TypeError):
+    with pytest.raises(
+        TypeError, match=r"Flux sequence entries must be integers"
+    ):
         mq.prefactor_series_2x((True,), 4)
-    with pytest.raises(TypeError):
+    with pytest.raises(TypeError, match=r"order_2x must be an integer"):
         mq.prefactor_series_2x((1,), True)
-    with pytest.raises(TypeError):
+    with pytest.raises(TypeError, match=r"N must be an integer"):
         mq.prefactor_series_2x((1,), 4, N=True)
-    with pytest.raises(TypeError):
+    with pytest.raises(TypeError, match=r"parity_eta must be an integer"):
         mq.prefactor_series_2x((1,), 4, parity_eta=True)
-    with pytest.raises(TypeError):
+    with pytest.raises(TypeError, match=r"N must be an integer"):
         mq.mixing_dim_2x((1,), (1,), u_algebra="SO", u_N=True)
 
     # Scalar 0 expansion under explicit (algebra, N), str/bytes/float rejection,
@@ -3716,18 +3939,28 @@ def test_flux_primitive_node_strings_cartan_labels_and_validation() -> None:
         ("SO", 4, (0, 0)),
         ("U", 1, (0,)),
     ):
-        with pytest.raises(ValueError):
+        with pytest.raises(
+            ValueError, match=r"Unsupported global_form|not supported"
+        ):
             mq.prefactor_series_2x(
                 bad_m, 8, algebra=bad_gf_alg, N=bad_gf_n, global_form="SC"
             )
-    for bad_flux in ("", "0", b"", (1.5,), ("a",)):
-        with pytest.raises(TypeError):
-            mq.prefactor(bad_flux, algebra="A0")  # type: ignore[arg-type]
-        with pytest.raises(TypeError):
-            mq.prefactor_series_2x(bad_flux, 4)  # type: ignore[arg-type]
-    for bad_str in ("", "0", b""):
-        with pytest.raises(TypeError):
-            mq.mixing_dim_2x(bad_str, 0, u_algebra="A0")  # type: ignore[arg-type]
+    bad_fluxes: tuple[Any, ...] = ("", "0", b"", (1.5,), ("a",))
+    for bad_flux in bad_fluxes:
+        with pytest.raises(
+            TypeError,
+            match=r"m_vec must not be a|Flux sequence entries must be integers",
+        ):
+            mq.prefactor(bad_flux, algebra="A0")
+        with pytest.raises(
+            TypeError,
+            match=r"m_vec must not be a|Flux sequence entries must be integers",
+        ):
+            mq.prefactor_series_2x(bad_flux, 4)
+    bad_strs: tuple[Any, ...] = ("", "0", b"")
+    for bad_str in bad_strs:
+        with pytest.raises(TypeError, match=r"Flux value must not be a"):
+            mq.mixing_dim_2x(bad_str, 0, u_algebra="A0")
 
 
 def test_arxiv_2612_00127_unitary_trifundamentals_and_b2_identification() -> (

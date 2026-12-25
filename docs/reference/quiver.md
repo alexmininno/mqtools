@@ -1588,6 +1588,7 @@ iso: True | exact: False
 ```python
 Quiver.get_symmetries(
     include_rebalancing: bool = True,
+    include_decoration: bool = True,
 ) -> SymmetryGroup
 ```
 

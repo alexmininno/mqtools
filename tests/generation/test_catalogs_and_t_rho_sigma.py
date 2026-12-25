@@ -3,21 +3,15 @@
 from __future__ import annotations
 
 import inspect
+import json
 import warnings
 from pathlib import Path
+from typing import Any
 
 import pytest
 import sympy as sp
 
 import mqtools as mq
-from mqtools.generation.t_rho_sigma import (
-    _t_so_even_ranks,
-    _t_so_odd_ranks,
-    _t_su_ranks,
-    _t_usp_prime_ranks,
-    _t_usp_ranks,
-)
-from mqtools.io import _decode_mqtools_value, _encode_mqtools_value
 
 
 def test_generation_catalog_and_t_rho_sigma_exports() -> None:
@@ -165,13 +159,13 @@ class TestDynkinAndQuotientCatalogs:
         ]
 
         for bad_k in (0, -1):
-            with pytest.raises(ValueError):
+            with pytest.raises(ValueError, match="k must be"):
                 mq.dynkin_quivers(rank_limit=2, k=bad_k)
-            with pytest.raises(ValueError):
+            with pytest.raises(ValueError, match="k must be"):
                 mq.affine_dynkin_quivers(rank_limit=2, k=bad_k)
-            with pytest.raises(ValueError):
+            with pytest.raises(ValueError, match="k must be"):
                 mq.quotient_quivers(rank_limit=3, k=bad_k)
-        with pytest.raises(TypeError):
+        with pytest.raises(TypeError, match="k must be"):
             mq.dynkin_quivers(rank_limit=2, k=True)
 
         for idx, cat in enumerate((dyn2, aff2, quo2)):
@@ -181,10 +175,11 @@ class TestDynkinAndQuotientCatalogs:
             assert len(loaded) == len(cat)
             assert "... (" in cat.summary(max_rows=1)
 
-            enc = _encode_mqtools_value(cat)
-            enc_no_k = {key: val for key, val in enc.items() if key != "k"}
-            dec_no_k = _decode_mqtools_value(enc_no_k)
-            assert dec_no_k.k == 1
+            p_json = cat.save(tmp_path / f"cat_{idx}.json")
+            raw_payload = json.loads(p_json.read_text(encoding="utf-8"))
+            raw_payload.pop("k", None)
+            p_json.write_text(json.dumps(raw_payload), encoding="utf-8")
+            assert mq.load(p_json).k == 1
 
         star_db = mq.E7QuiverDatabase(N=6)
         p_star = star_db.save(tmp_path / "star_e7.mqdb")
@@ -217,10 +212,11 @@ class TestDynkinAndQuotientCatalogs:
             mq.quotient_quiver("USp(6)")
         )
 
-        with pytest.raises(ValueError):
-            mq.dynkin_quiver(("A", 3), 3)  # type: ignore[arg-type]
-        with pytest.raises(ValueError):
-            mq.quotient_quiver(("A", 3), 3)  # type: ignore[arg-type]
+        tup_spec: Any = ("A", 3)
+        with pytest.raises(ValueError, match="tuple specification"):
+            mq.dynkin_quiver(tup_spec, 3)
+        with pytest.raises(ValueError, match="tuple specification"):
+            mq.quotient_quiver(tup_spec, 3)
 
         fin_cat = mq.dynkin_quivers(
             rank_limit=6, algebra=["SO", "E"], min_cb=4, max_cb=10
@@ -233,11 +229,12 @@ class TestDynkinAndQuotientCatalogs:
         assert "DynkinDiagram" in fin_cat.summary()
         assert "<table" in fin_cat._repr_html_()
 
-        with pytest.raises(KeyError):
+        with pytest.raises(KeyError, match="E8"):
             _ = fin_cat["E8"]
 
-        assert mq.DynkinDiagram(4, "A").count() == 4  # type: ignore[arg-type]
-        assert mq.AffineDynkinQuivers(4, "A").count() == 4  # type: ignore[arg-type]
+        pos_alg: Any = "A"
+        assert mq.DynkinDiagram(4, pos_alg).count() == 4
+        assert mq.AffineDynkinQuivers(4, pos_alg).count() == 4
         assert len(list(mq.DynkinDiagram(4, ("A", "D")))) == 5
 
         aff_cat = mq.affine_dynkin_quivers(
@@ -318,13 +315,16 @@ class TestDynkinAndQuotientCatalogs:
         self,
     ) -> None:
         """Verify catalog guards, annotations, and `SubQuiverIterator`."""
-        with pytest.raises(TypeError):
-            mq.AffineDynkinQuivers("E")  # type: ignore[arg-type]
-        with pytest.raises(TypeError):
-            mq.AffineDynkinQuivers(algebra=123)  # type: ignore[arg-type]
-        with pytest.raises(TypeError):
-            mq.DynkinDiagram(8, (1, 2))  # type: ignore[arg-type]
-        with pytest.raises(ValueError):
+        bad_rank_str: Any = "E"
+        bad_alg_int: Any = 123
+        bad_alg_seq: Any = (1, 2)
+        with pytest.raises(TypeError, match="rank_limit must be an integer"):
+            mq.AffineDynkinQuivers(bad_rank_str)
+        with pytest.raises(TypeError, match="algebra must be a str"):
+            mq.AffineDynkinQuivers(algebra=bad_alg_int)
+        with pytest.raises(TypeError, match="Positional algebra sequence"):
+            mq.DynkinDiagram(8, bad_alg_seq)
+        with pytest.raises(ValueError, match="rank_limit must be >= 1"):
             mq.QuotientQuivers(rank_limit=0)
 
         for fn in (
@@ -365,7 +365,6 @@ class TestDynkinAndQuotientCatalogs:
             mq.AffineDynkinQuivers.get_bn,
             mq.AffineDynkinQuivers.get_cn,
             mq.AffineDynkinQuivers.get_dn,
-            mq.DynkinDiagram._remove_affine_node,
             mq.DynkinDiagram.get_bn,
             mq.DynkinDiagram.get_cn,
             mq.DynkinDiagram.get_dn,
@@ -376,9 +375,8 @@ class TestDynkinAndQuotientCatalogs:
 
         q_d4 = mq.DynkinDiagram.get("D4")
         it = mq.SubQuiverIterator(q_d4, min_nodes=2, max_nodes=3)
-        assert len(it) == it.count()
-        assert len(it) > 0
-        assert it[0].n == 2
+        assert len(it) == it.count() == 6
+        assert [q.n for q in it] == [2, 2, 2, 3, 3, 3]
         assert len(it[:2]) == 2
         assert "SubQuiverIterator" in repr(it)
 
@@ -441,11 +439,19 @@ class TestTRhoSigmaBuildersAndRankIntervals:
 
         q_unf = mq.t_rho_sigma(4, algebra="SU", framed=False)
         q_cls = mq.Quiver.t_rho_sigma(4, algebra="SU", framed=False)
+        assert [nd.label for nd in q_unf.nodes] == [
+            "U(1)",
+            "U(2)",
+            "U(3)",
+            "U(1)",
+        ]
         assert all(not nd.is_flavor for nd in q_unf.nodes)
         assert q_unf.dim_cb == 6
         assert q_unf.is_isomorphic(q_cls)
 
         q_unframed = mq.t_rho_sigma([2, 1, 1], algebra="SU", framed=False)
+        assert [n.label for n in q_unframed.nodes] == ["U(1)", "U(2)", "U(1)"]
+        assert q_unframed.dim_cb == 3
         assert all(not n.is_flavor for n in q_unframed.nodes)
 
         for fam in ("USp", "SO_even", "USp_prime"):
@@ -483,12 +489,13 @@ class TestTRhoSigmaBuildersAndRankIntervals:
             mq.t_so_odd([2, 2])
         )
 
+        bad_float_rank: Any = 2.5
         for fn in (mq.r_o_even, mq.r_o_odd, mq.r_usp):
-            with pytest.raises(TypeError):
+            with pytest.raises(TypeError, match="Rank parameter"):
                 fn(True)
-            with pytest.raises(TypeError):
-                fn(2.5)  # type: ignore[arg-type]
-            with pytest.raises(ValueError):
+            with pytest.raises(TypeError, match="Rank parameter"):
+                fn(bad_float_rank)
+            with pytest.raises(ValueError, match="Rank parameter"):
                 fn(-1)
 
     def test_slodowy_slice_coulomb_and_higgs_dimensions(self) -> None:
@@ -516,13 +523,14 @@ class TestTRhoSigmaBuildersAndRankIntervals:
 
     def test_leading_zero_rank_boundary_mirror_pair(self) -> None:
         """Verify `T_[2,1,1]^[2,2][SU(4)]` retains positive tail nodes."""
-        assert _t_su_ranks((2, 1, 1), (2, 2)) == [(1, 2)]
-        assert _t_su_ranks((2, 2), (2, 1, 1)) == [(1, 2)]
         with pytest.deprecated_call():
             assert mq.t_su_ranks((2, 1, 1), (2, 2)) == [(1, 2)]
+        with pytest.deprecated_call():
+            assert mq.t_su_ranks((2, 2), (2, 1, 1)) == [(1, 2)]
 
         q_a = mq.t_su((2, 1, 1), (2, 2))
         q_b = mq.t_su((2, 2), (2, 1, 1))
+        assert [nd.label for nd in q_a.nodes] == ["U(1)", "[U(2)]"]
         assert q_a.is_isomorphic(q_b)
         assert q_a.coulomb_hs(order=5) == q_b.higgs_hs(order=5)
 
@@ -530,18 +538,11 @@ class TestTRhoSigmaBuildersAndRankIntervals:
         self,
     ) -> None:
         """Verify non-dominant partition pairs yield empty quivers cleanly."""
-        assert _t_su_ranks([3, 3], [3, 1, 1, 1]) == []
-        assert len(mq.t_su([3, 3], [3, 1, 1, 1]).nodes) == 0
-
-        assert _t_so_even_ranks([4, 4], [3, 1, 1, 1, 1, 1]) == []
-        q_bad_so = mq.t_so_even([4, 4], [3, 1, 1, 1, 1, 1])
-        assert len(q_bad_so.nodes) == 0
-
-        assert _t_usp_ranks([2, 2, 1], [4]) == []
-        assert len(mq.t_usp([2, 2, 1], [4]).nodes) == 0
-
-        assert _t_so_odd_ranks([4], [2, 2, 1]) == []
-        assert _t_usp_prime_ranks([4], [2, 2]) == []
+        assert mq.t_su([3, 3], [3, 1, 1, 1]).n == 0
+        assert mq.t_so_even([4, 4], [3, 1, 1, 1, 1, 1]).n == 0
+        assert mq.t_usp([2, 2, 1], [4]).n == 0
+        assert mq.t_so_odd([4], [2, 2, 1]).n == 0
+        assert mq.t_usp_prime([4], [2, 2]).n == 0
 
     def test_interior_zero_rank_interval_preserves_disconnected_components(
         self,
@@ -567,7 +568,6 @@ class TestTRhoSigmaBuildersAndRankIntervals:
         self,
     ) -> None:
         """Verify `sigma^T == rho` in `SO(6)` yields an empty 0-dim quiver."""
-        assert _t_so_even_ranks([1, 1, 1, 1, 1, 1], [5, 1]) == []
         q_triv = mq.t_so_even([1, 1, 1, 1, 1, 1], [5, 1])
         assert len(q_triv.nodes) == 0
         assert q_triv.dim_cb() == 0
@@ -657,15 +657,29 @@ class TestOrthogonalGlobalFormsInTRhoSigma:
         hs_usp_p4 = q_usp_p4.higgs_hs(order=2).expr
         assert sp.expand(hs_usp_p4 - (1 + 10 * t + 54 * t**2)) == 0
 
+        # Barbasch--Vogan special-piece equality vs regular cone Pfaffians in
+        # B_3 (arXiv:1711.02378, arXiv:1804.01108): d_BV([2, 1^4]) = [5, 1, 1]
+        # (subregular, dim_H = 8) shares its Higgs branch with special-piece
+        # partner T_[2,2,1,1][SO(7)], whereas T_[1^6][SO(7)] realizes the
+        # regular nilpotent cone [7] (dim_H = 9) and differs by 7*t^3 (the
+        # seven 6x6 principal Pfaffian ideal generators in the 7 of SO(7)).
         q_b3_sub = mq.t_rho_sigma(
             [2, 1, 1, 1, 1], algebra="SO(7)", ortho_global_form="O+"
         )
-        hs_b3_sub = q_b3_sub.higgs_hs(order=2).expr
-        hs_b3_reg = mq.t_so_odd(7, ortho_global_form="O+").higgs_hs(
-            order=2
+        q_b3_sp = mq.t_rho_sigma(
+            [2, 2, 1, 1], algebra="SO(7)", ortho_global_form="O+"
+        )
+        hs_b3_sub3 = q_b3_sub.higgs_hs(order=3).expr
+        hs_b3_sp3 = q_b3_sp.higgs_hs(order=3).expr
+        hs_b3_reg3 = mq.t_so_odd(7, ortho_global_form="O+").higgs_hs(
+            order=3
         ).expr
-        assert sp.expand(hs_b3_sub - (1 + 21 * t + 230 * t**2)) == 0
-        assert sp.expand(hs_b3_sub - hs_b3_reg) == 0
+        assert (
+            sp.expand(hs_b3_sub3 - (1 + 21 * t + 230 * t**2 + 1743 * t**3))
+            == 0
+        )
+        assert sp.expand(hs_b3_sub3 - hs_b3_sp3) == 0
+        assert sp.expand(hs_b3_reg3 - hs_b3_sub3 - 7 * t**3) == 0
 
         cb_so = mq.t_so_odd([2, 2], [1] * 5, ortho_global_form="SO").coulomb_hs(
             order=2
@@ -771,13 +785,16 @@ class TestStarQuiverMergersAndDatabases:
         q_with_triv = mq.star_quiver([[1, 1, 1], [1, 1, 1], [3]], "U")
         assert q_with_triv.is_isomorphic(q_two)
 
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="not a valid D-partition"):
             mq.star_quiver([[1, 1, 1, 1], [4]], "SO_even")
-        with pytest.raises(TypeError):
-            mq.star_quiver(["bad"])  # type: ignore[list-item]
-        with pytest.raises(TypeError):
+        bad_leg_list: Any = ["bad"]
+        with pytest.raises(
+            TypeError, match="integer partition sequence or Quiver"
+        ):
+            mq.star_quiver(bad_leg_list)
+        with pytest.raises(TypeError, match="elements must be integers"):
             mq.star_quiver([[True, 1]])
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="non-negative"):
             mq.star_quiver([[-1, 2]])
 
         cases = [
@@ -862,11 +879,12 @@ class TestStarQuiverMergersAndDatabases:
             "O+(2)",
             "USp(2)",
         ]
+        so_leg_22 = mq.t_so_even([2, 2])
         with pytest.raises(
             ValueError, match="Unsupported orthogonal global form"
         ):
             mq.star_quiver(
-                [mq.t_so_even([2, 2]), mq.t_so_even([2, 2])],
+                [so_leg_22, so_leg_22],
                 "SO_even",
                 ortho_global_form="BOGUS",
             )
@@ -981,8 +999,7 @@ class TestStarQuiverMergersAndDatabases:
             tmp_path (Path): Temporary directory fixture.
         """
         db = mq.StarQuiverDatabase(N=3, k=3)
-        assert len(db) > 0
-        assert db.count() == len(db)
+        assert db.count() == len(db) == 1
         first = db[0]
         assert isinstance(first, mq.Quiver)
         assert hasattr(first, "generating_partitions")
@@ -1011,14 +1028,23 @@ class TestStarQuiverMergersAndDatabases:
         assert len(q8.generating_partitions) == 3
         assert "E8QuiverDatabase" in repr(e8_db)
 
-        for bad_kwargs in (
-            {"N": 5, "k": 3, "central_node_type": "SO_even"},
-            {"N": 5, "k": 3, "central_node_type": "USp"},
-            {"N": 5, "k": 3, "central_node_type": "USp_prime"},
-            {"N": 6, "k": 3, "central_node_type": "SO_odd"},
-            {"N": 4, "k": 0, "central_node_type": "U"},
+        for bad_kwargs, exp_match in (
+            (
+                {"N": 5, "k": 3, "central_node_type": "SO_even"},
+                "positive even N",
+            ),
+            ({"N": 5, "k": 3, "central_node_type": "USp"}, "positive even N"),
+            (
+                {"N": 5, "k": 3, "central_node_type": "USp_prime"},
+                "positive even N",
+            ),
+            ({"N": 6, "k": 3, "central_node_type": "SO_odd"}, "odd N >= 3"),
+            (
+                {"N": 4, "k": 0, "central_node_type": "U"},
+                "Tail count k must be >= 1",
+            ),
         ):
-            with pytest.raises(ValueError):
+            with pytest.raises(ValueError, match=exp_match):
                 mq.star_quiver_database(**bad_kwargs)
 
         usp8_db = mq.star_quiver_database(
@@ -1050,8 +1076,12 @@ class TestStarQuiverMergersAndDatabases:
 
         e7_so4 = mq.E7QuiverDatabase(N=4, central_node_type="SO_even")
         e8_so4 = mq.E8QuiverDatabase(N=4, central_node_type="SO_even")
-        assert e7_so4.count() == len(list(e7_so4))
-        assert e8_so4.count() == len(list(e8_so4))
+        assert e7_so4.count() == len(list(e7_so4)) == 0
+        assert e8_so4.count() == len(list(e8_so4)) == 0
+        e7_so6_cls = mq.E7QuiverDatabase(N=6, central_node_type="SO_even")
+        e8_so8_cls = mq.E8QuiverDatabase(N=8, central_node_type="SO_even")
+        assert e7_so6_cls.count() == len(list(e7_so6_cls)) == 1
+        assert e8_so8_cls.count() == len(list(e8_so8_cls)) == 1
 
         # Hub rank conflict checks and global form forwarding
         with pytest.raises(ValueError, match="conflicts with"):
@@ -1157,12 +1187,19 @@ class TestStarQuiverMergersAndDatabases:
         assert None not in hbs
         assert all(0 <= h <= 5 for h in hbs if h is not None)
 
-        e7_db = mq.E7QuiverDatabase(N=4, max_hb=10, good_only=False)
-        for q in e7_db.to_quivers():
+        e7_unfiltered = mq.E7QuiverDatabase(N=6, good_only=False).to_quivers()
+        assert any(mq.dim_hb(q, warn=False) is None for q in e7_unfiltered)
+
+        e7_db = mq.E7QuiverDatabase(N=6, max_hb=10, good_only=False)
+        e7_qs = e7_db.to_quivers()
+        assert len(e7_qs) == 15
+        for q in e7_qs:
             hb = mq.dim_hb(q, warn=False)
             assert hb is not None and 0 <= hb <= 10
 
         e8_db = mq.E8QuiverDatabase(N=6, max_hb=10, good_only=False)
-        for q in e8_db.to_quivers():
+        e8_qs = e8_db.to_quivers()
+        assert len(e8_qs) == 3
+        for q in e8_qs:
             hb = mq.dim_hb(q, warn=False)
             assert hb is not None and 0 <= hb <= 10

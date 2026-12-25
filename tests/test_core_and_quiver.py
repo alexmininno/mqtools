@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import warnings
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pytest
 
 import mqtools as mq
 from mqtools import EdgeList, Quiver, QuiverNode
-from mqtools.core import _canonicalize_hyperedge_rep
 from mqtools.deformation.subquiver import SubQuiver
 
 
@@ -97,7 +97,9 @@ def test_exceptional_adjoint_parsing_and_roundtrip(tmp_path: Path) -> None:
     assert n_lower.global_form == "Ad"
 
     for invalid_centerless in ("G2_Ad", "F4_Ad", "E8_Ad", "[E8_Ad]"):
-        with pytest.raises(ValueError):
+        with pytest.raises(
+            ValueError, match="global_form='Ad' is not supported"
+        ):
             QuiverNode.from_str(invalid_centerless)
 
     q_orig = Quiver([QuiverNode("E6", global_form="Ad")])
@@ -172,41 +174,50 @@ def test_quiver_node_instance_isolation_and_unhashable() -> None:
     assert q_lin[1].N == 2
     assert shared.N == 2
 
-    with pytest.raises(TypeError):
+    with pytest.raises(TypeError, match="unhashable"):
         hash(shared)
 
 
 def test_type_and_endpoint_validation() -> None:
     """Verify integer `rank`/`N`/`epsilon`, node-list, and endpoint guards."""
-    for bad_val in (2.5, True, False, 1 + 0j):
-        with pytest.raises(TypeError):
-            QuiverNode(rank=bad_val)  # type: ignore[arg-type]
-        with pytest.raises(TypeError):
-            QuiverNode(N=bad_val)  # type: ignore[arg-type]
-        with pytest.raises(TypeError):
-            QuiverNode(rank=2, algebra="SO", epsilon=bad_val)  # type: ignore[arg-type]
+    bad_int_vals: tuple[Any, ...] = (2.5, True, False, 1 + 0j)
+    for bad_val in bad_int_vals:
+        with pytest.raises(TypeError, match="rank must be an integer"):
+            QuiverNode(rank=bad_val)
+        with pytest.raises(TypeError, match="N must be an integer"):
+            QuiverNode(N=bad_val)
+        with pytest.raises(TypeError, match="epsilon must be an integer"):
+            QuiverNode(rank=2, algebra="SO", epsilon=bad_val)
 
-    with pytest.raises(TypeError):
+    with pytest.raises(TypeError, match="Unsupported node specification"):
         Quiver([True, False])
-    with pytest.raises(TypeError):
+    with pytest.raises(TypeError, match="Unsupported node specification"):
         Quiver.linear([True, 2])
-    with pytest.raises(TypeError):
+    with pytest.raises(TypeError, match="Unsupported flavor spec"):
         Quiver.linear([1], flavors={0: True})
-    with pytest.raises(TypeError):
-        Quiver.linear("12")  # type: ignore[arg-type]
-    with pytest.raises(TypeError):
-        mq.CoreQuiver("12")  # type: ignore[arg-type]
-    with pytest.raises(TypeError):
-        mq.CoreQuiver(b"12")  # type: ignore[arg-type]
+    bad_str_nodes: Any = "12"
+    bad_bytes_nodes: Any = b"12"
+    with pytest.raises(TypeError, match="must be a sequence of node specs"):
+        Quiver.linear(bad_str_nodes)
+    with pytest.raises(
+        TypeError, match="must be a sequence of node specifications"
+    ):
+        mq.CoreQuiver(bad_str_nodes)
+    with pytest.raises(
+        TypeError, match="must be a sequence of node specifications"
+    ):
+        mq.CoreQuiver(bad_bytes_nodes)
 
     with pytest.raises(ValueError, match="edges_list"):
         Quiver("12", [(0, 1)])
 
     for bad_edge in ((0,), (0, 1, 1, 1), "01", 42):
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="2- or 3-element sequence"):
             Quiver([1, 2], [bad_edge])
     for bad_ep in ((True, 1), (0, False), (0, 1.5)):
-        with pytest.raises(TypeError):
+        with pytest.raises(
+            TypeError, match="Edge endpoints must be integer node indices"
+        ):
             Quiver([1, 2], [bad_ep])
 
     with pytest.raises(KeyError, match="unknown node index 5"):
@@ -243,14 +254,12 @@ def test_core_quiver_indexing_formatters_and_multiplicity_guards() -> None:
     assert q_copy.ranks == q.ranks
 
     cq = mq.CoreQuiver([1, "[2]"], [(0, 1, 1)], free_hypers=2)
-    r_cq = mq.utils._format_quiver_repr(cq)
-    s_cq = mq.utils._format_quiver_str(cq)
-    h_cq = mq.utils._format_quiver_html(cq)
-    assert r_cq.startswith("CoreQuiver(")
-    assert "free_hypers=2" in r_cq
-    assert "dim_cb" not in r_cq
-    assert "(1)([U(2)]) + 2 free hypers" in s_cq or "(1) - [U(2)]" in s_cq
-    assert "CoreQuiver" in h_cq
+    assert (
+        repr(cq)
+        == "CoreQuiver(nodes=[0:U(1), 1:[U(2)]], edges=[0-1], free_hypers=2)"
+    )
+    assert str(cq) == "(1) - [U(2)] + 2 free hypers"
+    assert "CoreQuiver" in cq._repr_html_()
 
     with pytest.raises(ValueError, match="non-negative"):
         Quiver([1, 2], [(0, 1, -1)])
@@ -339,8 +348,9 @@ def test_factory_kwargs_add_remove_node_and_from_dynkin() -> None:
 
     with pytest.raises(ValueError, match="non-negative"):
         Quiver.from_string("(1)-[2] + 3 free hypers", free_hypers=-1)
-    with pytest.raises(TypeError):
-        Quiver.from_string("(1)-[2]", free_hypers=True)  # type: ignore[arg-type]
+    bad_fh: Any = True
+    with pytest.raises(TypeError, match="free_hypers must be an integer"):
+        Quiver.from_string("(1)-[2]", free_hypers=bad_fh)
 
     q_lin = Quiver.linear(
         [1, 2],
@@ -391,11 +401,12 @@ def test_factory_kwargs_add_remove_node_and_from_dynkin() -> None:
     assert q_mut.excess == {0: 3}
     assert q_mut.ncc == 1
 
-    with pytest.raises(TypeError):
-        q_mut.add_node(True)  # type: ignore[arg-type]
-    with pytest.raises(TypeError):
-        q_mut.remove_node(True)  # type: ignore[arg-type]
-    with pytest.raises(KeyError):
+    bad_bool_node: Any = True
+    with pytest.raises(TypeError, match="Unsupported node specification"):
+        q_mut.add_node(bad_bool_node)
+    with pytest.raises(TypeError, match="node_id must be an integer"):
+        q_mut.remove_node(bad_bool_node)
+    with pytest.raises(KeyError, match="Node index 99 not found"):
         q_mut.remove_node(99)
 
     q_reidx = q_mut.remove_node(1, reindex=True, inplace=False)
@@ -466,20 +477,23 @@ def test_add_edge_charges_matter_reps_and_conj_aliases() -> None:
     assert len(q_sd.hyperedges) == 1
     assert q_sd.hyperedges[0]["matter"] == "full"
 
-    assert _canonicalize_hyperedge_rep("conj") == "antifundamental"
-    assert _canonicalize_hyperedge_rep("conjugate") == "antifundamental"
-    assert _canonicalize_hyperedge_rep("bar") == "antifundamental"
-    assert _canonicalize_hyperedge_rep("lambda2") == "antisymmetric"
-
     q_reps = Quiver([3, 2], [])
     q_reps.add_edge(0, 1, reps=("antisymmetric", "fundamental"))
     assert len(q_reps.hyperedges) == 1
     assert q_reps.hyperedges[0]["reps"] == ("antisymmetric", "fundamental")
 
-    q_conj = Quiver([2, 2], [])
-    q_conj.add_edge(0, 1, reps=("conj", "fund"))
-    assert len(q_conj.hyperedges) == 1
-    assert q_conj.hyperedges[0]["reps"] == ("antifundamental", "fundamental")
+    for alias_antifund in ("conj", "conjugate", "bar"):
+        q_alias = Quiver([2, 2], [])
+        q_alias.add_edge(0, 1, reps=(alias_antifund, "fund"))
+        assert len(q_alias.hyperedges) == 1
+        assert q_alias.hyperedges[0]["reps"] == (
+            "antifundamental",
+            "fundamental",
+        )
+
+    q_lam2 = Quiver([3, 2], [])
+    q_lam2.add_edge(0, 1, reps=("lambda2", "fund"))
+    assert q_lam2.hyperedges[0]["reps"] == ("antisymmetric", "fundamental")
 
     q_loop = Quiver([4], [])
     q_loop.add_edge(0, 0, reps=("antisymmetric",))
@@ -519,24 +533,28 @@ def test_out_of_order_node_insertion_preserves_nsl_charges() -> None:
     )
     q_disc.graph.add_edge(1, 3, weight=1)
     q_ref = Quiver.from_dict(q_disc.to_dict(compact=True))
-    assert q_disc.coulomb_hs(
-        order=2, as_list=True, warn=False
-    ) == q_ref.coulomb_hs(order=2, as_list=True, warn=False)
+    assert (
+        q_disc.coulomb_hs(order=2, as_list=True, warn=False)
+        == q_ref.coulomb_hs(order=2, as_list=True, warn=False)
+        == [1, 0, 2, 2, 6]
+    )
 
 
 def test_self_loop_default_rep_and_ascii_roundtrip() -> None:
     """Verify bare `@` on `USp` and multi-channel self-loop ASCII round-trip."""
     q_usp_bare = Quiver("USp(4)@-[SO(8)]")
     q_usp_asym = Quiver("USp(4)@asym-[SO(8)]")
-    assert q_usp_bare.excess == q_usp_asym.excess
-    assert q_usp_bare.dim_hb() == q_usp_asym.dim_hb()
+    assert q_usp_bare.excess == q_usp_asym.excess == {0: 1}
+    assert q_usp_bare.dim_hb() == q_usp_asym.dim_hb() == 12
 
     q_chained = Quiver("USp(4)@@asym-[SO(8)]")
     q_double = Quiver("USp(4)@2asym-[SO(8)]")
-    assert q_chained.excess == q_double.excess
-    assert q_chained.dim_hb() == q_double.dim_hb()
-    assert q_chained.coulomb_hs(order=2).to_list() == (
-        q_double.coulomb_hs(order=2).to_list()
+    assert q_chained.excess == q_double.excess == {0: 3}
+    assert q_chained.dim_hb() == q_double.dim_hb() == 18
+    assert (
+        q_chained.coulomb_hs(order=2).to_list()
+        == q_double.coulomb_hs(order=2).to_list()
+        == [1, 0, 1]
     )
 
     q_usp_tr_untyped = Quiver(
@@ -549,8 +567,8 @@ def test_self_loop_default_rep_and_ascii_roundtrip() -> None:
         "antisymmetric",
         True,
     )
-    assert q_usp_tr_untyped.excess == q_usp_tr_asym.excess
-    assert q_usp_tr_untyped.dim_hb() == q_usp_tr_asym.dim_hb()
+    assert q_usp_tr_untyped.excess == q_usp_tr_asym.excess == {0: -1}
+    assert q_usp_tr_untyped.dim_hb() == q_usp_tr_asym.dim_hb() == 3
 
     q_multi = Quiver(
         ["U(3)", "[U(4)]"],
@@ -567,21 +585,21 @@ def test_self_loop_default_rep_and_ascii_roundtrip() -> None:
     q_qloop = Quiver([1, "[2]"], [(0, 1, 1), (0, 0, (1, 2, None, False))])
     assert "@(q=2)" in str(q_qloop)
     q_qloop_rt = Quiver(str(q_qloop))
-    assert q_qloop_rt.excess == q_qloop.excess
+    assert q_qloop_rt.excess == q_qloop.excess == {0: 2}
     assert q_qloop_rt.equals(q_qloop, up_to_isomorphism=False)
 
 
 def test_zero_charge_rejected_in_self_loops_and_add_matter() -> None:
     """Verify `charge=0` self-loops and `add_matter(..., charge=0)` fail."""
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="charge cannot be 0"):
         Quiver([1], [(0, 0, (1, 0, "fundamental", False))])
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="charge cannot be 0"):
         Quiver([1], [(0, 0, (0, 1))])
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="charge cannot be 0"):
         Quiver([1], [(0, 0, (1, 0, "determinant", False))])
 
     q = Quiver([2])
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="charge cannot be 0"):
         mq.add_matter(q, 0, "fundamental", charge=0)
 
 
@@ -610,14 +628,11 @@ def test_nsl_edge_tokens_regex_and_multiline_string_roundtrip() -> None:
     assert q_fh_rt.free_hypers == 4
     assert q_fh_rt.equals(q_fh, up_to_isomorphism=False)
 
-    assert mq.utils._EDGE_TOKEN_RE.groups == 1
-    parts = mq.utils._EDGE_TOKEN_RE.split("O-(4) ~2~ USp(2) =3= [SO(6)]")
-    assert len(parts) == 5
-
     q_parsed = Quiver("O-(4) - USp(2) ~2~ U(1) =3= [2]")
     assert q_parsed.n == 4
     assert q_parsed[0].global_form == "O-"
     assert q_parsed[0].discrete_theta == "-"
+    assert list(q_parsed.edges) == [(0, 1, 1), (1, 2, (2, 1)), (2, 3, 3)]
 
 
 def test_quiver_equals_exact_attribute_matching() -> None:
@@ -682,7 +697,7 @@ def test_adjacency_matrix_non_contiguous_multichannel_and_nsl() -> None:
         np.array(nsl_adj, dtype=float),
     )
 
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="square matrix"):
         Quiver.from_adjacency([[0, 1, 0], [1, 0, 1]], [1, 1])
 
 
@@ -708,15 +723,18 @@ def test_frame_unframe_drop_zeros_and_hyperedge_guards() -> None:
     assert "N == 0" in (Quiver.drop_zeros.__doc__ or "")
     assert "N == 0" in (mq.CoreQuiver.drop_zeros.__doc__ or "")
 
-    for bad_spec in (
-        "USp(2)-[SO(4)]",
-        "(SU(2))-[4]",
-        "1-2-[SO(4)]",
-        "2@asym-[4]",
-        "[1]-(1)=(1,-1)=(1)",
+    for bad_spec, pat in (
+        ("USp(2)-[SO(4)]", r"unframe\(\) without decouple_node.*unitary"),
+        ("(SU(2))-[4]", r"unframe\(\) without decouple_node.*unitary"),
+        ("1-2-[SO(4)]", r"unframe\(\) without decouple_node.*unitary"),
+        ("2@asym-[4]", r"unframe\(\) without decouple_node.*self-loops"),
+        (
+            "[1]-(1)=(1,-1)=(1)",
+            r"unframe\(\) without decouple_node.*opposite-charge",
+        ),
     ):
         q_bad = Quiver(bad_spec)
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match=pat):
             q_bad.unframe()
 
     q_he_fl = Quiver([1, 2, "[3]"], [((0, 1, 2), 1)])
@@ -758,25 +776,28 @@ def test_frame_unframe_drop_zeros_and_hyperedge_guards() -> None:
 
     q_nsl = Quiver("[4]-(1)<=2=(2)-[2]")
     q_nsl_unf = q_nsl.unframe()
-    assert q_nsl_unf.dim_cb() == q_nsl.dim_cb()
-    assert mq.dim_hb(q_nsl_unf, warn=False) == mq.dim_hb(q_nsl, warn=False)
-    assert q_nsl_unf.coulomb_hs(order=3).to_list() == (
-        q_nsl.coulomb_hs(order=3).to_list()
+    assert q_nsl_unf.dim_cb() == q_nsl.dim_cb() == 3
+    assert (
+        mq.dim_hb(q_nsl_unf, warn=False) is None
+        and mq.dim_hb(q_nsl, warn=False) is None
+    )
+    assert (
+        q_nsl_unf.coulomb_hs(order=3).to_list()
+        == q_nsl.coulomb_hs(order=3).to_list()
+        == [1, 4, 13, 35]
     )
 
     q_same_sign = Quiver("[1]-(1)=(1,-1)=(1)")
-    q_prep, idx_map = q_same_sign._prepare_for_deformation_with_map()
-    assert idx_map == {1: 1, 2: 2}
-    assert q_prep.n == 3
+    assert [m.nodes for m in mq.available_deformations(q_same_sign)] == [
+        [1],
+        [2],
+    ]
 
-    ret_ann = Quiver._remap_deformation_indices.__annotations__["return"]
-    assert "dict[int, int]" in str(ret_ann)
     q_framed_mid = Quiver("(1)-[2]-(1)")
-    _, mid_map = q_framed_mid._prepare_for_deformation_with_map()
-    _, remapped_fi_dict, _ = q_framed_mid._remap_deformation_indices(
-        mid_map, fi_nodes={0: 1, 2: -1}
-    )
-    assert remapped_fi_dict == {0: 1, 1: -1}
+    q_def_mid = q_framed_mid.deform(fi_nodes={0: 1, 2: -1})
+    assert q_def_mid.n == 0
+    assert q_def_mid.free_hypers == 2
+    assert q_def_mid.dim_hb == 2
 
 
 def test_add_hyperedge_kind_alias_and_wreathed_hs_forwarding() -> None:
@@ -800,6 +821,10 @@ def test_add_hyperedge_kind_alias_and_wreathed_hs_forwarding() -> None:
         verbose=False,
         max_flux=4,
     )
+    # Z2 wreathing of Sym^2(C^2/Z_2) x (C^2/Z_2) (Hanany--Kalveks / Polya):
+    # (1 + 3*t + 11*t^2)*(1 + 3*t + 5*t^2) = 1 + 6*t + 25*t^2 + O(t^3)
+    assert got_cb.to_list() == [1, 6, 25]
+    assert got_hb.to_list() == [1, 6, 25]
     assert got_cb == exp_cb
     assert got_hb == exp_hb
 
@@ -861,23 +886,48 @@ def test_hs_kwargs_remapping_and_ncc_property() -> None:
         "decoupling_node": 1,
     }
 
+    assert isinstance(mq.CoreQuiver.ncc, property)
     assert isinstance(Quiver.ncc, property)
     assert Quiver.ncc.fget is not None
     assert Quiver.ncc.fget.__doc__ is not None
 
+    bad_ncc: Any = True
     q_comp = Quiver([1, "[2]", 1, "[2]"], [(0, 1), (2, 3)])
     assert q_comp.ncc == 2
+    with pytest.raises(ValueError, match="non-negative"):
+        q_comp.ncc = -1
+    with pytest.raises(TypeError, match="integer"):
+        q_comp.ncc = bad_ncc
+
+    cq_comp = mq.CoreQuiver([1, "[2]", 1, "[2]"], [(0, 1), (2, 3)])
+    assert cq_comp.ncc == 2
+    with pytest.raises(ValueError, match="non-negative"):
+        cq_comp.ncc = -1
+    with pytest.raises(TypeError, match="integer"):
+        cq_comp.ncc = bad_ncc
+
     q_comp.add_hyperedge([0, 2], multiplicity=1)
     assert q_comp.ncc == 1
-    q_comp.ncc = 5
-    assert q_comp.ncc == 5
-    assert q_comp.compute_connection() == 1
+    new_nid = q_comp.add_node(1)
+    assert q_comp.ncc == 2
+    q_comp.add_edge(1, new_nid)
     assert q_comp.ncc == 1
+    q_comp.remove_node(3)
+    assert q_comp.ncc == 1
+    assert q_comp.compute_connection() == 1
 
+    # Wreathed Coulomb branch of A2^(1) (arXiv:2007.04667):
+    # S3 wreathing: 1 + 6*t^2; outer Z2 folding (sl_3 -> so_3): 1 + 3*t + 15*t^2
     q_a2 = Quiver.affine("A2")
-    assert q_a2.wreathed_hs(2) == q_a2.wreathed_hs(order=2)
-    assert q_a2.coulomb_hs(order=2, wreathing="Z2") == q_a2.wreathed_hs(
-        group="Z2", order=2
+    assert (
+        q_a2.wreathed_hs(2).to_list()
+        == q_a2.wreathed_hs(order=2).to_list()
+        == [1, 0, 6]
+    )
+    assert (
+        q_a2.coulomb_hs(order=2, wreathing="Z2").to_list()
+        == q_a2.wreathed_hs(group="Z2", order=2).to_list()
+        == [1, 3, 15]
     )
     q_ckw = Quiver.from_dict(
         {
@@ -887,7 +937,8 @@ def test_hs_kwargs_remapping_and_ncc_property() -> None:
         }
     )
     assert q_ckw.hs_kwargs == {"refined": True}
-    assert callable(mq.t_su_ranks)
+    with pytest.deprecated_call():
+        assert mq.t_su_ranks([1, 1, 1], [1, 1, 1]) == [(1, 0), (2, 3)]
 
 
 def test_quiver_cut_vertex_and_complexity_forwarding() -> None:
@@ -896,15 +947,15 @@ def test_quiver_cut_vertex_and_complexity_forwarding() -> None:
     assert q_d4.find_cut_vertices() == mq.find_cut_vertices(q_d4) == {2}
     assert q_d4.get_best_cut_vertex() == mq.get_best_cut_vertex(q_d4) == 2
     branches = q_d4.decompose_branches(2)
+    assert len(branches) == 4
     assert branches == mq.decompose_branches(q_d4, 2)
     grouped = q_d4.group_isomorphic_branches(branches, cut_vertex=2)
     assert len(grouped) == 1
     assert len(grouped[0][1]) == 4
 
     q_chain = Quiver("(1)-(2)-(3)-[4]")
-    assert q_chain.estimate_hs_complexity(order=4) is mq.estimate_hs_complexity(
-        q_chain, order=4
-    )
+    assert q_chain.estimate_hs_complexity(order=4) is False
+    assert mq.estimate_hs_complexity(q_chain, order=4) is False
     assert q_chain.estimate_hs_complexity(force_dfs=True) is True
 
 
@@ -964,7 +1015,7 @@ def test_set_warnings_mute_warnings_and_sympy_symbols() -> None:
             assert mq.dim_hb(q_bad_hb) is None
 
         assert list(warnings.filters) == snapshot
-        with pytest.raises(mq.MqtoolsWarning):
+        with pytest.raises(mq.MqtoolsWarning, match="Higgs branch"):
             mq.dim_hb(q_bad_hb)
 
     t_def = mq.symbols("t_def")
@@ -985,3 +1036,56 @@ def test_set_warnings_mute_warnings_and_sympy_symbols() -> None:
     assert "hs_kwargs" in (Quiver.wreathed_hs.__doc__ or "")
     assert "MqtoolsWarning" in (mq.utils.__doc__ or "")
     assert "E6_Ad" in (Quiver.from_string.__doc__ or "")
+
+
+
+def test_universal_quiver_str_round_trip_across_topologies() -> None:
+    """Verify `Quiver(str(q)).equals(q, up_to_isomorphism=False)` round-trip."""
+    q_perm = Quiver([1, 2, 1], [(1, 0, 1), (1, 2, 1)])
+    assert Quiver(str(q_perm)).is_isomorphic(q_perm)
+    q_rebal = (
+        mq.star_quiver([[1, 1, 1, 1]] * 3).available_subtractions()[0].apply()
+    )
+    assert any(nd.is_rebalancing for nd in q_rebal.nodes)
+    assert "{rebal}" not in str(q_rebal)
+    assert Quiver(str(q_rebal)).is_isomorphic(
+        q_rebal, include_rebalancing=False
+    )
+    assert Quiver(str(q_rebal)).equals(
+        q_rebal.reset_rebalancing(), up_to_isomorphism=False
+    )
+    assert Quiver("(1){rebal}-(2)")[0].is_rebalancing is True
+    q_theta = Quiver(
+        [mq.QuiverNode(N=4, algebra="SO", discrete_theta="-"), "[USp(6)]"],
+        [(0, 1, 1)],
+        graph_type="OS",
+    )
+    cases = [
+        mq.t_su(4),
+        q_theta,
+        mq.affine_dynkin_quiver("E6"),
+        mq.affine_dynkin_quiver("A3"),
+        mq.affine_dynkin_quiver("F4"),
+        mq.affine_dynkin_quiver("G2"),
+        Quiver(
+            [1, 2, 1, 3],
+            [(0, 1, 2), (1, 1, 1), (3, 3, 2)],
+            free_hypers=3,
+        ),
+        mq.affine_dynkin_quiver("D4").set_decoration([1, 3], label="leg-A"),
+        Quiver(
+            ["[U(2)]", "U(2)", "[U(2)]"],
+            hyperedges=[
+                {
+                    "nodes": (0, 1, 2),
+                    "multiplicity": 1,
+                    "charges": (1, 2, 1),
+                    "matter": "full",
+                    "reps": ("fundamental", "symmetric", "fundamental"),
+                }
+            ],
+        ),
+    ]
+    for q in cases:
+        q_rt = Quiver(str(q))
+        assert q_rt.equals(q, up_to_isomorphism=False)
