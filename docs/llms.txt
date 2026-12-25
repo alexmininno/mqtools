@@ -1,5 +1,5 @@
 # mqtools LLM API Reference <!-- style-check: ignore-file -->
-This file catalogs the complete public Python (`import mqtools as mq`) API surface of mqtools v0.9.0.
+This file catalogs the complete public Python (`import mqtools as mq`) API surface of mqtools v1.0.0b1.
 Import all public classes, functions, warnings, and constants from `mqtools` (e.g., `mq.Quiver`, `mq.SeriesResult`, `mq.hilbert_series_coulomb_branch`, `mq.t_su`).
 
 ## 1. Top-Level Python API (`mqtools.__all__`)

@@ -6,7 +6,7 @@ In this guide, we describe the top-level imports and display conventions of `mqt
 
 ## 1. Top-Level Namespace
 
-Every public symbol in `mqtools`—286 public symbols in `v0.9.0`, comprising 62 classes (61 domain classes together with `MqtoolsWarning`), 220 functions, and 4 constants—is exported in `mqtools/__init__.py`, allowing scripts to combine Coulomb-branch monopole sums with Lie-algebra branching rules or Hasse diagrams without importing nested submodules.
+Every public symbol in `mqtools`—286 public symbols in `v1.0.0b1`, comprising 62 classes (61 domain classes together with `MqtoolsWarning`), 220 functions, and 4 constants—is exported in `mqtools/__init__.py`, allowing scripts to combine Coulomb-branch monopole sums with Lie-algebra branching rules or Hasse diagrams without importing nested submodules.
 
 ```python
 import mqtools as mq
@@ -23,10 +23,10 @@ print(
 ```
 
 ```text
-mqtools v0.9.0 | T[SU(2)] dim_CB: 1 | E6 rank: 6
+mqtools v1.0.0b1 | T[SU(2)] dim_CB: 1 | E6 rank: 6
 ```
 
-The reference index [`docs/llms.txt`](../llms.txt) lists the call signatures of all 286 public symbols (62 classes, 220 functions, and 4 constants) in `v0.9.0`.
+The reference index [`docs/llms.txt`](../llms.txt) lists the call signatures of all 286 public symbols (62 classes, 220 functions, and 4 constants) in `v1.0.0b1`.
 
 ---
 

@@ -10,7 +10,7 @@
 
 Symplectic-leaf Hasse diagrams are constructed through Kraft--Procesi subtraction (as well as decorated or Higgs-branch subtraction), or without rebalancing vertices through unitary and orthosymplectic decay and fission. Fayet--Iliopoulos (FI) deformations instead trace Higgs-branch-preserving RG flows. One can also form hyperkähler quotients at multiple junctions or by product groups. In addition, `mqtools` glues external balanced legs by chain or cyclic quiver polymerization and compares moduli-space posets against FJLS and Kraft--Procesi transverse slices on nilpotent-orbit closures.
 
-All 286 public symbols in `v0.9.0` (62 classes—comprising 61 domain classes together with `MqtoolsWarning`—plus 220 functions and 4 constants) are available at the top level through `import mqtools as mq`. Their call signatures and class methods are listed in `docs/llms.txt`.
+All 286 public symbols in `v1.0.0b1` (62 classes—comprising 61 domain classes together with `MqtoolsWarning`—plus 220 functions and 4 constants) are available at the top level through `import mqtools as mq`. Their call signatures and class methods are listed in `docs/llms.txt`.
 
 ---
 

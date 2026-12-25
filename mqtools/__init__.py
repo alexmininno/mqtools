@@ -328,7 +328,7 @@ try:
     __version__: str = _pkg_version("mqtools")
 except _PackageNotFoundError:
     # Uninstalled editable checkout: fall back to the release literal.
-    __version__ = "0.9.0"
+    __version__ = "1.0.0b1"
 
 
 __all__ = [

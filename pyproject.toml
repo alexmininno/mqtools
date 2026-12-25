@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mqtools"
-version = "0.9.0"
+version = "1.0.0b1"
 description = "Magnetic Quiver Tools"
 readme = "README.md"
 license = "GPL-3.0-or-later"
@@ -97,6 +97,7 @@ dev = [
 Homepage = "https://www.amininno.com/mqtools/"
 Documentation = "https://www.amininno.com/mqtools/"
 Repository = "https://github.com/alexmininno/mqtools.git"
+Changelog = "https://github.com/alexmininno/mqtools/releases"
 
 [tool.setuptools.packages.find]
 include = ["mqtools*"]
