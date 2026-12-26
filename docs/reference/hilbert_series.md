@@ -303,7 +303,7 @@ mqtools.hilbert_series(
     quiver: Quiver | QuiverUnion,
     branch: str = "coulomb",
     order: int | float | None = 10,
-    refined: bool | Sequence[int] | set[int] | None = None,
+    refined: bool | Sequence[int] | set[int] | str | None = None,
     as_list: bool = False,
     group: str | list | bool | None = None,
     subgroup: str | list | bool | None = None,
@@ -328,12 +328,13 @@ mqtools.hilbert_series(
     half_integer: bool | Sequence[int] | set[int] | frozenset[int] | dict[int, int | bool] | None = None,
     cyclic_quotient: int | Sequence[int] | Mapping[int, int] | None = None,
     baryonic_flux: Mapping[int, int] | Sequence[int] | bool | None = None,
+    method: str = "auto",
     warn: bool = True,
     **kwargs: Any,
 ) -> list | SeriesResult | tuple | None
 ```
 
-`hilbert_series` computes unwreathed or wreathed Hilbert series on $\mathcal{M}_C(Q)$ and $\mathcal{M}_H(Q)$ for a 3d $\mathcal{N}=4$ quiver $Q$ (or by inclusion-exclusion over cone intersections when `quiver` is a [`QuiverUnion`](core.md#mqtools.QuiverUnion)). Keyword arguments override any defaults stored in `quiver.hs_kwargs`. Passing `branch="both"` returns the pair `(hs_coulomb, hs_higgs)` with a shared convention for $\mathrm{U}(1)_{\text{diag}}$ decoupling on unframed quivers of unitary nodes, so that three-dimensional mirror relations $\mathrm{HS}_C(Q) = \mathrm{HS}_H(Q^\vee)$ can be checked at once. Magnetic-lattice options apply only to the Coulomb sum, whereas monomial limits apply only to the Higgs integral.
+For a 3d $\mathcal{N}=4$ quiver $Q$, `hilbert_series` computes the unwreathed or wreathed Hilbert series on $\mathcal{M}_C(Q)$ and $\mathcal{M}_H(Q)$ (or by inclusion-exclusion over cone intersections when `quiver` is a [`QuiverUnion`](core.md#mqtools.QuiverUnion)), where keyword arguments override any defaults stored in `quiver.hs_kwargs`. When `branch="both"`, we obtain the pair `(hs_coulomb, hs_higgs)` under a shared convention for $\mathrm{U}(1)_{\text{diag}}$ decoupling on unframed quivers of unitary nodes, so that three-dimensional mirror relations $\mathrm{HS}_C(Q) = \mathrm{HS}_H(Q^\vee)$ can be checked at once. Here, magnetic-lattice and Hall--Littlewood options act on the Coulomb sum, whereas monomial limits apply to the Higgs integral.
 
 Whenever a Higgs branch is non-Lagrangian or has incomplete Higgsing, `hilbert_series` gives `None` for that branch, while issuing an [`MqtoolsWarning`](core.md#mqtools.MqtoolsWarning) on $\mathbb{Z}_2$ parity anomalies, bad balance, or $c_0 > 1$. Setting `warn=False` mutes these warnings.
 
@@ -342,7 +343,7 @@ Whenever a Higgs branch is non-Lagrangian or has incomplete Higgsing, `hilbert_s
 - **`quiver`** (`Quiver | QuiverUnion`): Input [`Quiver`](quiver.md#mqtools.Quiver) or multi-cone [`QuiverUnion`](core.md#mqtools.QuiverUnion).
 - **`branch`** (`str`, default `"coulomb"`): Moduli-space branch: `"coulomb"` (`"cb"`), `"wreathed_coulomb"` (`"wreathed_cb"`), `"higgs"` (`"hb"`), `"wreathed_higgs"` (`"wreathed_hb"`), or `"both"` (`"all"`, `"wreathed_both"`).
 - **`order`** (`int | float | None`, default `10`): Maximum truncation degree in $t$.
-- **`refined`** (`bool | Sequence[int] | set[int] | None`, default `None`): Keep topological fugacities $z_v$ (Coulomb) or flavor fugacities (Higgs) on all nodes (`True`) or on selected node indices (`None` defaults to `False` unless `fugacities` is given).
+- **`refined`** (`bool | Sequence[int] | set[int] | str | None`, default `None`): Keep topological and Hall--Littlewood tail fugacities (Coulomb) or flavor fugacities (Higgs) on all nodes (`True`), on selected node indices, or on the discrete $\mathbb{Z}_2$ parity fugacity alone (`"w"` on orthosymplectic Coulomb branches; `None` defaults to `False` unless `fugacities` is given).
 - **`as_list`** (`bool`, default `False`): Return a coefficient list rather than a [`SeriesResult`](series_result.md#mqtools.SeriesResult).
 - **`group`**, **`subgroup`**, **`generators`**, **`wreathed`**: Diagram-automorphism subgroup $\Gamma \subseteq \mathrm{Aut}(Q)$ used for wreathing, given by label, permutation cycles, or a `SymmetryGroup`.
 - **`max_flux`** (`int | dict[int, int] | None`, default `None`): Magnetic flux cutoff on the Coulomb branch (`None` derives per-node bounds from `order`).
@@ -363,6 +364,7 @@ Whenever a Higgs branch is non-Lagrangian or has incomplete Higgsing, `hilbert_s
 - **`baryonic_flux`** (`Mapping[int, int] | Sequence[int] | bool | None`, default `None`): Background $\mathrm{U}(1)_B$ flux `{node_id: m_B}` or baryonic fugacity selector (`True` or node sequence) on $\mathrm{SU}(N)$ gauge nodes of the Coulomb branch.
 - **`ungauge_mode`** (`str`, default `"standard"`): Overall $\mathrm{U}(1)$ decoupling convention (`"standard"` or `"fixed-charge"`).
 - **`lattice_constraints`**, **`discrete_gauging`**: Linear constraints on magnetic fluxes together with $\mathbb{Z}_2^{\mathcal{C}}$ charge-conjugation or $\mathrm{O}(1)$ parity gauging.
+- **`method`** (`str`, default `"auto"`): Coulomb-branch evaluation strategy (`"auto"`, `"monopole"`, or `"hall_littlewood"`); ignored on the Higgs branch.
 - **`warn`** (`bool`, default `True`): Issue [`MqtoolsWarning`](core.md#mqtools.MqtoolsWarning) notices for 3d $\mathbb{Z}_2$ parity anomalies, bad balance, or $c_0 > 1$.
 
 ##### Returns
@@ -400,7 +402,7 @@ HB: 1 + 8*t + 35*t**2 + 111*t**3 | Mirror: True
 mqtools.hilbert_series_coulomb_branch(
     quiver: Quiver | QuiverUnion,
     order: int | float | None = 10,
-    refined: bool | Sequence[int] | set[int] | None = None,
+    refined: bool | Sequence[int] | set[int] | str | None = None,
     as_list: bool = False,
     max_flux: int | dict[int, int] | None = None,
     decoupling_node: int | bool | None = None,
@@ -422,6 +424,7 @@ mqtools.hilbert_series_coulomb_branch(
     ungauge_mode: str = "standard",
     lattice_constraints: Sequence[dict[str, Any]] | None = None,
     discrete_gauging: dict[str, Any] | Sequence[dict[str, Any]] | None = None,
+    method: str = "auto",
     *,
     warn: bool = True,
 ) -> list | SeriesResult
@@ -435,13 +438,15 @@ $$
 
 where $\Lambda_m(G)$ is the GNO magnetic lattice modded out by the Weyl group $\mathcal{W}_G$, while $\Delta(\boldsymbol{m})$ denotes the monopole conformal dimension and $P_{G_v}(t; \boldsymbol{m}_v) = \prod_{k=1}^{r_v} (1 - t^{d_k(\boldsymbol{m}_v)})^{-1}$ is the Casimir factor of $G_v(\boldsymbol{m}_v) \subseteq G_v$. Each fugacity $z_v$ refines the topological charge $J_v(\boldsymbol{m}_v) = \sum_{a=1}^{N_v} m_{v,a}$ on unitary nodes. On tree-like and star-shaped quivers, the sum factorizes along cut vertices of the gauge graph—computing one leg per isomorphism class—and runs over the remaining components by dynamic programming or depth-first search (or in parallel on multiple cores when `num_cpus > 1`).
 
-Shifted magnetic cosets implement center quotients of the gauge group. Whenever a diagonal $\mathbb{Z}_2$ center of an orthosymplectic quiver acts as the identity on all matter fields, `half_integer=None` (or `True`) adds the admissible cosets $(\mathbb{Z} + \tfrac{1}{2})^{r_v}$ to $\Lambda_m(G)$, while `refined=True` weights those sectors by a $\mathbb{Z}_2$ fugacity $w$ with $w^2 = 1$. Orthogonal nodes also distinguish $\mathrm{Spin}(N)$ and $\mathrm{Pin}^\pm(N)$ coroot restrictions $\sum_a m_a \in 2\mathbb{Z}$ from $\mathrm{O}^\pm(N)$ parity projections on Casimir invariants. On quivers mixing orthosymplectic and unitary nodes, refinement tracks $w$ alone and issues a warning. `mqtools` checks beforehand that half-hypermultiplets at zero Chern--Simons level satisfy $\sum_{j \in \text{half}} I_{\text{long}}(G_v, \mathcal{R}_j\rvert_{G_v}) \in 2\mathbb{Z}$ so that the parity anomaly in 3d cancels. It likewise warns if a good quiver gives $c_0 > 1$. We obtain $\overline{\mathcal{O}}_{\min}(\mathfrak{sl}_3)$ for $A_2^{(1)}$ with $\mathrm{U}(1)_{\text{diag}}$ decoupled at node $0$ below, whose $t^1$ term reproduces the $8$-dimensional adjoint character of $\mathfrak{su}(3)$.
+Under `method="auto"` or `"hall_littlewood"`, two Hall--Littlewood reductions accelerate or regularize the monopole sum. First (Mode A), linear unitary and orthosymplectic $T_\rho[G]$ tails attached to cut-vertex pivots are replaced by closed dual Hall--Littlewood gluing factors: `"auto"` collapses bad tails together with tails of length at least $3$ and interior rank sum at least $6$, whereas `"hall_littlewood"` collapses every recognized $T_\rho[G]$ tail. Second (Mode B), standalone $T_\rho^\sigma[G]$ chains (including bad regimes where the naive monopole sum diverges) and $[\mathrm{SO}(2N+1)]$-bridged orthosymplectic chains are summed over the dual root lattice through [`t_rho_sigma_coulomb_hs`](#mqtools.t_rho_sigma_coulomb_hs). Setting `method="monopole"` turns off both reductions and sums the magnetic lattice on every gauge node.
+
+Shifted magnetic cosets implement center quotients of the gauge group. Whenever a diagonal $\mathbb{Z}_2$ center of an orthosymplectic quiver acts as the identity on all matter fields, `half_integer=None` (or `True`) adds the admissible cosets $(\mathbb{Z} + \tfrac{1}{2})^{r_v}$ to $\Lambda_m(G)$. On orthosymplectic quivers with recognized $T_\rho[G]$ tails, `refined=True` (under `"auto"` or `"hall_littlewood"`) keeps continuous Hall--Littlewood Cartan fugacities `x{head}` on each collapsed tail together with the discrete $\mathbb{Z}_2$ fugacity $w$ ($w^2 = 1$), whereas `refined="w"` or `method="monopole"` refines by $w$ alone. Orthogonal nodes also distinguish $\mathrm{Spin}(N)$ and $\mathrm{Pin}^\pm(N)$ coroot restrictions $\sum_a m_a \in 2\mathbb{Z}$ from $\mathrm{O}^\pm(N)$ parity projections on Casimir invariants. On quivers mixing orthosymplectic and unitary nodes, refinement keeps $w$ (together with any collapsed orthosymplectic Hall--Littlewood tail fugacities) and issues a warning. `mqtools` checks beforehand that half-hypermultiplets at zero Chern--Simons level satisfy $\sum_{j \in \text{half}} I_{\text{long}}(G_v, \mathcal{R}_j\rvert_{G_v}) \in 2\mathbb{Z}$ so that the parity anomaly in 3d cancels. It likewise warns if a good quiver gives $c_0 > 1$. We obtain $\overline{\mathcal{O}}_{\min}(\mathfrak{sl}_3)$ for $A_2^{(1)}$ with $\mathrm{U}(1)_{\text{diag}}$ decoupled at node $0$ below, whose $t^1$ term reproduces the $8$-dimensional adjoint character of $\mathfrak{su}(3)$.
 
 ##### Parameters
 
 - **`quiver`** (`Quiver | QuiverUnion`): Input [`Quiver`](quiver.md#mqtools.Quiver) (inheriting defaults from `quiver.hs_kwargs`) or multi-cone [`QuiverUnion`](core.md#mqtools.QuiverUnion) evaluated by inclusion-exclusion over pairwise and higher-order cone intersections.
 - **`order`** (`int | float | None`, default `10`): Maximum conformal-dimension truncation order $N$ in $t$ (reaching $t^{2N}$ when `double_charge=True`).
-- **`refined`** (`bool | Sequence[int] | set[int] | None`, default `None`): Keep topological fugacities (`z0, z1, ...` on unitary nodes, or $\mathbb{Z}_2$ fugacity `w` on orthosymplectic quivers) on all or selected gauge nodes; refinement uses multivariate depth-first search.
+- **`refined`** (`bool | Sequence[int] | set[int] | str | None`, default `None`): Keep topological fugacities (`z0, z1, ...` on unitary nodes, or continuous Hall--Littlewood tail fugacities `x{head}` together with `w` on orthosymplectic quivers) on all or selected gauge nodes; pass `"w"` to refine by the discrete $\mathbb{Z}_2$ parity fugacity alone.
 - **`as_list`** (`bool`, default `False`): Return the half-step coefficient list rather than a [`SeriesResult`](series_result.md#mqtools.SeriesResult).
 - **`max_flux`** (`int | dict[int, int] | None`, default `None`): Global magnetic cutoff or per-node `{node_id: M_i}` bounds (`None` derives chamber bounds from `order` and lacing weights).
 - **`decoupling_node`** (`int | Sequence[int] | bool | None`, default `None`): Unitary node (or sequence of $k$ nodes) where a central $\mathrm{U}(1)^k$ subgroup acting trivially on matter is decoupled (`None` chooses unimodular nodes; `False` disables decoupling).
@@ -456,7 +461,9 @@ Shifted magnetic cosets implement center quotients of the gauge group. Whenever 
 - **`cyclic_quotient`** (`int | Sequence[int] | Mapping[int, int] | None`, default `None`): Sum over Dirac-admissible fractional cosets $(\mathbb{Z} + r/k)$ implementing cyclic center quotients (`PSU(N)`, `SU(N)/Zd`, `U(N)/Zk`, or an integer divisor $k \ge 1$ / `{node_id: k}` mapping).
 - **`baryonic_flux`** (`Mapping[int, int] | Sequence[int] | bool | None`, default `None`): Fix a background baryonic $\mathrm{U}(1)_B$ flux `{node_id: m_B}` on $\mathrm{SU}(N)$ gauge nodes, or sum over all baryonic sectors weighted by fugacities `b{u}` (`True` or a sequence of $\mathrm{SU}(N)$ node indices).
 - **`group`**, **`subgroup`**, **`generators`**, **`wreathed`**: Subgroup options forwarded to `hilbert_series_coulomb_branch_wreathed` whenever discrete wreathing is active.
-- **`ungauge_mode`**, **`lattice_constraints`**, **`discrete_gauging`**, **`warn`**: Sets the decoupling mode (`"standard"` or `"fixed-charge"`), linear flux constraints, and $\mathbb{Z}_2^{\mathcal{C}}$ discrete gauging. Here, `warn=False` mutes [`MqtoolsWarning`](core.md#mqtools.MqtoolsWarning) notices.
+- **`ungauge_mode`**, **`lattice_constraints`**, **`discrete_gauging`**: Sets the decoupling mode (`"standard"` or `"fixed-charge"`), linear flux constraints, and $\mathbb{Z}_2^{\mathcal{C}}$ discrete gauging.
+- **`method`** (`str`, default `"auto"`): Coulomb-branch evaluation strategy (`"auto"` for automatic Mode A tail collapse and Mode B standalone $T_\rho^\sigma[G]$ evaluation, `"hall_littlewood"` to collapse all recognized $T_\rho[G]$ tails, or `"monopole"` for lattice summation on all gauge nodes).
+- **`warn`** (`bool`, default `True`): Issue [`MqtoolsWarning`](core.md#mqtools.MqtoolsWarning) notices (`warn=False` mutes them).
 
 ##### Returns
 
@@ -493,7 +500,7 @@ Spin-1 character:    z1*z2 + z1 + z2 + 2 + 1/z2 + 1/z1 + 1/(z1*z2)
 mqtools.hilbert_series_coulomb_branch_wreathed(
     quiver: Quiver,
     order: int | float | None = 10,
-    refined: bool | Sequence[int] | set[int] | None = None,
+    refined: bool | Sequence[int] | set[int] | str | None = None,
     as_list: bool = False,
     group: str | list | None = None,
     subgroup: str | list | None = None,
@@ -513,6 +520,7 @@ mqtools.hilbert_series_coulomb_branch_wreathed(
     ungauge_mode: str = "standard",
     lattice_constraints: Sequence[dict[str, Any]] | None = None,
     discrete_gauging: dict[str, Any] | Sequence[dict[str, Any]] | None = None,
+    method: str = "auto",
     *,
     warn: bool = True,
 ) -> list | SeriesResult
@@ -524,18 +532,20 @@ $$
 \mathrm{HS}_C(Q \rtimes \Gamma; t, \boldsymbol{z}_\Gamma) = \frac{(1 - t)^{\delta_{\text{dec}}}}{\lvert\Gamma\rvert} \sum_{\gamma \in \Gamma} \sum_{[\boldsymbol{m}] \in \Lambda_m^\gamma / \mathcal{W}_G^\gamma} \epsilon_\gamma(\boldsymbol{m})\, \boldsymbol{z}_\Gamma^{\,\boldsymbol{J}(\boldsymbol{m})}\, t^{\Delta(\boldsymbol{m})} \prod_{c \in \mathcal{C}(\gamma)} \widetilde{P}_{G_{u_c}}\!\big(t^{\lvert c\rvert}; \boldsymbol{m}_c\big) \, .
 $$
 
-Here, $\mathcal{C}(\gamma)$ partitions $V_{\text{gauge}}$ into disjoint $\gamma$-cycles $c$ of length $\lvert c\rvert$ carrying cycle-constant flux $\boldsymbol{m}_c$, while $\widetilde{P}_{G_{u_c}}$ denotes the Casimir factor prior to $\mathrm{U}(1)_{\text{diag}}$ decoupling. We set $\delta_{\text{dec}} = 1$ on connected unframed quivers of unitary nodes (where the $\gamma$-invariant $\mathrm{U}(1)_{\text{diag}}$ factor contributes $1 - t$ outside the cycle product, or $1 - t^2$ when doubled) and $\delta_{\text{dec}} = 0$ otherwise.
+Here, $\mathcal{C}(\gamma)$ partitions $V_{\text{gauge}}$ into disjoint $\gamma$-cycles $c$ of length $\lvert c\rvert$ carrying cycle-constant flux $\boldsymbol{m}_c$, while $\widetilde{P}_{G_{u_c}}$ denotes the Casimir factor prior to $\mathrm{U}(1)_{\text{diag}}$ decoupling. We set $\delta_{\text{dec}} = 1$ on connected unframed quivers of unitary nodes (where the $\gamma$-invariant $\mathrm{U}(1)_{\text{diag}}$ factor contributes $1 - t$ outside the cycle product, or $1 - t^2$ when doubled) and $\delta_{\text{dec}} = 0$ otherwise. Under `method="auto"` or `"hall_littlewood"`, $\Gamma$-orbits of recognized $T_\rho[G]$ tails attached to $\Gamma$-fixed cut vertices collapse by Pólya cycle substitution, evaluating each $\gamma$-cycle $c$ of tails at $(t^{\lvert c\rvert}, \mathbf{x}_{\mathcal{O}}^{\lvert c\rvert})$; on orthosymplectic quivers, `refined=True` retains both the orbit-folded Hall--Littlewood Cartan fugacities $\mathbf{x}_{\mathcal{O}}$ and the $\mathbb{Z}_2$ fugacity $w$, whereas `refined="w"` or `method="monopole"` tracks $w$ alone.
 
 Distinct embeddings inside $\mathrm{Aut}(Q)$ need not be equivalent. Isomorphic subgroups $\Gamma_1 \cong \Gamma_2 \subseteq \mathrm{Aut}(Q)$ in separate conjugacy classes act with different cycle structures on $Q$ and define inequivalent wreathed theories. The monopole parity $\epsilon_\gamma(\boldsymbol{m}) = \prod_{c \in \mathcal{C}(\gamma)} (-1)^{w_{\text{eff}}(\gamma, c)\sum_p m_{c,p}}$ on quivers of unitary nodes follows from solving the $2$-cocycle equation of the chiral ring in $H^2\big(\Gamma, \mathrm{Hom}(\Lambda_{\text{top}}, \mathbb{F}_2)\big)$, combining antipodal chord parities on $2$-primary cycles with Weisfeiler--Lehman equalization of symmetric $1$-cycles. Unconstrained $1$-cycles on framed quivers carry zero parity. If the obstruction class $[\delta s_0] \neq 0$ does not vanish—as for $\mathbb{Z}_4 \subset \mathrm{Aut}(K_4^{(1)})$—a `ValueError` reports the discrete anomaly before summation, whereas unobstructed quotients such as $K_5^{(1)} \rtimes \mathbb{Z}_4$ proceed normally. A primitive $\gamma$-cycle is decoupled in each twisted sector whenever no $\Gamma$-fixed long $\mathrm{U}(N)$ node exists on an unframed quiver (see [Wreathing & Discrete Quotients](../guides/07_wreathing.md)). Folding two $\mathrm{U}(1)$ legs of $D_4^{(1)}$ under $\Gamma = \mathbb{Z}_2$ lowers the spin-$1$ coefficient from $\dim \mathfrak{so}(8) = 28$ to $\dim \mathfrak{so}(7) = 21$, matching $\overline{\mathcal{O}}_{\min}(\mathfrak{so}_7)$.
 
 ##### Parameters
 
 - **`quiver`** (`Quiver`): Input [`Quiver`](quiver.md#mqtools.Quiver).
-- **`order`**, **`refined`**, **`as_list`**, **`double_charge`**: Truncation order, orbit-folded topological refinement ($z_u \mapsto z_{\mathcal{O}}$ on each $\Gamma$-orbit $\mathcal{O}$, or orthosymplectic $\mathbb{Z}_2$ fugacity `w`), coefficient-list output, and doubled $R$-charge grading.
+- **`order`**, **`refined`**, **`as_list`**, **`double_charge`**: Truncation order, orbit-folded topological or Hall--Littlewood tail refinement ($z_u \mapsto z_{\mathcal{O}}$ on each $\Gamma$-orbit $\mathcal{O}$, or `"w"` for the orthosymplectic $\mathbb{Z}_2$ fugacity alone), coefficient-list output, and doubled $R$-charge grading.
 - **`group`**, **`subgroup`**, **`generators`**: Subgroup $\Gamma \subseteq \mathrm{Aut}(Q)$ given by label (`"S2"`, `"double_transposition"`, `"Z3"`, `"S3"`, `"full"`), `SymmetryGroup`, or disjoint-cycle generators (defaulting to $\mathrm{Aut}(Q)$ when omitted).
 - **`max_flux`**, **`decoupling_node`**, **`ungauge_mode`**, **`half_integer`**, **`cyclic_quotient`**: Magnetic flux bounds, overall $\mathrm{U}(1)$ decoupling choice (`None` or `True` picks a $\Gamma$-fixed long $\mathrm{U}(N)$ node when present or per-sector $\gamma$-cycle decoupling otherwise), decoupling mode, half-integer coset control, and $\mathbb{Z}_k$ center-quotient coset selector.
 - **`max_mem_gb`**, **`dp_width_threshold`**, **`dp_state_threshold`**, **`num_cpus`**, **`force_dfs`**: Controls the memory cap (`0.0` disables `MemoryError` limits), dynamic-programming frontier bounds, CPU core count (`num_cpus >= 1`), and depth-first search override.
-- **`unrefine_nodes`**, **`fugacities`**, **`lattice_constraints`**, **`discrete_gauging`**, **`warn`**: When refinement or discrete symmetries are active, specifies fugacity specializations, linear flux constraints, $\mathbb{Z}_2^{\mathcal{C}}$ discrete gauging, and [`MqtoolsWarning`](core.md#mqtools.MqtoolsWarning) notices.
+- **`unrefine_nodes`**, **`fugacities`**, **`lattice_constraints`**, **`discrete_gauging`**: When refinement or discrete symmetries are active, specifies fugacity specializations, linear flux constraints, and $\mathbb{Z}_2^{\mathcal{C}}$ discrete gauging.
+- **`method`** (`str`, default `"auto"`): Coulomb-branch evaluation strategy (`"auto"`, `"monopole"`, or `"hall_littlewood"`).
+- **`warn`** (`bool`, default `True`): Issue [`MqtoolsWarning`](core.md#mqtools.MqtoolsWarning) notices (`warn=False` mutes them).
 
 ##### Returns
 
@@ -1260,7 +1270,7 @@ mqtools.get_best_cut_vertex(
 ) -> int | None
 ```
 
-Among all cut vertices of the gauge graph of `quiver`, `get_best_cut_vertex` returns the gauge node whose removal splits its connected component into the largest number of legs, or `None` if no cut vertex exists.
+Among all cut vertices of the gauge graph of `quiver`, `get_best_cut_vertex` returns the gauge node whose removal splits its connected component into the largest number of legs, breaking ties in favor of pivots attached to bad or collapsible Hall--Littlewood $T_\rho[G]$ tails, higher pivot rank when $T_\rho[G]$ tails are present, and the lowest node index (or `None` if no cut vertex exists).
 
 ##### Raises
 
@@ -1785,4 +1795,397 @@ print(mq.to_mathematica(hs))
 
 ```text
 (1 + t)/(1 - t)^2
+```
+
+---
+
+## 7. Hall--Littlewood Polynomials, Slodowy Slices & Class S Indices
+
+<a id="mqtools.hall_littlewood_polynomial"></a>
+
+### 7.1 `hall_littlewood_polynomial`
+
+```python
+mqtools.hall_littlewood_polynomial(
+    algebra: str | RootSpace,
+    weight: Sequence[int],
+    *,
+    order: int | float = 10,
+    fugacities: Sequence[Any] | Mapping[int, Any] | None = None,
+    refined: bool = True,
+    basis: str = "orthogonal",
+    double_charge: bool = False,
+    grading_var: Any = "t",
+    slansky: bool | None = None,
+    max_weyl_terms: int = 250000,
+) -> SeriesResult
+```
+
+We compute the normalized Hall--Littlewood polynomial of $\mathrm{U}(N)$ or any simple Lie algebra $G$ from $A_r$ to $E_8$ at a dominant weight $\boldsymbol{\lambda}$ with `hall_littlewood_polynomial`, which is defined as
+
+$$
+P_{\boldsymbol{\lambda}}^G(\mathbf{x}; t) = \frac{1}{W_{\boldsymbol{\lambda}}(t)} \sum_{w \in \mathcal{W}_G} w\!\left(\mathbf{x}^{\boldsymbol{\lambda}} \prod_{\alpha \in \Phi^+} \frac{1 - t\,\mathbf{x}^{-\alpha}}{1 - \mathbf{x}^{-\alpha}}\right) \, , \qquad W_{\boldsymbol{\lambda}}(t) = \sum_{w \in \mathcal{W}_{\boldsymbol{\lambda}}} t^{\ell(w)} \, ,
+$$
+
+where $\Phi^+$ denotes the positive roots of $G$ and $\mathcal{W}_{\boldsymbol{\lambda}} \subseteq \mathcal{W}_G$ is the stabilizer of $\boldsymbol{\lambda}$ with Poincaré polynomial $W_{\boldsymbol{\lambda}}(t)$. On $\mathrm{U}(N)$, dynamic programming over Gelfand--Tsetlin horizontal strips constructs $P_{\boldsymbol{\lambda}}^{\mathrm{U}(N)}(\mathbf{x}; t)$ without Weyl denominators; on general root systems, Kostant--Weyl character straightening followed by polynomial division by $W_{\boldsymbol{\lambda}}(t)$ avoids intermediate root poles even when fugacities are specialized (`refined=False`). The Hall--Littlewood variable $t_{\mathrm{HL}} = \tau^2$ equals $t$ when `double_charge=False`, whereas `double_charge=True` sets $t_{\mathrm{HL}} = t^2$.
+
+##### Parameters
+
+- **`algebra`** (`str | RootSpace`): Unitary group or simple Lie algebra (`"U(N)"`, `"SU(N)"`, `"SO(M)"`, `"USp(2N)"`, `"A_r"`--`"E8"`, or a [`RootSpace`](lie_algebras.md#mqtools.RootSpace)).
+- **`weight`** (`Sequence[int]`): Dominant weight $\boldsymbol{\lambda}$ in `"orthogonal"` or `"dynkin"` coordinates.
+- **`order`** (`int | float`, default `10`): Conformal-dimension truncation bound $\Delta \le \text{order}$.
+- **`fugacities`** (`Sequence[Any] | Mapping[int, Any] | None`, default `None`): Custom Cartan fugacity symbols or expressions.
+- **`refined`** (`bool`, default `True`): Keep Cartan fugacities when `True`, or set $x_i \to 1$ when `False`.
+- **`basis`** (`str`, default `"orthogonal"`): Weight and fugacity coordinate basis (`"orthogonal"` or `"dynkin"`).
+- **`double_charge`** (`bool`, default `False`): Rescale $t_{\mathrm{HL}} \mapsto t^2$ when `True`.
+- **`grading_var`** (`Any`, default `"t"`): Grading variable name or SymPy symbol.
+- **`slansky`** (`bool | None`, default `None`): Slansky Dynkin numbering override in `"dynkin"` basis.
+- **`max_weyl_terms`** (`int`, default `250000`): Upper bound on Kostant--Weyl terms before raising `MemoryError`.
+
+##### Returns
+
+- **`SeriesResult`**: Normalized Hall--Littlewood polynomial $P_{\boldsymbol{\lambda}}^G(\mathbf{x}; t)$.
+
+```python
+import mqtools as mq
+
+
+p_u2 = mq.hall_littlewood_polynomial("U(2)", [2, 0], order=3)
+p_a2 = mq.hall_littlewood_polynomial(
+    "A2", [1, 1], basis="dynkin", order=2, refined=False
+)
+print("P_[2,0]^U(2):", p_u2)
+print("P_[1,1]^A_2 :", p_a2)
+```
+
+```text
+P_[2,0]^U(2): x1**2 + x1*x2 + x2**2 - x1*x2*t
+P_[1,1]^A_2 : 8 - t - t**2
+```
+
+---
+
+<a id="mqtools.dual_hall_littlewood_polynomial"></a>
+
+### 7.2 `dual_hall_littlewood_polynomial`
+
+```python
+mqtools.dual_hall_littlewood_polynomial(
+    algebra: str | RootSpace,
+    weight: Sequence[int],
+    *,
+    sigma: Sequence[int] | str | NilpotentOrbit | None = None,
+    order: int | float = 10,
+    fugacities: Sequence[Any] | Mapping[int, Any] | None = None,
+    refined: bool = True,
+    basis: str = "orthogonal",
+    double_charge: bool = False,
+    grading_var: Any = "t",
+    slansky: bool | None = None,
+    max_weyl_terms: int = 250000,
+) -> SeriesResult
+```
+
+Given a Levi subgroup $L(\sigma) \subseteq G$ determined by a nilpotent orbit or partition $\sigma$ and a $\mathcal{W}_{L(\sigma)}$-invariant weight $\mathbf{n}$, `dual_hall_littlewood_polynomial` computes the modified dual Hall--Littlewood polynomial
+
+$$
+\widehat{Q}_{\sigma, G}^{\mathbf{n}}(\mathbf{x}; t) = \sum_{w \in \mathcal{W}_G / \mathcal{W}_{L(\sigma)}} w\!\left(\mathbf{x}^{\mathbf{n}} \prod_{\alpha \in \Phi^+ \setminus \Phi_{L(\sigma)}^+} \frac{1 - t\,\mathbf{x}^{-\alpha}}{1 - \mathbf{x}^{-\alpha}}\right) \, .
+$$
+
+Here, $\Phi_{L(\sigma)}^+ \subseteq \Phi^+$ is the positive-root system of $L(\sigma)$. When `sigma=None` (or $\sigma$ is the trivial orbit, so that $L(\sigma)$ reduces to the maximal torus), $\widehat{Q}_{\sigma, G}^{\mathbf{n}}(\mathbf{x}; t)$ coincides with the unnormalized dual Hall--Littlewood polynomial $\Psi_G^{\mathbf{n}}(\mathbf{x}; t) = W_{\mathbf{n}}(t)\, P_{\mathbf{n}}^G(\mathbf{x}; t)$ (`arXiv:1403.0585`), satisfying $\Psi_G^{\mathbf{0}}(\mathbf{x}; t) = \prod_{i=1}^r (1 - t^{d_i(G)})/(1 - t)$ at zero weight.
+
+##### Parameters
+
+- **`algebra`** (`str | RootSpace`): Unitary group or simple Lie algebra (`"U(N)"`, `"A_r"`--`"E8"`, or a [`RootSpace`](lie_algebras.md#mqtools.RootSpace)).
+- **`weight`** (`Sequence[int]`): Dominant $\mathcal{W}_{L(\sigma)}$-invariant weight $\mathbf{n}$ in `"orthogonal"` or `"dynkin"` coordinates.
+- **`sigma`** (`Sequence[int] | str | NilpotentOrbit | None`, default `None`): Partition, Bala--Carter label, or [`NilpotentOrbit`](nilpotent_orbits.md#mqtools.NilpotentOrbit) fixing the Levi subgroup $L(\sigma)$ (`None` selects the trivial Levi).
+- **`order`**, **`fugacities`**, **`refined`**, **`basis`**, **`double_charge`**, **`grading_var`**, **`slansky`**, **`max_weyl_terms`**: Truncation bound, custom fugacities, Cartan refinement flag, weight basis (`"orthogonal"` or `"dynkin"`), doubled $R$-charge grading, grading symbol, Slansky numbering override, and Kostant--Weyl term cap.
+
+##### Returns
+
+- **`SeriesResult`**: Dual Hall--Littlewood polynomial $\widehat{Q}_{\sigma, G}^{\mathbf{n}}(\mathbf{x}; t)$ (or $\Psi_G^{\mathbf{n}}(\mathbf{x}; t)$ when `sigma` is trivial).
+
+```python
+import mqtools as mq
+
+
+q_a1 = mq.dual_hall_littlewood_polynomial("A1", [2], basis="dynkin", order=2)
+q_lev = mq.dual_hall_littlewood_polynomial(
+    "U(3)", [1, 1, -2], sigma=[2, 1], order=3, refined=False
+)
+print("Psi_A1^[2]     :", q_a1)
+print("Q_hat_[2,1]^U3 :", q_lev)
+```
+
+```text
+Psi_A1^[2]     : z1**2 + 1 + z1**(-2) - t
+Q_hat_[2,1]^U3 : 10 - 25*t + 21*t**2 - 7*t**3
+```
+
+---
+
+<a id="mqtools.slodowy_slice_hs"></a>
+
+### 7.3 `slodowy_slice_hs`
+
+```python
+mqtools.slodowy_slice_hs(
+    algebra: str | RootSpace,
+    orbit: Sequence[int] | str | NilpotentOrbit,
+    *,
+    background_flux: Sequence[int] | None = None,
+    spinor: str | int | None = None,
+    order: int | float = 10,
+    refined: bool = True,
+    fugacities: Sequence[Any] | Mapping[int, Any] | None = None,
+    basis: str = "dynkin",
+    double_charge: bool = False,
+    grading_var: Any = "t",
+    slansky: bool | None = None,
+    max_weyl_terms: int = 250000,
+) -> SeriesResult
+```
+
+Let us consider a nilpotent orbit $\rho \subset \mathcal{N}_G$ of a classical or exceptional Lie algebra $G$. In the presence of a background magnetic flux $\mathbf{n}$ for $G^\vee$, `slodowy_slice_hs` computes the Hilbert series of the nilpotent Slodowy slice $\mathcal{S}_{\mathcal{N}, \rho}^G = \mathcal{S}_\rho \cap \mathcal{N}_G$ (matching the Coulomb branch of $T_\rho[G^\vee]$), which reads
+
+$$
+\mathrm{HS}\!\left(\mathcal{S}_{\mathcal{N}, \rho}^G;\, \mathbf{y}, t; \mathbf{n}\right) = t^{\delta(\mathbf{n})}\, (1 - t)^r\, K_\rho^G(\mathbf{y}; t)\, \Psi_G^{\mathbf{n}}\!\left(\mathbf{a}_\rho(t^{1/2}, \mathbf{y});\, t\right) \, .
+$$
+
+Here, $r = \mathrm{rk}(G)$ denotes the Cartan rank of $G$. When `background_flux=None` (so that $\mathbf{n} = \mathbf{0}$), $\Psi_G^{\mathbf{0}}$ gives the Casimir numerators of $G$ and the formula reduces to the complete-intersection product $K_\rho^G(\mathbf{y}; t)\prod_{i=1}^r (1 - t^{d_i(G)})$, where $K_\rho^G(\mathbf{y}; t)$ is the plethystic exponential over the $\mathfrak{su}(2)_\rho \times \mathfrak{f}_\rho$ decomposition of $\mathfrak{g}$. The `spinor` option selects between the `"I"` and `"II"` orbit branches whenever $\rho$ is a very-even $D_{2m}$ partition.
+
+##### Parameters
+
+- **`algebra`** (`str | RootSpace`): Classical or exceptional Lie algebra $G$ (`"U(N)"`, `"SU(N)"`, `"SO(M)"`, `"USp(2N)"`, `"A_r"`--`"E8"`, or a [`RootSpace`](lie_algebras.md#mqtools.RootSpace)).
+- **`orbit`** (`Sequence[int] | str | NilpotentOrbit`): Nilpotent orbit $\rho$ of $G$ given as a partition, Bala--Carter label, or [`NilpotentOrbit`](nilpotent_orbits.md#mqtools.NilpotentOrbit).
+- **`background_flux`** (`Sequence[int] | None`, default `None`): Dominant background magnetic flux $\mathbf{n}$ for $G^\vee$ in `basis` coordinates (`None` sets $\mathbf{n} = \mathbf{0}$).
+- **`spinor`** (`str | int | None`, default `None`): Spinor branch selector (`"I"`, `"II"`, `1`, or `2`) for very-even $D_{2m}$ orbits.
+- **`order`**, **`refined`**, **`fugacities`**, **`basis`**, **`double_charge`**, **`grading_var`**, **`slansky`**, **`max_weyl_terms`**: Truncation bound, commutant flavor refinement flag, custom fugacities, coordinate basis (default `"dynkin"`), doubled $R$-charge grading, grading symbol, Slansky numbering override, and Kostant--Weyl term cap.
+
+##### Returns
+
+- **`SeriesResult`**: Hilbert series of $\mathcal{S}_{\mathcal{N}, \rho}^G$ truncated to degree `order`.
+
+```python
+import mqtools as mq
+
+
+s_g2 = mq.slodowy_slice_hs("G2", "G2(a1)", order=4, refined=False)
+s_e6 = mq.slodowy_slice_hs("E6", "E6(a1)", order=3, refined=False)
+print("S_{N, G2(a1)} :", s_g2)
+print("S_{N, E6(a1)} :", s_e6)
+```
+
+```text
+S_{N, G2(a1)} : 1 + 2*t**2 + t**3 + 3*t**4
+S_{N, E6(a1)} : 1 + t**3
+```
+
+---
+
+<a id="mqtools.t_rho_sigma_coulomb_hs"></a>
+
+### 7.4 `t_rho_sigma_coulomb_hs`
+
+```python
+mqtools.t_rho_sigma_coulomb_hs(
+    algebra: str | RootSpace,
+    rho: Sequence[int] | str | NilpotentOrbit | None = None,
+    sigma: Sequence[int] | None = None,
+    *,
+    background_flux: Sequence[int] | None = None,
+    ortho_global_form: str | None = None,
+    spinor: str | int | None = None,
+    order: int | float = 10,
+    refined: bool = True,
+    fugacities: Sequence[Any] | Mapping[int, Any] | None = None,
+    basis: str = "orthogonal",
+    double_charge: bool = False,
+    grading_var: Any = "t",
+    warn: bool = True,
+    max_weyl_terms: int = 250000,
+) -> SeriesResult
+```
+
+We obtain the Coulomb-branch Hilbert series of a Gaiotto--Witten theory $T_\rho^\sigma[G_{\text{label}}]$ with flavor-head group $G_{\text{label}} = G^\vee$ from `t_rho_sigma_coulomb_hs` as
+
+$$
+\mathrm{HS}_C\!\left(T_\rho^\sigma[G^\vee];\, \mathbf{y}, t; \mathbf{n}\right) = t^{\tfrac{1}{2} p_\sigma(\mathbf{n})}\, (1 - t)^r\, K_\rho^G(\mathbf{y}; t)\, \widehat{Q}_{\sigma, G}^{\mathbf{n}}\!\left(\mathbf{a}_\rho(t^{1/2}, \mathbf{y});\, t\right) \, ,
+$$
+
+where $\rho$ is an orbit of the Langlands dual $G$, while $\sigma$ specifies the Levi subgroup $L(\sigma) \subseteq G$ and $p_\sigma(\mathbf{n})$ denotes the signed-block dimension exponent of the background flux $\mathbf{n}$. Even when the electric quiver of $T_\rho^\sigma[G^\vee]$ is bad—so that the naive monopole sum over gauge nodes diverges—the dual root-lattice formula remains convergent and reproduces the Slodowy intersection on $\mathcal{M}_C$. We instead delegate zero-flux evaluation ($\mathbf{n} = \mathbf{0}$) to the Higgs-branch integral of the 3d mirror $T_\sigma^\rho[G]$ in the five orthosymplectic regimes that fall outside the Hall--Littlewood Levi ansatz.
+
+##### Parameters
+
+- **`algebra`** (`str | RootSpace`): Flavor-head group label $G_{\text{label}} = G^\vee$ (`"U(N)"`, `"SU(N)"`, `"SO(2N)"`, `"SO(2N+1)"`, `"USp(2N)"`, `"USp'(2N)"`, or `"A_r"`--`"E8"`).
+- **`rho`** (`Sequence[int] | str | NilpotentOrbit | None`, default `None`): Partition or nilpotent orbit of $G = G_{\text{label}}^\vee$ (`None` selects the trivial orbit).
+- **`sigma`** (`Sequence[int] | None`, default `None`): Partition or Bala--Carter label of $G_{\text{label}} = G^\vee$ (`None` selects the trivial orbit).
+- **`background_flux`** (`Sequence[int] | None`, default `None`): Background magnetic flux $\mathbf{n}$ for the unbroken $\sigma$-commutant flavor group (`None` sets $\mathbf{n} = \mathbf{0}$).
+- **`ortho_global_form`** (`str | None`, default `None`): Orthosymplectic global-form selector (`"O+"` or `"SO"`).
+- **`spinor`** (`str | int | None`, default `None`): Spinor branch (`"I"` or `"II"`) on very-even $D_{2m}$ orbits.
+- **`order`**, **`refined`**, **`fugacities`**, **`basis`**, **`double_charge`**, **`grading_var`**, **`warn`**, **`max_weyl_terms`**: Truncation bound, flavor refinement flag, custom fugacities, coordinate basis (default `"orthogonal"`), doubled $R$-charge grading, grading symbol, warning toggle, and Kostant--Weyl term cap.
+
+##### Returns
+
+- **`SeriesResult`**: Coulomb-branch Hilbert series of $T_\rho^\sigma[G_{\text{label}}]$.
+
+```python
+import mqtools as mq
+
+
+hs_su3 = mq.t_rho_sigma_coulomb_hs(
+    "SU(3)", rho=[1, 1, 1], sigma=[2, 1], order=3, refined=False
+)
+hs_g2 = mq.t_rho_sigma_coulomb_hs(
+    "G2", rho="0", sigma="A1", order=3, refined=False
+)
+print("T_[1,1,1]^[2,1](SU(3)) :", hs_su3)
+print("T_0^A1(G2)             :", hs_g2)
+```
+
+```text
+T_[1,1,1]^[2,1](SU(3)) : 1 + 8*t + 27*t**2 + 64*t**3
+T_0^A1(G2)             : 1 + 14*t + 104*t**2 + 539*t**3
+```
+
+---
+
+<a id="mqtools.hilbert_series_star_quiver"></a>
+
+### 7.5 `hilbert_series_star_quiver`
+
+```python
+mqtools.hilbert_series_star_quiver(
+    central_algebra: str | RootSpace,
+    legs: Sequence[Any],
+    *,
+    genus: int = 0,
+    extra_fundamentals: int = 0,
+    central_antisymmetrics: int = 0,
+    free_twisted_hypers: int = 0,
+    central_global_form: str | None = None,
+    central_quotient: int = 1,
+    baryonic_flux: int | bool | None = None,
+    order: int | float = 10,
+    refined: bool = True,
+    double_charge: bool = False,
+    grading_var: Any = "t",
+    warn: bool = True,
+    max_weyl_terms: int = 250000,
+) -> SeriesResult
+```
+
+Let us now consider a 3d $\mathcal{N}=4$ star-shaped quiver built by gluing $n$ untwisted or twisted $T_{\rho^{(a)}}[G_a]$ legs onto a central gauge node $G_{\text{cent}}$ with $g$ adjoint loops. Since every leg collapses into its Hall--Littlewood factor, `hilbert_series_star_quiver` sums over the central Weyl chamber alone (`arXiv:1403.0585`), and we obtain
+
+$$
+\mathrm{HS}_C(Q_{\text{star}}; t, \mathbf{y}) = \sum_{\mathbf{m} \in \Lambda_m(G_{\text{cent}}) / \mathcal{W}} t^{\Delta_{\text{cent}}(\mathbf{m})}\, P_{G_{\text{cent}}}(t; \mathbf{m}) \prod_{a=1}^n \mathcal{H}_{\rho^{(a)}}^{G_a^\vee}\!\left(\mathbf{m}\rvert_{G_a};\, \mathbf{y}_a, t\right) \, .
+$$
+
+Here, $\Delta_{\text{cent}}(\mathbf{m})$ accounts for the central vector multiplet together with the $g$ adjoint loops and any fundamental or antisymmetric hypermultiplets attached to the center. Because each leg is replaced by $\mathcal{H}_{\rho^{(a)}}^{G_a^\vee}$, exceptional Class $\mathcal{S}$ 3d mirrors (including twisted $D_N \to B_{N-1}$, $A_{2r-1} \to C_r$, $A_{2n}$, $E_6 \to F_4$, and $D_4 \to G_2$ fixtures) reduce to a finite-simplex sum of rank $\mathrm{rk}(G_{\text{cent}})$.
+
+##### Parameters
+
+- **`central_algebra`** (`str | RootSpace`): Central gauge group or Lie algebra (`"U(N)"`, `"SU(N)"`, `"SO(M)"`, `"USp(2N)"`, or `"A_r"`--`"E8"`).
+- **`legs`** (`Sequence[Any]`): Sequence of $T_\rho[G]$ leg partitions, Bala--Carter labels, or `(twist_algebra, partition_or_orbit)` pairs.
+- **`genus`** (`int`, default `0`): Number of adjoint hypermultiplet loops $g \ge 0$ on the central gauge node.
+- **`extra_fundamentals`** (`int`, default `0`): Additional fundamental flavors attached to the central node.
+- **`central_antisymmetrics`** (`int`, default `0`): Antisymmetric hypermultiplets on the central node.
+- **`free_twisted_hypers`** (`int`, default `0`): Decoupled free twisted hypermultiplets multiplying the series by $(1 - t^{1/2})^{-2 h_{\text{tw}}}$.
+- **`central_global_form`** (`str | None`, default `None`): Global form of the central gauge group (`"Spin"`, `"SO"`, `"O+"`, `"SU"`, `"PSU"`, etc.).
+- **`central_quotient`** (`int`, default `1`): Cyclic center-quotient order $k \ge 1$ on unitary central nodes.
+- **`baryonic_flux`** (`int | bool | None`, default `None`): When central $\mathrm{SU}(N)$ nodes are present, fixes a $\mathrm{U}(1)_B$ flux or enables baryonic fugacities.
+- **`order`**, **`refined`**, **`double_charge`**, **`grading_var`**, **`warn`**, **`max_weyl_terms`**: Sets the conformal-dimension truncation bound, leg and topological refinement flag, doubled $R$-charge grading, grading symbol, warning toggle, and Kostant--Weyl term cap.
+
+##### Returns
+
+- **`SeriesResult`**: Truncated Coulomb-branch Hilbert series of $Q_{\text{star}}$ up to degree `order` in $t$, where `refined=True` keeps leg and topological fugacities.
+
+```python
+import mqtools as mq
+
+
+hs_e6 = mq.hilbert_series_star_quiver(
+    "SU(3)", [[1, 1, 1]] * 3, order=2, refined=False
+)
+hs_tw = mq.hilbert_series_star_quiver(
+    "USp(4)",
+    [("B2", [1] * 5), ("B2", [1] * 5), ("A3", [2, 2])],
+    order=2,
+    refined=False,
+)
+print("E6 star     :", hs_e6)
+print("Twisted A3  :", hs_tw)
+```
+
+```text
+E6 star     : 1 + 78*t + 2430*t**2
+Twisted A3  : 1 + 39*t + 878*t**2
+```
+
+---
+
+<a id="mqtools.class_s_hl_index"></a>
+
+### 7.6 `class_s_hl_index`
+
+```python
+mqtools.class_s_hl_index(
+    algebra: str | RootSpace,
+    punctures: Sequence[Any],
+    *,
+    genus: int = 0,
+    order: int | float = 10,
+    refined: bool = True,
+    double_charge: bool = False,
+    grading_var: Any = "t",
+    slansky: bool | None = None,
+    max_weyl_terms: int = 250000,
+) -> SeriesResult
+```
+
+For a 4d $\mathcal{N}=2$ Class $\mathcal{S}$ theory engineered by compactifying the 6d $(2, 0)$ theory of simply-laced type $J \in \{A_r, D_r, E_6, E_7, E_8\}$ on a genus-$g$ Riemann surface $\mathcal{C}_{g, n}$ with $n$ untwisted or outer-automorphism-twisted punctures (`arXiv:1110.3740`), `class_s_hl_index` computes the Hall--Littlewood superconformal index in the 2d TQFT formulation, which is given by
+
+$$
+\mathcal{I}_{\mathrm{HL}}\!\left(\mathcal{T}_J[\mathcal{C}_{g, n}];\, \mathbf{y}, t\right) = \sum_{\boldsymbol{\lambda}} \left(\mathcal{N}_{\boldsymbol{\lambda}}^J(t)\right)^{2g - 2 + n} \prod_{a=1}^n K_{\rho^{(a)}}^{G_a}(\mathbf{y}_a; t)\, P_{\boldsymbol{\lambda}}^{G_a}\!\left(\mathbf{a}_{\rho^{(a)}}(t^{1/2}, \mathbf{y}_a);\, t\right) \, ,
+$$
+
+where the sum runs over dominant representations $\boldsymbol{\lambda}$ invariant under all twist monodromies around the punctures and $\mathcal{N}_{\boldsymbol{\lambda}}^J(t)$ denotes the Hall--Littlewood structure-constant normalization factor. At genus $g = 0$ (and for good fixtures without extra Goldstone modes), $\mathcal{I}_{\mathrm{HL}}$ matches the Higgs-branch Hilbert series of $\mathcal{T}_J[\mathcal{C}_{0, n}]$ and therefore agrees with the Coulomb-branch Hilbert series of its 3d mirror star quiver.
+
+##### Parameters
+
+- **`algebra`** (`str | RootSpace`): Simply-laced 6d $(2, 0)$ parent Lie algebra $J$ (`"A_r"`, `"D_r"`, `"E6"`, `"E7"`, `"E8"`, or a [`RootSpace`](lie_algebras.md#mqtools.RootSpace)).
+- **`punctures`** (`Sequence[Any]`): Untwisted partitions or Bala--Carter labels of $J$, or `(twisted_algebra, partition_or_orbit)` tuples for $D_N \to B_{N-1}$, $A_{2r-1} \to C_r$, $A_{2n} \to B_n$, $E_6 \to F_4$, and $D_4 \to G_2$.
+- **`genus`** (`int`, default `0`): Genus $g \ge 0$ of the Riemann surface $\mathcal{C}_{g, n}$.
+- **`order`** (`int | float`, default `10`): Conformal-dimension truncation bound $\Delta \le \text{order}$ (with $t = \tau^2$ when `double_charge=False`).
+- **`refined`** (`bool`, default `True`): Keep puncture commutant flavor fugacities when `True`.
+- **`double_charge`**, **`grading_var`**, **`slansky`**, **`max_weyl_terms`**: Doubled exponent grading ($\tau \mapsto t$), grading symbol, Slansky Dynkin numbering override, and Kostant--Weyl term cap.
+
+##### Returns
+
+- **`SeriesResult`**: Truncated Hall--Littlewood superconformal index of $\mathcal{T}_J[\mathcal{C}_{g, n}]$.
+
+##### Raises
+
+- **`ValueError`**: If `algebra` is not simply-laced, `genus < 0`, outer-automorphism twist monodromies around $\mathcal{C}_{g, n}$ fail to close to the identity, or the TQFT sum diverges.
+
+```python
+import mqtools as mq
+
+
+idx_t3 = mq.class_s_hl_index(
+    "A2", [[1, 1, 1]] * 3, order=2, refined=False
+)
+idx_tw = mq.class_s_hl_index(
+    "A3",
+    [("B2", [1] * 5), ("B2", [1] * 5), ("A3", [2, 2])],
+    order=2,
+    refined=False,
+)
+print("T_3 HL index       :", idx_t3)
+print("Twisted A3 fixture :", idx_tw)
+```
+
+```text
+T_3 HL index       : 1 + 78*t + 2430*t**2
+Twisted A3 fixture : 1 + 39*t + 878*t**2
 ```

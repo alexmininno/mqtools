@@ -7,9 +7,10 @@ fugacity weightings, and cut-vertex branch recombinations.
 from __future__ import annotations
 
 import contextlib
+import copy
 import itertools
 from collections.abc import Mapping, Sequence
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 import networkx as nx
 import numpy as np
@@ -27,6 +28,19 @@ from mqtools.physics import (
 from mqtools.utils import _emit_user_warning
 
 from ...utils.factorization import _get_best_cut_vertex_graph
+from .hall_littlewood import (
+    _coerce_weight_to_bourbaki_dynkin,
+    _decode_hl_synthetic_fugacity_key,
+    _evaluate_hl_branch_table,
+    _hl_fugacity_symbol_name,
+    _hl_synthetic_fugacity_key,
+    _HLTailSpec,
+    _parse_exact_half_int,
+    _recognize_hl_tail,
+    _resolve_algebra_spec,
+    _resolve_slodowy_orbit,
+    _should_collapse_hl_tail,
+)
 from .numba_compute import (
     _compute_edge_potentials_numba,
     _compute_peeled_bounds_numba,
@@ -844,6 +858,237 @@ def _resolve_refined_set(
     return ref_set
 
 
+def _validate_coulomb_method(method: str) -> str:
+    """Validate the Coulomb branch evaluation `method` selector.
+
+    Args:
+        method (str): Evaluation strategy (`"auto"`, `"monopole"`, or
+            `"hall_littlewood"`).
+
+    Returns:
+        str: Validated canonical `method` selector.
+
+    Raises:
+        ValueError: If `method` is not `"auto"`, `"monopole"`, or
+            `"hall_littlewood"`.
+    """
+    if not isinstance(method, str) or method not in (
+        "auto",
+        "monopole",
+        "hall_littlewood",
+    ):
+        raise ValueError(
+            "method must be 'auto', 'monopole', or 'hall_littlewood', "
+            f"got {method!r}."
+        )
+    return method
+
+
+def _is_unit_fugacity_spec(val: Any) -> bool:
+    """Return `True` if a custom fugacity value specializes a symbol to `1`.
+
+    Args:
+        val (Any): Entry from a `fugacities` mapping or sequence.
+
+    Returns:
+        bool: `True` when `val` disables refinement (`1`, `"1"`, or `False`).
+    """
+    if val is False or val == "1":
+        return True
+    if isinstance(val, bool):
+        return False
+    return bool(val == 1)
+
+
+def _resolve_requested_refined_nodes(
+    quiver: Any,
+    refined: Any,
+    unrefine_nodes: Sequence[int] | int | None = None,
+    fugacities: dict | Sequence | None = None,
+) -> tuple[set[int], set[int], bool]:
+    """Resolve user-requested refined gauge nodes across all gauge algebras.
+
+    Args:
+        quiver (Any): Quiver or subgraph namespace with `.graph`.
+        refined (Any): Refinement selector (`bool`, `"w"`, or node collection).
+        unrefine_nodes (Sequence[int] | int | None, optional): Nodes explicitly
+            excluded from refinement. Defaults to `None`.
+        fugacities (dict | Sequence | None, optional): Custom fugacity mapping
+            or sequence. Defaults to `None`.
+
+    Returns:
+        tuple[set[int], set[int], bool]: Triple `(req_nodes, excluded_nodes,
+        is_explicit_subset)` of active non-flavor gauge node indices,
+        explicitly unrefined node indices, and whether `refined` was an
+        explicit node collection.
+    """
+    all_non_flavor = sorted(
+        u
+        for u in quiver.graph.nodes()
+        if not getattr(quiver.graph.nodes[u]["data"], "is_flavor", False)
+    )
+    all_nf_set = set(all_non_flavor)
+    all_u_gauge = [
+        u
+        for u in all_non_flavor
+        if getattr(quiver.graph.nodes[u]["data"], "algebra", "U") == "U"
+    ]
+    is_explicit_subset = isinstance(refined, (list, tuple, set, frozenset))
+    if refined == "w" or (refined is False and fugacities is None):
+        return set(), set(), False
+    if is_explicit_subset:
+        req = {
+            int(u)
+            for u in refined
+            if isinstance(u, (int, np.integer)) and not isinstance(u, bool)
+        } & all_nf_set
+    elif refined is True or (refined is False and fugacities is not None):
+        req = set(all_nf_set)
+    else:
+        return set(), set(), False
+
+    excluded: set[int] = set()
+    if unrefine_nodes is not None:
+        if isinstance(unrefine_nodes, (int, np.integer)) and not isinstance(
+            unrefine_nodes, bool
+        ):
+            excluded.add(int(unrefine_nodes))
+        else:
+            excluded.update(int(u) for u in unrefine_nodes)
+
+    if isinstance(fugacities, dict):
+        str_unit_keys: set[str] = set()
+        for k, v in fugacities.items():
+            if not _is_unit_fugacity_spec(v):
+                continue
+            if isinstance(k, (int, np.integer)) and not isinstance(k, bool):
+                excluded.add(int(k))
+            else:
+                str_unit_keys.add(str(k).strip())
+        for u in all_non_flavor:
+            if (
+                f"z{u}" in str_unit_keys
+                or f"x{u}" in str_unit_keys
+                or (
+                    f"x{u}_1" in str_unit_keys
+                    and not any(
+                        str(k).strip().startswith(f"x{u}_")
+                        and not _is_unit_fugacity_spec(v)
+                        for k, v in fugacities.items()
+                    )
+                )
+            ):
+                excluded.add(u)
+    elif isinstance(fugacities, (list, tuple)):
+        if len(fugacities) == len(all_u_gauge):
+            for u, v in zip(all_u_gauge, fugacities, strict=False):
+                if _is_unit_fugacity_spec(v):
+                    excluded.add(u)
+        elif len(fugacities) == len(all_non_flavor):
+            for u, v in zip(all_non_flavor, fugacities, strict=False):
+                if _is_unit_fugacity_spec(v):
+                    excluded.add(u)
+
+    req -= excluded
+    return req, excluded, is_explicit_subset
+
+
+def _compute_hl_branch_min_2x(
+    spec: _HLTailSpec,
+    cv_fluxes: Sequence[Sequence[int]],
+    *,
+    flux_scale: int = 1,
+    cycle_len: int = 1,
+) -> np.ndarray:
+    """Compute exact minimum `2 * Delta` degree per pivot flux on an HL tail.
+
+    Args:
+        spec (_HLTailSpec): Recognized `T_rho[G]` tail specification.
+        cv_fluxes (Sequence[Sequence[int]]): Weyl-chamber fluxes on the pivot.
+        flux_scale (int, optional): Scaled integer flux denominator `>= 1`.
+            Defaults to `1`.
+        cycle_len (int, optional): Wreathing orbit length `>= 1`. Defaults to
+            `1`.
+
+    Returns:
+        np.ndarray: Non-negative `int64` array of length `len(cv_fluxes)`.
+    """
+    n_cv = len(cv_fluxes)
+    out = np.zeros(n_cv, dtype=np.int64)
+    if n_cv == 0:
+        return out
+    f_scale = int(flux_scale)
+    c_len = int(cycle_len)
+    if spec.family == "SU":
+        n_h = spec.head_dim
+        r_a = n_h - 1
+        spec_g = _resolve_algebra_spec(f"A{r_a}", False)
+        orb, _, _ = _resolve_slodowy_orbit(spec_g, list(spec.rho), None)
+        assert orb is not None
+        w_rho = np.round(
+            np.linalg.solve(
+                spec_g.rs_bourbaki.cartan_matrix,
+                np.array(orb.weighted_dynkin, dtype=float),
+            )
+        ).astype(int)
+        for idx_f, m_cv in enumerate(cv_fluxes):
+            m_ints = [
+                int((_parse_exact_half_int(v, "cv_flux") / f_scale).numerator)
+                for v in m_cv
+            ]
+            m_n = m_ints[-1]
+            lam = tuple(x - m_n for x in m_ints)
+            if all(x == 0 for x in lam):
+                continue
+            dyn_a = tuple(lam[j] - lam[j + 1] for j in range(r_a))
+            delta_m = sum(
+                (n_h + 1 - 2 * (j + 1)) * lam[j] for j in range(n_h)
+            )
+            min_tau = delta_m - sum(
+                dyn_a[r_a - 1 - j] * int(w_rho[j]) for j in range(r_a)
+            )
+            out[idx_f] = np.int64(c_len * max(0, min_tau))
+        return out
+
+    spec_g = _resolve_algebra_spec(spec.hl_algebra, False)
+    orb, _, _ = _resolve_slodowy_orbit(spec_g, list(spec.rho), None)
+    assert orb is not None
+    cartan = spec_g.rs_bourbaki.cartan_matrix
+    r_rk = spec_g.rs_bourbaki.rank
+    w_rho = np.round(
+        np.linalg.solve(cartan, np.array(orb.weighted_dynkin, dtype=float))
+    ).astype(int)
+    w_reg = np.round(np.linalg.solve(cartan, np.full(r_rk, 2.0))).astype(int)
+    w_diff = w_reg - w_rho
+    for idx_f, m_cv in enumerate(cv_fluxes):
+        m_real = [_parse_exact_half_int(v, "cv_flux") / f_scale for v in m_cv]
+        dyn_b, _, _, _ = _coerce_weight_to_bourbaki_dynkin(
+            spec_g, m_real, "orthogonal", context="cv_flux"
+        )
+        if all(x == 0 for x in dyn_b):
+            continue
+        out[idx_f] = np.int64(c_len * max(0, int(np.dot(dyn_b, w_diff))))
+    return out
+
+
+def _remap_zkey_node_id(node_id: int, rep_to_iso: Mapping[int, int]) -> int:
+    """Remap a positive gauge node ID or negative synthetic HL key across legs.
+
+    Args:
+        node_id (int): Gauge node ID (`>= 0`) or synthetic HL key (`< 0`).
+        rep_to_iso (Mapping[int, int]): Representative-to-copy node mapping.
+
+    Returns:
+        int: Remapped gauge node ID or synthetic HL key.
+    """
+    if node_id >= 0:
+        return int(rep_to_iso.get(node_id, node_id))
+    head_n, c_idx = _decode_hl_synthetic_fugacity_key(node_id)
+    return _hl_synthetic_fugacity_key(
+        int(rep_to_iso.get(head_n, head_n)), c_idx
+    )
+
+
 def _convolve_branch_series(
     a: np.ndarray,
     b: np.ndarray,
@@ -925,11 +1170,205 @@ def _convolve_branch_series(
     return conv_full
 
 
+class _HLModeAPlan(NamedTuple):
+    """Precomputed Mode A Hall--Littlewood tail collapse plan at a pivot `cv`.
+
+    Attributes:
+        cv (int | None): Selected cut-vertex pivot node ID, or `None`.
+        specs_by_branch (dict[frozenset[int], _HLTailSpec]): Mapping from
+            `frozenset(branch_nodes)` to its collapsible `_HLTailSpec`.
+        collapsed_interior_nodes (set[int]): Union of interior gauge nodes
+            across all collapsible `T_rho[G]` tails at `cv`.
+        unitary_tail_nodes (set[int]): Active refined `"U"` gauge node IDs
+            inside collapsible `"SU"` tails.
+        ortho_heads (set[int]): Active refined head node IDs `u_1` of
+            collapsible orthosymplectic tails with `centralizer_rank > 0`.
+        head_ranks (dict[int, int]): Mapping `head_node -> centralizer_rank`
+            for all collapsible orthosymplectic tails with
+            `centralizer_rank > 0`.
+        req_nodes (set[int]): User-requested refined non-flavor gauge nodes.
+    """
+
+    cv: int | None
+    specs_by_branch: dict[frozenset[int], _HLTailSpec]
+    collapsed_interior_nodes: set[int]
+    unitary_tail_nodes: set[int]
+    ortho_heads: set[int]
+    head_ranks: dict[int, int]
+    req_nodes: set[int]
+
+
+def _resolve_hl_mode_a_plan(
+    quiver: Any,
+    method: str,
+    refined: Any,
+    unrefine_nodes: Sequence[int] | int | None = None,
+    fugacities: dict | Sequence | None = None,
+    *,
+    cv: int | None = None,
+    auto_find_cv: bool = True,
+    max_flux: Any = None,
+    shift_mask: Any = None,
+    coset_map: Mapping[int, int] | None = None,
+    cc_nodes: set[int] | None = None,
+    constrained_nodes: set[int] | None = None,
+    dec_nodes_list: Sequence[int] | None = None,
+    baryonic_nodes: set[int] | None = None,
+    force_disabled: bool = False,
+) -> _HLModeAPlan:
+    """Build the Mode A Hall--Littlewood tail collapse and refinement plan.
+
+    Args:
+        quiver (Any): Quiver or graph wrapper with `.graph`.
+        method (str): Validated Coulomb evaluation method selector.
+        refined (Any): Refinement selector (`bool`, `"w"`, or node collection).
+        unrefine_nodes (Sequence[int] | int | None, optional): Nodes excluded
+            from refinement. Defaults to `None`.
+        fugacities (dict | Sequence | None, optional): Custom fugacity mapping.
+            Defaults to `None`.
+        cv (int | None, optional): Preselected cut-vertex pivot. Defaults to
+            `None`.
+        auto_find_cv (bool, optional): Whether to locate `cv` automatically
+            when `cv` is `None`. Defaults to `True`.
+        max_flux (Any, optional): Explicit caller `max_flux` override.
+            Defaults to `None`.
+        shift_mask (Any, optional): Half-integer shift node set. Defaults to
+            `None`.
+        coset_map (Mapping[int, int] | None, optional): Fractional coset map.
+            Defaults to `None`.
+        cc_nodes (set[int] | None, optional): Charge-conjugated node set.
+            Defaults to `None`.
+        constrained_nodes (set[int] | None, optional): Lattice-constrained
+            node set. Defaults to `None`.
+        dec_nodes_list (Sequence[int] | None, optional): Active `U(1)`
+            decoupling gauge node IDs. Defaults to `None`.
+        baryonic_nodes (set[int] | None, optional): Nodes carrying baryonic
+            flux constraints or fugacities. Defaults to `None`.
+        force_disabled (bool, optional): Disable collapse unconditionally.
+            Defaults to `False`.
+
+    Returns:
+        _HLModeAPlan: Resolved tail collapse and refinement plan at `cv`.
+    """
+    from mqtools.hilbert_series.utils.factorization import (
+        _decompose_branches_graph,
+    )
+
+    req_nodes, excl_nodes, is_exp_sub = _resolve_requested_refined_nodes(
+        quiver, refined, unrefine_nodes, fugacities
+    )
+    if force_disabled or method == "monopole":
+        return _HLModeAPlan(None, {}, set(), set(), set(), {}, req_nodes)
+
+    piv = cv
+    if piv is None and auto_find_cv:
+        g_nodes = [
+            u
+            for u in quiver.graph.nodes()
+            if not getattr(quiver.graph.nodes[u]["data"], "is_flavor", False)
+        ]
+        if len(g_nodes) <= 1:
+            return _HLModeAPlan(None, {}, set(), set(), set(), {}, req_nodes)
+        g_set = set(g_nodes)
+        g_chk = nx.Graph()
+        g_chk.add_nodes_from(g_nodes)
+        g_chk.add_edges_from(
+            (u, v)
+            for u, v in quiver.graph.edges()
+            if u in g_set and v in g_set and u != v
+        )
+        for he in _get_quiver_hyperedges(quiver):
+            he_g = [u_a for u_a in he.get("nodes", ()) if u_a in g_set]
+            for i_a in range(len(he_g)):
+                for i_b in range(i_a + 1, len(he_g)):
+                    if he_g[i_a] != he_g[i_b]:
+                        g_chk.add_edge(he_g[i_a], he_g[i_b])
+        if not nx.is_connected(g_chk):
+            return _HLModeAPlan(None, {}, set(), set(), set(), {}, req_nodes)
+        piv = _get_best_cut_vertex_graph(quiver)
+
+    if piv is None or piv not in quiver.graph:
+        return _HLModeAPlan(None, {}, set(), set(), set(), {}, req_nodes)
+
+    cv_nd = quiver.graph.nodes[piv]["data"]
+    cv_alg = getattr(cv_nd, "algebra", "U")
+    if getattr(cv_nd, "global_form", None) in _DISCONNECTED_ORTHO_FORMS or (
+        cc_nodes and piv in cc_nodes and cv_alg in ("SO", "O")
+    ):
+        return _HLModeAPlan(piv, {}, set(), set(), set(), {}, req_nodes)
+
+    specs_by_branch: dict[frozenset[int], _HLTailSpec] = {}
+    collapsed_interior: set[int] = set()
+    unitary_tail_nodes: set[int] = set()
+    ortho_heads: set[int] = set()
+    head_ranks: dict[int, int] = {}
+    omega_only = refined == "w"
+
+    for b in _decompose_branches_graph(quiver, piv):
+        b_set = set(b)
+        b_dec = [
+            dn for dn in (dec_nodes_list or ()) if dn in b_set and dn != piv
+        ]
+        spec = _recognize_hl_tail(
+            quiver,
+            b_set,
+            piv,
+            shift_mask=shift_mask,
+            coset_map=coset_map,
+            cc_nodes=cc_nodes,
+            constrained_nodes=constrained_nodes,
+            decoupling_nodes=(b_dec or None),
+            baryonic_nodes=baryonic_nodes,
+        )
+        if spec is None:
+            continue
+        if max_flux is not None and method == "auto" and not spec.is_bad:
+            continue
+        if not _should_collapse_hl_tail(
+            spec, method, is_refined=bool(req_nodes), omega_only=omega_only
+        ):
+            continue
+        specs_by_branch[frozenset(b_set)] = spec
+        collapsed_interior.update(spec.path_head_to_leaf)
+        if spec.family == "SU":
+            unitary_tail_nodes.update(set(spec.path_head_to_leaf) & req_nodes)
+        elif spec.centralizer_rank > 0:
+            head_u = int(spec.path_head_to_leaf[0])
+            r_c = int(spec.centralizer_rank)
+            head_ranks[head_u] = r_c
+            all_x_one = False
+            if r_c > 1 and isinstance(fugacities, dict):
+                str_f = {str(k).strip(): v for k, v in fugacities.items()}
+                if all(
+                    f"x{head_u}_{a}" in str_f
+                    and _is_unit_fugacity_spec(str_f[f"x{head_u}_{a}"])
+                    for a in range(1, r_c + 1)
+                ):
+                    all_x_one = True
+            if head_u not in excl_nodes and not all_x_one:
+                if is_exp_sub:
+                    if any(u in req_nodes for u in spec.path_head_to_leaf):
+                        ortho_heads.add(head_u)
+                elif head_u in req_nodes:
+                    ortho_heads.add(head_u)
+
+    return _HLModeAPlan(
+        piv,
+        specs_by_branch,
+        collapsed_interior,
+        unitary_tail_nodes,
+        ortho_heads,
+        head_ranks,
+        req_nodes,
+    )
+
+
 def _warn_quiver_quality(
     quiver: Quiver,
     *,
     warn: bool = True,
     stacklevel: int = 7,
+    ignore_nodes: set[int] | frozenset[int] | None = None,
 ) -> str:
     """Classify quiver balance and optionally warn on 'Ugly' or 'Bad' inputs.
 
@@ -939,19 +1378,45 @@ def _warn_quiver_quality(
             quiver is classified as `'Ugly'` or `'Bad'`. Defaults to `True`.
         stacklevel (int): Caller stack offset passed to `_emit_user_warning`.
             Defaults to `7`.
+        ignore_nodes (set[int] | frozenset[int] | None, optional): Interior
+            gauge node IDs of analytically collapsed Hall--Littlewood tails
+            excluded from balance warnings. Defaults to `None`.
 
     Returns:
         str: Balance classification (`'Good'`, `'Ugly'`, or `'Bad'`).
     """
     quality = "Good"
+    ig_set = set(ignore_nodes) if ignore_nodes else set()
     try:
         quality = quiver.classify_quiver()
+        if quality != "Good" and ig_set:
+            qc = copy.deepcopy(quiver)
+            keep = set(qc.graph.nodes()) - ig_set
+            for u_ig in list(ig_set):
+                if u_ig not in qc.graph:
+                    continue
+                if any(nb in keep for nb in qc.graph.neighbors(u_ig)):
+                    qc.graph.nodes[u_ig]["data"].is_flavor = True
+                    for nb in list(qc.graph.neighbors(u_ig)):
+                        if nb in ig_set and qc.graph.has_edge(u_ig, nb):
+                            qc.graph.remove_edge(u_ig, nb)
+                else:
+                    qc.graph.remove_node(u_ig)
+            if "hyperedges" in qc.graph.graph:
+                qc.graph.graph["hyperedges"] = [
+                    he
+                    for he in qc.graph.graph["hyperedges"]
+                    if all(u_h in qc.graph for u_h in he.get("nodes", ()))
+                ]
+            quality = qc.classify_quiver()
         if quality != "Good" and warn:
             bad_nodes = []
             ugly_nodes = []
             max_report = 10
 
             for i, node in quiver.graph.nodes(data=True):
+                if i in ig_set:
+                    continue
                 node_data = node["data"]
                 exc = node_data.excess_number
                 if exc is not None and not node_data.is_flavor:
@@ -3020,6 +3485,7 @@ def _evaluate_hs_coulomb(
     baryonic_flux: Any = None,
     warn: bool = True,
     ungauge_mode: str = "standard",
+    method: str = "auto",
     _nbr_parity_sector: dict[int, int] | None = None,
     _charge_conj_nodes: set[int] | None = None,
     _flavor_refs: dict[int, int] | None = None,
@@ -3082,6 +3548,8 @@ def _evaluate_hs_coulomb(
         ungauge_mode (str): Overall `U(1)` gauge-fixing convention, either
             `'standard'` (`m_{u, N_u-1} = 0`) or `'fixed-charge'` (`0 in m_u`).
             Defaults to `'standard'`.
+        method (str): Evaluation strategy (`'auto'`, `'monopole'`, or
+            `'hall_littlewood'`). Defaults to `'auto'`.
         _nbr_parity_sector (dict[int, int] | None, optional): Internal parity
             sector assignment for neighbors of disconnected orthogonal nodes.
             Defaults to `None`.
@@ -3106,9 +3574,10 @@ def _evaluate_hs_coulomb(
 
     Raises:
         ValueError: If `is_branch_eval` is True and `cut_vertex` is a
-            flavor node, if `ungauge_mode` or `flux_scale` is invalid, or if
-            scaled magnetic fluxes exceed `int32` bounds.
+            flavor node, if `ungauge_mode`, `method`, or `flux_scale` is
+            invalid, or if scaled magnetic fluxes exceed `int32` bounds.
     """
+    method = _validate_coulomb_method(method)
     if isinstance(flux_scale, bool) or not isinstance(
         flux_scale, (int, np.integer)
     ):
@@ -3144,8 +3613,66 @@ def _evaluate_hs_coulomb(
         quiver, _flavor_refs
     )
 
+    hl_plan_early = _HLModeAPlan(None, {}, set(), set(), set(), {}, set())
+    if not is_branch_eval and method != "monopole":
+        e_shift: set[int] | None = None
+        e_coset: dict[int, int] | None = None
+        e_disabled = False
+        if coset_map is not None or int(flux_scale) > 1:
+            e_sc = int(flux_scale)
+            e_coset = {
+                int(u_c): int(r_c) % e_sc
+                for u_c, r_c in (coset_map or {}).items()
+            }
+            e_shift = {
+                u_g
+                for u_g in quiver.graph.nodes()
+                if not quiver.graph.nodes[u_g]["data"].is_flavor
+                and e_sc % 2 == 0
+                and e_coset.get(u_g, 0) == e_sc // 2
+            }
+        elif half_integer not in (False, None):
+            try:
+                e_shift = _resolve_half_integer_coset(
+                    quiver, half_integer, cc_nodes=cc_set
+                )
+            except ValueError:
+                e_disabled = True
+        e_constr = {
+            u_f
+            for u_f in quiver.graph.nodes()
+            if fref_int_par.get(u_f, 0) or fref_shift_par.get(u_f, 0)
+        } | set(_nbr_parity_sector or {})
+        e_dec: list[int] | None = None
+        if isinstance(decoupling_node, (list, tuple, set, frozenset)):
+            e_dec = [int(u_d) for u_d in decoupling_node]
+        elif isinstance(decoupling_node, (int, np.integer)) and not isinstance(
+            decoupling_node, bool
+        ):
+            e_dec = [int(decoupling_node)]
+        hl_plan_early = _resolve_hl_mode_a_plan(
+            quiver,
+            method,
+            refined,
+            unrefine_nodes,
+            fugacities,
+            max_flux=max_flux,
+            shift_mask=e_shift,
+            coset_map=e_coset,
+            cc_nodes=cc_set,
+            constrained_nodes=e_constr,
+            dec_nodes_list=e_dec,
+            baryonic_nodes=(set(baryonic_fixed) | set(baryonic_sum_nodes)),
+            force_disabled=e_disabled,
+        )
+
     quality = (
-        _warn_quiver_quality(quiver, warn=warn, stacklevel=7)
+        _warn_quiver_quality(
+            quiver,
+            warn=warn,
+            stacklevel=7,
+            ignore_nodes=hl_plan_early.collapsed_interior_nodes,
+        )
         if not is_branch_eval
         else "Good"
     )
@@ -3167,6 +3694,26 @@ def _evaluate_hs_coulomb(
     max_flux_map = _resolve_per_node_max_flux(
         quiver, order, max_flux, eff_quality, ungauge_mode=ungauge_mode
     )
+    if (
+        hl_plan_early.cv is not None
+        and any(
+            sp_b.is_bad or sp_b.family != "SU"
+            for sp_b in hl_plan_early.specs_by_branch.values()
+        )
+        and (
+            max_flux is None
+            or (
+                isinstance(max_flux, dict)
+                and hl_plan_early.cv not in max_flux
+            )
+        )
+    ):
+        ugly_cv_mf = _resolve_per_node_max_flux(
+            quiver, order, None, "Ugly", ungauge_mode=ungauge_mode
+        ).get(hl_plan_early.cv, 0)
+        max_flux_map[hl_plan_early.cv] = max(
+            max_flux_map.get(hl_plan_early.cv, 0), ugly_cv_mf
+        )
 
     order_2x = 2 * order if isinstance(order, int) else int(round(2 * order))
     gauge_nodes = []
@@ -3328,6 +3875,11 @@ def _evaluate_hs_coulomb(
             if not is_branch_eval and not is_doubled:
                 if isinstance(refined, set):
                     is_ref_early = len(refined & set(gauge_nodes)) > 0
+                elif method != "monopole" and (
+                    hl_plan_early.unitary_tail_nodes
+                    or hl_plan_early.ortho_heads
+                ):
+                    is_ref_early = True
                 else:
                     is_ref_early = (
                         len(
@@ -3355,18 +3907,27 @@ def _evaluate_hs_coulomb(
     )
     pin_div = 1 << num_shifted_pin
 
+    parity_gauge_nodes = (
+        [
+            u_g
+            for u_g in gauge_nodes
+            if u_g not in hl_plan_early.collapsed_interior_nodes
+        ]
+        if (not is_branch_eval and hl_plan_early.collapsed_interior_nodes)
+        else gauge_nodes
+    )
     (
         odd_ortho_nbrs,
         parity_nbr_nodes,
         const_ortho_eta,
     ) = _resolve_ortho_parity_coupling_full(
-        quiver, gauge_nodes, shift_mask, cc_nodes=cc_set
+        quiver, parity_gauge_nodes, shift_mask, cc_nodes=cc_set
     )
     if not is_branch_eval and _nbr_parity_sector is None and parity_nbr_nodes:
         sector_results = [
             _evaluate_hs_coulomb(
                 quiver,
-                max_flux=max_flux_map,
+                max_flux=max_flux,
                 order=order,
                 decoupling_node=dec_nodes_list if has_dec_u1 else False,
                 as_list=as_list,
@@ -3383,10 +3944,11 @@ def _evaluate_hs_coulomb(
                 unrefine_nodes=unrefine_nodes,
                 fugacities=fugacities,
                 flux_scale=eff_scale,
-                coset_map=eff_coset,
+                coset_map=eff_coset if eff_scale > 1 else coset_map,
                 baryonic_flux=baryonic_flux,
                 warn=False,
                 ungauge_mode=ungauge_mode,
+                method=method,
                 _nbr_parity_sector=dict(
                     zip(parity_nbr_nodes, sector_bits, strict=False)
                 ),
@@ -3752,10 +4314,66 @@ def _evaluate_hs_coulomb(
     edge_w = np.array(edge_w, dtype=np.int32)
     edge_t = np.array(edge_t, dtype=np.int64)
 
+    has_ortho_q = any(
+        getattr(quiver.graph.nodes[u_g]["data"], "algebra", "U")
+        in ("SO", "USp")
+        for u_g in gauge_nodes
+    )
+    hl_plan = _HLModeAPlan(None, {}, set(), set(), set(), {}, set())
+    if (
+        not is_branch_eval
+        and method != "monopole"
+        and not force_py_edges
+        and best_cv_early is not None
+    ):
+        hl_plan = _resolve_hl_mode_a_plan(
+            quiver,
+            method,
+            refined,
+            unrefine_nodes,
+            fugacities,
+            cv=best_cv_early,
+            auto_find_cv=False,
+            max_flux=max_flux,
+            shift_mask=(shift_mask if is_doubled else None),
+            coset_map=(
+                eff_coset
+                if (eff_scale > 1 or coset_map is not None)
+                else None
+            ),
+            cc_nodes=cc_set,
+            constrained_nodes=(
+                {
+                    u_g
+                    for u_g in gauge_nodes
+                    if fref_int_par.get(u_g, 0) or fref_shift_par.get(u_g, 0)
+                }
+                | set(active_sector)
+            ),
+            dec_nodes_list=dec_nodes_list,
+            baryonic_nodes=(set(baryonic_fixed) | set(baryonic_sum_nodes)),
+        )
+    hl_head_ranks: dict[int, int] = dict(hl_plan.head_ranks)
+
     if isinstance(refined, set) and is_branch_eval:
-        refined_set = refined & set(gauge_nodes)
+        u_gauge_set = {
+            u_g
+            for u_g in gauge_nodes
+            if getattr(quiver.graph.nodes[u_g]["data"], "algebra", "U") == "U"
+        }
+        refined_set = refined & u_gauge_set
         is_refined = True
-        pack_set = set(refined)
+        pack_set = set(refined_set)
+    elif has_ortho_q:
+        refined_set = set(hl_plan.unitary_tail_nodes)
+        pack_set = set(hl_plan.unitary_tail_nodes) | set(hl_plan.ortho_heads)
+        is_refined = len(pack_set) > 0 or len(b_pack) > 0
+        if (
+            not is_branch_eval
+            and bool(hl_plan.req_nodes)
+            and method != "monopole"
+        ):
+            as_list = False
     else:
         refined_set = _resolve_refined_set(
             quiver, refined, unrefine_nodes, fugacities
@@ -3800,6 +4418,7 @@ def _evaluate_hs_coulomb(
                     quiver.graph.nodes[dn]["_is_gauge_fixed"] = True
 
             quiver.graph.nodes[cv]["_is_cut_vertex"] = True
+            ref_tag_set = pack_set if has_ortho_q else refined_set
             for u_mark in quiver.graph.nodes():
                 if u_mark in baryonic_fixed:
                     b_tag: Any = ("fixed", baryonic_fixed[u_mark])
@@ -3810,7 +4429,7 @@ def _evaluate_hs_coulomb(
                 else:
                     b_tag = None
                 quiver.graph.nodes[u_mark]["_is_refined"] = (
-                    u_mark in refined_set
+                    u_mark in ref_tag_set
                 )
                 quiver.graph.nodes[u_mark]["_is_half_shifted"] = (
                     u_mark in shift_mask
@@ -3926,30 +4545,41 @@ def _evaluate_hs_coulomb(
                 for g_i, (b_nodes_g, maps_g) in enumerate(
                     grouped_branches_list
                 ):
-                    b_idx_set = {
-                        gauge_idx_map[u_b]
-                        for u_b in b_nodes_g
-                        if u_b != cv and u_b in gauge_idx_map
-                    }
-                    for u_i in b_idx_set:
-                        if (
-                            is_peeled_p[u_i] == 1
-                            and peel_parent_p[u_i] == cv_idx
-                        ):
-                            branch_group_min[g_i, :] += edge_sub_min_p[
-                                u_i, :nf_cv
-                            ]
-                        elif is_peeled_p[u_i] == 0:
-                            branch_group_min[g_i, :] += core_node_min_p[u_i]
-                    for e_idx_p in range(len(edge_u)):
-                        eu_p = int(edge_u[e_idx_p])
-                        ev_p = int(edge_v[e_idx_p])
-                        if (eu_p == cv_idx and ev_p in b_idx_set) or (
-                            ev_p == cv_idx and eu_p in b_idx_set
-                        ):
-                            branch_group_min[g_i, :] += pot_hi_p[
-                                e_idx_p, :nf_cv
-                            ]
+                    spec_g = hl_plan.specs_by_branch.get(frozenset(b_nodes_g))
+                    if spec_g is not None:
+                        branch_group_min[g_i, :] = _compute_hl_branch_min_2x(
+                            spec_g,
+                            flux_lists[cv_idx],
+                            flux_scale=eff_scale,
+                            cycle_len=1,
+                        )
+                    else:
+                        b_idx_set = {
+                            gauge_idx_map[u_b]
+                            for u_b in b_nodes_g
+                            if u_b != cv and u_b in gauge_idx_map
+                        }
+                        for u_i in b_idx_set:
+                            if (
+                                is_peeled_p[u_i] == 1
+                                and peel_parent_p[u_i] == cv_idx
+                            ):
+                                branch_group_min[g_i, :] += edge_sub_min_p[
+                                    u_i, :nf_cv
+                                ]
+                            elif is_peeled_p[u_i] == 0:
+                                branch_group_min[g_i, :] += core_node_min_p[
+                                    u_i
+                                ]
+                        for e_idx_p in range(len(edge_u)):
+                            eu_p = int(edge_u[e_idx_p])
+                            ev_p = int(edge_v[e_idx_p])
+                            if (eu_p == cv_idx and ev_p in b_idx_set) or (
+                                ev_p == cv_idx and eu_p in b_idx_set
+                            ):
+                                branch_group_min[g_i, :] += pot_hi_p[
+                                    e_idx_p, :nf_cv
+                                ]
                     tot_b_min += np.int64(len(maps_g)) * branch_group_min[g_i]
                 has_parent_bounds = True
 
@@ -4015,33 +4645,65 @@ def _evaluate_hs_coulomb(
                 else:
                     branch_baryonic_flux = None
 
-                branch_keys, branch_vals = _evaluate_hs_coulomb(
-                    branch_quiver,
-                    max_flux_map,
-                    order,
-                    b_dec_list if b_dec_list else False,
-                    as_list,
-                    max_mem_gb,
-                    dp_width_threshold,
-                    dp_state_threshold,
-                    num_cpus,
-                    force_dfs,
-                    (pack_set - {cv}) if is_refined else False,
-                    frozenset(shift_mask & b_set) if is_doubled else False,
-                    double_charge,
-                    is_branch_eval=True,
-                    cut_vertex=cv,
-                    flux_scale=eff_scale,
-                    coset_map=branch_coset_map,
-                    baryonic_flux=branch_baryonic_flux,
-                    ungauge_mode=ungauge_mode,
-                    _nbr_parity_sector=active_sector,
-                    _charge_conj_nodes=cc_set,
-                    _flavor_refs=_flavor_refs,
-                    _cv_shifts=branch_cv_shifts,
-                    _branch_offset=shared_branch_offset,
-                    _baryonic_pack_set=(b_pack - {cv}) & b_set,
-                )
+                spec_rep = hl_plan.specs_by_branch.get(frozenset(b_set))
+                if spec_rep is not None:
+                    if (
+                        spec_rep.family != "SU"
+                        and spec_rep.centralizer_rank > 0
+                    ):
+                        rep_head = int(spec_rep.path_head_to_leaf[0])
+                        hl_head_ranks[rep_head] = int(
+                            spec_rep.centralizer_rank
+                        )
+                        for map_iso in mappings[1:]:
+                            for iso_n, rep_n in map_iso.items():
+                                if rep_n == rep_head:
+                                    hl_head_ranks[int(iso_n)] = int(
+                                        spec_rep.centralizer_rank
+                                    )
+                                    break
+                    branch_keys, branch_vals = _evaluate_hl_branch_table(
+                        spec_rep,
+                        quiver.graph.nodes[cv]["data"],
+                        flux_lists[cv_idx],
+                        order,
+                        is_refined=is_refined,
+                        pack_set=(pack_set - {cv}) if is_refined else None,
+                        flux_scale=eff_scale,
+                        cycle_len=1,
+                        cv_shifts=branch_cv_shifts,
+                        branch_offset=shared_branch_offset,
+                        key_mode="index",
+                    )
+                else:
+                    branch_keys, branch_vals = _evaluate_hs_coulomb(
+                        branch_quiver,
+                        max_flux_map,
+                        order,
+                        b_dec_list if b_dec_list else False,
+                        as_list,
+                        max_mem_gb,
+                        dp_width_threshold,
+                        dp_state_threshold,
+                        num_cpus,
+                        force_dfs,
+                        (pack_set - {cv}) if is_refined else False,
+                        frozenset(shift_mask & b_set) if is_doubled else False,
+                        double_charge,
+                        is_branch_eval=True,
+                        cut_vertex=cv,
+                        flux_scale=eff_scale,
+                        coset_map=branch_coset_map,
+                        baryonic_flux=branch_baryonic_flux,
+                        ungauge_mode=ungauge_mode,
+                        method=method,
+                        _nbr_parity_sector=active_sector,
+                        _charge_conj_nodes=cc_set,
+                        _flavor_refs=_flavor_refs,
+                        _cv_shifts=branch_cv_shifts,
+                        _branch_offset=shared_branch_offset,
+                        _baryonic_pack_set=(b_pack - {cv}) & b_set,
+                    )
 
                 if is_refined:
                     max_power_base_2x = int(order_2x)
@@ -4145,7 +4807,12 @@ def _evaluate_hs_coulomb(
                                 deg: {
                                     tuple(
                                         sorted(
-                                            (rep_to_iso.get(n, n), nf)
+                                            (
+                                                _remap_zkey_node_id(
+                                                    n, rep_to_iso
+                                                ),
+                                                nf,
+                                            )
                                             for n, nf in zk
                                         )
                                     ): c_val
@@ -4400,6 +5067,7 @@ def _evaluate_hs_coulomb(
                     t_factor = (
                         t_sym**tot_deg if tot_deg_2x != 0 else sp.Integer(1)
                     )
+                    synth_sym_cache: dict[int, sp.Symbol] = {}
                     for full_zk, c_tot in bucket.items():
                         if c_tot == 0:
                             continue
@@ -4408,9 +5076,15 @@ def _evaluate_hs_coulomb(
                             t_factor,
                         ]
                         b_exp_cv: dict[int, int] = {}
+                        synth_exp_cv: dict[int, int] = {}
                         if dec_rhs_map:
                             exp_map: dict[int, int | sp.Rational] = {}
                             for u_node, nf in full_zk:
+                                if u_node < 0:
+                                    synth_exp_cv[u_node] = (
+                                        synth_exp_cv.get(u_node, 0) + int(nf)
+                                    )
+                                    continue
                                 if u_node in b_pack:
                                     n_su = int(
                                         quiver.graph.nodes[u_node]["data"].N
@@ -4444,6 +5118,11 @@ def _evaluate_hs_coulomb(
                                     m_factors.append(z_sym_map[u_node] ** z_exp)
                         else:
                             for u_node, nf in full_zk:
+                                if u_node < 0:
+                                    synth_exp_cv[u_node] = (
+                                        synth_exp_cv.get(u_node, 0) + int(nf)
+                                    )
+                                    continue
                                 if u_node in b_pack:
                                     n_su = int(
                                         quiver.graph.nodes[u_node]["data"].N
@@ -4464,6 +5143,26 @@ def _evaluate_hs_coulomb(
                             b_e = b_exp_cv[u_node]
                             if b_e != 0:
                                 m_factors.append(b_sym_map[u_node] ** b_e)
+                        for s_key in sorted(synth_exp_cv):
+                            s_e = synth_exp_cv[s_key]
+                            if s_e != 0:
+                                sym_x = synth_sym_cache.get(s_key)
+                                if sym_x is None:
+                                    head_u, c_idx = (
+                                        _decode_hl_synthetic_fugacity_key(
+                                            s_key
+                                        )
+                                    )
+                                    sym_x = sp.Symbol(
+                                        _hl_fugacity_symbol_name(
+                                            head_u,
+                                            c_idx,
+                                            hl_head_ranks[head_u],
+                                        ),
+                                        positive=True,
+                                    )
+                                    synth_sym_cache[s_key] = sym_x
+                                m_factors.append(sym_x ** int(s_e))
                         res_terms.append(sp.Mul(*m_factors))
                 res_expr = sp.Add(*res_terms) if res_terms else sp.Integer(0)
 
@@ -5947,6 +6646,7 @@ def _average_twisted_hs(
     coset_map: Mapping[int, int] | None = None,
     warn: bool = True,
     ungauge_mode: str = "standard",
+    method: str = "auto",
     _charge_conj_nodes: set[int] | None = None,
     _flavor_refs: dict[int, int] | None = None,
 ) -> list[int] | sp.Expr:
@@ -5992,6 +6692,8 @@ def _average_twisted_hs(
             wreathed symmetry. Defaults to `True`.
         ungauge_mode (str): Overall `U(1)` gauge-fixing convention, either
             `'standard'` or `'fixed-charge'`. Defaults to `'standard'`.
+        method (str): Evaluation strategy (`'auto'`, `'monopole'`, or
+            `'hall_littlewood'`). Defaults to `'auto'`.
         _charge_conj_nodes (set[int] | None, optional): Internal active
             charge-conjugation node set. Defaults to `None`.
         _flavor_refs (dict[int, int] | None, optional): Internal `Z_2`
@@ -6000,15 +6702,108 @@ def _average_twisted_hs(
     Returns:
         list[int] | sp.Expr: Orbit-averaged wreathed Coulomb branch Hilbert
         series.
+
+    Raises:
+        ValueError: If `method` is not `'auto'`, `'monopole'`, or
+            `'hall_littlewood'`.
     """
     from tqdm import tqdm
 
-    _warn_quiver_quality(quiver, warn=warn, stacklevel=7)
-
-    refined_set = _resolve_refined_set(
-        quiver, refined, unrefine_nodes, fugacities
+    method = _validate_coulomb_method(method)
+    moved_nodes_grp = {
+        int(u)
+        for g_el in group
+        for cyc_el in g_el
+        if len(cyc_el) > 1
+        for u in cyc_el
+    }
+    has_ortho_q = any(
+        not getattr(quiver.graph.nodes[u]["data"], "is_flavor", False)
+        and getattr(quiver.graph.nodes[u]["data"], "algebra", "U")
+        in ("SO", "USp")
+        for u in quiver.graph.nodes()
     )
-    is_refined = len(refined_set) > 0
+    cc_avg = set(_charge_conj_nodes) if _charge_conj_nodes else set()
+    fref_i_avg, fref_s_avg = _compute_flavor_ref_parities(quiver, _flavor_refs)
+    hl_plan_avg = _HLModeAPlan(None, {}, set(), set(), set(), {}, set())
+    if method != "monopole":
+        avg_shift: set[int] | None = None
+        avg_coset: dict[int, int] | None = None
+        avg_disabled = False
+        if coset_map is not None or int(flux_scale) > 1:
+            a_sc = int(flux_scale)
+            avg_coset = {
+                int(u_c): int(r_c) % a_sc
+                for u_c, r_c in (coset_map or {}).items()
+            }
+            avg_shift = {
+                u_g
+                for u_g in quiver.graph.nodes()
+                if not quiver.graph.nodes[u_g]["data"].is_flavor
+                and a_sc % 2 == 0
+                and avg_coset.get(u_g, 0) == a_sc // 2
+            }
+        elif half_integer not in (False, None):
+            try:
+                avg_shift = _resolve_half_integer_coset(
+                    quiver, half_integer, cc_nodes=cc_avg
+                )
+            except ValueError:
+                avg_disabled = True
+        avg_constr = {
+            u_f
+            for u_f in quiver.graph.nodes()
+            if fref_i_avg.get(u_f, 0) or fref_s_avg.get(u_f, 0)
+        }
+        avg_dec = (
+            [int(decoupling_node)]
+            if (
+                isinstance(decoupling_node, (int, np.integer))
+                and not isinstance(decoupling_node, bool)
+            )
+            else None
+        )
+        hl_plan_avg = _resolve_hl_mode_a_plan(
+            quiver,
+            method,
+            refined,
+            unrefine_nodes,
+            fugacities,
+            max_flux=max_flux,
+            shift_mask=avg_shift,
+            coset_map=avg_coset,
+            cc_nodes=cc_avg,
+            constrained_nodes=avg_constr,
+            dec_nodes_list=avg_dec,
+            force_disabled=avg_disabled,
+        )
+
+    avg_ignore_nodes = (
+        hl_plan_avg.collapsed_interior_nodes
+        if (
+            hl_plan_avg.cv is not None
+            and hl_plan_avg.cv not in moved_nodes_grp
+        )
+        else None
+    )
+    _warn_quiver_quality(
+        quiver, warn=warn, stacklevel=7, ignore_nodes=avg_ignore_nodes
+    )
+
+    if has_ortho_q:
+        refined_set = set(hl_plan_avg.unitary_tail_nodes)
+        hl_ortho_heads_avg = set(hl_plan_avg.ortho_heads)
+        hl_head_ranks_avg = dict(hl_plan_avg.head_ranks)
+        is_refined = len(refined_set) > 0 or len(hl_ortho_heads_avg) > 0
+        if bool(hl_plan_avg.req_nodes) and method != "monopole":
+            as_list = False
+    else:
+        refined_set = _resolve_refined_set(
+            quiver, refined, unrefine_nodes, fugacities
+        )
+        hl_ortho_heads_avg = set()
+        hl_head_ranks_avg = {}
+        is_refined = len(refined_set) > 0
 
     basis_avg, _ = _get_abelian_matter_kernel(quiver)
     dec_comps_avg = [
@@ -6018,14 +6813,6 @@ def _average_twisted_hs(
     user_provided_node = (
         decoupling_node is not None and decoupling_node is not True
     )
-
-    moved_nodes_grp = {
-        int(u)
-        for g_el in group
-        for cyc_el in g_el
-        if len(cyc_el) > 1
-        for u in cyc_el
-    }
 
     def _find_fixed_long_u_node() -> int | None:
         """Select a `Gamma`-fixed primitive long `U(N)` node if one exists.
@@ -6166,9 +6953,21 @@ def _average_twisted_hs(
                     == "U"
                 ):
                     refined_set.add(u)
+        r_c_orb = next(
+            (hl_head_ranks_avg[u] for u in orbit if u in hl_head_ranks_avg),
+            0,
+        )
+        if r_c_orb > 0:
+            for u in orbit:
+                if (
+                    u in hl_head_ranks_avg
+                    and is_refined
+                    and any(v in hl_ortho_heads_avg for v in orbit)
+                ):
+                    hl_ortho_heads_avg.add(u)
 
     combined_z_sub: dict[sp.Symbol, sp.Expr] = {}
-    eval_refined_set: set[int] = set(refined_set)
+    eval_refined_set: set[int] = set(refined_set) | set(hl_ortho_heads_avg)
     if is_refined:
         rep_sub_map: dict[sp.Symbol, sp.Expr] = {}
         elim_rep_syms: set[sp.Symbol] = set()
@@ -6424,6 +7223,30 @@ def _average_twisted_hs(
         }
         for rep_sym, val in rep_sub_map.items():
             combined_z_sub.setdefault(rep_sym, val)
+        for orbit in global_orbits:
+            orb_heads = [u for u in orbit if u in hl_head_ranks_avg]
+            if not orb_heads:
+                continue
+            r_c_orb = hl_head_ranks_avg[orb_heads[0]]
+            if r_c_orb <= 0:
+                continue
+            rep_u = min(orbit)
+            orb_is_ref = any(u in hl_ortho_heads_avg for u in orb_heads)
+            for u in orbit:
+                for c_idx in range(r_c_orb):
+                    sym_u = sp.Symbol(
+                        _hl_fugacity_symbol_name(u, c_idx, r_c_orb),
+                        positive=True,
+                    )
+                    if not orb_is_ref:
+                        combined_z_sub[sym_u] = sp.Integer(1)
+                    else:
+                        sym_rep = sp.Symbol(
+                            _hl_fugacity_symbol_name(rep_u, c_idx, r_c_orb),
+                            positive=True,
+                        )
+                        if sym_u != sym_rep:
+                            combined_z_sub[sym_u] = sym_rep
 
     cycle_par_by_key = _solve_bdg_wreathing_parities(quiver, group, nodes)
 
@@ -6451,6 +7274,7 @@ def _average_twisted_hs(
     has_int_dec = isinstance(decoupling_node, int) and not isinstance(
         decoupling_node, bool
     )
+    active_ref_avg = refined_set | hl_ortho_heads_avg
     for pm in perm_dicts:
         if (
             has_int_dec
@@ -6478,7 +7302,7 @@ def _average_twisted_hs(
         ):
             continue
         if is_refined and any(
-            (pm[u] in refined_set) != (u in refined_set) for u in nodes
+            (pm[u] in active_ref_avg) != (u in active_ref_avg) for u in nodes
         ):
             continue
         valid_conj_maps.append(pm)
@@ -6550,7 +7374,7 @@ def _average_twisted_hs(
                 max_flux,
                 order,
                 decoupling_node,
-                as_list,
+                False if is_refined else as_list,
                 max_mem_gb,
                 dp_width_threshold,
                 dp_state_threshold,
@@ -6562,6 +7386,7 @@ def _average_twisted_hs(
                 flux_scale=flux_scale,
                 coset_map=coset_map,
                 ungauge_mode=ungauge_mode,
+                method=method,
                 _charge_conj_nodes=_charge_conj_nodes,
                 _flavor_refs=_flavor_refs,
                 _cycle_parity_override=cycle_par_by_key.get(g_key),
@@ -6645,6 +7470,7 @@ def _evaluate_hs_twisted_element(
     flux_scale: int = 1,
     coset_map: Mapping[int, int] | None = None,
     ungauge_mode: str = "standard",
+    method: str = "auto",
     _nbr_parity_sector: dict[int, int] | None = None,
     _charge_conj_nodes: set[int] | None = None,
     _flavor_refs: dict[int, int] | None = None,
@@ -6699,6 +7525,8 @@ def _evaluate_hs_twisted_element(
             `{u: r_u}` (`0 <= r_u < flux_scale`). Defaults to `None`.
         ungauge_mode (str): Overall `U(1)` gauge-fixing convention, either
             `'standard'` or `'fixed-charge'`. Defaults to `'standard'`.
+        method (str): Evaluation strategy (`'auto'`, `'monopole'`, or
+            `'hall_littlewood'`). Defaults to `'auto'`.
         _nbr_parity_sector (dict[int, int] | None, optional): Internal parity
             sector assignment for neighbors of disconnected orthogonal nodes.
             Defaults to `None`.
@@ -6723,10 +7551,11 @@ def _evaluate_hs_twisted_element(
         coefficients, symbolic series, or branch evaluation tuple.
 
     Raises:
-        ValueError: If an invalid cut-cycle configuration, invalid
-            `flux_scale`, or unsupported node attribute is encountered during
-            twisted evaluation.
+        ValueError: If an invalid cut-cycle configuration, invalid `method`,
+            invalid `flux_scale`, or unsupported node attribute is encountered
+            during twisted evaluation.
     """
+    method = _validate_coulomb_method(method)
     if isinstance(flux_scale, bool) or not isinstance(
         flux_scale, (int, np.integer)
     ):
@@ -6750,6 +7579,61 @@ def _evaluate_hs_twisted_element(
         quiver, _flavor_refs
     )
 
+    has_ortho_q = any(
+        not getattr(quiver.graph.nodes[u]["data"], "is_flavor", False)
+        and getattr(quiver.graph.nodes[u]["data"], "algebra", "U")
+        in ("SO", "USp")
+        for u in quiver.graph.nodes()
+    )
+    req_tw, excl_tw, is_exp_tw = _resolve_requested_refined_nodes(
+        quiver, refined
+    )
+    hl_plan_tw_early = _HLModeAPlan(None, {}, set(), set(), set(), {}, set())
+    if not is_branch_eval and method != "monopole":
+        tw_e_sh: set[int] | None = None
+        tw_e_co: dict[int, int] | None = None
+        tw_e_dis = False
+        if coset_map is not None or int(flux_scale) > 1:
+            t_sc = int(flux_scale)
+            tw_e_co = {
+                int(u_c): int(r_c) % t_sc
+                for u_c, r_c in (coset_map or {}).items()
+            }
+            tw_e_sh = {
+                u_g
+                for u_g in quiver.graph.nodes()
+                if not quiver.graph.nodes[u_g]["data"].is_flavor
+                and t_sc % 2 == 0
+                and tw_e_co.get(u_g, 0) == t_sc // 2
+            }
+        elif half_integer not in (False, None):
+            try:
+                tw_e_sh = _resolve_half_integer_coset(
+                    quiver, half_integer, cc_nodes=cc_set
+                )
+            except ValueError:
+                tw_e_dis = True
+        tw_e_constr = {
+            u_f
+            for u_f in quiver.graph.nodes()
+            if fref_int_par.get(u_f, 0) or fref_shift_par.get(u_f, 0)
+        } | set(_nbr_parity_sector or {})
+        cand_plan = _resolve_hl_mode_a_plan(
+            quiver,
+            method,
+            refined,
+            max_flux=max_flux,
+            shift_mask=tw_e_sh,
+            coset_map=tw_e_co,
+            cc_nodes=cc_set,
+            constrained_nodes=tw_e_constr,
+            force_disabled=tw_e_dis,
+        )
+        if cand_plan.cv is not None and not any(
+            cand_plan.cv in cyc and len(cyc) > 1 for cyc in element
+        ):
+            hl_plan_tw_early = cand_plan
+
     quality = "Good"
     if not is_branch_eval and not isinstance(max_flux, int):
         try:
@@ -6760,11 +7644,37 @@ def _evaluate_hs_twisted_element(
     max_flux_map = _resolve_per_node_max_flux(
         quiver, order, max_flux, quality, ungauge_mode=ungauge_mode
     )
+    if (
+        hl_plan_tw_early.cv is not None
+        and any(
+            sp_b.is_bad or sp_b.family != "SU"
+            for sp_b in hl_plan_tw_early.specs_by_branch.values()
+        )
+        and (
+            max_flux is None
+            or (
+                isinstance(max_flux, dict)
+                and hl_plan_tw_early.cv not in max_flux
+            )
+        )
+    ):
+        ugly_tw_mf = _resolve_per_node_max_flux(
+            quiver, order, None, "Ugly", ungauge_mode=ungauge_mode
+        ).get(hl_plan_tw_early.cv, 0)
+        max_flux_map[hl_plan_tw_early.cv] = max(
+            max_flux_map.get(hl_plan_tw_early.cv, 0), ugly_tw_mf
+        )
 
     if isinstance(refined, set) and is_branch_eval:
         refined_set = _resolve_refined_set(quiver, refined)
         is_refined = True
-        pack_set = set(refined)
+        pack_set = set(refined_set)
+    elif has_ortho_q:
+        refined_set = set()
+        is_refined = False
+        pack_set = set()
+        if not is_branch_eval and bool(req_tw) and method != "monopole":
+            as_list = False
     else:
         refined_set = _resolve_refined_set(quiver, refined)
         is_refined = len(refined_set) > 0
@@ -6808,9 +7718,14 @@ def _evaluate_hs_twisted_element(
             node_to_cycle[u] = len(cycles) - 1
 
     if not is_branch_eval and all(len(c) == 1 for c in cycles):
+        deleg_refined: Any = (
+            (req_tw if len(req_tw) > 0 else False)
+            if has_ortho_q
+            else (refined_set if is_refined else False)
+        )
         return _evaluate_hs_coulomb(
             quiver,
-            max_flux=max_flux_map,
+            max_flux=max_flux,
             order=order,
             decoupling_node=decoupling_node,
             as_list=as_list,
@@ -6820,12 +7735,13 @@ def _evaluate_hs_twisted_element(
             dp_state_threshold=dp_state_threshold,
             num_cpus=num_cpus,
             force_dfs=force_dfs,
-            refined=refined_set if is_refined else False,
+            refined=deleg_refined,
             half_integer=half_integer,
             flux_scale=flux_scale,
             coset_map=coset_map,
             warn=False,
             ungauge_mode=ungauge_mode,
+            method=method,
             _charge_conj_nodes=cc_set,
             _flavor_refs=_flavor_refs,
             _skip_z_decoupling=_skip_z_decoupling,
@@ -6859,12 +7775,29 @@ def _evaluate_hs_twisted_element(
                     break
         elif not is_branch_eval:
             early_cvs = list(nx.articulation_points(cycle_graph))
-            best_score_early = (-1, -float("inf"))
+            if (
+                hl_plan_tw_early.cv is not None
+                and bool(hl_plan_tw_early.specs_by_branch)
+                and hl_plan_tw_early.cv in node_to_cycle
+                and node_to_cycle[hl_plan_tw_early.cv] not in early_cvs
+            ):
+                early_cvs.append(node_to_cycle[hl_plan_tw_early.cv])
+            best_score_early = (-1, -1, -float("inf"))
             for cv_c in early_cvs:
                 cg_c = cycle_graph.copy()
                 cg_c.remove_node(cv_c)
                 comps_c = list(nx.connected_components(cg_c))
-                score_c = (len(comps_c), -max(len(c) for c in comps_c))
+                is_hl_piv_c = int(
+                    hl_plan_tw_early.cv is not None
+                    and bool(hl_plan_tw_early.specs_by_branch)
+                    and len(cycles[cv_c]) == 1
+                    and cycles[cv_c][0] == hl_plan_tw_early.cv
+                )
+                score_c = (
+                    is_hl_piv_c,
+                    len(comps_c),
+                    -max(len(c) for c in comps_c),
+                )
                 if score_c > best_score_early:
                     best_score_early = score_c
                     cut_cycle_idx = cv_c
@@ -7181,12 +8114,21 @@ def _evaluate_hs_twisted_element(
     )
     pin_div = 1 << num_shifted_pin
 
+    tw_parity_gauge_nodes = (
+        [
+            u_g
+            for u_g in gauge_nodes
+            if u_g not in hl_plan_tw_early.collapsed_interior_nodes
+        ]
+        if (not is_branch_eval and hl_plan_tw_early.collapsed_interior_nodes)
+        else gauge_nodes
+    )
     (
         odd_ortho_nbrs,
         parity_nbr_nodes,
         const_ortho_eta,
     ) = _resolve_ortho_parity_coupling_full(
-        quiver, gauge_nodes, shift_mask, cc_nodes=cc_set
+        quiver, tw_parity_gauge_nodes, shift_mask, cc_nodes=cc_set
     )
     if not is_branch_eval and _nbr_parity_sector is None and parity_nbr_nodes:
         parity_cycles = sorted({node_to_cycle[v] for v in parity_nbr_nodes})
@@ -7194,7 +8136,7 @@ def _evaluate_hs_twisted_element(
             _evaluate_hs_twisted_element(
                 quiver,
                 element,
-                max_flux_map,
+                max_flux,
                 order,
                 decoupling_node=decoupling_node,
                 as_list=as_list,
@@ -7209,8 +8151,9 @@ def _evaluate_hs_twisted_element(
                 is_branch_eval=False,
                 cut_cycle_nodes=cut_cycle_nodes,
                 flux_scale=eff_scale,
-                coset_map=eff_coset,
+                coset_map=eff_coset if eff_scale > 1 else coset_map,
                 ungauge_mode=ungauge_mode,
+                method=method,
                 _nbr_parity_sector={
                     u_c: bit
                     for cyc_idx, bit in zip(
@@ -7725,13 +8668,26 @@ def _evaluate_hs_twisted_element(
         and nx.is_connected(cycle_graph)
     ):
         cut_cycles_indices = list(nx.articulation_points(cycle_graph))
+        if hl_plan_tw_early.cv is not None and bool(
+            hl_plan_tw_early.specs_by_branch
+        ):
+            hl_piv_idx = next(
+                (
+                    i_c
+                    for i_c, cyc in enumerate(cycles)
+                    if len(cyc) == 1 and cyc[0] == hl_plan_tw_early.cv
+                ),
+                None,
+            )
+            if hl_piv_idx is not None and hl_piv_idx not in cut_cycles_indices:
+                cut_cycles_indices.append(hl_piv_idx)
         if cut_cycles_indices:
             from mqtools.hilbert_series.utils.factorization import (
                 _make_branch_subgraph,
             )
 
             best_cv_idx = None
-            best_score = (-1, -float("inf"))
+            best_score = (-1, -1, -float("inf"))
             best_branches = []
 
             for cv_idx in cut_cycles_indices:
@@ -7740,7 +8696,13 @@ def _evaluate_hs_twisted_element(
                 comps = list(nx.connected_components(cg_copy))
 
                 max_comp_size = max(len(comp) for comp in comps)
-                score = (len(comps), -max_comp_size)
+                is_hl_piv = int(
+                    hl_plan_tw_early.cv is not None
+                    and bool(hl_plan_tw_early.specs_by_branch)
+                    and len(cycles[cv_idx]) == 1
+                    and cycles[cv_idx][0] == hl_plan_tw_early.cv
+                )
+                score = (is_hl_piv, len(comps), -max_comp_size)
 
                 if score > best_score:
                     best_score = score
@@ -7830,6 +8792,192 @@ def _evaluate_hs_twisted_element(
                     if len(branch_nodes) > 0:
                         active_orbits.append((orbit, branch_nodes))
 
+                branch_dec_node = (
+                    cycles[best_cv_idx][0]
+                    if (
+                        decoupling_node is not False
+                        and decoupling_node is not None
+                        and cycle_to_fix == best_cv_idx
+                    )
+                    else False
+                )
+                node_cycle_min = {
+                    u_c: min(cyc) for cyc in cycles for u_c in cyc
+                }
+                hl_orbit_specs: dict[int, tuple[_HLTailSpec, int]] = {}
+                hl_unitary_tail_nodes_tw: set[int] = set()
+                hl_ortho_heads_tw: set[int] = set()
+                hl_head_ranks_tw: dict[int, int] = {}
+                if len(cut_nodes) == 1 and method != "monopole":
+                    cv_tw = cut_nodes[0]
+                    cv_nd_tw = quiver.graph.nodes[cv_tw]["data"]
+                    cv_alg_tw = getattr(cv_nd_tw, "algebra", "U")
+                    cv_ok_tw = getattr(
+                        cv_nd_tw, "global_form", None
+                    ) not in _DISCONNECTED_ORTHO_FORMS and not (
+                        cv_tw in cc_set and cv_alg_tw in ("SO", "O")
+                    )
+                    if cv_ok_tw:
+                        tw_constr = {
+                            u_g
+                            for u_g in gauge_nodes
+                            if fref_int_par.get(u_g, 0)
+                            or fref_shift_par.get(u_g, 0)
+                        } | set(active_sector)
+                        tw_coset_arg = (
+                            eff_coset
+                            if (eff_scale > 1 or coset_map is not None)
+                            else None
+                        )
+                        b_dec_tw = (
+                            [int(branch_dec_node)]
+                            if (
+                                isinstance(branch_dec_node, (int, np.integer))
+                                and not isinstance(branch_dec_node, bool)
+                                and int(branch_dec_node) != cv_tw
+                            )
+                            else None
+                        )
+                        for o_i, (orb_o, b_nodes_o) in enumerate(
+                            active_orbits
+                        ):
+                            orig_comps = list(
+                                nx.connected_components(
+                                    quiver.graph.subgraph(b_nodes_o)
+                                )
+                            )
+                            ell_o = len(orig_comps)
+                            if ell_o < 1:
+                                continue
+                            orb_cycs = {
+                                c_i
+                                for br_o in orb_o
+                                for c_i in br_o
+                                if c_i != best_cv_idx
+                            }
+                            if any(
+                                len(cycles[c_i]) != ell_o
+                                or int(cut_weights[c_i]) != 0
+                                or bool(
+                                    _cycle_parity_override
+                                    and _cycle_parity_override.get(
+                                        frozenset(cycles[c_i]), 0
+                                    )
+                                    != 0
+                                )
+                                for c_i in orb_cycs
+                            ):
+                                continue
+                            non_fl_b = [
+                                u_b
+                                for u_b in b_nodes_o
+                                if not quiver.graph.nodes[u_b][
+                                    "data"
+                                ].is_flavor
+                            ]
+                            if not non_fl_b:
+                                continue
+                            min_u_b = min(non_fl_b)
+                            comp_rep = next(
+                                c_j for c_j in orig_comps if min_u_b in c_j
+                            )
+                            spec_rep = _recognize_hl_tail(
+                                quiver,
+                                set(comp_rep) | {cv_tw},
+                                cv_tw,
+                                shift_mask=(
+                                    shift_mask if is_doubled else None
+                                ),
+                                coset_map=tw_coset_arg,
+                                cc_nodes=cc_set,
+                                constrained_nodes=tw_constr,
+                                decoupling_nodes=b_dec_tw,
+                            )
+                            if spec_rep is None:
+                                continue
+                            if (
+                                max_flux is not None
+                                and method == "auto"
+                                and not spec_rep.is_bad
+                            ):
+                                continue
+                            if not _should_collapse_hl_tail(
+                                spec_rep,
+                                method,
+                                is_refined=bool(req_tw),
+                                omega_only=(refined == "w"),
+                            ):
+                                continue
+                            all_specs_o: list[_HLTailSpec] = []
+                            same_tail = True
+                            sig_rep = (
+                                spec_rep.family,
+                                spec_rep.hl_algebra,
+                                spec_rep.head_dim,
+                                spec_rep.rho,
+                            )
+                            for c_j in orig_comps:
+                                sp_j = (
+                                    spec_rep
+                                    if c_j is comp_rep
+                                    else _recognize_hl_tail(
+                                        quiver,
+                                        set(c_j) | {cv_tw},
+                                        cv_tw,
+                                        shift_mask=(
+                                            shift_mask if is_doubled else None
+                                        ),
+                                        coset_map=tw_coset_arg,
+                                        cc_nodes=cc_set,
+                                        constrained_nodes=tw_constr,
+                                        decoupling_nodes=b_dec_tw,
+                                    )
+                                )
+                                if (
+                                    sp_j is None
+                                    or (
+                                        sp_j.family,
+                                        sp_j.hl_algebra,
+                                        sp_j.head_dim,
+                                        sp_j.rho,
+                                    )
+                                    != sig_rep
+                                ):
+                                    same_tail = False
+                                    break
+                                all_specs_o.append(sp_j)
+                            if not same_tail:
+                                continue
+                            hl_orbit_specs[o_i] = (spec_rep, ell_o)
+                            all_tail_o = {
+                                u_t for c_j in orig_comps for u_t in c_j
+                            }
+                            if spec_rep.family == "SU":
+                                hl_unitary_tail_nodes_tw.update(
+                                    all_tail_o & req_tw
+                                )
+                            elif spec_rep.centralizer_rank > 0:
+                                rep_h = node_cycle_min[
+                                    spec_rep.path_head_to_leaf[0]
+                                ]
+                                hl_head_ranks_tw[rep_h] = int(
+                                    spec_rep.centralizer_rank
+                                )
+                                orb_heads_o = [
+                                    int(sp_j.path_head_to_leaf[0])
+                                    for sp_j in all_specs_o
+                                ]
+                                if not any(
+                                    h_o in excl_tw for h_o in orb_heads_o
+                                ):
+                                    if is_exp_tw:
+                                        if bool(all_tail_o & req_tw):
+                                            hl_ortho_heads_tw.add(rep_h)
+                                    elif any(
+                                        h_o in req_tw for h_o in orb_heads_o
+                                    ):
+                                        hl_ortho_heads_tw.add(rep_h)
+
                 nf_cv = int(num_fluxes[best_cv_idx])
                 n_orbits = len(active_orbits)
                 orbit_min = np.zeros((n_orbits, nf_cv), dtype=np.int64)
@@ -7878,51 +9026,65 @@ def _evaluate_hs_twisted_element(
                         pot_lo_p,
                     )
                     for o_i, (orbit_o, _b_nodes_o) in enumerate(active_orbits):
-                        orbit_c_set = {
-                            c_idx
-                            for branch in orbit_o
-                            for c_idx in branch
-                            if c_idx != best_cv_idx
-                        }
-                        for c_idx in orbit_c_set:
-                            if (
-                                is_peeled_p[c_idx] == 1
-                                and peel_parent_p[c_idx] == best_cv_idx
-                            ):
-                                orbit_min[o_i, :] += edge_sub_min_p[
-                                    c_idx, :nf_cv
-                                ]
-                            elif is_peeled_p[c_idx] == 0:
-                                orbit_min[o_i, :] += core_node_min_p[c_idx]
-                        for e_idx_p in range(len(edge_u)):
-                            eu_p = int(edge_u[e_idx_p])
-                            ev_p = int(edge_v[e_idx_p])
-                            if (
-                                eu_p == best_cv_idx and ev_p in orbit_c_set
-                            ) or (ev_p == best_cv_idx and eu_p in orbit_c_set):
-                                orbit_min[o_i, :] += pot_hi_p[e_idx_p, :nf_cv]
+                        if o_i in hl_orbit_specs:
+                            sp_o, ell_o = hl_orbit_specs[o_i]
+                            orbit_min[o_i, :] = _compute_hl_branch_min_2x(
+                                sp_o,
+                                flux_lists[best_cv_idx],
+                                flux_scale=eff_scale,
+                                cycle_len=ell_o,
+                            )
+                        else:
+                            orbit_c_set = {
+                                c_idx
+                                for branch in orbit_o
+                                for c_idx in branch
+                                if c_idx != best_cv_idx
+                            }
+                            for c_idx in orbit_c_set:
+                                if (
+                                    is_peeled_p[c_idx] == 1
+                                    and peel_parent_p[c_idx] == best_cv_idx
+                                ):
+                                    orbit_min[o_i, :] += edge_sub_min_p[
+                                        c_idx, :nf_cv
+                                    ]
+                                elif is_peeled_p[c_idx] == 0:
+                                    orbit_min[o_i, :] += core_node_min_p[c_idx]
+                            for e_idx_p in range(len(edge_u)):
+                                eu_p = int(edge_u[e_idx_p])
+                                ev_p = int(edge_v[e_idx_p])
+                                if (
+                                    eu_p == best_cv_idx and ev_p in orbit_c_set
+                                ) or (
+                                    ev_p == best_cv_idx and eu_p in orbit_c_set
+                                ):
+                                    orbit_min[o_i, :] += pot_hi_p[
+                                        e_idx_p, :nf_cv
+                                    ]
                         tot_b_min += orbit_min[o_i]
                     has_parent_bounds = True
 
+                pack_set_tw_br = (
+                    (hl_unitary_tail_nodes_tw | hl_ortho_heads_tw)
+                    if has_ortho_q
+                    else pack_set
+                )
+                is_ref_tw_br = (
+                    len(pack_set_tw_br) > 0 if has_ortho_q else is_refined
+                )
                 can_branch = n_orbits > 0 and (
-                    not is_refined
+                    not is_ref_tw_br
                     or (has_parent_bounds and bool(np.all(orbit_min >= 0)))
                 )
                 if can_branch:
+                    is_refined = is_ref_tw_br
+                    pack_set = pack_set_tw_br
                     combined_table: dict[Any, Any] | None = None
                     fl = flux_lists[best_cv_idx]
                     fl_tuple_to_idx = {
                         tuple(m): idx_k for idx_k, m in enumerate(fl)
                     }
-                    branch_dec_node = (
-                        cycles[best_cv_idx][0]
-                        if (
-                            decoupling_node is not False
-                            and decoupling_node is not None
-                            and cycle_to_fix == best_cv_idx
-                        )
-                        else False
-                    )
 
                     def _mul_trunc_dicts_twisted(
                         d1: dict[int, dict[tuple[tuple[int, int], ...], int]],
@@ -8003,28 +9165,6 @@ def _evaluate_hs_twisted_element(
                     shared_tw_offset = int(max(offset, tw_max_cv_shift + 4))
 
                     for o_i, (_orbit, branch_nodes) in enumerate(active_orbits):
-                        import types
-
-                        branch_graph = _make_branch_subgraph(
-                            quiver,
-                            list(branch_nodes) + list(cut_nodes),
-                            cut_nodes=set(cut_nodes),
-                        )
-                        branch_quiver: Any = types.SimpleNamespace(
-                            graph=branch_graph,
-                            hyperedges=list(
-                                branch_graph.graph.get("hyperedges", ())
-                            ),
-                        )
-
-                        b_nodes = list(branch_quiver.graph.nodes())
-                        sub_g = []
-                        for c in element:
-                            sub_c = [u for u in c if u in b_nodes]
-                            if len(sub_c) > 0:
-                                sub_g.append(tuple(sub_c))
-                        sub_g = tuple(sub_g)
-
                         branch_cv_shifts: np.ndarray | None = None
                         if has_parent_bounds:
                             other_b_min = tot_b_min - orbit_min[o_i]
@@ -8036,42 +9176,101 @@ def _evaluate_hs_twisted_element(
                             ) > order_2x
                             branch_cv_shifts[dead_cv] = np.int64(-order_2x - 1)
 
-                        b_coset = (
-                            {u_b: eff_coset.get(u_b, 0) for u_b in b_nodes}
-                            if (eff_scale > 1 or coset_map is not None)
-                            else None
-                        )
-                        branch_keys, branch_vals = _evaluate_hs_twisted_element(
-                            branch_quiver,
-                            sub_g,
-                            max_flux_map,
-                            order,
-                            branch_dec_node,
-                            as_list=False,
-                            max_mem_gb=max_mem_gb,
-                            dp_width_threshold=dp_width_threshold,
-                            dp_state_threshold=dp_state_threshold,
-                            num_cpus=num_cpus,
-                            force_dfs=force_dfs,
-                            refined=pack_set if is_refined else False,
-                            half_integer=(
-                                frozenset(shift_mask & set(b_nodes))
-                                if is_doubled
-                                else False
-                            ),
-                            double_charge=double_charge,
-                            is_branch_eval=True,
-                            cut_cycle_nodes=cut_nodes,
-                            flux_scale=eff_scale,
-                            coset_map=b_coset,
-                            ungauge_mode=ungauge_mode,
-                            _nbr_parity_sector=active_sector,
-                            _charge_conj_nodes=cc_set,
-                            _flavor_refs=_flavor_refs,
-                            _cv_shifts=branch_cv_shifts,
-                            _branch_offset=shared_tw_offset,
-                            _cycle_parity_override=_cycle_parity_override,
-                        )
+                        if o_i in hl_orbit_specs:
+                            spec_rep, ell_o = hl_orbit_specs[o_i]
+                            rep_head_u = node_cycle_min[
+                                spec_rep.path_head_to_leaf[0]
+                            ]
+                            if (
+                                spec_rep.family != "SU"
+                                and spec_rep.centralizer_rank > 0
+                            ):
+                                hl_head_ranks_tw[rep_head_u] = int(
+                                    spec_rep.centralizer_rank
+                                )
+                            branch_keys, branch_vals = (
+                                _evaluate_hl_branch_table(
+                                    spec_rep,
+                                    quiver.graph.nodes[cut_nodes[0]]["data"],
+                                    fl,
+                                    order,
+                                    is_refined=is_refined,
+                                    pack_set=(
+                                        pack_set if is_refined else None
+                                    ),
+                                    flux_scale=eff_scale,
+                                    cycle_len=ell_o,
+                                    rep_head_node=rep_head_u,
+                                    node_rep_map=node_cycle_min,
+                                    cv_shifts=branch_cv_shifts,
+                                    branch_offset=shared_tw_offset,
+                                    key_mode="flux",
+                                )
+                            )
+                        else:
+                            import types
+
+                            branch_graph = _make_branch_subgraph(
+                                quiver,
+                                list(branch_nodes) + list(cut_nodes),
+                                cut_nodes=set(cut_nodes),
+                            )
+                            branch_quiver: Any = types.SimpleNamespace(
+                                graph=branch_graph,
+                                hyperedges=list(
+                                    branch_graph.graph.get("hyperedges", ())
+                                ),
+                            )
+
+                            b_nodes = list(branch_quiver.graph.nodes())
+                            sub_g = []
+                            for c in element:
+                                sub_c = [u for u in c if u in b_nodes]
+                                if len(sub_c) > 0:
+                                    sub_g.append(tuple(sub_c))
+                            sub_g = tuple(sub_g)
+
+                            b_coset = (
+                                {u_b: eff_coset.get(u_b, 0) for u_b in b_nodes}
+                                if (eff_scale > 1 or coset_map is not None)
+                                else None
+                            )
+                            branch_keys, branch_vals = (
+                                _evaluate_hs_twisted_element(
+                                    branch_quiver,
+                                    sub_g,
+                                    max_flux_map,
+                                    order,
+                                    branch_dec_node,
+                                    as_list=False,
+                                    max_mem_gb=max_mem_gb,
+                                    dp_width_threshold=dp_width_threshold,
+                                    dp_state_threshold=dp_state_threshold,
+                                    num_cpus=num_cpus,
+                                    force_dfs=force_dfs,
+                                    refined=pack_set if is_refined else False,
+                                    half_integer=(
+                                        frozenset(shift_mask & set(b_nodes))
+                                        if is_doubled
+                                        else False
+                                    ),
+                                    double_charge=double_charge,
+                                    is_branch_eval=True,
+                                    cut_cycle_nodes=cut_nodes,
+                                    flux_scale=eff_scale,
+                                    coset_map=b_coset,
+                                    ungauge_mode=ungauge_mode,
+                                    method=method,
+                                    _nbr_parity_sector=active_sector,
+                                    _charge_conj_nodes=cc_set,
+                                    _flavor_refs=_flavor_refs,
+                                    _cv_shifts=branch_cv_shifts,
+                                    _branch_offset=shared_tw_offset,
+                                    _cycle_parity_override=(
+                                        _cycle_parity_override
+                                    ),
+                                )
+                            )
 
                         if is_refined:
                             if combined_table is None:
@@ -8416,11 +9615,19 @@ def _evaluate_hs_twisted_element(
                                 if tot_deg_2x != 0
                                 else sp.Integer(1)
                             )
+                            synth_sym_cache_tw: dict[int, sp.Symbol] = {}
                             for full_zk, c_tot in bucket.items():
                                 if c_tot == 0:
                                     continue
                                 exp_map: dict[int, int | sp.Rational] = {}
+                                synth_exp_tw: dict[int, int] = {}
                                 for rep_u, eff_nf in full_zk:
+                                    if rep_u < 0:
+                                        synth_exp_tw[rep_u] = (
+                                            synth_exp_tw.get(rep_u, 0)
+                                            + int(eff_nf)
+                                        )
+                                        continue
                                     z_exp = (
                                         sp.Rational(eff_nf, eff_scale)
                                         if eff_scale > 1
@@ -8452,6 +9659,26 @@ def _evaluate_hs_twisted_element(
                                         m_factors.append(
                                             z_sym_map[rep_u] ** z_e
                                         )
+                                for s_key in sorted(synth_exp_tw):
+                                    s_e = synth_exp_tw[s_key]
+                                    if s_e == 0:
+                                        continue
+                                    sym_x = synth_sym_cache_tw.get(s_key)
+                                    if sym_x is None:
+                                        dec_fn = (
+                                            _decode_hl_synthetic_fugacity_key
+                                        )
+                                        head_rep, c_idx = dec_fn(s_key)
+                                        sym_x = sp.Symbol(
+                                            _hl_fugacity_symbol_name(
+                                                head_rep,
+                                                c_idx,
+                                                hl_head_ranks_tw[head_rep],
+                                            ),
+                                            positive=True,
+                                        )
+                                        synth_sym_cache_tw[s_key] = sym_x
+                                    m_factors.append(sym_x ** int(s_e))
                                 res_terms.append(sp.Mul(*m_factors))
                         return (
                             sp.Add(*res_terms) if res_terms else sp.Integer(0)

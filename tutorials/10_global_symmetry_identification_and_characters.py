@@ -149,15 +149,15 @@ match_comp  # noqa: B018
 # %% [markdown]
 # ## 4. Subalgebra Branching (Depth 3) and Unrefined Matching (Depth 4)
 #
-# Unframed quivers or quiver wreathing can leave
+# Whenever unframed quivers or quiver wreathing leave only
 # $k < \operatorname{rank}(\mathfrak{g}_F)$ fugacities spanning a manifest
-# subalgebra $\mathfrak{h}_{\text{manifest}} \subset \mathfrak{g}_F$. Depth 3
+# subalgebra $\mathfrak{h}_{\text{manifest}} \subset \mathfrak{g}_F$, Depth 3
 # restricts candidate adjoint characters along regular and special embeddings
-# $\mathfrak{h}_{\text{manifest}} \subset \mathfrak{g}_F$ and checks character
-# multiplicities above spin $1$. Unrefined series, by contrast, carry no torus
-# fugacities. When $k = 0$, Depth 4 enumerates reductive Lie algebras whose
-# dimension matches the spin-$1$ coefficient, as shown for dimension $9$ with
-# `return_all=True` below.
+# $\mathfrak{h}_{\text{manifest}} \subset \mathfrak{g}_F$ and checks their
+# multiplicities above spin $1$. On the other hand, unrefined series carry no
+# torus fugacities. At $k = 0$, Depth 4 therefore lists every reductive Lie
+# algebra whose dimension matches the spin-$1$ coefficient, as we check for
+# dimension $9$ with `return_all=True` below.
 
 # %%
 print("Maximal subalgebras of D4:", mqtools.get_subalgebras("D4"))
@@ -518,7 +518,7 @@ q_e7_os = mqtools.Quiver.star(
 )
 for grp_name in ("1", "Z2"):
     hs_e7_os = q_e7_os.wreathed_hs(
-        grp_name, branch="coulomb", order=2, refined=True, double_charge=True
+        grp_name, branch="coulomb", order=2, refined="w", double_charge=True
     )
     m_e7_os = hs_e7_os.identify_algebra(orthosymplectic=True)
     print(
@@ -535,3 +535,55 @@ q_e7_os.plot(
     font_size=7,
 )
 m_e7_os  # noqa: B018
+
+# %% [markdown]
+# ## 12. Hybrid $(\mathbf{x}, w)$ Disambiguation on Wreathed Quivers
+#
+# Whenever two candidate Lie algebras admit $\mathbb{Z}_2$ involutions with the
+# same $(d_+, d_-)$ split, grading by $w$ alone leaves the global symmetry
+# ambiguous. A sharp example is $\mathbb{Z}_2$-wreathed Theory 4
+# ($A_2^{\mathfrak{so}(8)}([3^2, 1^2], [3^2, 1^2])$) in Section 6 of
+# [arXiv:2504.03830](https://arxiv.org/abs/2504.03830), where (6.2) gives
+# $(d_+, d_-) = (5, 6)$ at `refined="w"` and therefore matches both
+# $\mathfrak{a}_1 \oplus \mathfrak{a}_2$ (`"A1 + A2"`) and
+# $\mathfrak{b}_2 \oplus \mathfrak{u}(1)$ (`"B2 + U1"`). Passing
+# `method="hall_littlewood"` with `refined=True` breaks this tie. With the
+# folded $\mathrm{SO}(2) - \mathrm{USp}(4)$ tail fugacities
+# $\mathbf{x} = (x_{1,1}, x_{1,2})$ kept active, the spin-$1$ hybrid character
+# $\chi_+(\mathbf{x}) + w\,\chi_-(\mathbf{x})$ reads
+# $$
+# c_1(\mathbf{x}, w)
+# = \left(x_{1,1}^2 x_{1,2}^2 + 3 + x_{1,1}^{-2} x_{1,2}^{-2}\right)
+# + w\!\left(x_{1,1}^2 + x_{1,2}^2 + 2 + x_{1,1}^{-2} + x_{1,2}^{-2}\right)
+# \, , \tag{8}
+# $$
+# so `identify_algebra()` checks the Cartan weights against each involution and
+# selects $\mathfrak{g}_F = \mathfrak{a}_1 \oplus \mathfrak{a}_2$
+# (`"A1 + A2"`) in under $0.1\,\mathrm{s}$.
+#
+# We compare the $w$-only and hybrid $(\mathbf{x}, w)$ candidate lists below;
+# Tutorial 21 develops the full Hall--Littlewood formalism for $T_\rho[G]$
+# tails.
+
+# %%
+q_th4_os = mqtools.Quiver(
+    "0:SO(2)-1:USp(4)-2:SO(8)-3:USp(4)-4:SO(2), 2:SO(8)-5:USp(6)@asym"
+)
+hs_th4_w = q_th4_os.wreathed_hs(
+    order=1, refined="w", method="hall_littlewood"
+)
+hs_th4_hyb = q_th4_os.wreathed_hs(
+    order=1, refined=True, method="hall_littlewood"
+)
+cands_th4_w = [
+    c["algebra"] for c in hs_th4_w.identify_algebra()["candidates"]
+]
+m_th4_hyb = hs_th4_hyb.identify_algebra()
+cands_th4_hyb = [c["algebra"] for c in m_th4_hyb["candidates"]]
+
+print(f"Theory 4 (w-only) candidates : {cands_th4_w}")
+print(
+    f"Theory 4 hybrid (x, w)       : {m_th4_hyb.algebra} "
+    f"(manifest = {m_th4_hyb.manifest_algebra}, candidates = {cands_th4_hyb})"
+)
+m_th4_hyb  # noqa: B018

@@ -94,3 +94,4 @@ nav:
       - 18. Parallel Hilbert Series: guides/18_parallel_hilbert_series.md
       - 19. .mqdb Archives & QuiverDatabase: guides/19_database_io_and_serialization.md
       - 20. Quiver Polymerization, Decay & Fission: guides/20_polymerization_and_decay_fission.md
+      - 21. Hall-Littlewood Gluing & Slodowy Slices: guides/21_hall_littlewood_and_slodowy_slices.md

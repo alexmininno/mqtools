@@ -1482,7 +1482,7 @@ k=3: True
 Quiver.get_generating_partitions() -> list[list[int]]
 ```
 
-Along each leg of an unframed unitary or orthosymplectic star quiver, `Quiver.get_generating_partitions` recovers the integer partitions $\rho^{(a)}$ of the $T_{\rho^{(a)}}[G]$ tails—from outward rank differences on unitary legs and by matching alternating $(\mathfrak{g}, N)$ chains against admissible $T_\rho[G]$ tails on orthosymplectic legs—and returns `[]` on framed or non-star quivers.
+Along each leg of length $L$ in an unframed unitary or orthosymplectic star quiver, `Quiver.get_generating_partitions` recovers the integer partitions $\rho^{(a)}$ of the $T_{\rho^{(a)}}[G]$ tails in $O(L)$ steps—from consecutive rank drops on unitary legs, and by backward rank-difference dynamic programming over `SO_even`, `SO_odd`, and `USp` (including `USp_prime` legs) on orthosymplectic tails—while returning `[]` on framed or non-star quivers.
 
 ```python
 import mqtools as mq
@@ -1528,7 +1528,7 @@ print(sorted(q.find_cut_vertices()))
 Quiver.get_best_cut_vertex() -> int | None
 ```
 
-When factorizing the monopole sum along cut vertices, `Quiver.get_best_cut_vertex` finds the vertex in the gauge subquiver whose removal splits its connected component into the most branches. If no cut vertex exists, it gives `None`.
+When factorizing the monopole sum along cut vertices, `Quiver.get_best_cut_vertex` selects the vertex in the gauge subquiver whose removal splits its connected component into the most branches, breaking ties in favor of pivots attached to bad or collapsible Hall--Littlewood $T_\rho[G]$ tails, higher pivot rank when $T_\rho[G]$ tails are present, and the lowest node index. If no cut vertex exists, it gives `None`.
 
 ```python
 import mqtools as mq
@@ -1772,7 +1772,7 @@ print(reps.names)
 Quiver.hilbert_series(
     branch: str = "coulomb",
     order: int | float = 10,
-    refined: bool | Sequence[int] | set[int] | None = None,
+    refined: bool | Sequence[int] | set[int] | str | None = None,
     *,
     warn: bool = True,
     **kwargs: Any,
@@ -1802,23 +1802,25 @@ CB: 1 + 3*t + 5*t**2 + 7*t**3 | HB: 1 + 3*t + 5*t**2 + 7*t**3
 ```python
 Quiver.coulomb_hs(
     order: int | float = 10,
-    refined: bool | Sequence[int] | set[int] | None = None,
+    refined: bool | Sequence[int] | set[int] | str | None = None,
     *,
     cyclic_quotient: int | Sequence[int] | Mapping[int, int] | None = None,
     baryonic_flux: Mapping[int, int] | Sequence[int] | bool | None = None,
+    method: str = "auto",
     warn: bool = True,
     **kwargs: Any,
 ) -> Any
 ```
 
-From the monopole formula, `Quiver.coulomb_hs` computes the Coulomb-branch Hilbert series $\mathrm{HS}_C(Q; t, \mathbf{z})$ up to degree `order`, either unrefined or refined by topological fugacities. Here, `cyclic_quotient` sums over $\mathbb{Z}_k$ flux cosets. In addition, `baryonic_flux` fixes a background $\mathrm{U}(1)_B$ flux or introduces baryonic fugacities on $\mathrm{SU}(N)$ gauge nodes (see [`hilbert_series_coulomb_branch`](hilbert_series.md#mqtools.hilbert_series_coulomb_branch)).
+`Quiver.coulomb_hs` computes the Coulomb-branch Hilbert series $\mathrm{HS}_C(Q; t, \mathbf{z})$ up to degree `order`. Under `method="auto"`, the monopole formula collapses bad or long recognized $T_\rho[G]$ tails by Hall--Littlewood gluing and delegates standalone $T_\rho^\sigma[G]$ or $[\mathrm{SO}(2N+1)]$-bridged chains to the dual root-lattice sum; setting `method="monopole"` forces lattice summation on every gauge node, whereas `method="hall_littlewood"` collapses all recognized $T_\rho[G]$ tails. On orthosymplectic quivers with recognized $T_\rho[G]$ tails, `refined=True` keeps continuous Hall--Littlewood Cartan fugacities `x{head}` together with the discrete $\mathbb{Z}_2$ fugacity `w`, while `refined="w"` (or `method="monopole"`) refines by `w` alone. Here, `cyclic_quotient` sums over $\mathbb{Z}_k$ flux cosets, and `baryonic_flux` fixes a background $\mathrm{U}(1)_B$ flux or introduces baryonic fugacities on $\mathrm{SU}(N)$ gauge nodes (see [`hilbert_series_coulomb_branch`](hilbert_series.md#mqtools.hilbert_series_coulomb_branch)).
 
 ##### Parameters
 
 - **`order`** (`int | float`, default `10`): Maximum truncation degree in $t$.
-- **`refined`** (`bool | Sequence[int] | set[int] | None`, default `None`): Keeps topological fugacities when `True` or restricted to a vertex subset (inheriting `self.hs_kwargs.get("refined", False)` when `None`).
+- **`refined`** (`bool | Sequence[int] | set[int] | str | None`, default `None`): Keeps topological fugacities on unitary nodes—or continuous Hall--Littlewood tail fugacities `x{head}` together with `w` on orthosymplectic quivers—when `True`, restricts refinement to a vertex subset, or tracks the $\mathbb{Z}_2$ parity fugacity alone when `"w"` (`None` inherits `self.hs_kwargs.get("refined", False)`).
 - **`cyclic_quotient`** (`int | Sequence[int] | Mapping[int, int] | None`, default `None`): Cyclic center-quotient magnetic flux coset selector ($k \ge 1$, vertex sequence, or `{node_id: divisor}` mapping).
 - **`baryonic_flux`** (`Mapping[int, int] | Sequence[int] | bool | None`, default `None`): Background baryonic $\mathrm{U}(1)_B$ flux `{node_id: m_B}` or baryonic fugacity selector on $\mathrm{SU}(N)$ gauge nodes.
+- **`method`** (`str`, default `"auto"`): Coulomb-branch evaluation mode (`"auto"`, `"monopole"`, or `"hall_littlewood"`).
 - **`warn`** (`bool`, default `True`): Issues `MqtoolsWarning` notices on ugly or bad balance or mixed orthosymplectic-unitary refinement.
 - **`**kwargs`** (`Any`): Additional options forwarded to [`hilbert_series_coulomb_branch`](hilbert_series.md#mqtools.hilbert_series_coulomb_branch).
 
@@ -1879,26 +1881,28 @@ print(q.higgs_hs(order=2))
 Quiver.wreathed_hs(
     group: Any = None,
     order: int | float = 10,
-    refined: bool | Sequence[int] | set[int] | None = None,
+    refined: bool | Sequence[int] | set[int] | str | None = None,
     branch: str = "coulomb",
     subgroup: Any = None,
     *,
     cyclic_quotient: int | Sequence[int] | Mapping[int, int] | None = None,
+    method: str = "auto",
     warn: bool = True,
     **kwargs: Any,
 ) -> Any
 ```
 
-For a subgroup $\Gamma \subseteq \mathrm{Aut}(Q)$, `Quiver.wreathed_hs` computes the Coulomb- or Higgs-branch Hilbert series of the wreathed quiver $Q \rtimes \Gamma$ with gauge group $(\prod_v G_v) \rtimes \Gamma$. When `group` is omitted, we take $\Gamma = \mathrm{Aut}(Q)$. Finite-group names such as $\mathbb{Z}_2$ or $S_3$ instead select matching entries from `self.subgroups`, whereas a single integer argument sets the expansion degree while keeping $\Gamma = \mathrm{Aut}(Q)$. On the Coulomb branch, gauging $\Gamma$ folds topological fugacities onto $\Gamma$-orbits of gauge vertices (summing over $\mathbb{Z}_k$ center-quotient cosets when `cyclic_quotient` is set) and requires a vanishing cohomology class $[\delta s_0] = 0 \in H^2(\Gamma, \mathrm{Hom}(\Lambda_{\text{top}}, \mathbb{F}_2))$ whenever $\Gamma$ reverses edges of odd multiplicity. If $[\delta s_0] \neq 0$, the routine raises a `ValueError` signaling the discrete anomaly (see [`hilbert_series_coulomb_branch_wreathed`](hilbert_series.md#mqtools.hilbert_series_coulomb_branch_wreathed)). On the Higgs branch, the Molien--Weyl integral averages twisted characters over the elements of $\Gamma$. Let us check this on the $\mathrm{SU}(2)$ star quiver with four $\mathrm{U}(1)$ legs, where wreathing three legs by $S_3$ after gauging the diagonal $\mathbb{Z}_2$ center recovers the minimal $\mathfrak{g}_2$ orbit ($[t^1]\,\mathrm{HS}_C = 14$).
+For a subgroup $\Gamma \subseteq \mathrm{Aut}(Q)$, `Quiver.wreathed_hs` computes the Coulomb- or Higgs-branch Hilbert series of the wreathed quiver $Q \rtimes \Gamma$ with gauge group $(\prod_v G_v) \rtimes \Gamma$. When `group` is omitted, we take $\Gamma = \mathrm{Aut}(Q)$. Finite-group names such as $\mathbb{Z}_2$ or $S_3$ instead select matching entries from `self.subgroups`, whereas a single integer argument sets the expansion degree while keeping $\Gamma = \mathrm{Aut}(Q)$. On the Coulomb branch, gauging $\Gamma$ folds topological and Hall--Littlewood tail fugacities onto $\Gamma$-orbits (collapsing $\Gamma$-orbits of recognized $T_\rho[G]$ tails by Pólya cycle substitution under `method="auto"` or `"hall_littlewood"`, and summing over $\mathbb{Z}_k$ center-quotient cosets when `cyclic_quotient` is set) and requires a vanishing cohomology class $[\delta s_0] = 0 \in H^2(\Gamma, \mathrm{Hom}(\Lambda_{\text{top}}, \mathbb{F}_2))$ whenever $\Gamma$ reverses edges of odd multiplicity. If $[\delta s_0] \neq 0$, the routine raises a `ValueError` signaling the discrete anomaly (see [`hilbert_series_coulomb_branch_wreathed`](hilbert_series.md#mqtools.hilbert_series_coulomb_branch_wreathed)). On the Higgs branch, the Molien--Weyl integral averages twisted characters over the elements of $\Gamma$. Let us check this on the $\mathrm{SU}(2)$ star quiver with four $\mathrm{U}(1)$ legs, where wreathing three legs by $S_3$ after gauging the diagonal $\mathbb{Z}_2$ center recovers the minimal $\mathfrak{g}_2$ orbit ($[t^1]\,\mathrm{HS}_C = 14$).
 
 ##### Parameters
 
 - **`group`** (`Any`, default `None`): Subgroup $\Gamma \subseteq \mathrm{Aut}(Q)$ to wreath by (`None` selects $\mathrm{Aut}(Q)$; passing an integer or float positionally sets `order`).
 - **`order`** (`int | float`, default `10`): Maximum truncation degree in $t$.
-- **`refined`** (`bool | Sequence[int] | set[int] | None`, default `None`): Keeps global-symmetry fugacities when `True` or restricted to a vertex subset.
+- **`refined`** (`bool | Sequence[int] | set[int] | str | None`, default `None`): Keeps orbit-folded global-symmetry fugacities when `True` or restricted to a vertex subset, or tracks the discrete $\mathbb{Z}_2$ parity fugacity alone on orthosymplectic quivers when `"w"`.
 - **`branch`** (`str`, default `"coulomb"`): Moduli branch selector (`"coulomb"`, `"higgs"`, or `"both"`).
 - **`subgroup`** (`Any`, default `None`): Alias for `group`.
 - **`cyclic_quotient`** (`int | Sequence[int] | Mapping[int, int] | None`, default `None`): Cyclic center-quotient magnetic flux coset selector on the Coulomb branch.
+- **`method`** (`str`, default `"auto"`): Coulomb-branch evaluation mode (`"auto"`, `"monopole"`, or `"hall_littlewood"`).
 - **`warn`** (`bool`, default `True`): Issues `MqtoolsWarning` notices when balance or refinement warnings arise.
 - **`**kwargs`** (`Any`): Additional options forwarded to the branch-specific wreathed Hilbert-series routine.
 
@@ -1947,6 +1951,67 @@ print("DFS selected:", q_chain.estimate_hs_complexity(order=4))
 
 ```text
 DFS selected: False
+```
+
+---
+
+<a id="mqtools.Quiver.hall_littlewood_hs"></a>
+
+### 7.6 `Quiver.hall_littlewood_hs`
+
+```python
+Quiver.hall_littlewood_hs(
+    order: int | float = 10,
+    refined: bool | Sequence[int] | set[int] | str | None = None,
+    *,
+    cyclic_quotient: int | Sequence[int] | Mapping[int, int] | None = None,
+    baryonic_flux: Mapping[int, int] | Sequence[int] | bool | None = None,
+    warn: bool = True,
+    **kwargs: Any,
+) -> Any
+```
+
+`Quiver.hall_littlewood_hs` computes the Coulomb-branch Hilbert series with `method="hall_littlewood"` in [`hilbert_series_coulomb_branch`](hilbert_series.md#mqtools.hilbert_series_coulomb_branch). Each recognized $T_{\rho^{(a)}}[G_u]$ tail attached to a pivot gauge node $u$ is collapsed into a closed Hall--Littlewood gluing factor
+
+$$
+\mathcal{H}_{\rho^{(a)}}^{G_u^\vee}\!\left(\mathbf{m}_u;\, \mathbf{y}_a, t\right) = t^{\delta(\mathbf{m}_u)}\, (1 - t)^{\mathrm{rk}(G_u)}\, K_{\rho^{(a)}}^{G_u^\vee}(\mathbf{y}_a; t)\, \Psi_{G_u^\vee}^{\mathbf{m}_u}\!\left(\mathbf{a}_{\rho^{(a)}}(t^{1/2}, \mathbf{y}_a);\, t\right) \, ,
+$$
+
+while standalone $T_\rho^\sigma[G]$ and $[\mathrm{SO}(2N+1)]$-bridged chains are summed over the dual root lattice through [`t_rho_sigma_coulomb_hs`](hilbert_series.md#mqtools.t_rho_sigma_coulomb_hs). Here, $K_{\rho^{(a)}}^{G_u^\vee}$ is the nilpotent Slodowy plethystic factor and $\Psi_{G_u^\vee}^{\mathbf{m}_u}$ denotes the unnormalized dual Hall--Littlewood polynomial at pivot flux $\mathbf{m}_u$. On orthosymplectic quivers, `refined=True` retains both the continuous tail Cartan fugacities `x{head}` and the discrete $\mathbb{Z}_2$ fugacity `w` ($w^2 = 1$), whereas `refined="w"` keeps `w` alone.
+
+##### Parameters
+
+- **`order`** (`int | float`, default `10`): Maximum truncation degree in $t$.
+- **`refined`** (`bool | Sequence[int] | set[int] | str | None`, default `None`): Keeps topological and continuous Hall--Littlewood tail fugacities when `True` (or `"w"` for discrete $\mathbb{Z}_2$ parity alone; `None` inherits `self.hs_kwargs.get("refined", False)`).
+- **`cyclic_quotient`** (`int | Sequence[int] | Mapping[int, int] | None`, default `None`): Cyclic center-quotient magnetic flux coset selector ($k \ge 1$, vertex sequence, or `{node_id: divisor}` mapping).
+- **`baryonic_flux`** (`Mapping[int, int] | Sequence[int] | bool | None`, default `None`): Background baryonic $\mathrm{U}(1)_B$ flux `{node_id: m_B}` or baryonic fugacity selector on $\mathrm{SU}(N)$ gauge nodes.
+- **`warn`** (`bool`, default `True`): Issues `MqtoolsWarning` notices on balance or mixed refinement regimes.
+- **`**kwargs`** (`Any`): Additional options forwarded to [`hilbert_series_coulomb_branch`](hilbert_series.md#mqtools.hilbert_series_coulomb_branch).
+
+```python
+import mqtools as mq
+
+q_e6 = mq.Quiver.star_quiver([[1, 1, 1]] * 3)
+q_osp = mq.Quiver(
+    ["SO(2)", "USp(2)", "SO(6)", "USp(2)", "SO(2)", "USp(8)"],
+    [
+        (0, 1),
+        (1, 2),
+        (2, 3),
+        (3, 4),
+        (2, 5),
+        (5, 5, (1, 1, "antisymmetric")),
+    ],
+)
+print("E6 star HL :", q_e6.hall_littlewood_hs(order=2))
+print("Osp HL fugs:", q_osp.hall_littlewood_hs(order=1, refined=True).fugacities)
+print("Osp w-only :", q_osp.hall_littlewood_hs(order=1, refined="w"))
+```
+
+```text
+E6 star HL : 1 + 78*t + 2430*t**2
+Osp HL fugs: (w, x1, x3)
+Osp w-only : 1 + (8*w + 7)*t
 ```
 
 ---

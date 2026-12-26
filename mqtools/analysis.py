@@ -874,6 +874,357 @@ def is_e_shaped(quiver: Quiver, algebra: str) -> bool:
     return get_legs_lengths(quiver) == expected
 
 
+def _inv_r_usp(n: int) -> tuple[int, ...]:
+    """Return non-negative integer preimages `a >= 0` solving `r_usp(a) == n`.
+
+    Args:
+        n (int): Target symplectic gauge dimension.
+
+    Returns:
+        tuple[int, ...]: Candidate suffix sums `(n, n + 1)` when `n >= 0` is
+            even, or `()` otherwise.
+    """
+    if n < 0 or n % 2 != 0:
+        return ()
+    return (n, n + 1)
+
+
+def _inv_r_o_even(n: int) -> tuple[int, ...]:
+    """Return non-negative preimages `a >= 0` solving `r_o_even(a) == n`.
+
+    Args:
+        n (int): Target even-orthogonal gauge dimension.
+
+    Returns:
+        tuple[int, ...]: Candidate suffix sums `(0,)` for `n == 0`,
+            `(n - 1, n)` for positive even `n`, or `()` otherwise.
+    """
+    if n < 0 or n % 2 != 0:
+        return ()
+    if n == 0:
+        return (0,)
+    return (n - 1, n)
+
+
+def _inv_r_o_odd(n: int) -> tuple[int, ...]:
+    """Return non-negative preimages `a >= 0` solving `r_o_odd(a) == n`.
+
+    Args:
+        n (int): Target odd-orthogonal gauge dimension.
+
+    Returns:
+        tuple[int, ...]: Candidate suffix sums `(n - 1, n)` when `n >= 1` is
+            odd, or `()` otherwise.
+    """
+    if n < 1 or n % 2 != 1:
+        return ()
+    return (n - 1, n)
+
+
+def _solve_orthosymplectic_sr_dp(
+    total_sum: int,
+    allowed_sr: Sequence[tuple[int, ...]],
+    forbidden_parity: int,
+) -> list[int] | None:
+    """Recover the lexicographically maximal B/C/D partition from suffix sums.
+
+    Runs an `O(L)` finite-state dynamic program over step-wise suffix-sum sets
+    `allowed_sr[j - 1]` for `sr_j = sum(rho[j:])`, enforcing non-increasing
+    positive parts `rho_1 >= ... >= rho_{l_p} >= 1` and even multiplicity for
+    every part `x` satisfying `x % 2 == forbidden_parity`.
+
+    Args:
+        total_sum (int): Total partition sum `sr_0 = sum(rho)`.
+        allowed_sr (Sequence[tuple[int, ...]]): Candidate suffix sums `sr_j`
+            at steps `j = 1, ..., l_p` (ending with `(0,)`).
+        forbidden_parity (int): Part parity (`0` for B/D-partitions, `1` for
+            C-partitions) required to occur with even multiplicity.
+
+    Returns:
+        list[int] | None: Lexicographically maximal admissible partition `rho`,
+            or `None` if no valid partition satisfies `allowed_sr`.
+    """
+    if total_sum <= 0 or not allowed_sr:
+        return None
+
+    states: dict[tuple[int, int, bool], tuple[int, ...]] = {
+        (total_sum, total_sum, False): ()
+    }
+    for step_idx, sr_choices in enumerate(allowed_sr):
+        if not sr_choices:
+            return None
+        next_states: dict[tuple[int, int, bool], tuple[int, ...]] = {}
+        is_first = step_idx == 0
+        for (sr_prev, last_part, odd_run), prefix in states.items():
+            for sr_curr in sr_choices:
+                part = sr_prev - sr_curr
+                if part < 1 or part > last_part:
+                    continue
+                if not is_first and part < last_part and odd_run:
+                    continue
+                if not is_first and part == last_part:
+                    new_odd = (
+                        (not odd_run)
+                        if (part % 2 == forbidden_parity)
+                        else False
+                    )
+                else:
+                    new_odd = part % 2 == forbidden_parity
+                key = (sr_curr, part, new_odd)
+                cand = (*prefix, part)
+                prev_best = next_states.get(key)
+                if prev_best is None or cand > prev_best:
+                    next_states[key] = cand
+        if not next_states:
+            return None
+        states = next_states
+
+    valid = [
+        list(prefix)
+        for (sr_end, _lp, odd_run), prefix in states.items()
+        if sr_end == 0 and not odd_run
+    ]
+    return max(valid) if valid else None
+
+
+def _forward_head_to_leaf_seq(
+    ranks: Sequence[tuple[tuple[str, int], tuple[str, int]]],
+) -> tuple[tuple[str, int], ...]:
+    """Convert a tail-to-head `_t_*_ranks` chain into head-to-leaf gauge pairs.
+
+    Args:
+        ranks (Sequence[tuple[tuple[str, int], tuple[str, int]]]): Tail-to-head
+            `((gauge_alg, gauge_N), (flavor_alg, flavor_N))` pairs.
+
+    Returns:
+        tuple[tuple[str, int], ...]: Head-to-leaf `(gauge_alg, gauge_N)` pairs.
+    """
+    return tuple((g[0], g[1]) for g, _f in reversed(ranks))
+
+
+def _invert_orthosymplectic_leg_partition(
+    center_alg: str,
+    center_dim: int,
+    center_eps: int,
+    leg_seq: Sequence[tuple[str, int]],
+    *,
+    allow_usp_prime: bool = True,
+) -> list[int]:
+    """Invert an orthosymplectic star leg to its generating partition `rho`.
+
+    Recovers the lexicographically (and dominance) maximal Gaiotto--Witten
+    partition `rho` whose forward `T_rho[G]` chain produces the outward
+    head-to-leaf sequence `leg_seq` in `O(L)` steps via finite-state dynamic
+    programming, verified against the forward `_t_*_ranks` rank equations.
+
+    Args:
+        center_alg (str): Central node algebra (`"SO"` or `"USp"`).
+        center_dim (int): Central node defining dimension `N` (`2N` or `2N+1`).
+        center_eps (int): Parity flag `0` (`SO(2N)` / `USp(2N)`) or `1`
+            (`SO(2N+1)`).
+        leg_seq (Sequence[tuple[str, int]]): Outward head-to-leaf sequence of
+            `(gauge_algebra, gauge_N)` pairs along the leg.
+        allow_usp_prime (bool, optional): When `center_alg == "USp"`, whether
+            to include `T_rho[USp'(2N)]` C-partitions alongside `T_rho[USp]`
+            B-partitions. Defaults to `True`.
+
+    Returns:
+        list[int]: Lexicographically maximal valid generating partition `rho`.
+
+    Raises:
+        ValueError: If `(center_alg, center_eps)` is unsupported or `leg_seq`
+            cannot be inverted to any valid `T_rho[G]` partition.
+    """
+    from .generation.t_rho_sigma import (
+        _t_so_even_ranks,
+        _t_so_odd_ranks,
+        _t_usp_prime_ranks,
+        _t_usp_ranks,
+    )
+
+    if not (
+        (center_alg == "SO" and center_eps in (0, 1)) or center_alg == "USp"
+    ):
+        raise ValueError(
+            f"Central algebra {center_alg!r} (epsilon={center_eps}) does not "
+            "admit Gaiotto--Witten T_rho[G] orthosymplectic partition legs."
+        )
+
+    seq = tuple((alg, int(n)) for alg, n in leg_seq)
+    length = len(seq)
+    if any(n <= 0 for _alg, n in seq):
+        raise ValueError(
+            f"Orthosymplectic leg {seq} outward from "
+            f"{center_alg}({center_dim}) cannot be inverted to a valid "
+            "T_rho[G] partition."
+        )
+
+    candidates: list[list[int]] = []
+
+    if center_alg == "SO" and center_eps == 0:
+        if center_dim >= 4 and center_dim % 2 == 0:
+            ok = True
+            sr_steps: list[tuple[int, ...]] = []
+            for j in range(1, length + 1):
+                alg_j, n_j = seq[j - 1]
+                exp_alg = "USp" if j % 2 == 1 else "SO"
+                if alg_j != exp_alg:
+                    ok = False
+                    break
+                raw = _inv_r_usp(n_j) if j % 2 == 1 else _inv_r_o_even(n_j)
+                sr_steps.append(tuple(v for v in raw if v >= 1))
+            if ok:
+                tail = [(0,)] if length % 2 == 1 else [(1,), (0,)]
+                cand = _solve_orthosymplectic_sr_dp(
+                    center_dim, sr_steps + tail, 0
+                )
+                if cand is not None:
+                    f_seq = _forward_head_to_leaf_seq(
+                        _t_so_even_ranks(cand, n=center_dim)
+                    )
+                    if f_seq == seq:
+                        candidates.append(cand)
+
+    elif center_alg == "USp":
+        if center_dim >= 2 and center_dim % 2 == 0:
+            ok = True
+            sr_steps = []
+            for j in range(1, length + 1):
+                alg_j, n_j = seq[j - 1]
+                exp_alg = "SO" if j % 2 == 1 else "USp"
+                if alg_j != exp_alg:
+                    ok = False
+                    break
+                raw = _inv_r_o_even(n_j) if j % 2 == 1 else _inv_r_usp(n_j)
+                sr_steps.append(tuple(v for v in raw if v >= 1))
+            if ok:
+                tail = [(0,)] if length % 2 == 0 else [(1,), (0,)]
+                cand = _solve_orthosymplectic_sr_dp(
+                    center_dim + 1, sr_steps + tail, 0
+                )
+                if cand is not None:
+                    f_seq = _forward_head_to_leaf_seq(
+                        _t_usp_ranks(cand, n=center_dim)
+                    )
+                    if f_seq == seq:
+                        candidates.append(cand)
+
+            if allow_usp_prime and length >= 1 and length % 2 == 1:
+                ok_a = True
+                sr_a: list[tuple[int, ...]] = []
+                for j in range(1, length + 1):
+                    alg_j, n_j = seq[j - 1]
+                    exp_alg = "SO" if j % 2 == 1 else "USp"
+                    if alg_j != exp_alg:
+                        ok_a = False
+                        break
+                    if j % 2 == 1:
+                        sr_a.append(
+                            tuple(
+                                v - 1
+                                for v in _inv_r_o_odd(n_j)
+                                if v - 1 >= 1
+                            )
+                        )
+                    else:
+                        sr_a.append(
+                            tuple(v for v in _inv_r_usp(n_j) if v >= 1)
+                        )
+                if ok_a:
+                    cand_a = _solve_orthosymplectic_sr_dp(
+                        center_dim, [*sr_a, (0,)], 1
+                    )
+                    if cand_a is not None and len(cand_a) % 2 == 0:
+                        f_seq = _forward_head_to_leaf_seq(
+                            _t_usp_prime_ranks(cand_a, n=center_dim)
+                        )
+                        if f_seq == seq:
+                            candidates.append(cand_a)
+
+                if seq[-1] == ("SO", 1):
+                    ok_b = True
+                    sr_b: list[tuple[int, ...]] = []
+                    for j in range(1, length):
+                        alg_j, n_j = seq[j - 1]
+                        exp_alg = "SO" if j % 2 == 1 else "USp"
+                        if alg_j != exp_alg:
+                            ok_b = False
+                            break
+                        raw = (
+                            _inv_r_o_odd(n_j)
+                            if j % 2 == 1
+                            else _inv_r_o_even(n_j)
+                        )
+                        sr_b.append(tuple(v for v in raw if v >= 1))
+                    if ok_b:
+                        cand_b = _solve_orthosymplectic_sr_dp(
+                            center_dim, [*sr_b, (0,)], 1
+                        )
+                        if cand_b is not None and len(cand_b) % 2 == 1:
+                            f_seq = _forward_head_to_leaf_seq(
+                                _t_usp_prime_ranks(cand_b, n=center_dim)
+                            )
+                            if f_seq == seq:
+                                candidates.append(cand_b)
+
+    elif (
+        center_alg == "SO"
+        and center_eps == 1
+        and center_dim >= 3
+        and center_dim % 2 == 1
+        and length % 2 == 0
+    ):
+        s_tot = center_dim - 1
+        ok_a = True
+        sr_a = []
+        for j in range(1, length + 1):
+            alg_j, n_j = seq[j - 1]
+            exp_alg = "USp" if j % 2 == 1 else "SO"
+            if alg_j != exp_alg:
+                ok_a = False
+                break
+            raw = _inv_r_usp(n_j) if j % 2 == 1 else _inv_r_o_odd(n_j)
+            sr_a.append(tuple(v - 1 for v in raw if v - 1 >= 1))
+        if ok_a:
+            cand_a = _solve_orthosymplectic_sr_dp(s_tot, [*sr_a, (0,)], 1)
+            if cand_a is not None and len(cand_a) % 2 == 1:
+                f_seq = _forward_head_to_leaf_seq(
+                    _t_so_odd_ranks(cand_a, n=center_dim)
+                )
+                if f_seq == seq:
+                    candidates.append(cand_a)
+
+        if length >= 2 and seq[-1] == ("SO", 1):
+            ok_b = True
+            sr_b = []
+            for j in range(1, length):
+                alg_j, n_j = seq[j - 1]
+                exp_alg = "USp" if j % 2 == 1 else "SO"
+                if alg_j != exp_alg:
+                    ok_b = False
+                    break
+                raw = _inv_r_usp(n_j) if j % 2 == 1 else _inv_r_o_odd(n_j)
+                sr_b.append(tuple(v - 1 for v in raw if v - 1 >= 1))
+            if ok_b:
+                cand_b = _solve_orthosymplectic_sr_dp(
+                    s_tot, [*sr_b, (0,)], 1
+                )
+                if cand_b is not None and len(cand_b) % 2 == 0:
+                    f_seq = _forward_head_to_leaf_seq(
+                        _t_so_odd_ranks(cand_b, n=center_dim)
+                    )
+                    if f_seq == seq:
+                        candidates.append(cand_b)
+
+    if not candidates:
+        raise ValueError(
+            f"Orthosymplectic leg {seq} outward from "
+            f"{center_alg}({center_dim}) cannot be inverted to a valid "
+            "T_rho[G] partition."
+        )
+    return max(candidates)
+
+
 def get_generating_partitions(quiver: Quiver) -> list[list[int]]:
     """Inverts quiver leg structures to recover generating partitions rho.
 
@@ -986,37 +1337,9 @@ def get_generating_partitions(quiver: Quiver) -> list[list[int]]:
         return partitions
 
     # Orthosymplectic (SO_even, USp, SO_odd, USp_prime)
-    from .generation.search import get_partitions
-    from .generation.t_rho_sigma import (
-        _t_so_even_ranks,
-        _t_so_odd_ranks,
-        _t_usp_prime_ranks,
-        _t_usp_ranks,
-    )
-
-    forward_map: dict[tuple[tuple[str, int], ...], list[list[int]]] = {}
-    if center_alg == "SO" and center_eps == 0:
-        for p in get_partitions(center_dim, algebra="D"):
-            seq = tuple(
-                (g[0], g[1]) for (g, _f) in reversed(_t_so_even_ranks(p))
-            )
-            forward_map.setdefault(seq, []).append(p)
-    elif center_alg == "USp":
-        for p in get_partitions(center_dim + 1, algebra="B"):
-            seq = tuple((g[0], g[1]) for (g, _f) in reversed(_t_usp_ranks(p)))
-            forward_map.setdefault(seq, []).append(p)
-        for p in get_partitions(center_dim, algebra="C"):
-            seq = tuple(
-                (g[0], g[1]) for (g, _f) in reversed(_t_usp_prime_ranks(p))
-            )
-            forward_map.setdefault(seq, []).append(p)
-    elif center_alg == "SO" and center_eps == 1:
-        for p in get_partitions(center_dim - 1, algebra="C"):
-            seq = tuple(
-                (g[0], g[1]) for (g, _f) in reversed(_t_so_odd_ranks(p))
-            )
-            forward_map.setdefault(seq, []).append(p)
-    else:
+    if not (
+        (center_alg == "SO" and center_eps in (0, 1)) or center_alg == "USp"
+    ):
         raise ValueError(
             f"Central node {center} ({center_node.label}) has algebra "
             f"{center_alg!r}, which does not admit Gaiotto--Witten T_rho[G] "
@@ -1032,15 +1355,17 @@ def get_generating_partitions(quiver: Quiver) -> list[list[int]]:
             )
             for n in path
         )
-        if leg_seq in forward_map:
-            best_p = max(forward_map[leg_seq])
-            partitions.append(best_p)
-        else:
+        try:
+            best_p = _invert_orthosymplectic_leg_partition(
+                center_alg, center_dim, center_eps, leg_seq
+            )
+        except ValueError as exc:
             raise ValueError(
                 f"Orthosymplectic leg {leg_seq} outward from center node "
                 f"{center} ({center_node.label}) cannot be inverted to a "
                 "valid T_rho[G] partition."
-            )
+            ) from exc
+        partitions.append(best_p)
 
     return partitions
 

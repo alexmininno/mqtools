@@ -785,3 +785,43 @@ mqtools.plot_quivers(
     font_size=7,
     title="Slodowy Intersection and Orbit-Closure Magnetic Quivers",
 )
+
+# %% [markdown]
+# ## 16. Direct Slodowy-Slice and $T_\rho^\sigma(G^\vee)$ Coulomb Series
+#
+# Even when a nilpotent transverse slice
+# $\mathcal{S}_{\mathcal{N}, \rho}^{G} = \mathcal{N}_G \cap \mathcal{S}_\rho$
+# lacks a Lagrangian magnetic quiver, `slodowy_slice_hs` computes its Hilbert
+# series for classical and exceptional Lie algebras from the Kazhdan-graded
+# Kostant factor $K_\rho^G(\mathbf{y}; t)$. In $G_2$, the subregular slice at
+# $G_2(a_1)$ is $\mathbb{C}^2 / \mathfrak{S}_3$. On the other hand,
+# `t_rho_sigma_coulomb_hs` computes the Coulomb series of
+# $T_\rho^\sigma(G^\vee)$ from dual Hall--Littlewood polynomials and delegates
+# non-representable orthosymplectic cases at zero background flux to the Higgs
+# branch of the 3d mirror, so that $\rho = [1^4]$ in $G^\vee = \mathrm{SO}(5)$
+# gives
+# $$
+# \mathrm{HS}_{\mathcal{C}}\!\left(T_{[1^4]}(\mathrm{SO}(5)); t\right)
+# = \mathrm{HS}_{\mathcal{H}}\!\left(T[\mathrm{USp}(4)]; t\right)
+# = 1 + 10 t + 54 t^2 + O(t^3) \, . \tag{14}
+# $$
+#
+# Let us check both series below. Tutorial 21 covers non-zero background
+# fluxes, dual Hall--Littlewood polynomials
+# $\widehat{Q}_{\sigma, G}^{\mathbf{n}}$, and exceptional
+# $T_\rho^\sigma(G^\vee)$ blocks in full.
+
+# %%
+hs_g2_slice = mqtools.slodowy_slice_hs("G2", "G2(a1)", order=4, refined=False)
+hs_so5_cb = mqtools.t_rho_sigma_coulomb_hs(
+    "SO(5)", [1] * 4, order=2, refined=False
+)
+q_t_usp4 = mqtools.t_rho_sigma(algebra="USp", n=4)
+hs_usp4_hb = q_t_usp4.higgs_hs(order=2, refined=False)
+
+print(f"Slodowy slice (G2, G2(a1)) : {hs_g2_slice}")
+print(
+    f"T_[1^4](SO(5)) CB          : {hs_so5_cb} "
+    f"(matches T[USp(4)] HB = {hs_so5_cb == hs_usp4_hb})"
+)
+hs_so5_cb  # noqa: B018

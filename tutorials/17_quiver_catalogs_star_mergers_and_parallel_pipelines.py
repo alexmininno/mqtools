@@ -733,3 +733,53 @@ mq.plot_quivers(
     font_size=7,
     figsize=(14.0, 3.8),
 )
+
+# %% [markdown]
+# ## 14. Partition Inversion and Hall--Littlewood Star-Quiver Series
+#
+# For an unframed star quiver with $L$ legs, `get_generating_partitions` reads
+# off the partitions $\{\rho_a\}_{a=1}^L$ in $O(L)$ steps, since each unitary
+# or orthosymplectic $T_\rho[G]$ leg is fixed by its outward rank differences.
+# Here, $L$ counts the legs attached to the center. On the unitary star
+# $E_7^{(1)}$ over $\mathrm{U}(4)$ and the $11$-node star $E_7^{\mathrm{OS}}$
+# over $\mathrm{SO}(6)$, feeding $\{\rho_a\}_{a=1}^L$ into
+# `hilbert_series_star_quiver` sums over the central gauge node alone and gives
+# $$
+# \mathrm{HS}_{\mathcal{C}}\!\left(E_7^{(1)}; t\right)
+# = \mathrm{HS}_{\mathcal{C}}\!\left(E_7^{\mathrm{OS}}; t\right)
+# = 1 + 133 t + 7371 t^2 + O(t^3) \, , \tag{9}
+# $$
+# where the unitary legs invert to $[1^4]$, $[1^4]$, and $[2^2]$, whereas the
+# three orthosymplectic legs invert to $[1^6]$, $[1^6]$, and $[3, 1^3]$.
+#
+# Let us check both star quivers below. In Tutorial 21, we extend
+# `hilbert_series_star_quiver` to outer-automorphism twists, genus-$g$ adjoint
+# loops, and center quotients.
+
+# %%
+q_star_u_e7 = mq.Quiver.star(
+    "U(4)", [["U(3)", "U(2)", "U(1)"], ["U(3)", "U(2)", "U(1)"], ["U(2)"]]
+)
+q_star_os_e7 = mq.Quiver.star(
+    "SO(6)",
+    [
+        ["USp(4)", "SO(4)", "USp(2)", "SO(2)"],
+        ["USp(4)", "SO(4)", "USp(2)", "SO(2)"],
+        ["USp(2)", "SO(2)"],
+    ],
+)
+parts_star_u = mq.get_generating_partitions(q_star_u_e7)
+parts_star_os = mq.get_generating_partitions(q_star_os_e7)
+hs_star_u_e7 = mq.hilbert_series_star_quiver(
+    "U(4)", parts_star_u, order=2, refined=False
+)
+hs_star_os_e7 = mq.hilbert_series_star_quiver(
+    "SO(6)", parts_star_os, order=2, refined=False
+)
+
+print(f"Unitary E7^(1) partitions : {parts_star_u} -> {hs_star_u_e7}")
+print(
+    f"OS E7 star partitions     : {parts_star_os} -> {hs_star_os_e7} "
+    f"(match = {hs_star_u_e7 == hs_star_os_e7 == q_star_u_e7.coulomb_hs(2)})"
+)
+hs_star_os_e7  # noqa: B018

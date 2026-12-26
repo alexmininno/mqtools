@@ -307,6 +307,40 @@ Universal SU(3): CB=5 | Universal SO(6): CB=9
 E6^(1) leg implosion: CB 11 -> 8 (nodes=7, status=Good)
 ```
 
+### 2.6 Star-Quiver Hall--Littlewood Series, Class $\mathcal{S}$ Indices & $O(L)$ Partition Inversion
+
+Beyond unitary trees, [`get_generating_partitions`](../reference/core.md#mqtools.get_generating_partitions) recovers the leg partitions of orthosymplectic stars with central `"SO"`, `"SO_odd"`, `"USp"`, or `"USp_prime"` nodes by inverting rank drops along each arm of length $L$. Each leg is inverted in $O(L)$ time without enumerating partitions. Because the local rank differences fix the boundary conditions at the hub, `get_generating_partitions` also separates `"USp"` legs from `"USp_prime"` legs attached to the same symplectic node.
+
+Given leg partitions or twisted `(algebra, orbit)` pairs, [`hilbert_series_star_quiver`](../reference/hilbert_series.md#mqtools.hilbert_series_star_quiver) collapses all $n$ tails and sums over the central Weyl chamber alone ([arXiv:1403.0585](https://arxiv.org/abs/1403.0585)), giving
+
+$$
+\mathrm{HS}_C(Q_{\text{star}}; t, \mathbf{y}) = \sum_{\mathbf{m} \in \Lambda_m(G_{\text{cent}}) / \mathcal{W}} t^{\Delta_{\text{cent}}(\mathbf{m})}\, P_{G_{\text{cent}}}(t; \mathbf{m}) \prod_{a=1}^n \mathcal{H}_{\rho^{(a)}}^{G_a^\vee}\!\left(\mathbf{m}\rvert_{G_a};\, \mathbf{y}_a, t\right) \, ,
+$$
+
+where $\Delta_{\text{cent}}(\mathbf{m})$ combines the central vector multiplet with $g$ adjoint loops and any central fundamental or antisymmetric matter (see [Hall--Littlewood Gluing and Slodowy Slices](21_hall_littlewood_and_slodowy_slices.md)). At genus zero, 3d mirror symmetry equates this sum to the 4d Higgs branch. For any simply-laced parent $J \in \{A_r, D_r, E_6, E_7, E_8\}$, [`class_s_hl_index`](../reference/hilbert_series.md#mqtools.class_s_hl_index) computes the 2d TQFT Hall--Littlewood index $\mathcal{I}_{\mathrm{HL}}(\mathcal{T}_J[\mathcal{C}_{g, n}])$, matching `hilbert_series_star_quiver` on twisted mirrors ([arXiv:1403.2384](https://arxiv.org/abs/1403.2384)) while covering exceptional fixtures without Lagrangian quivers.
+
+```python
+import mqtools as mq
+
+parts_e8 = sorted(mq.get_generating_partitions(mq.affine_dynkin_quiver("E8")))
+q_so8 = mq.star_quiver([[3, 3, 1, 1], [3, 3, 1, 1], [2, 2, 2, 2]], algebra="SO")
+parts_so8 = sorted(mq.get_generating_partitions(q_so8))
+hs_e8 = mq.hilbert_series_star_quiver("SU(6)", parts_e8, order=1, refined=False)
+
+p_tw = [("B2", [1] * 5), ("B2", [1] * 5), ("A3", [2, 2])]
+hs_3d = mq.hilbert_series_star_quiver("USp(4)", p_tw, order=2, refined=False)
+idx_4d = mq.class_s_hl_index("A3", p_tw, order=2, refined=False)
+print("E8 partitions / O(t^1):", parts_e8, "|", hs_e8)
+print("SO(8) O(L) partitions :", parts_so8)
+print("Twisted A3 3d == 4d   :", hs_3d.expr == idx_4d.expr, "|", idx_4d)
+```
+
+```text
+E8 partitions / O(t^1): [[1, 1, 1, 1, 1, 1], [2, 2, 2], [3, 3]] | 1 + 248*t
+SO(8) O(L) partitions : [[2, 2, 2, 2], [3, 3, 1, 1], [3, 3, 1, 1]]
+Twisted A3 3d == 4d   : True | 1 + 39*t + 878*t**2
+```
+
 ---
 
 ## 3. Exhaustive FI-Deformation Scans & Non-Star Tunneling

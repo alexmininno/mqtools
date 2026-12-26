@@ -368,3 +368,45 @@ G2(a1) magnetic: (1) - (2) - (3)@ (dim_CB=5)
 A3 S_{[4],[2,2]} magnetic: (2) - [U(4)] (dim_CB=2)
 A3 S_{[4],[2,2]} electric: (1) - (2)([U(2)]) - (1) (dim_HB=2)
 ```
+
+### 4.5 Hall--Littlewood Series of Nilpotent Slodowy Slices & $T_\rho^\sigma[G]$
+
+Rather than summing over every gauge vertex of an electric or magnetic quiver, we can compute the Coulomb-branch Hilbert series of $T_\rho^\sigma[G^\vee]$ on the dual root lattice with [`mq.t_rho_sigma_coulomb_hs`](../reference/hilbert_series.md#mqtools.t_rho_sigma_coulomb_hs) ([arXiv:1403.0585](https://arxiv.org/abs/1403.0585); see [Hall--Littlewood Gluing and Slodowy Slices](21_hall_littlewood_and_slodowy_slices.md)), where at background magnetic flux $\mathbf{n}$ the series is given by
+
+$$
+\mathrm{HS}_C\!\left(T_\rho^\sigma[G^\vee];\, \mathbf{y}, t; \mathbf{n}\right) = t^{\frac{1}{2} p_\sigma(\mathbf{n})}\, (1 - t)^r\, K_\rho^G(\mathbf{y}; t)\, \widehat{Q}_{\sigma, G}^{\mathbf{n}}\!\left(\mathbf{a}_\rho(t^{1/2}, \mathbf{y});\, t\right) \, , \tag{3}
+$$
+
+with $r = \mathrm{rk}(G)$, $K_\rho^G(\mathbf{y}; t)$ the plethystic factor of $\rho \subset \mathcal{N}_G$, and $\widehat{Q}_{\sigma, G}^{\mathbf{n}}$ the Levi-modified dual Hall--Littlewood polynomial specified by $\sigma \subset \mathcal{N}_{G^\vee}$. Even when the electric quiver of $T_\rho^\sigma[G^\vee]$ is bad, (3) remains finite on the dual root lattice.
+
+When $\sigma$ is trivial, (3) reduces to the nilpotent Slodowy slice $\mathcal{S}_{\mathcal{N}, \rho}^G = \mathcal{S}_\rho \cap \mathcal{N}_G$ computed by [`mq.slodowy_slice_hs`](../reference/hilbert_series.md#mqtools.slodowy_slice_hs). In exceptional algebras ([arXiv:1709.05818](https://arxiv.org/abs/1709.05818)), `slodowy_slice_hs` reproduces both the subregular Kleinian surface $\mathcal{S}_{\mathcal{N}, G_2(a_1)}^{G_2} \cong \mathbb{C}^2 / \widehat{D}_2$ and the commutant $\mathfrak{su}(2)$ symmetry of the minimal slice $\mathcal{S}_{\mathcal{N}, A_1}^{G_2}$ (while `spinor="I"` or `"II"` selects between very-even $D_{2m}$ branches). Let us also check orthosymplectic $T_\rho^\sigma$ blocks from [arXiv:1410.1548](https://arxiv.org/abs/1410.1548). Passing `ortho_global_form="O+"` or `"SO"` switches between Variants (I) and (II) in Section 4.3, while a non-zero `background_flux` grades half-integer monopole sectors for gluing along flavor nodes.
+
+```python
+import sympy as sp
+import mqtools as mq
+
+s_g2_sub = mq.slodowy_slice_hs("G2", "G2(a1)", order=6, refined=False)
+s_g2_min = mq.slodowy_slice_hs("G2", "A1", order=2, refined=True)
+hs_so5_o = mq.t_rho_sigma_coulomb_hs(
+    "SO(5)", [1] * 5, [2, 2, 1], ortho_global_form="O+", order=3, refined=False
+)
+hs_usp6_m1 = mq.t_rho_sigma_coulomb_hs(
+    "USp(6)",
+    [1] * 7,
+    [4, 1, 1],
+    background_flux=[1, 0, 0],
+    order=sp.Rational(5, 2),
+    refined=False,
+)
+print("G2(a1) Slodowy slice   :", s_g2_sub)
+print("G2 minimal commutant   :", s_g2_min.identify_algebra().algebra)
+print("T_[1^5]^[2,2,1][O+(5)] :", hs_so5_o)
+print("T_[1^7]^[4,1,1] flux m1:", hs_usp6_m1)
+```
+
+```text
+G2(a1) Slodowy slice   : 1 + 2*t**2 + t**3 + 3*t**4 + 2*t**5 + 4*t**6
+G2 minimal commutant   : A1
+T_[1^5]^[2,2,1][O+(5)] : 1 + 10*t + 49*t**2 + 165*t**3
+T_[1^7]^[4,1,1] flux m1: 7*t**(3/2) + 105*t**(5/2)
+```

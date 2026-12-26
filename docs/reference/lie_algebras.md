@@ -1772,7 +1772,15 @@ $$
 [t^{p_1}]\, \mathrm{HS}(t, \mathbf{x}) = \chi_{\mathrm{adj}}^{\mathfrak{g}_F}\!\big(\mathbf{y}(\mathbf{x})\big) \, , \qquad x_a = \prod_{j=1}^k y_j^{M_{aj}} \, ,
 $$
 
-over up to four search levels (1 through 4). Depths 1 and 2 match full-rank simple or reductive adjoint characters and orthogonalize any $\mathfrak{u}(1)$ charges at higher order in $t$. When `nodes` is omitted, candidate ranks are bounded by $\max(k + 4, 8)$ with at most four $\mathfrak{u}(1)$ factors. Passing `orthosymplectic=True` instead matches $\mathbb{Z}_2$-graded spin-$1$ coefficients $d_+ + d_- w$ ($w^2 = 1$) against involutions $\mathfrak{g}_F = \mathfrak{g}_+ \oplus \mathfrak{g}_-$. Let us next consider $k < \mathrm{rk}(\mathfrak{g}_F)$ at Depth 3. Direct sums without repeated simple factors are skipped here, and a breadth-first search explores up to $64$ subalgebra states (of path length at most $5$) satisfying $n_{\text{terms}}(\chi_{\text{in}}) \le n_{\text{terms}}(\chi_{\mathfrak{h}})$. Regular ($R$) and special ($S$) branchings apply during the first two steps on states with at most two semisimple factors, whereas steps $3$ and $4$ take diagonal ($D$) contractions of repeated factors. At Depth 4, the search finally tests rank-reducing monomial specializations on candidate algebras and Depth-3 states within two branching steps whenever $\lvert \text{pool} \rvert^{r} \le 2 \times 10^6$.
+over up to four search levels (1 through 4). Depths 1 and 2 match full-rank simple or reductive adjoint characters and orthogonalize any $\mathfrak{u}(1)$ charges at higher order in $t$. When `nodes` is omitted, candidate ranks are bounded by $\max(k + 4, 8)$ with at most four $\mathfrak{u}(1)$ factors. Passing `orthosymplectic=True` instead matches $\mathbb{Z}_2$-graded spin-$1$ coefficients $d_+ + d_- w$ ($w^2 = 1$) against involutions $\mathfrak{g}_F = \mathfrak{g}_+ \oplus \mathfrak{g}_-$. Moreover, when an orthosymplectic Coulomb series carries Cartan fugacities $\mathbf{x}$ on Hall--Littlewood tails together with the discrete $\mathbb{Z}_2$ parity fugacity $w$ ($w^2 = 1$), we decompose the spin-$1$ character as
+
+$$
+\chi(\mathbf{x}, w) = \chi_+(\mathbf{x}) + w\,\chi_-(\mathbf{x}) \, ,
+$$
+
+where $\chi_+(\mathbf{x})$ determines the manifest $w$-even subalgebra $\mathfrak{g}_+$ (`manifest_algebra`) while $\chi_-(\mathbf{x})$ fixes the odd coset $\mathfrak{g}_-$ inside $\mathfrak{g}_F$ (`algebra`). Here, the continuous weights in $\mathbf{x}$ resolve dimension coincidences left open by $w$-only grading.
+
+Let us next consider $k < \mathrm{rk}(\mathfrak{g}_F)$ at Depth 3. Direct sums without repeated simple factors are skipped here, and a breadth-first search explores up to $64$ subalgebra states (of path length at most $5$) satisfying $n_{\text{terms}}(\chi_{\text{in}}) \le n_{\text{terms}}(\chi_{\mathfrak{h}})$. Regular ($R$) and special ($S$) branchings apply during the first two steps on states with at most two semisimple factors, whereas steps $3$ and $4$ take diagonal ($D$) contractions of repeated factors. At Depth 4, the search finally tests rank-reducing monomial specializations on candidate algebras and Depth-3 states within two branching steps whenever $\lvert \text{pool} \rvert^{r} \le 2 \times 10^6$.
 
 ##### Parameters
 
@@ -1786,7 +1794,7 @@ over up to four search levels (1 through 4). Depths 1 and 2 match full-rank simp
 - **`verbose`** (`bool`, default `False`): Print search progress at each depth when `True`.
 - **`power`** (`int | float | None`, default `None`): $t$-exponent of the spin-$1$ character when `expr` is a graded series, or `None`.
 - **`use_pl`** (`bool`, default `False`): Extract the spin-$1$ character from $\mathrm{PL}[\mathrm{HS}]$ to strip free hypermultiplets when `True`.
-- **`orthosymplectic`** (`bool`, default `False`): Match $\mathbb{Z}_2$-graded characters $d_+ + d_- \omega$ ($\omega^2 = 1$) over inner and outer involutions of reductive Lie algebras.
+- **`orthosymplectic`** (`bool`, default `False`): Match $\mathbb{Z}_2$-graded characters $d_+ + d_- w$ (or hybrid $\chi_+(\mathbf{x}) + w\,\chi_-(\mathbf{x})$ with $w^2 = 1$) over inner and outer involutions of reductive Lie algebras.
 - **`_full_series`** (`tuple | None`, default `None`): Tuple `(series_expr, grading_var, adj_deg)` used to orthogonalize $\mathfrak{u}(1)$ charges at higher order, or `None`.
 - **`warn`** (`bool`, default `True`): Issue `MqtoolsWarning` on Depth `4` specialization matches that cannot be checked at higher order when `True`.
 
@@ -1801,10 +1809,25 @@ q = mq.dynkin_quiver("A2", affine=True)
 hs = q.coulomb_hs(order=2, refined=True, decoupling_node=0)
 m = mq.identify_algebra(hs)
 print(m.algebra, m.mapping)
+
+q_osp = mq.Quiver(
+    ["SO(2)", "USp(2)", "SO(6)", "USp(2)", "SO(2)", "USp(8)"],
+    [
+        (0, 1),
+        (1, 2),
+        (2, 3),
+        (3, 4),
+        (2, 5),
+        (5, 5, (1, 1, "antisymmetric")),
+    ],
+)
+m_osp = mq.identify_algebra(q_osp.coulomb_hs(order=1, refined=True))
+print(m_osp.algebra, "| manifest:", m_osp.manifest_algebra)
 ```
 
 ```text
 A2 {z1: 1/(y1*y2), z2: y2**2/y1}
+A3 | manifest: A1 + A1 + U1
 ```
 
 ---

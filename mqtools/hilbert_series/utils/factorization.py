@@ -453,21 +453,66 @@ def group_isomorphic_branches(
 def _get_best_cut_vertex_graph(quiver: Any) -> int | None:
     """Identify the optimal gauge articulation point on `quiver` or subgraph.
 
+    Maximizes disconnected branch count first, breaking ties in favor of
+    articulation points that expose `Bad` or collapsible Hall--Littlewood
+    `T_rho[G]` tails, higher pivot rank when `T_rho[G]` tails are present,
+    and finally the lowest node index.
+
     Args:
         quiver (Any): Quiver or internal subgraph namespace with `.graph`.
 
     Returns:
-        int | None: Articulation gauge node maximizing branch count, or `None`.
+        int | None: Optimal articulation gauge node index, or `None`.
     """
+    from ..branches.coulomb.hall_littlewood import _recognize_hl_tail
+
     cut_vertices = sorted(_find_cut_vertices_graph(quiver))
     if not cut_vertices:
         return None
     best_cv: int | None = None
-    max_components = 1
+    best_score: tuple[int, int, int, int, int] | None = None
     for u in cut_vertices:
         branches = _decompose_branches_graph(quiver, u)
-        if len(branches) > max_components:
-            max_components = len(branches)
+        if len(branches) < 2:
+            continue
+        specs = [_recognize_hl_tail(quiver, b, u) for b in branches]
+        num_bad_hl_tails = sum(
+            1 for sp_b in specs if sp_b is not None and sp_b.is_bad
+        )
+        collapsed_hl_nodes = sum(
+            len(sp_b.path_head_to_leaf)
+            for sp_b in specs
+            if sp_b is not None
+            and (
+                sp_b.is_bad
+                or (
+                    len(sp_b.path_head_to_leaf) >= 3
+                    and sp_b.interior_rank_sum >= 6
+                )
+            )
+        )
+        num_hl_nodes = sum(
+            len(sp_b.path_head_to_leaf) for sp_b in specs if sp_b is not None
+        )
+        has_hl = (
+            num_bad_hl_tails > 0
+            or collapsed_hl_nodes > 0
+            or num_hl_nodes > 0
+        )
+        pivot_rank = (
+            int(getattr(quiver.graph.nodes[u]["data"], "rank", 0))
+            if has_hl
+            else 0
+        )
+        score = (
+            len(branches),
+            num_bad_hl_tails,
+            collapsed_hl_nodes,
+            pivot_rank,
+            -int(u),
+        )
+        if best_score is None or score > best_score:
+            best_score = score
             best_cv = u
     return best_cv
 

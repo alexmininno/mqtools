@@ -257,7 +257,7 @@ q_e7_os = mq.Quiver.star(
         ["USp(2)", "SO(2)"],
     ],
 )
-hs_os = q_e7_os.coulomb_hs(order=2, refined=True, double_charge=True)
+hs_os = q_e7_os.coulomb_hs(order=2, refined="w", double_charge=True)
 m_os = hs_os.identify_algebra(orthosymplectic=True)
 print("Spin-1 Z2 character HS[t^2]:", hs_os[2])
 print(
@@ -271,4 +271,42 @@ print(
 ```text
 Spin-1 Z2 character HS[t^2]: 64*w + 69
 Enhanced algebra:            E7 | manifest Z2-even: A1 + D6
+```
+
+### 4.3 Hybrid $(\mathbf{x}, w)$ Symmetry Disambiguation on Hall--Littlewood-Refined Quivers
+
+From (6), the discrete $\mathbb{Z}_2$ fugacity $w$ leaves two algebras of equal dimension undecided whenever both admit an involution with the same $(d_+, d_-)$ split. Let us inspect Theory 4 ($A_2^{\mathfrak{so}(8)}([3^2, 1^2], [3^2, 1^2])$) of [arXiv:2504.03830](https://arxiv.org/abs/2504.03830) (Section 6 Eq. `(6.2)`). Under $\mathbb{Z}_2$ wreathing, its $w$-graded spin-$1$ character is $5 + 6w$ ($\dim = 11$), which fits both $\mathfrak{su}(2) \oplus \mathfrak{su}(3)$ (`"A1 + A2"`) and $\mathfrak{usp}(4) \oplus \mathfrak{u}(1)$ (`"B2 + U1"`) with $(d_+, d_-) = (5, 6)$.
+
+When `refined=True` keeps the continuous Cartan fugacities $\mathbf{x}$ of recognized $T_\rho[G]$ tails together with $w$ (see [Hall--Littlewood Gluing and Slodowy Slices](21_hall_littlewood_and_slodowy_slices.md)), `.identify_algebra()` matches the joint $(\mathbf{x}, w)$ character in both sectors at once. On $\mathbb{Z}_2$-wreathed Theory 4, the $\mathcal{O}(t)$ coefficient reads
+
+$$
+\left.\mathrm{HS}_{\wr\,\mathbb{Z}_2}(t; \mathbf{x}, w)\right|_{\mathcal{O}(t)} = (1 + 2w) + \left(2 + x_{1,1}^2 x_{1,2}^2 + \frac{1}{x_{1,1}^2 x_{1,2}^2} + w\left(x_{1,1}^2 + x_{1,2}^2 + \frac{1}{x_{1,1}^2} + \frac{1}{x_{1,2}^2}\right)\right) \, , \tag{7}
+$$
+
+where $(x_{1,1}, x_{1,2})$ refine the folded $T_{[3^2, 1^2]}[\mathrm{SO}(8)]$ legs, $1 + 2w$ forms the $\mathbb{Z}_2$-graded $\mathfrak{su}(2)$ adjoint, and the remaining $4 + 4w$ weights fill out $\mathfrak{su}(3)$ over $\mathfrak{su}(2) \oplus \mathfrak{u}(1)$. From (7), `.identify_algebra(return_all=True)` rules out `"B2 + U1"` and selects `"A1 + A2"` (while the unwreathed quiver gives `"A2 + A2"` over `"A1 + A1 + U1 + U1"`).
+
+```python
+import mqtools as mq
+
+q_th4 = mq.Quiver(
+    ["SO(2)", "USp(4)", "SO(8)", "USp(4)", "SO(2)", "USp(6)"],
+    [(0, 1), (1, 2), (2, 3), (3, 4), (2, 5), (5, 5, (1, 1, "antisymmetric"))],
+)
+m_unw = q_th4.coulomb_hs(order=2, refined=True).identify_algebra()
+hs_wr_w = q_th4.wreathed_hs("Z2", order=2, refined="w")
+cands_w = sorted(
+    {m.algebra for m in hs_wr_w.identify_algebra(return_all=True)}
+    & {"A1 + A2", "B2 + U1"}
+)
+hs_wr_xw = q_th4.wreathed_hs("Z2", order=2, refined=True)
+cands_xw = [m.algebra for m in hs_wr_xw.identify_algebra(return_all=True)]
+print("Unwreathed Theory 4 :", m_unw.algebra, "| manifest:", m_unw.manifest_algebra)
+print("Z2 w-only candidates:", hs_wr_w[1], "->", cands_w)
+print("Z2 (x, w) resolved  :", cands_xw)
+```
+
+```text
+Unwreathed Theory 4 : A2 + A2 | manifest: A1 + A1 + U1 + U1
+Z2 w-only candidates: 6*w + 5 -> ['A1 + A2', 'B2 + U1']
+Z2 (x, w) resolved  : ['A1 + A2']
 ```

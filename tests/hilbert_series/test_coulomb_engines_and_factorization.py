@@ -2095,3 +2095,421 @@ def test_scaled_weyl_chamber_fluxes_counts_and_flux_int_sum() -> None:
     assert list(compute_dfs_numba(*dfs_2, 1)) == [0, 0, 1]
     assert list(compute_dfs_numba(*dfs_2, True)) == [0, 1, 0]
     assert list(compute_dfs_numba(*dfs_2, 2)) == [0, 1, 0]
+
+
+def test_unitary_full_and_partial_hl_tail_collapse_and_cut_vertex() -> None:
+    """Verify full/partial unitary HL tail collapse, algebra ID, and tie-breaks.
+
+    Tests full Hall--Littlewood leg replacement on affine `E_6^(1)` (`L = 2`),
+    Sicilian `T_4` (`L = 3`, `interior_rank_sum = 6`), and Sicilian `T_5`
+    (`L = 4`) against `arXiv:1403.0585` Section 3 and `arXiv:1403.2384`;
+    partial tail replacement on an asymmetric `U(4)` star with two
+    `T_[1^4][SU(4)]` legs and one framed `U(2) - [2]` non-`T_rho` leg;
+    `hilbert_series(branch="both", method="hall_littlewood")` and invalid
+    `method` validation; and `get_best_cut_vertex` Hall--Littlewood tail
+    tie-breaking.
+    """
+    t = sp.Symbol("t", positive=True)
+
+    # 1a. Full HL replacement on E_6^(1), Sicilian T_4, and Sicilian T_5
+    q_e6 = mq.Quiver.affine("E6")
+    hs_e6_m = q_e6.coulomb_hs(order=2, refined=True, method="monopole")
+    hs_e6_hl = q_e6.coulomb_hs(order=2, refined=True, method="hall_littlewood")
+    hs_e6_dir = q_e6.hall_littlewood_hs(order=2, refined=True)
+    assert hs_e6_m == hs_e6_hl
+    assert hs_e6_m == hs_e6_dir
+    exp_e6 = 1 + 78 * t + 2430 * t**2
+    assert sp.expand(hs_e6_m.unrefine().expr - exp_e6) == 0
+    assert hs_e6_m.identify_algebra().algebra == "E6"
+    assert hs_e6_hl.identify_algebra().algebra == "E6"
+    assert hs_e6_dir.identify_algebra().algebra == "E6"
+
+    # Sicilian T_4: 45 = 3*15 moment maps at t^1, 128 = 2*4^3 trifundamentals
+    # at t^(3/2), and 1249 = 45*46//2 + 6^3 - 2 at t^2 (arXiv:1403.2384).
+    q_t4 = mq.star_quiver([[1] * 4] * 3)
+    exp_t4 = 1 + 45 * t + 128 * t ** sp.Rational(3, 2) + 1249 * t**2
+    for m_name in ("auto", "hall_littlewood", "monopole"):
+        hs_t4 = q_t4.coulomb_hs(order=2, method=m_name)
+        assert sp.expand(hs_t4.expr - exp_t4) == 0
+    hs_t4_ref = q_t4.coulomb_hs(order=1, refined=True, method="auto")
+    assert sp.expand(hs_t4_ref.unrefine().expr - (1 + 45 * t)) == 0
+    assert hs_t4_ref.identify_algebra().algebra == "A3 + A3 + A3"
+
+    q_t5 = mq.star_quiver([[1] * 5] * 3)
+    assert sp.expand(
+        q_t5.coulomb_hs(order=1, method="auto").expr - (1 + 72 * t)
+    ) == 0
+    assert sp.expand(
+        q_t5.coulomb_hs(order=1, method="monopole").expr - (1 + 72 * t)
+    ) == 0
+    assert (
+        q_t5.coulomb_hs(order=1, refined=True, method="auto")
+        .identify_algebra()
+        .algebra
+        == "A4 + A4 + A4"
+    )
+
+    # 1b. Partial HL tail replacement on central U(4) with non-T_rho U(2)-[2]
+    q_asym = mq.Quiver(
+        [
+            "U(4)",
+            "U(3)",
+            "U(2)",
+            "U(1)",
+            "U(3)",
+            "U(2)",
+            "U(1)",
+            "U(2)",
+            "[2]",
+        ],
+        [
+            (0, 1),
+            (1, 2),
+            (2, 3),
+            (0, 4),
+            (4, 5),
+            (5, 6),
+            (0, 7),
+            (7, 8),
+        ],
+    )
+    exp_asym = 1 + 64 * t + 2159 * t**2
+    for m_name in ("monopole", "auto", "hall_littlewood"):
+        assert (
+            sp.expand(q_asym.coulomb_hs(order=2, method=m_name).expr - exp_asym)
+            == 0
+        )
+    hs_asym_m = q_asym.coulomb_hs(order=2, refined=True, method="monopole")
+    hs_asym_a = q_asym.coulomb_hs(order=2, refined=True, method="auto")
+    hs_asym_h = q_asym.coulomb_hs(
+        order=2, refined=True, method="hall_littlewood"
+    )
+    assert hs_asym_m == hs_asym_a
+    assert hs_asym_a == hs_asym_h
+    assert sp.expand(hs_asym_a.unrefine().expr - exp_asym) == 0
+    assert hs_asym_m.identify_algebra().algebra == "A7 + U1"
+    assert hs_asym_a.identify_algebra().algebra == "A7 + U1"
+    assert hs_asym_h.identify_algebra().algebra == "A7 + U1"
+
+    # 1c. branch="both" with method="hall_littlewood" + invalid method guards
+    q_tsu3 = mq.t_su([1, 1, 1])
+    hs_c, hs_h = q_tsu3.hilbert_series(
+        branch="both", order=2, refined=True, method="hall_littlewood"
+    )
+    exp_tsu3 = (
+        sp.series((1 - t**2) * (1 - t**3) / (1 - t) ** 8, t, 0, 3).removeO()
+    )
+    assert sp.expand(exp_tsu3 - (1 + 8 * t + 35 * t**2)) == 0
+    assert sp.expand(hs_c.unrefine().expr - exp_tsu3) == 0
+    assert (
+        sp.expand(
+            hs_h.unrefine().expr.subs(hs_h.grading_var, t) - exp_tsu3
+        )
+        == 0
+    )
+    assert hs_c.identify_algebra().algebra == "A2"
+
+    with pytest.raises(ValueError, match="method"):
+        q_tsu3.coulomb_hs(order=1, method="invalid")
+    with pytest.raises(ValueError, match="method"):
+        mq.hilbert_series(
+            q_tsu3, branch="higgs", order=1, method="hall_littlewood"
+        )
+
+    # 1d. get_best_cut_vertex Hall-Littlewood tail tie-breaking
+    assert mq.get_best_cut_vertex(mq.Quiver("1 - 1 - 1 - 1")) == 1
+    assert mq.get_best_cut_vertex(mq.Quiver("[2] - 2 - 4 - 3 - 2 - 1")) == 2
+    q_bad_cv = mq.Quiver(
+        ["[2]", "U(2)", "SO(5)", "USp(4)", "SO(3)", "USp(2)", "SO(1)"],
+        [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 6)],
+    )
+    assert mq.get_best_cut_vertex(q_bad_cv) == 2
+
+
+def test_mode_b_bad_t_so_odd_and_dp_usp_flavor_bridged_mirrors() -> None:
+    """Verify Mode B standalone bad `T[SO(2N+1)]` and `D_p(USp(2N))` mirrors.
+
+    Validates Mode B Hall--Littlewood evaluation on standalone bad `T[SO(5)]`
+    and `T[SO(7)]` quivers (`arXiv:2505.03875` Section 6.2) against their 3d
+    mirror `T[USp(2N)]` Higgs branch Hilbert series and regular nilpotent
+    cone closed forms, as well as `[SO(1)]`-flavor-bridged 3d mirrors of
+    `D_1(USp(2))`, `D_2(USp(2))`, `D_3(USp(2))`, `D_5(USp(4))`
+    (`arXiv:2208.11130` Section 3.2.1 Eqs. (3.31)--(3.33)), and the shortened
+    `[2N-2, 2]` puncture-closure mirror (`arXiv:2208.11130` Section 3.3.2
+    Eq. (3.40); `arXiv:1403.0585` Appendix C.4).
+    """
+    t = sp.Symbol("t", positive=True)
+    tau = sp.Symbol("tau", positive=True)
+
+    # 2a. Standalone bad T[SO(5)] (N=2) and T[SO(7)] (N=3)
+    q_tso5 = mq.t_so_odd([1] * 4)
+    exp_nil_b2 = (
+        sp.series((1 - t**2) * (1 - t**4) / (1 - t) ** 10, t, 0, 3).removeO()
+    )
+    assert sp.expand(exp_nil_b2 - (1 + 10 * t + 54 * t**2)) == 0
+    hs_tso5 = q_tso5.coulomb_hs(order=2)
+    hs_tusp4_hb = mq.t_usp([1] * 5, [1] * 4).higgs_hs(order=2)
+    assert sp.expand(hs_tso5.expr - exp_nil_b2) == 0
+    assert (
+        sp.expand(
+            hs_tso5.expr
+            - hs_tusp4_hb.expr.subs(hs_tusp4_hb.grading_var, t)
+        )
+        == 0
+    )
+    hs_tso5_ref = q_tso5.coulomb_hs(order=2, refined=True)
+    assert sp.expand(hs_tso5_ref.unrefine().expr - exp_nil_b2) == 0
+    assert hs_tso5_ref.identify_algebra().algebra == "B2"
+
+    q_tso7 = mq.t_so_odd([1] * 6)
+    hs_tso7_ref = q_tso7.coulomb_hs(order=1, refined=True)
+    hs_tusp6_hb = mq.t_usp([1] * 7, [1] * 6).higgs_hs(order=1)
+    assert sp.expand(hs_tso7_ref.unrefine().expr - (1 + 21 * t)) == 0
+    assert (
+        sp.expand(
+            hs_tso7_ref.unrefine().expr
+            - hs_tusp6_hb.expr.subs(hs_tusp6_hb.grading_var, t)
+        )
+        == 0
+    )
+    assert hs_tso7_ref.identify_algebra().algebra == "C3"
+
+    # 2b. [SO(1)]-flavor-bridged D_p(USp(2N)) 3d mirrors (arXiv:2208.11130)
+    q_d1 = mq.Quiver(
+        ["SO(1)", "USp(2)", "[SO(1)]", "U(1)"],
+        [(0, 1), (1, 2), (1, 3)],
+    )
+    exp_d1 = (
+        sp.series(1 / (1 - tau) ** 4, tau, 0, 5)
+        .removeO()
+        .subs(tau, t ** sp.Rational(1, 2))
+    )
+    assert (
+        sp.expand(
+            exp_d1
+            - (
+                1
+                + 4 * t ** sp.Rational(1, 2)
+                + 10 * t
+                + 20 * t ** sp.Rational(3, 2)
+                + 35 * t**2
+            )
+        )
+        == 0
+    )
+    assert sp.expand(q_d1.coulomb_hs(order=2).expr - exp_d1) == 0
+
+    # D_2(USp(2)) == (A_1, D_4): minimal su(3) nilpotent orbit
+    q_d2 = mq.Quiver(
+        ["SO(1)", "USp(2)", "[SO(1)]", "U(1)", "[1]"],
+        [(0, 1), (1, 2), (1, 3), (3, 4)],
+    )
+    hs_d2_ref = q_d2.coulomb_hs(order=2, refined=True)
+    assert sp.expand(hs_d2_ref.unrefine().expr - (1 + 8 * t + 27 * t**2)) == 0
+    assert hs_d2_ref.identify_algebra().algebra == "A2"
+
+    # D_3(USp(2)) == (A_1, D_6): Eq. (3.32) vs unitary mirror Eq. (3.33)
+    q_d3 = mq.Quiver(
+        ["SO(1)", "USp(2)", "[SO(1)]", "U(1)", "[2]"],
+        [(0, 1), (1, 2), (1, 3), (3, 4)],
+    )
+    q_d3_unitary_mir = mq.Quiver("[1] - 1 - 1 - [2]")
+    exp_d3 = (
+        1
+        + 4 * t
+        + 4 * t ** sp.Rational(3, 2)
+        + 9 * t**2
+        + 12 * t ** sp.Rational(5, 2)
+        + 22 * t**3
+    )
+    assert sp.expand(q_d3.coulomb_hs(order=3).expr - exp_d3) == 0
+    assert sp.expand(q_d3_unitary_mir.coulomb_hs(order=3).expr - exp_d3) == 0
+    hs_d3_ref = q_d3.coulomb_hs(order=2, refined=True)
+    assert len(hs_d3_ref.fugacities) == 2
+    assert any(s.name.startswith("z") for s in hs_d3_ref.fugacities)
+    assert any(s.name.startswith("x") for s in hs_d3_ref.fugacities)
+    assert hs_d3_ref.identify_algebra().algebra == "A1 + U1"
+
+    # D_5(USp(4)): Eq. (3.31) with N=2, p=5 (flavor USp(4) x U(1), dim 11).
+    # At order=3, non-zero U(1) bridge flux m = +-1 at C_2 flux n = (1, 1)
+    # adds 10 * t^3 on top of the m = 0 nilpotent-cone x U(1) series.
+    q_d5 = mq.Quiver(
+        ["SO(1)", "USp(2)", "SO(3)", "USp(4)", "[SO(1)]", "U(1)", "[2]"],
+        [(0, 1), (1, 2), (2, 3), (3, 4), (3, 5, 2), (5, 6)],
+    )
+    exp_d5 = (
+        sp.series((1 - t**2) * (1 - t**4) / (1 - t) ** 11, t, 0, 4).removeO()
+        + 10 * t**3
+    )
+    assert sp.expand(exp_d5 - (1 + 11 * t + 65 * t**2 + 285 * t**3)) == 0
+    assert sp.expand(q_d5.coulomb_hs(order=3).expr - exp_d5) == 0
+    assert (
+        q_d5.coulomb_hs(order=2, refined=True).identify_algebra().algebra
+        == "B2 + U1"
+    )
+
+    # Shortened [2N-2, 2] puncture-closure mirror: Section 3.3.2 Eq. (3.40)
+    # (and arXiv:1403.0585 Appendix C.4 for the T_[2,2][SO(5)] tail).
+    q_22_so = mq.Quiver(
+        ["SO(1)", "USp(2)", "[SO(1)]", "U(1)", "[1]", "U(1)", "[1]"],
+        [(0, 1), (1, 2), (1, 3), (3, 4), (1, 5), (5, 6)],
+    )
+    q_22_o = mq.Quiver(
+        ["O(1)", "USp(2)", "[SO(1)]", "U(1)", "[1]", "U(1)", "[1]"],
+        [(0, 1), (1, 2), (1, 3), (3, 4), (1, 5), (5, 6)],
+    )
+    exp_22 = (
+        1
+        + 3 * t
+        + 8 * t ** sp.Rational(3, 2)
+        + 12 * t**2
+        + 24 * t ** sp.Rational(5, 2)
+        + 48 * t**3
+    )
+    hs_22_so_auto = q_22_so.coulomb_hs(order=3, method="auto")
+    hs_22_so_mono = q_22_so.coulomb_hs(order=3, method="monopole")
+    assert sp.expand(hs_22_so_auto.expr - exp_22) == 0
+    assert sp.expand(hs_22_so_mono.expr - exp_22) == 0
+    assert sp.expand(q_22_o.coulomb_hs(order=3).expr - exp_22) == 0
+    # In method="monopole", O(1) = Z_2 projects USp(2) fluxes to even n >= 0.
+    exp_22_o_mono = (
+        1
+        + 2 * t
+        + 4 * t ** sp.Rational(3, 2)
+        + 5 * t**2
+        + 12 * t ** sp.Rational(5, 2)
+        + 25 * t**3
+    )
+    assert (
+        sp.expand(
+            q_22_o.coulomb_hs(order=3, method="monopole").expr - exp_22_o_mono
+        )
+        == 0
+    )
+    assert (
+        q_22_o.coulomb_hs(order=2, refined=True).identify_algebra().algebra
+        == "U1 + U1 + U1"
+    )
+
+
+def test_orthosymplectic_continuous_hl_refinement_and_mixed_warnings() -> None:
+    """Verify continuous orthosymplectic HL refinement and mixed warnings.
+
+    Benchmarks partial Hall--Littlewood tail collapse on the orthosymplectic
+    magnetic quiver of Theory 1 in `arXiv:2504.03830` Section 5 Eq. (5.15)
+    against Eq. (5.18) `PE[(7 + 8*w)*t + (13 + 16*w)*t^2]` (`w^2 = 1`) and its
+    unitary magnetic quiver dual Eq. (5.2), and checks both mixed
+    orthosymplectic-unitary refinement warning messages on `Good` quivers
+    against independent monopole oracles.
+    """
+    t = sp.Symbol("t", positive=True)
+    w = sp.Symbol("w", positive=True)
+
+    # 3a. Theory 1 of arXiv:2504.03830 Sec. 5 Eq. (5.15): partial HL collapse
+    q_th1 = mq.Quiver(
+        ["SO(2)", "USp(2)", "SO(6)", "USp(2)", "SO(2)", "USp(8)"],
+        [
+            (0, 1),
+            (1, 2),
+            (2, 3),
+            (3, 4),
+            (2, 5),
+            (5, 5, (1, 1, "antisymmetric")),
+        ],
+    )
+    # PE[(7 + 8*w)*t + (13 + 16*w)*t^2] expanded to t^2 using w^2 = 1:
+    # coeff(t^2) = (13 + 16*w) + (7 + 8)/2 + (7 + 8*w)^2/2 = 77 + 72*w
+    exp_th1_w = 1 + (7 + 8 * w) * t + (77 + 72 * w) * t**2
+    hs_th1_mono_w = q_th1.coulomb_hs(order=2, refined="w", method="monopole")
+    hs_th1_auto_w = q_th1.coulomb_hs(order=2, refined="w", method="auto")
+    assert sp.expand(hs_th1_mono_w.expr - exp_th1_w) == 0
+    assert sp.expand(hs_th1_auto_w.expr - exp_th1_w) == 0
+
+    hs_th1_ref = q_th1.coulomb_hs(order=2, refined=True)
+    cont_fugs = [s for s in hs_th1_ref.fugacities if s != w]
+    assert w in hs_th1_ref.fugacities
+    assert len(cont_fugs) == 2
+    assert all(s.name.startswith("x") for s in cont_fugs)
+    assert (
+        sp.expand(hs_th1_ref.expr.subs(dict.fromkeys(cont_fugs, 1)) - exp_th1_w)
+        == 0
+    )
+
+    q_th1_unitary = mq.Quiver(
+        ["U(2)", "U(4)", "U(2)", "U(4)"],
+        [(0, 1), (1, 2), (1, 3), (3, 3)],
+    )
+    exp_th1_unr = 1 + 15 * t + 149 * t**2
+    assert sp.expand(hs_th1_ref.unrefine().expr - exp_th1_unr) == 0
+    assert (
+        sp.expand(q_th1_unitary.coulomb_hs(order=2).expr - exp_th1_unr) == 0
+    )
+    assert hs_th1_ref.identify_algebra().algebra == "A3"
+
+    # 3b. Mixed orthosymplectic-unitary refinement warnings on Good quivers
+    q_mix_no_hl = mq.Quiver("SO(2) - (2) - SO(2)")
+    with pytest.warns(
+        mq.MqtoolsWarning,
+        match="purely via the discrete Z2 fugacity 'w'",
+    ):
+        hs_no_hl = q_mix_no_hl.coulomb_hs(order=1, refined=True)
+    assert hs_no_hl.fugacities == (w,)
+    assert sp.expand(hs_no_hl.expr - (1 + (5 + 4 * w) * t)) == 0
+
+    q_mix_hl = mq.Quiver(
+        ["SO(2)", "USp(2)", "SO(6)", "USp(2)", "SO(2)", "U(4)"],
+        [(0, 1), (1, 2), (2, 3), (3, 4), (2, 5), (5, 5)],
+    )
+    with pytest.warns(
+        mq.MqtoolsWarning,
+        match="continuous Hall-Littlewood fugacities associated to recognized",
+    ):
+        hs_mix_hl = q_mix_hl.coulomb_hs(order=1, refined=True)
+    x_fugs = [s for s in hs_mix_hl.fugacities if s != w]
+    assert len(x_fugs) == 2
+    assert all(s.name.startswith("x") for s in x_fugs)
+    x_a, x_b = x_fugs
+    exp_mix_hl = 1 + t * (3 + x_a**2 + x_a ** (-2) + x_b**2 + x_b ** (-2))
+    assert sp.expand(hs_mix_hl.expr - exp_mix_hl) == 0
+    with pytest.warns(
+        mq.MqtoolsWarning,
+        match="purely via the discrete Z2 fugacity 'w'",
+    ):
+        hs_mix_mo = q_mix_hl.coulomb_hs(order=1, refined="w", method="monopole")
+    assert sp.expand(hs_mix_mo.expr - (1 + 7 * t)) == 0
+    assert (
+        sp.expand(
+            hs_mix_hl.expr.subs(dict.fromkeys(x_fugs, 1)) - hs_mix_mo.expr
+        )
+        == 0
+    )
+    assert sp.expand(hs_mix_hl.unrefine().expr - (1 + 7 * t)) == 0
+
+    q_mix_hl_w = mq.Quiver(
+        ["SO(2)", "USp(2)", "SO(4)", "USp(2)", "SO(2)", "U(2)"],
+        [(0, 1), (1, 2), (2, 3), (3, 4), (2, 5)],
+    )
+    with pytest.warns(
+        mq.MqtoolsWarning,
+        match="continuous Hall-Littlewood fugacities associated to recognized",
+    ):
+        hs_mix_hl_w = q_mix_hl_w.coulomb_hs(order=1, refined=True)
+    xw_fugs = [s for s in hs_mix_hl_w.fugacities if s != w]
+    assert w in hs_mix_hl_w.fugacities
+    assert len(xw_fugs) == 4
+    assert all(s.name.startswith("x") for s in xw_fugs)
+    with pytest.warns(
+        mq.MqtoolsWarning,
+        match="purely via the discrete Z2 fugacity 'w'",
+    ):
+        hs_mix_w_mo = q_mix_hl_w.coulomb_hs(
+            order=1, refined="w", method="monopole"
+        )
+    assert sp.expand(hs_mix_w_mo.expr - (1 + (15 + 8 * w) * t)) == 0
+    assert (
+        sp.expand(
+            hs_mix_hl_w.expr.subs(dict.fromkeys(xw_fugs, 1))
+            - hs_mix_w_mo.expr
+        )
+        == 0
+    )

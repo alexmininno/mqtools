@@ -35,7 +35,7 @@ def _quiver_hs_dispatch(mode: str) -> Any:
 
     Args:
         mode (str): Dispatch target (`"hilbert_series"`, `"coulomb_hs"`,
-            `"higgs_hs"`, or `"wreathed_hs"`).
+            `"hall_littlewood_hs"`, `"higgs_hs"`, or `"wreathed_hs"`).
 
     Returns:
         Any: Method decorator preserving `inspect.signature`.
@@ -89,8 +89,10 @@ def _quiver_hs_dispatch(mode: str) -> Any:
                 ) and (
                     "cyclic_quotient" in call_kw
                     or "baryonic_flux" in call_kw
+                    or "method" in call_kw
                     or "cyclic_quotient" in q_kw_hs
                     or "baryonic_flux" in q_kw_hs
+                    or "method" in q_kw_hs
                 ):
                     cb_only_hs = {
                         "cyclic_quotient",
@@ -121,6 +123,8 @@ def _quiver_hs_dispatch(mode: str) -> Any:
                         if k != "branch" and k not in cb_only_hs
                     }
                     hs_params = inspect.signature(_hs).parameters
+                    if "method" in q_kw_hs and "method" in hs_params:
+                        hb_call["method"] = "auto"
                     has_var_kw = any(
                         p.kind == inspect.Parameter.VAR_KEYWORD
                         for p in hs_params.values()
@@ -139,7 +143,7 @@ def _quiver_hs_dispatch(mode: str) -> Any:
                     )
                 return _hs(self, **call_kw)
 
-            if mode in ("coulomb_hs", "higgs_hs"):
+            if mode in ("coulomb_hs", "hall_littlewood_hs", "higgs_hs"):
                 if (
                     "wreathing" in call_kw
                     or "wreath_group" in call_kw
@@ -152,7 +156,9 @@ def _quiver_hs_dispatch(mode: str) -> Any:
                         ),
                     )
                     call_kw.setdefault("group", grp)
-                if mode == "coulomb_hs":
+                if mode in ("coulomb_hs", "hall_littlewood_hs"):
+                    if mode == "hall_littlewood_hs":
+                        call_kw["method"] = "hall_littlewood"
                     from .hilbert_series.branches.coulomb import (
                         hilbert_series_coulomb_branch,
                     )
@@ -216,7 +222,14 @@ def _quiver_hs_dispatch(mode: str) -> Any:
                         "cyclic_quotient is only supported on the Coulomb "
                         "branch ('coulomb'), not 'higgs'."
                     )
+                eff_m = call_kw.get("method", q_kw.get("method"))
+                if eff_m not in (None, "auto"):
+                    raise ValueError(
+                        "method is only supported on the Coulomb branch "
+                        "('coulomb'), not 'higgs'."
+                    )
                 call_kw.pop("cyclic_quotient", None)
+                call_kw.pop("method", None)
                 from .hilbert_series.branches.higgs import (
                     hilbert_series_higgs_branch_wreathed,
                 )
@@ -2701,7 +2714,7 @@ class Quiver(CoreQuiver):
         self,
         branch: str = "coulomb",
         order: int | float = 10,
-        refined: bool | Sequence[int] | set[int] | None = None,
+        refined: bool | Sequence[int] | set[int] | str | None = None,
         *,
         warn: bool = True,
         **kwargs: Any,
@@ -2713,8 +2726,9 @@ class Quiver(CoreQuiver):
                 `"higgs"`, `"wreathed_coulomb"`, `"wreathed_higgs"`, or
                 `"both"`). Defaults to `"coulomb"`.
             order (int | float): Maximum degree in t. Defaults to 10.
-            refined (bool | Sequence[int] | set[int] | None): If True, retain
-                global symmetry fugacities. When `None`, inherits from
+            refined (bool | Sequence[int] | set[int] | str | None): If True,
+                retain global symmetry fugacities (or `'w'` for discrete `Z_2`
+                parity only on the Coulomb branch). When `None`, inherits from
                 `self.hs_kwargs.get("refined", False)`. Defaults to None.
             warn (bool, optional): If `True`, emit diagnostic
                 `MqtoolsWarning` (`UserWarning`) notices. Defaults to `True`.
@@ -2732,10 +2746,11 @@ class Quiver(CoreQuiver):
     def coulomb_hs(
         self,
         order: int | float = 10,
-        refined: bool | Sequence[int] | set[int] | None = None,
+        refined: bool | Sequence[int] | set[int] | str | None = None,
         *,
         cyclic_quotient: int | Sequence[int] | Mapping[int, int] | None = None,
         baryonic_flux: Mapping[int, int] | Sequence[int] | bool | None = None,
+        method: str = "auto",
         warn: bool = True,
         **kwargs: Any,
     ) -> Any:
@@ -2743,8 +2758,9 @@ class Quiver(CoreQuiver):
 
         Args:
             order (int | float): Maximum degree in t. Defaults to 10.
-            refined (bool | Sequence[int] | set[int] | None): If True, retain
-                topological fugacities. When `None`, inherits from
+            refined (bool | Sequence[int] | set[int] | str | None): If True,
+                retain topological fugacities (or `'w'` for discrete `Z_2`
+                parity only). When `None`, inherits from
                 `self.hs_kwargs.get("refined", False)`. Defaults to None.
             cyclic_quotient (int | Sequence[int] | Mapping[int, int] | None):
                 Optional cyclic center-quotient magnetic flux coset selector.
@@ -2752,12 +2768,65 @@ class Quiver(CoreQuiver):
             baryonic_flux (Mapping[int, int] | Sequence[int] | bool | None):
                 Optional baryonic `U(1)_B` background flux sector or refinement
                 selector on `SU(N)` gauge nodes. Defaults to `None`.
+            method (str, optional): Coulomb branch evaluation strategy
+                (`"auto"`, `"monopole"`, or `"hall_littlewood"`). Defaults to
+                `"auto"`.
             warn (bool, optional): If `True`, emit diagnostic
                 `MqtoolsWarning` (`UserWarning`) notices on mixed
                 orthosymplectic-unitary refinement. Defaults to `True`.
             **kwargs (Any): Additional keyword arguments (including
                 `max_flux`, `decoupling_node`, `wreathed`, `group`,
                 `subgroup`, and `generators`) forwarded to
+                `mqtools.hilbert_series_coulomb_branch`.
+
+        Returns:
+            Any: Evaluated Coulomb branch Hilbert series.
+        """
+        return (
+            order,
+            refined,
+            cyclic_quotient,
+            baryonic_flux,
+            method,
+            warn,
+            kwargs,
+        )
+
+    @_quiver_hs_dispatch("hall_littlewood_hs")
+    def hall_littlewood_hs(
+        self,
+        order: int | float = 10,
+        refined: bool | Sequence[int] | set[int] | str | None = None,
+        *,
+        cyclic_quotient: int | Sequence[int] | Mapping[int, int] | None = None,
+        baryonic_flux: Mapping[int, int] | Sequence[int] | bool | None = None,
+        warn: bool = True,
+        **kwargs: Any,
+    ) -> Any:
+        """Evaluate the Coulomb branch Hilbert series via Hall--Littlewood.
+
+        Dispatches to `mqtools.hilbert_series_coulomb_branch` with
+        `method="hall_littlewood"`, collapsing all recognized `T_rho[G]`
+        linear tails via Hall--Littlewood gluing or evaluating standalone
+        `T_rho^sigma[G]` and `[SO(2N+1)]`-bridged quivers directly over the
+        dual root lattice.
+
+        Args:
+            order (int | float): Maximum degree in `t`. Defaults to `10`.
+            refined (bool | Sequence[int] | set[int] | str | None): If `True`,
+                retain topological and Hall--Littlewood tail fugacities (or
+                `'w'` for discrete `Z_2` parity only). When `None`, inherits
+                from `self.hs_kwargs.get("refined", False)`. Defaults to
+                `None`.
+            cyclic_quotient (int | Sequence[int] | Mapping[int, int] | None):
+                Optional cyclic center-quotient magnetic flux coset selector.
+                Defaults to `None`.
+            baryonic_flux (Mapping[int, int] | Sequence[int] | bool | None):
+                Optional baryonic `U(1)_B` background flux sector or refinement
+                selector on `SU(N)` gauge nodes. Defaults to `None`.
+            warn (bool, optional): If `True`, emit diagnostic
+                `MqtoolsWarning` (`UserWarning`) notices. Defaults to `True`.
+            **kwargs (Any): Additional keyword arguments forwarded to
                 `mqtools.hilbert_series_coulomb_branch`.
 
         Returns:
@@ -2807,11 +2876,12 @@ class Quiver(CoreQuiver):
         self,
         group: Any = None,
         order: int | float = 10,
-        refined: bool | Sequence[int] | set[int] | None = None,
+        refined: bool | Sequence[int] | set[int] | str | None = None,
         branch: str = "coulomb",
         subgroup: Any = None,
         *,
         cyclic_quotient: int | Sequence[int] | Mapping[int, int] | None = None,
+        method: str = "auto",
         warn: bool = True,
         **kwargs: Any,
     ) -> Any:
@@ -2822,9 +2892,9 @@ class Quiver(CoreQuiver):
                 maximum degree in t when passed positionally as an integer or
                 float). Defaults to None (full automorphism group).
             order (int | float): Maximum degree in t. Defaults to 10.
-            refined (bool | Sequence[int] | set[int] | None): If True (or a
-                collection of node indices), retain global symmetry fugacities.
-                When `None`, inherits from
+            refined (bool | Sequence[int] | set[int] | str | None): If True
+                (or a collection of node indices, or `'w'`), retain global
+                symmetry fugacities. When `None`, inherits from
                 `self.hs_kwargs.get("refined", False)`. Defaults to None.
             branch (str): Target moduli space branch (`"coulomb"`,
                 `"higgs"`, or `"both"`). Defaults to `"coulomb"`.
@@ -2833,6 +2903,9 @@ class Quiver(CoreQuiver):
             cyclic_quotient (int | Sequence[int] | Mapping[int, int] | None):
                 Optional cyclic center-quotient magnetic flux coset selector
                 for the Coulomb branch. Defaults to `None`.
+            method (str, optional): Coulomb branch evaluation strategy
+                (`"auto"`, `"monopole"`, or `"hall_littlewood"`). Defaults to
+                `"auto"`.
             warn (bool, optional): If `True`, emit diagnostic
                 `MqtoolsWarning` (`UserWarning`) notices. Defaults to `True`.
             **kwargs (Any): Additional keyword arguments forwarded to the
@@ -2845,8 +2918,8 @@ class Quiver(CoreQuiver):
         Raises:
             ValueError: If `group` / `subgroup` is not a valid automorphism
                 subgroup, has a discrete wreathing anomaly on the Coulomb
-                chiral ring, or `cyclic_quotient` is passed with
-                `branch="higgs"`.
+                chiral ring, or `cyclic_quotient` or non-default `method` is
+                passed with `branch="higgs"`.
         """
         return (
             group,
@@ -2855,6 +2928,7 @@ class Quiver(CoreQuiver):
             branch,
             subgroup,
             cyclic_quotient,
+            method,
             warn,
             kwargs,
         )

@@ -36,7 +36,7 @@ def hilbert_series(
     quiver: Quiver | QuiverUnion,
     branch: str = "coulomb",
     order: int | float | None = 10,
-    refined: bool | Sequence[int] | set[int] | None = None,
+    refined: bool | Sequence[int] | set[int] | str | None = None,
     as_list: bool = False,
     group: str | list | bool | None = None,
     subgroup: str | list | bool | None = None,
@@ -68,6 +68,7 @@ def hilbert_series(
     ) = None,
     cyclic_quotient: int | Sequence[int] | Mapping[int, int] | None = None,
     baryonic_flux: Mapping[int, int] | Sequence[int] | bool | None = None,
+    method: str = "auto",
     warn: bool = True,
     **kwargs,
 ) -> list | SeriesResult | tuple | None:
@@ -107,11 +108,13 @@ def hilbert_series(
             `"wreathed_both"`). Case-insensitive. Defaults to `"coulomb"`.
         order (int | float | None, optional): Maximum truncation degree in the
             grading variable `t`. Defaults to 10.
-        refined (bool | Sequence[int] | set[int] | None, optional): If True,
-            retains topological fugacities `z_i` on the Coulomb branch or
-            flavor fugacities on the Higgs branch. If a sequence or set of
-            node indices is passed, refines only those nodes. Defaults to
-            `None` (inherits `quiver.hs_kwargs.get("refined", False)`).
+        refined (bool | Sequence[int] | set[int] | str | None, optional): If
+            True, retains topological fugacities `z_i` on the Coulomb branch or
+            flavor fugacities on the Higgs branch. Pass `'w'` on the Coulomb
+            branch to retain only the discrete `Z_2` parity fugacity `w`. If a
+            sequence or set of node indices is passed, refines only those
+            nodes. Defaults to `None` (inherits
+            `quiver.hs_kwargs.get("refined", False)`).
         as_list (bool, optional): If True, returns the expansion coefficients
             as a dense list instead of a `SeriesResult`. Defaults to False.
         group (str | list | bool | None, optional): Discrete wreathing group
@@ -184,6 +187,9 @@ def hilbert_series(
             baryonic fugacity `b{u}` summation selector (`True` or sequence of
             `SU(N)` gauge node indices) on the Coulomb branch. Defaults to
             `None`.
+        method (str, optional): Coulomb branch evaluation strategy (`"auto"`,
+            `"monopole"`, or `"hall_littlewood"`). Ignored on the Higgs branch
+            when `branch="both"`. Defaults to `"auto"`.
         warn (bool, optional): If `True`, emit diagnostic `MqtoolsWarning`
             (`UserWarning`) notices when encountering non-Lagrangian edges,
             incomplete Higgsing, or mixed orthosymplectic-unitary refinement.
@@ -232,6 +238,13 @@ def hilbert_series(
             f"'wreathed_coulomb' ('wreathed_cb'), 'higgs' ('hb'), "
             f"'wreathed_higgs' ('wreathed_hb'), or 'both' ('all')."
         )
+    if b in ("higgs", "hb", "wreathed_higgs", "wreathed_hb") and (
+        method != "auto"
+    ):
+        raise ValueError(
+            "method is only supported on the Coulomb branch ('coulomb'), "
+            "not 'higgs'."
+        )
 
     if subgroup is not None and group is None:
         group = subgroup
@@ -265,6 +278,7 @@ def hilbert_series(
         "half_integer",
         "cyclic_quotient",
         "baryonic_flux",
+        "method",
         "max_flux",
         "dp_width_threshold",
         "dp_state_threshold",
@@ -318,6 +332,7 @@ def hilbert_series(
             "half_integer": half_integer,
             "cyclic_quotient": cyclic_quotient,
             "baryonic_flux": baryonic_flux,
+            "method": method,
             **cb_kwargs,
         }
         union_hb_only: dict[str, Any] = {
@@ -394,6 +409,7 @@ def hilbert_series(
                 ungauge_mode=ungauge_mode,
                 lattice_constraints=lattice_constraints,
                 discrete_gauging=discrete_gauging,
+                method=method,
                 warn=warn,
                 **cb_kwargs,
             )
@@ -419,6 +435,7 @@ def hilbert_series(
                 ungauge_mode=ungauge_mode,
                 lattice_constraints=lattice_constraints,
                 discrete_gauging=discrete_gauging,
+                method=method,
                 warn=warn,
                 **cb_kwargs,
             )

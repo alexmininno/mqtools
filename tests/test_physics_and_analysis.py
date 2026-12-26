@@ -3641,3 +3641,106 @@ def test_subgroup_list_ambient_contains_fold_and_decoration_symmetries() -> (
     q_dec = q_d4.copy().set_decoration([0, 1], label="pair")
     assert q_dec.get_symmetries(include_decoration=True).order == 4
     assert q_dec.get_symmetries(include_decoration=False).order == 24
+
+
+def test_get_generating_partitions_all_star_families_and_ol_scaling() -> None:
+    """Verify `O(L)` partition inversion across all `star_quiver` families."""
+    import time
+
+    from mqtools.analysis import _invert_orthosymplectic_leg_partition
+
+    # 1. Unitary affine E6, E7, E8 star quivers and Sicilian T_5 ([1^5]^3).
+    assert sorted(
+        mq.get_generating_partitions(mq.affine_dynkin_quiver("E6"))
+    ) == [[1, 1, 1], [1, 1, 1], [1, 1, 1]]
+    assert sorted(
+        mq.get_generating_partitions(mq.affine_dynkin_quiver("E7"))
+    ) == [[1, 1, 1, 1], [1, 1, 1, 1], [2, 2]]
+    assert sorted(
+        mq.get_generating_partitions(mq.affine_dynkin_quiver("E8"))
+    ) == [[1, 1, 1, 1, 1, 1], [2, 2, 2], [3, 3]]
+    q_t5 = mq.star_quiver([[1] * 5] * 3)
+    assert q_t5.get_generating_partitions() == [[1, 1, 1, 1, 1]] * 3
+
+    # 2. Orthosymplectic star quivers (arXiv:1403.0585, arXiv:2007.04667,
+    # arXiv:2504.03830 Theory 4 legs): SO(8) (D_4), USp(6) (B_3), SO(7) (C_3).
+    q_so8 = mq.star_quiver(
+        [[3, 3, 1, 1], [3, 3, 1, 1], [2, 2, 2, 2]], algebra="SO"
+    )
+    assert sorted(mq.get_generating_partitions(q_so8)) == [
+        [2, 2, 2, 2],
+        [3, 3, 1, 1],
+        [3, 3, 1, 1],
+    ]
+
+    q_usp6 = mq.star_quiver(
+        [[3, 3, 1], [2, 2, 1, 1, 1], [1] * 7], algebra="USp"
+    )
+    assert sorted(mq.get_generating_partitions(q_usp6)) == [
+        [1, 1, 1, 1, 1, 1, 1],
+        [2, 2, 1, 1, 1],
+        [3, 3, 1],
+    ]
+
+    q_so7 = mq.star_quiver(
+        [[2, 2, 2], [2, 1, 1, 1, 1], [1] * 6], algebra="SO_odd"
+    )
+    assert sorted(mq.get_generating_partitions(q_so7)) == [
+        [1, 1, 1, 1, 1, 1],
+        [2, 1, 1, 1, 1],
+        [2, 2, 2],
+    ]
+
+    # 3. USp_prime vs standard USp leg disambiguation on central USp(6).
+    q_usp6_prime = mq.star_quiver(
+        [[2, 2, 2], [2, 1, 1, 1, 1], [1] * 6],
+        central_node_type="USp_prime",
+    )
+    assert sorted(mq.get_generating_partitions(q_usp6_prime)) == [
+        [1, 1, 1, 1, 1, 1],
+        [2, 1, 1, 1, 1],
+        [2, 2, 2],
+    ]
+
+    q_mix_usp = mq.star_quiver(
+        [
+            mq.t_rho_sigma([3, 3, 1], algebra="USp"),
+            mq.t_rho_sigma([2, 2, 2], algebra="USp_prime"),
+            mq.t_rho_sigma([1] * 6, algebra="USp_prime"),
+        ],
+        algebra="USp",
+    )
+    assert sorted(mq.get_generating_partitions(q_mix_usp)) == [
+        [1, 1, 1, 1, 1, 1],
+        [2, 2, 2],
+        [3, 3, 1],
+    ]
+
+    usp_p_leg = [("SO", 5), ("USp", 2), ("SO", 3)]
+    assert _invert_orthosymplectic_leg_partition(
+        "USp", 6, 0, usp_p_leg, allow_usp_prime=True
+    ) == [2, 2, 1, 1]
+    with pytest.raises(
+        ValueError, match=r"cannot be inverted to a valid T_rho\[G\]"
+    ):
+        _invert_orthosymplectic_leg_partition(
+            "USp", 6, 0, usp_p_leg, allow_usp_prime=False
+        )
+    q_bad_osp = Quiver(
+        ["SO(8)", "USp(10)", "USp(2)", "USp(2)"], [(0, 1), (0, 2), (0, 3)]
+    )
+    with pytest.raises(
+        ValueError, match=r"cannot be inverted to a valid T_rho\[G\]"
+    ):
+        mq.get_generating_partitions(q_bad_osp)
+
+    # 4. High-rank O(L) scalability: N = 60 unitary and SO(40) star quivers.
+    q_su60 = mq.star_quiver([[1] * 60, [30, 30], [20, 20, 20]])
+    q_so40 = mq.star_quiver([[2] * 20, [4] * 10, [10] * 4], algebra="SO")
+    t_start = time.perf_counter()
+    got_su60 = sorted(mq.get_generating_partitions(q_su60))
+    got_so40 = sorted(mq.get_generating_partitions(q_so40))
+    elapsed = time.perf_counter() - t_start
+    assert got_su60 == [[1] * 60, [20, 20, 20], [30, 30]]
+    assert got_so40 == [[2] * 20, [4] * 10, [10] * 4]
+    assert elapsed < 5.0

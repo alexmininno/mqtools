@@ -455,9 +455,9 @@ def test_callable_hilbert_series_subpackage_and_exports() -> None:
     expected_consts = 4 if "MQDB_MAGIC" in mq.__all__ else 1
     assert "free_hypers_hilbert_series" in mq.__all__
     assert len(non_callable_modules) == 0
-    assert len(mq.__all__) == 283 + expected_consts
+    assert len(mq.__all__) == 289 + expected_consts
     assert len(classes) == 62
-    assert len(functions) == 221
+    assert len(functions) == 227
     assert len(constants) == expected_consts
 
 
@@ -618,7 +618,7 @@ def test_hilbert_series_docstrings_and_narrow_classify_quiver_catch() -> None:
         mq.hilbert_series_coulomb_branch_wreathed,
     ):
         doc = fn.__doc__ or ""
-        assert "refined (bool | Sequence[int] | set[int] | None" in doc
+        assert "refined (bool | Sequence[int] | set[int] | str | None" in doc
 
     class _BrokenQuiver:
         """Minimal broken quiver stub raising `RuntimeError`."""

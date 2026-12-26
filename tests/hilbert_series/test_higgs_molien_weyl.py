@@ -901,7 +901,16 @@ def test_cut_vertex_branch_decomposition_with_flavors_and_self_loops() -> None:
 
 
 def test_wreathed_coulomb_hs_cut_charged_edge_and_e4() -> None:
-    """Verify wreathed Coulomb HS with cut symmetric charge-(q,q) edges."""
+    """Verify wreathed Coulomb HS with cut `(q,q)` edges and wreathed `E_4`.
+
+    Checks cut symmetric charge-`(q,q)` unitary edges against multiplicity-`q`
+    mirrors, and verifies the `Z_2`-wreathed `E_4` orthosymplectic magnetic
+    quiver `SO(2)-USp(2)(SO(2))-U(1)-(2,1)-[1]` (Bourget et al.,
+    arXiv:2007.04667 Sec. 3.6, Eq. (3.7), Fig. 12 and arXiv:2107.00754 Table 2,
+    Sec. 4.1) in both `w`-only (`refined="w"` / `method="monopole"`,
+    `(d_+, d_-) = (10, 6)`) and continuous `(x0, w)` folded `SO(2)`
+    Hall-Littlewood tail (`refined=True`) modes.
+    """
     q_charge2 = Quiver(
         ["U(1)", "U(1)", "[1]", "[1]"],
         [(0, 1, (2, 2)), (0, 2), (1, 3)],
@@ -946,11 +955,43 @@ def test_wreathed_coulomb_hs_cut_charged_edge_and_e4() -> None:
         ["SO(2)", "USp(2)", "SO(2)", "U(1)", "[1]"],
         [(0, 1), (1, 2), (1, 3), (3, 4, (2, 1))],
     )
-    hs_e4_w = q_e4.wreathed_hs(order=3, refined=True)
-    pl_e4_w = omega_z2_replace(hs_e4_w.pl(order=3))
-    t, w = symbols("t w")
-    expected_pl = (6 * w + 10) * t - (12 * w + 4) * t**2 + (8 * w - 8) * t**3
-    assert sp.expand(pl_e4_w.expr - expected_pl) == 0
+    t, w, x0 = symbols("t w x0")
+    expected_pl_w = (6 * w + 10) * t - (12 * w + 4) * t**2 + (8 * w - 8) * t**3
+
+    hs_e4_w_only = q_e4.wreathed_hs(order=3, refined="w")
+    pl_e4_w_only = omega_z2_replace(hs_e4_w_only.pl(order=3))
+    assert sp.expand(pl_e4_w_only.expr - expected_pl_w) == 0
+
+    hs_e4_mono = q_e4.wreathed_hs(order=3, refined=True, method="monopole")
+    pl_e4_mono = omega_z2_replace(hs_e4_mono.pl(order=3))
+    assert hs_e4_w_only == hs_e4_mono
+    assert sp.expand(pl_e4_mono.expr - expected_pl_w) == 0
+
+    hs_e4_hyb = q_e4.wreathed_hs(order=3, refined=True)
+    pl_e4_hyb = omega_z2_replace(hs_e4_hyb.pl(order=3))
+    assert pl_e4_hyb.expr.free_symbols == {t, w, x0}
+
+    expected_pl_hyb = (
+        (
+            (2 * x0**2 + 2 + 2 / x0**2) * w
+            + (x0**4 + 2 * x0**2 + 4 + 2 / x0**2 + 1 / x0**4)
+        )
+        * t
+        - (
+            (2 * x0**4 + 2 * x0**2 + 4 + 2 / x0**2 + 2 / x0**4) * w
+            + (2 * x0**2 + 2 / x0**2)
+        )
+        * t**2
+        + ((2 * x0**4 + 4 + 2 / x0**4) * w - (2 * x0**4 + 4 + 2 / x0**4))
+        * t**3
+    )
+    assert sp.expand(pl_e4_hyb.expr - expected_pl_hyb) == 0
+
+    t1_even = sp.expand(pl_e4_hyb.expr).coeff(t, 1).subs(w, 0)
+    b2_adj_char = x0**4 + 2 * x0**2 + 4 + 2 / x0**2 + 1 / x0**4
+    assert sp.expand(t1_even - b2_adj_char) == 0
+    assert t1_even.subs(x0, 1) == 10
+    assert sp.expand(pl_e4_hyb.expr.subs(x0, 1) - expected_pl_w) == 0
 
 
 def test_orthosymplectic_excess_classification_and_so_odd_lattice() -> None:

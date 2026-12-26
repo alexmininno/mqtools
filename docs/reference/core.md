@@ -725,17 +725,23 @@ True False
 mqtools.get_generating_partitions(quiver: Quiver) -> list[list[int]]
 ```
 
-On an unframed unitary or orthosymplectic star-shaped quiver, `get_generating_partitions` starts from the central node and inverts the rank profile along each leg to recover the partitions $\rho^{(a)}$ of the $T_{\rho^{(a)}}[G]$ tails (returning `[]` on framed or non-star quivers).
+Starting from the central node of an unframed star-shaped quiver, `get_generating_partitions` inverts each leg of length $L$ in $O(L)$ steps to recover the partitions $\rho^{(a)}$ of its $T_{\rho^{(a)}}[G]$ tails, while returning `[]` on framed or non-star quivers. On unitary legs attached to a $\mathrm{U}(N)$ or an $\mathrm{SU}(N)$ center, consecutive rank drops $N - N_1, N_1 - N_2, \dots, N_L$ determine $\rho^{(a)}$ once convexity holds. For orthosymplectic centers (`SO_even`, `SO_odd`, and `USp`, including `USp_prime` legs), backward rank-difference dynamic programming inverts the alternating $(\mathfrak{g}_k, N_k)$ chain against the forward Gaiotto--Witten rank equations and selects the maximal admissible $B$-, $C$-, or $D$-partition in dominance order whenever Lusztig collapse sends several partitions to the same gauge tail.
 
 ```python
 import mqtools as mq
 
-q = mq.affine_dynkin_quiver("E7")
-print(mq.get_generating_partitions(q))
+q_e7 = mq.affine_dynkin_quiver("E7")
+q_osp = mq.Quiver.star_quiver(
+    [[2, 2, 1, 1], [1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 1, 1]],
+    algebra="SO",
+)
+print("E7^(1) :", mq.get_generating_partitions(q_e7))
+print("SO(6)  :", mq.get_generating_partitions(q_osp))
 ```
 
 ```text
-[[1, 1, 1, 1], [1, 1, 1, 1], [2, 2]]
+E7^(1) : [[1, 1, 1, 1], [1, 1, 1, 1], [2, 2]]
+SO(6)  : [[2, 2, 1, 1], [1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 1, 1]]
 ```
 
 ---

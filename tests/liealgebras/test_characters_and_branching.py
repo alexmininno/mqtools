@@ -1068,17 +1068,42 @@ def test_character_decomposition_truncation_virtual_pl_and_free_hypers() -> (
     m1_2 = sp.Symbol("m1_2")
     assert sp.expand(hwg_ugly.pl().expr - (6 * t + m1_2 * t**2)) == 0
 
-    # Purely free Z_2-refined orthosymplectic star quiver
+    # Purely free Z_2-refined orthosymplectic star quiver: w-only vs full HL
+    w = sp.Symbol("w", positive=True)
     q_d5_free = mq.star_quiver(
         [[1] * 10, [3, 3, 3, 1], [5, 5]], central_node_type="SO_even"
     )
-    hs_d5_free = q_d5_free.wreathed_hs(
-        order=3, group=[[()]], refined=True, double_charge=True
+    hs_d5_w = q_d5_free.wreathed_hs(
+        order=3, group=[[()]], refined="w", double_charge=True
     )
-    w = sp.Symbol("w", positive=True)
-    assert mq.omega_z2_replace(hs_d5_free.pl(order=6)).expr == 64 * w * t
+    assert mq.omega_z2_replace(hs_d5_w.pl(order=6)).expr == 64 * w * t
     assert (
-        hs_d5_free.identify_algebra(
+        hs_d5_w.identify_algebra(
+            nodes=q_d5_free, orthosymplectic=True, use_pl=True, power=2
+        )
+        is None
+    )
+
+    hs_d5_ref = q_d5_free.wreathed_hs(
+        order=1, group=[[()]], refined=True, double_charge=True
+    )
+    x_fugs = [s for s in hs_d5_ref.fugacities if s != w]
+    assert len(hs_d5_ref.fugacities) == 8 and w in hs_d5_ref.fugacities
+    assert len(x_fugs) == 7 and all(s.name.startswith("x") for s in x_fugs)
+    spec_w = hs_d5_ref.subs({s: 1 for s in hs_d5_ref.fugacities if s != w})
+    assert spec_w.expr == 1 + 64 * w * t + 2080 * t**2
+    assert hs_d5_ref.unrefine().expr == 1 + 64 * t + 2080 * t**2
+    t1_coeff = sp.expand(hs_d5_ref.expr).coeff(t, 1)
+    chi_64 = sp.expand(t1_coeff / w)
+    assert sp.expand(t1_coeff - w * chi_64) == 0
+    assert chi_64.free_symbols == set(x_fugs)
+    chi_64_coeffs = [
+        term.as_coeff_Mul()[0] for term in chi_64.as_ordered_terms()
+    ]
+    assert all(c.is_Integer and int(c) > 0 for c in chi_64_coeffs)
+    assert sum(int(c) for c in chi_64_coeffs) == 64
+    assert (
+        hs_d5_ref.identify_algebra(
             nodes=q_d5_free, orthosymplectic=True, use_pl=True, power=2
         )
         is None
@@ -1246,3 +1271,148 @@ def test_slansky_character_inheritance_and_pure_abelian_identification() -> (
         + (y_a1**4 + y_a1**2 + 1 + 1 / y_a1**2 + 1 / y_a1**4) * t_hb**2
     )
     assert sp.expand(m_hb_a1.rewrite().expr - exp_hb_a1) == 0
+
+
+def test_quiver_max_rank_bound_unitary_loop_and_orthosymplectic() -> None:
+    """Verify quiver rank bounds in `_quiver_max_rank_bound` and public API."""
+    from mqtools.liealgebras.characters import _quiver_max_rank_bound
+
+    q_aff_e6 = mq.affine_dynkin_quiver("E6")
+    assert len(q_aff_e6.nodes) == 7 and q_aff_e6.dim_cb == 11
+    assert _quiver_max_rank_bound(q_aff_e6) == 6
+
+    q_tsu3 = mq.Quiver("(1)-(2)-[3]")
+    assert _quiver_max_rank_bound(q_tsu3) == 3
+
+    # Unitary quiver with self-loop (arXiv:2504.03830 Sec. 5, Eq. (5.2)) raises
+    # bound from n_nodes - 1 = 3 to dim_cb = 11; ADHM U(3) raises 2 -> 3.
+    q_th1_loop = mq.Quiver([2, 4, 2, 4], [(0, 1), (1, 2), (1, 3), (3, 3)])
+    assert _quiver_max_rank_bound(q_th1_loop) == 11
+    q_adhm = mq.Quiver(["U(3)", "[U(1)]"], [(0, 0), (0, 1)])
+    assert _quiver_max_rank_bound(q_adhm) == 3
+
+    # Orthosymplectic quivers raise rank bound to dim_cb when dim_cb > n_nodes.
+    q_osp_framed = mq.Quiver(["USp(6)", "[SO(10)]"], [(0, 1)])
+    assert _quiver_max_rank_bound(q_osp_framed) == 3
+    q_so8_star = mq.star_quiver(
+        [[3, 3, 1, 1], [3, 3, 1, 1], [2, 2, 2, 2]], algebra="SO"
+    )
+    assert _quiver_max_rank_bound(q_so8_star) == 16
+
+    assert _quiver_max_rank_bound(5) == 4
+    assert _quiver_max_rank_bound(1) == 1
+    assert _quiver_max_rank_bound(None) is None
+
+    # Public identify_algebra(..., nodes=...): nodes=2 caps rank at 1 -> None,
+    # whereas q_adhm and q_osp_framed raise max_rank to dim_cb = 3.
+    w, x = sp.symbols("w x")
+    ch_a1a1 = 2 * (x**2 + 1 + 1 / x**2)
+    assert mq.identify_algebra(ch_a1a1, nodes=2) is None
+    m_adhm = mq.identify_algebra(ch_a1a1, nodes=q_adhm)
+    assert m_adhm is not None and m_adhm.algebra == "A1 + A1"
+
+    ch_c3 = 13 + 8 * w
+    assert mq.identify_algebra(ch_c3, nodes=2) is None
+    m_osp = mq.identify_algebra(ch_c3, nodes=q_osp_framed)
+    assert m_osp is not None and m_osp.algebra == "C3"
+    assert m_osp.manifest_algebra == "A1 + B2"
+
+
+def test_hybrid_xw_orthosymplectic_identify_algebra_arxiv_2504_03830() -> None:
+    """Verify hybrid `(x, w)` Z_2 symmetry enhancement (`arXiv:2504.03830`)."""
+    t, w, x, y, z = sp.symbols("t w x y z")
+    adj_x = x**2 + 1 + 1 / x**2
+    adj_y = y**2 + 1 + 1 / y**2
+    fund_x = x + 1 / x
+    fund_y = y + 1 / y
+
+    def _pe_z2(gen_t1: sp.Expr, gen_t2: sp.Expr | int = 0) -> sp.Expr:
+        raw = mq.pe(gen_t1 * t + gen_t2 * t**2, t, order=2)
+        return mq.omega_z2_replace(raw, w).expr
+
+    # 1. Theory 1 (arXiv:2504.03830 Sec. 5, Eqs. (5.9), (5.18)): 7 + 8*w -> A3.
+    chi1_p = adj_x + adj_y + 1
+    hs_th1 = _pe_z2(chi1_p + w * (z**2 + 1 / z**2) * fund_x * fund_y)
+    m_th1 = mq.identify_algebra(hs_th1)
+    assert m_th1 is not None
+    assert m_th1.algebra == "A3"
+    assert m_th1.manifest_algebra == "A1 + A1 + U1"
+    assert (m_th1["d_plus"], m_th1["d_minus"]) == (7, 8)
+
+    m_th1_unref = mq.identify_algebra(
+        _pe_z2(chi1_p + w * 2 * fund_x * fund_y), warn=False
+    )
+    assert m_th1_unref is not None and m_th1_unref.algebra == "A3"
+
+    # 2. Z_2-wreathed Theory 1 (arXiv:2504.03830 Sec. 5, Eqs. (5.13), (5.21)):
+    # 4 + 6*w = 10 -> B2 (usp(4)), both 3_{+-2} and 1_{+-2} + 2_{+-1} & (x, w).
+    chi2_p = adj_x + 1
+    for chi2_m in (
+        (z**2 + 1 / z**2) * adj_x,
+        2 * adj_x,
+        (z**2 + 1 / z**2) + (z + 1 / z) * fund_x,
+        2 + 2 * fund_x,
+    ):
+        m_w1 = mq.identify_algebra(_pe_z2(chi2_p + w * chi2_m), warn=False)
+        assert m_w1 is not None
+        assert m_w1.algebra == "B2"
+        assert m_w1.manifest_algebra == "A1 + U1"
+
+    # 3. Theory 4 disambiguation (arXiv:2504.03830 Sec. 6, Eq. (6.2), 5 + 6*w):
+    # (w)-only PE[(5+6*w)*t + (29+26*w)*t^2] lists both A1+A2 and B2+U1;
+    # continuous Cartan fugacities separate B2+U1 from A1+A2 unambiguously.
+    m_th4_w = mq.identify_algebra(
+        _pe_z2(5 + 6 * w, 29 + 26 * w), return_all=True
+    )
+    algs_th4_w = [m.algebra for m in m_th4_w]
+    assert "A1 + A2" in algs_th4_w and "B2 + U1" in algs_th4_w
+
+    chi4_p = adj_x + 2
+    t2_th4 = 29 + 26 * w
+    for chi_b2u1_m in ((z**2 + 1 / z**2) * adj_x, 2 * adj_x):
+        res_b2 = mq.identify_algebra(
+            _pe_z2(chi4_p + w * chi_b2u1_m, t2_th4),
+            return_all=True,
+            warn=False,
+        )
+        assert [m.algebra for m in res_b2] == ["B2 + U1"]
+        assert res_b2[0].manifest_algebra == "A1 + U1 + U1"
+
+    for chi_a1a2_m in (
+        (y**2 + 1 / y**2) + (z + 1 / z) * fund_x,
+        3 * fund_x,
+        2 + 2 * fund_x,
+    ):
+        res_a1a2 = mq.identify_algebra(
+            _pe_z2(chi4_p + w * chi_a1a2_m, t2_th4),
+            return_all=True,
+            warn=False,
+        )
+        assert [m.algebra for m in res_a1a2] == ["A1 + A2"]
+        assert res_a1a2[0].manifest_algebra == "A1 + U1 + U1"
+
+    gen_th4_xy = (
+        (1 + 2 * w)
+        + 2
+        + x**2 * y**2
+        + 1 / (x**2 * y**2)
+        + w * (x**2 + y**2 + 1 / x**2 + 1 / y**2)
+    )
+    res_th4_xy = mq.identify_algebra(
+        _pe_z2(gen_th4_xy, t2_th4), return_all=True
+    )
+    assert [m.algebra for m in res_th4_xy] == ["A1 + A2"]
+    assert res_th4_xy[0].manifest_algebra == "A1 + U1 + U1"
+
+    # 4. Theory 5 (arXiv:2504.03830 Sec. 6, Eq. (6.3)): chi_minus == 0 at t^1.
+    m_th5_full = mq.identify_algebra(
+        _pe_z2(chi1_p, (z + 1 / z) + 3 + 8 * w)
+    )
+    assert m_th5_full is not None and m_th5_full.algebra == "A1 + A1 + U1"
+    m_th5_xyw = mq.identify_algebra(_pe_z2(chi1_p, 5 + 8 * w), warn=False)
+    assert m_th5_xyw is not None and m_th5_xyw.algebra == "A1 + A1 + U1"
+
+    # 5. Negative test: negative multiplicity in chi_-(x) cannot match A3.
+    hs_unphys = _pe_z2(chi1_p + w * (6 * fund_x - 4))
+    assert mq.identify_algebra(hs_unphys, warn=False) is None
+    assert mq.identify_algebra(hs_unphys, return_all=True, warn=False) == []

@@ -1105,3 +1105,221 @@ def test_wreathed_mixed_coset_residue_vanishing_and_free_twisted_hypers() -> (
     assert mq.hilbert_series_coulomb_branch_wreathed(
         q_a2_fth, group="S3", order=4, double_charge=True, as_list=True
     ) == [1, 0, 4, 8, 15, 20, 63, 84, 170]
+
+
+def test_wreathed_unitary_full_and_partial_hl_tail_collapse() -> None:
+    """Verify wreathed unitary full/partial HL tail collapse and algebra IDs.
+
+    Tests full Hall--Littlewood tail replacement (`arXiv:1403.0585` Section 3;
+    `arXiv:2007.04667` Appendix A) under `Z_2`, `Z_3`, and `S_3` diagram
+    wreathings of `E_6^(1)` and `D_4^(1)` (`arXiv:2005.05273` Table 1),
+    partial Hall--Littlewood tail replacement under `Z_2` wreathing of an
+    asymmetric `U(4)` star with two permuted `T_[1^4][SU(4)]` legs and one
+    fixed `U(2) - [2]` non-HL leg, and `wreathed_hs(..., branch="both",
+    method="hall_littlewood")` on `D_4^(1)` where both branches are
+    non-trivial at `order=2`.
+    """
+    t = sp.Symbol("t", positive=True)
+
+    # 1a. Full HL replacement on wreathed E_6^(1) and D_4^(1)
+    q_e6 = mq.Quiver.affine("E6")
+    exp_e6_algs = {"Z2": "F4", "Z3": "D4 + U1 + U1", "S3": "D4"}
+    for grp, exp_alg in exp_e6_algs.items():
+        hs_hl = q_e6.wreathed_hs(
+            grp, order=2, refined=True, method="hall_littlewood"
+        )
+        hs_mo = q_e6.wreathed_hs(
+            grp, order=2, refined=True, method="monopole"
+        )
+        assert hs_hl == hs_mo
+        assert hs_hl.identify_algebra().algebra == exp_alg
+
+    q_d4 = mq.Quiver.affine("D4")
+    exp_d4_algs = {"Z2": "B3", "Z3": "G2", "S3": "G2"}
+    for grp, exp_alg in exp_d4_algs.items():
+        hs_hl = q_d4.wreathed_hs(
+            grp, order=2, refined=True, method="hall_littlewood"
+        )
+        hs_mo = q_d4.wreathed_hs(
+            grp, order=2, refined=True, method="monopole"
+        )
+        assert hs_hl == hs_mo
+        assert hs_hl.identify_algebra().algebra == exp_alg
+
+    # 1b. Partial HL tail replacement under Z_2 wreathing
+    q_asym = mq.Quiver(
+        [
+            "U(4)",
+            "U(3)",
+            "U(2)",
+            "U(1)",
+            "U(3)",
+            "U(2)",
+            "U(1)",
+            "U(2)",
+            "[2]",
+        ],
+        [
+            (0, 1),
+            (1, 2),
+            (2, 3),
+            (0, 4),
+            (4, 5),
+            (5, 6),
+            (0, 7),
+            (7, 8),
+        ],
+    )
+    hs_wr_a = q_asym.wreathed_hs(
+        "Z2", order=2, refined=True, method="auto"
+    )
+    hs_wr_m = q_asym.wreathed_hs(
+        "Z2", order=2, refined=True, method="monopole"
+    )
+    hs_wr_h = q_asym.wreathed_hs(
+        "Z2", order=2, refined=True, method="hall_littlewood"
+    )
+    assert hs_wr_a == hs_wr_m
+    assert hs_wr_a == hs_wr_h
+    exp_asym_wr = 1 + 37 * t + 1142 * t**2
+    assert sp.expand(hs_wr_a.unrefine().expr - exp_asym_wr) == 0
+    assert hs_wr_a.identify_algebra().algebra == "C4 + U1"
+    assert hs_wr_m.identify_algebra().algebra == "C4 + U1"
+    assert hs_wr_h.identify_algebra().algebra == "C4 + U1"
+
+    # 1c. branch="both" with method="hall_littlewood" on D_4^(1)
+    hs_cb, hs_hb = q_d4.wreathed_hs(
+        "Z2", order=2, branch="both", method="hall_littlewood"
+    )
+    assert sp.expand(hs_cb.expr - (1 + 21 * t + 195 * t**2)) == 0
+    assert (
+        sp.expand(hs_hb.expr.subs(hs_hb.grading_var, t) - (1 + t**2)) == 0
+    )
+
+
+def test_wreathed_orthosymplectic_hl_refinement_arxiv_2504_03830() -> None:
+    """Verify wreathed orthosymplectic continuous HL refinement on 2504.03830.
+
+    Benchmarks partial Hall--Littlewood tail collapse under `Z_2` wreathing on
+    Theory 1 (`A_3^{so(6)}([3, 1^3], [3, 1^3])`, Section 5 Eq. (5.21)) and
+    Theory 4 (`A_2^{so(8)}([3^2, 1^2], [3^2, 1^2])`, Section 6 Eqs.
+    (6.1)--(6.2) and Table 4 row 4) of `arXiv:2504.03830`, confirming `B2`
+    (`usp(4)`) enhancement on Theory 1 and resolving the open 11-dimensional
+    `Z_2`-wreathed global symmetry of Theory 4 directly via
+    `identify_algebra()` to `su(2) + su(3)` (`A1 + A2`) over `usp(4) + u(1)`
+    (`B2 + U1`).
+    """
+    t = sp.Symbol("t", positive=True)
+    w = sp.Symbol("w", positive=True)
+
+    # 2a. Theory 1 (arXiv:2504.03830 Sec. 5 Eq. (5.21)): Z_2 -> usp(4) (B2)
+    q_th1 = mq.Quiver(
+        ["SO(2)", "USp(2)", "SO(6)", "USp(2)", "SO(2)", "USp(8)"],
+        [
+            (0, 1),
+            (1, 2),
+            (2, 3),
+            (3, 4),
+            (2, 5),
+            (5, 5, (1, 1, "antisymmetric")),
+        ],
+    )
+    # PE[(4 + 6*w)*t + (19 + 18*w)*t^2] expanded to t^2 with w^2 = 1:
+    # coeff(t^2) = (19 + 18*w) + (4 + 6)/2 + (4 + 6*w)^2/2 = 50 + 42*w
+    exp_th1_wr_w = 1 + (4 + 6 * w) * t + (50 + 42 * w) * t**2
+    hs_w1_mono = q_th1.wreathed_hs(
+        "Z2", order=2, refined="w", method="monopole"
+    )
+    hs_w1_auto = q_th1.wreathed_hs("Z2", order=2, refined="w", method="auto")
+    assert sp.expand(hs_w1_mono.expr - exp_th1_wr_w) == 0
+    assert sp.expand(hs_w1_auto.expr - exp_th1_wr_w) == 0
+
+    hs_w1_ref = q_th1.wreathed_hs("Z2", order=2, refined=True)
+    cont_w1 = [s for s in hs_w1_ref.fugacities if s != w]
+    assert w in hs_w1_ref.fugacities
+    assert len(cont_w1) == 1
+    assert cont_w1[0].name.startswith("x")
+    assert (
+        sp.expand(hs_w1_ref.expr.subs({cont_w1[0]: 1}) - exp_th1_wr_w) == 0
+    )
+
+    q_th1_unitary = mq.Quiver(
+        ["U(2)", "U(4)", "U(2)", "U(4)"],
+        [(0, 1), (1, 2), (1, 3), (3, 3)],
+    )
+    exp_th1_wr_unr = 1 + 10 * t + 92 * t**2
+    assert sp.expand(hs_w1_ref.unrefine().expr - exp_th1_wr_unr) == 0
+    assert (
+        sp.expand(
+            q_th1_unitary.wreathed_hs("Z2", order=2).expr - exp_th1_wr_unr
+        )
+        == 0
+    )
+    assert hs_w1_ref.identify_algebra().algebra == "B2"
+
+    # 2b. Theory 4 (arXiv:2504.03830 Sec. 6 Eqs. (6.1)-(6.2), Table 4 row 4)
+    q_th4 = mq.Quiver(
+        ["SO(2)", "USp(4)", "SO(8)", "USp(4)", "SO(2)", "USp(6)"],
+        [
+            (0, 1),
+            (1, 2),
+            (2, 3),
+            (3, 4),
+            (2, 5),
+            (5, 5, (1, 1, "antisymmetric")),
+        ],
+    )
+    # Unwreathed Eq. (6.1): PE[(8 + 8*w)*t + (32 + 32*w)*t^2] -> (104 + 96*w)t^2
+    exp_th4_unw_w = 1 + (8 + 8 * w) * t + (104 + 96 * w) * t**2
+    hs_th4_w = q_th4.coulomb_hs(order=2, refined="w")
+    assert sp.expand(hs_th4_w.expr - exp_th4_unw_w) == 0
+
+    hs_th4_ref = q_th4.coulomb_hs(order=2, refined=True)
+    cont_th4 = [s for s in hs_th4_ref.fugacities if s != w]
+    assert w in hs_th4_ref.fugacities
+    assert len(cont_th4) == 4
+    assert (
+        sp.expand(
+            hs_th4_ref.expr.subs(dict.fromkeys(cont_th4, 1)) - exp_th4_unw_w
+        )
+        == 0
+    )
+    m_th4_direct = hs_th4_ref.identify_algebra()
+    assert m_th4_direct is not None
+    assert m_th4_direct.algebra == "A2 + A2"
+    assert m_th4_direct.manifest_algebra == "A1 + A1 + U1 + U1"
+
+    # Z_2-wreathed Eq. (6.2): PE[(5 + 6*w)*t + (29 + 26*w)*t^2]
+    hs_th4_wr_mo1 = q_th4.wreathed_hs(
+        "Z2", order=1, refined="w", method="monopole"
+    )
+    assert sp.expand(hs_th4_wr_mo1.expr - (1 + (5 + 6 * w) * t)) == 0
+    exp_th4_wr_w = 1 + (5 + 6 * w) * t + (65 + 56 * w) * t**2
+    hs_th4_wr_w = q_th4.wreathed_hs("Z2", order=2, refined="w")
+    assert sp.expand(hs_th4_wr_w.expr - exp_th4_wr_w) == 0
+    w_only_cands = {
+        m.algebra for m in hs_th4_wr_w.identify_algebra(return_all=True)
+    }
+    assert {"A1 + A2", "B2 + U1"} <= w_only_cands
+
+    hs_th4_wr_ref = q_th4.wreathed_hs("Z2", order=2, refined=True)
+    cont_th4_wr = [s for s in hs_th4_wr_ref.fugacities if s != w]
+    assert w in hs_th4_wr_ref.fugacities
+    assert len(cont_th4_wr) == 2
+    assert (
+        sp.expand(
+            hs_th4_wr_ref.expr.subs(dict.fromkeys(cont_th4_wr, 1))
+            - exp_th4_wr_w
+        )
+        == 0
+    )
+    x_1, x_2 = cont_th4_wr
+    exp_th4_wr_t1 = (1 + 2 * w) + (
+        2
+        + x_1**2 * x_2**2
+        + 1 / (x_1**2 * x_2**2)
+        + w * (x_1**2 + x_2**2 + x_1 ** (-2) + x_2 ** (-2))
+    )
+    assert sp.expand(hs_th4_wr_ref[1] - exp_th4_wr_t1) == 0
+    res_th4_wr_direct = hs_th4_wr_ref.identify_algebra(return_all=True)
+    assert [m.algebra for m in res_th4_wr_direct] == ["A1 + A2"]

@@ -18,8 +18,8 @@ import mqtools as mq
 
 def test_public_namespace_and_packaging_metadata() -> None:
     """Verify `mqtools.__all__` taxonomy, submodule isolation, and metadata."""
-    assert len(mq.__all__) == 287
-    assert len(set(mq.__all__)) == 287
+    assert len(mq.__all__) == 293
+    assert len(set(mq.__all__)) == 293
 
     exported_mods = [
         name
@@ -45,7 +45,7 @@ def test_public_namespace_and_packaging_metadata() -> None:
     ]
     assert exported_mods == []
     assert len(exported_cls) == 62
-    assert len(exported_fns) == 221
+    assert len(exported_fns) == 227
     assert exported_consts == [
         "EXCEPTIONAL_ORBITS",
         "MQDB_FORMAT_VERSION",
@@ -359,10 +359,11 @@ def test_v090_public_symbols_smoke() -> None:
 
 
 def test_every_public_symbol_referenced_in_live_test_ast() -> None:
-    """Verify 100% (`287/287`) of `mqtools.__all__` are exercised in tests."""
+    """Verify 100% (`293/293`) of `mqtools.__all__` are exercised in tests."""
     tests_root = Path(__file__).resolve().parent
     excluded_fns = {
         "test_v090_public_symbols_smoke",
+        "test_wave3_hall_littlewood_public_exports_and_closed_forms",
         "test_public_namespace_and_packaging_metadata",
         "test_all_public_callables_have_docstrings_and_signatures",
         "test_every_public_symbol_referenced_in_live_test_ast",
@@ -468,3 +469,76 @@ def test_free_hypers_hilbert_series_public_entrypoint() -> None:
 
     hs_h2_z2 = mq.free_hypers_hilbert_series(2, quotient=2, order=2)
     assert hs_h2_z2 == 1 + 10 * t + 35 * t**2
+
+
+def test_wave3_hall_littlewood_public_exports_and_closed_forms() -> None:
+    """Verify Wave 3 Hall-Littlewood exports, signatures, and closed forms."""
+    coulomb_mod = mq.hilbert_series.branches.coulomb
+    wave3_symbols = (
+        "hall_littlewood_polynomial",
+        "dual_hall_littlewood_polynomial",
+        "slodowy_slice_hs",
+        "t_rho_sigma_coulomb_hs",
+        "hilbert_series_star_quiver",
+        "class_s_hl_index",
+    )
+    assert len(mq.__all__) == 293
+    for sym in wave3_symbols:
+        assert sym in mq.__all__
+        assert sym in mq.hilbert_series.__all__
+        assert sym in coulomb_mod.__all__
+        fn_obj = getattr(mq, sym)
+        assert callable(fn_obj)
+        assert fn_obj is getattr(mq.hilbert_series, sym)
+        assert fn_obj is getattr(coulomb_mod, sym)
+        assert len(inspect.signature(fn_obj).parameters) >= 2
+
+    assert hasattr(mq.Quiver, "hall_littlewood_hs")
+    hl_sig = inspect.signature(mq.Quiver.hall_littlewood_hs)
+    for param_name in (
+        "self",
+        "order",
+        "refined",
+        "cyclic_quotient",
+        "baryonic_flux",
+        "warn",
+    ):
+        assert param_name in hl_sig.parameters
+
+    # Closed-form checks on A_1 and D_4 minimal orbit (Gadde:2011uv,
+    # arXiv:1110.3740; Cremonesi:2014kwa, arXiv:1403.0585; Cremonesi:2014vla,
+    # arXiv:1403.2384): (1-t^2)/(1-t)^3 = (1+t)/(1-t)^2 = 1+3t+5t^2 + O(t^3)
+    # and O_min(D_4) = 1+28t+300t^2 + O(t^3).
+    t = sp.Symbol("t", positive=True)
+    assert (
+        mq.hall_littlewood_polynomial("A1", [1, -1], order=2, refined=False)
+        == 3 - t
+    )
+    assert (
+        mq.dual_hall_littlewood_polynomial("A1", [0, 0], order=2, refined=False)
+        == 1 + t
+    )
+    exp_sl2_nilp = 1 + 3 * t + 5 * t**2
+    assert (
+        mq.slodowy_slice_hs("A1", [1, 1], order=2, refined=False)
+        == exp_sl2_nilp
+    )
+    assert (
+        mq.t_rho_sigma_coulomb_hs("A1", [1, 1], [1, 1], order=2, refined=False)
+        == exp_sl2_nilp
+    )
+    exp_d4_min = 1 + 28 * t + 300 * t**2
+    assert (
+        mq.hilbert_series_star_quiver(
+            "A1", [[1, 1]] * 4, order=2, refined=False
+        )
+        == exp_d4_min
+    )
+    assert (
+        mq.class_s_hl_index("A1", [[1, 1]] * 4, order=2, refined=False)
+        == exp_d4_min
+    )
+    assert (
+        mq.star_quiver([[1, 1]] * 4).hall_littlewood_hs(order=2, refined=False)
+        == exp_d4_min
+    )

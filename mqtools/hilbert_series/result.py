@@ -3233,10 +3233,11 @@ class SeriesResult:
                 hypermultiplets are removed. Defaults to `False`.
             orthosymplectic (bool, optional): If `True`, treats the spin-1
                 coefficient as a Z_2-graded orthosymplectic character
-                `d_+ + d_- * w` (`w^2 = 1`) and identifies `algebra` and
-                `manifest_algebra` via Z_2 root-system involutions.
-                Auto-enabled when `nodes` contains `SO` or `USp` nodes or
-                when the character is linear in `w`. Defaults to `False`.
+                `d_+ + d_- * w` or hybrid `chi_+(x) + w * chi_-(x)` (`w^2 = 1`)
+                and identifies `algebra` and `manifest_algebra` via Z_2
+                root-system involutions. Auto-enabled when `nodes` contains
+                `SO` or `USp` nodes or when the character is linear in `w`.
+                Defaults to `False`.
             warn (bool, optional): Whether to emit an `MqtoolsWarning` when
                 returning a Depth 4 unrefined match. Defaults to `True`.
 
@@ -3258,6 +3259,36 @@ class SeriesResult:
         )
 
         is_osp = bool(orthosymplectic) or _is_orthosymplectic_quiver(nodes)
+        z2_cands = [
+            s
+            for s in (
+                getattr(self.expr, "free_symbols", set())
+                | set(self.fugacities or ())
+            )
+            if s != self.grading_var
+            and s.name in ("w", "omega")
+            and not any(
+                isinstance(a, sp.Pow)
+                and a.base == s
+                and a.exp.is_Number
+                and a.exp < 0
+                for a in self.expr.atoms(sp.Pow)
+            )
+            and (
+                is_osp
+                or s in getattr(self.expr, "free_symbols", set())
+                or (
+                    self.fugacities
+                    and len(self.fugacities) == 1
+                    and self.fugacities[0] == s
+                )
+            )
+        ]
+        z2_omega_sym = (
+            sorted(z2_cands, key=lambda s: (s.name != "w", s.name))[0]
+            if z2_cands
+            else None
+        )
         has_free_hypers = False
         free_hyper_char = sp.Integer(0)
         n_free: int | sp.Expr = 0
@@ -3276,6 +3307,11 @@ class SeriesResult:
             dc_explicit = getattr(self, "_double_charge_explicit", False)
             if power is None and not self.double_charge and not dc_explicit:
                 c_deg = self[deg]
+                c_deg_chk = (
+                    omega_z2_replace(c_deg, z2_omega_sym).expr
+                    if z2_omega_sym is not None
+                    else c_deg
+                )
                 is_scalar_c = (
                     not is_osp
                     and isinstance(c_deg, (int, float))
@@ -3294,14 +3330,19 @@ class SeriesResult:
                     and 0 < int(c_deg) <= n_series_fugs
                 )
                 if (
-                    c_deg == 0
+                    c_deg_chk == 0
                     or (is_scalar_c and not can_be_abelian_u1)
-                    or _cartan_constant_term(c_deg) <= 0
+                    or _cartan_constant_term(c_deg_chk) <= 0
                 ):
                     alt_deg = 1 if deg == 2 else 2
+                    c_alt_chk = (
+                        omega_z2_replace(self[alt_deg], z2_omega_sym).expr
+                        if z2_omega_sym is not None
+                        else self[alt_deg]
+                    )
                     if (
-                        self[alt_deg] != 0
-                        and _cartan_constant_term(self[alt_deg]) > 0
+                        c_alt_chk != 0
+                        and _cartan_constant_term(c_alt_chk) > 0
                     ):
                         from mqtools.utils import _emit_user_warning
 
@@ -3342,11 +3383,10 @@ class SeriesResult:
                 work_self = hs_int
                 series_for_orth = hs_int
 
-            if is_osp or (
-                self.fugacities
-                and len(self.fugacities) == 1
-                and self.fugacities[0].name in ("w", "omega")
-            ):
+            if z2_omega_sym is not None:
+                series_for_orth = omega_z2_replace(work_self, z2_omega_sym)
+                work_self = series_for_orth
+            elif is_osp:
                 series_for_orth = omega_z2_replace(work_self)
                 work_self = series_for_orth
             else:
@@ -3356,7 +3396,9 @@ class SeriesResult:
                 pl_tmp = work_self.pl(
                     order=max(int(sp.ceiling(deg)), 2), warn=warn
                 )
-                if is_osp:
+                if z2_omega_sym is not None:
+                    pl_tmp = omega_z2_replace(pl_tmp, z2_omega_sym)
+                elif is_osp:
                     pl_tmp = omega_z2_replace(pl_tmp)
                 adj_poly = pl_tmp[deg]
             elif power is not None:

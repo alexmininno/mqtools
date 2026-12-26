@@ -112,6 +112,51 @@ Split-flavor node_fugacities: {0: (yf0_1, xf0), 2: (yf2_1, xf2)}
 Unrefined check at O(t^1)   : 15
 ```
 
+### 3.4 Hall--Littlewood Tail Gluing and Orthosymplectic Refinement
+
+Coulomb-branch computations select their summation strategy through `method="auto" | "monopole" | "hall_littlewood"` on `coulomb_hs` and [`hilbert_series_coulomb_branch`](../reference/hilbert_series.md#mqtools.hilbert_series_coulomb_branch), while `q.hall_littlewood_hs(...)` invokes the Hall--Littlewood engine without repeating `method="hall_littlewood"`. Here, `method="monopole"` sums `(1)` over every gauge vertex. When `method="hall_littlewood"` is active, recognized $T_\rho[G]$ tails are replaced by closed-form Hall--Littlewood blocks ([arXiv:1403.0585](https://arxiv.org/abs/1403.0585)), whereas the default `method="auto"` substitutes those legs whenever doing so shrinks the residual GNO lattice or introduces Cartan fugacities on orthosymplectic tails. For standalone dual-lattice blocks and punctured star gluings, see [Hall--Littlewood Gluing and Slodowy Slices](21_hall_littlewood_and_slodowy_slices.md).
+
+Let us illustrate the refinement options on the orthosymplectic magnetic quiver of $A_3^{\mathfrak{so}(6)}([3, 1^3], [3, 1^3])$ ([arXiv:2504.03830](https://arxiv.org/abs/2504.03830), Section 5), where two $T_{[3, 1^3]}[\mathrm{SO}(6)]$ tails $\mathrm{SO}(2) - \mathrm{USp}(2)$ attach to an $\mathrm{SO}(6)$ node coupled to $\mathrm{USp}(8)$ with an antisymmetric hypermultiplet. Passing `refined="w"` keeps only the discrete $\mathbb{Z}_2$ fugacity $w$ ($w^2 = 1$) of $\mathrm{SO}(6)$, whereas `refined=True` includes the continuous $\mathrm{SU}(2)$ Cartan fugacities $(x_1, x_3)$ of the two tails so that setting $x_1 = x_3 = 1$ recovers $1 + (7 + 8w)t + (77 + 72w)t^2$.
+
+```python
+import sympy as sp
+import mqtools as mq
+
+q_e6 = mq.Quiver.affine("E6")
+print(
+    "E6 monopole == HL:",
+    q_e6.coulomb_hs(order=2, refined=True, method="monopole")
+    == q_e6.hall_littlewood_hs(order=2, refined=True),
+)
+
+q_osp = mq.Quiver(
+    ["SO(2)", "USp(2)", "SO(6)", "USp(2)", "SO(2)", "USp(8)"],
+    [
+        (0, 1),
+        (1, 2),
+        (2, 3),
+        (3, 4),
+        (2, 5),
+        (5, 5, (1, 1, "antisymmetric")),
+    ],
+)
+hs_hl = q_osp.hall_littlewood_hs(order=2, refined=True)
+hs_w = q_osp.coulomb_hs(order=2, refined="w", method="monopole")
+x_subs = {s: 1 for s in hs_hl.fugacities if s.name != "w"}
+print("Active fugacities:", hs_hl.fugacities)
+print("O(t^1) character :", hs_hl[1])
+print('refined="w" HS   :', hs_w)
+print("x -> 1 matches w :", sp.expand(hs_hl.expr.subs(x_subs) - hs_w.expr) == 0)
+```
+
+```text
+E6 monopole == HL: True
+Active fugacities: (w, x1, x3)
+O(t^1) character : 2*w*x1*x3 + 2*w*x1/x3 + 2*w*x3/x1 + 2*w/(x1*x3) + x1**2 + x3**2 + 3 + x3**(-2) + x1**(-2)
+refined="w" HS   : 1 + (8*w + 7)*t + (72*w + 77)*t**2
+x -> 1 matches w : True
+```
+
 ---
 
 ## 4. Unframed Quivers and `decoupling_node`

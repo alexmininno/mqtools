@@ -241,6 +241,47 @@ Unwreathed 1-2([2])-1: A3 | 1 + 15*t + 104*t**2
 Z2-wreathed 1-2([2])-1: B2 | 1 + 10*t + 64*t**2
 ```
 
+### 4.3 Pólya-Folded Hall--Littlewood Tails on Wreathed Orthosymplectic Quivers
+
+When $\Gamma$ permutes isomorphic $T_\rho[G]$ tails attached to a $\Gamma$-fixed central node carrying flux $\mathbf{m}_0$, each $\gamma$-cycle $c \in \mathcal{C}_{\text{legs}}(\gamma)$ folds its permuted legs by Pólya substitution $(t, \mathbf{x}) \mapsto (t^{L_c}, \mathbf{x}_c^{L_c})$, so that the tail factor in the $\gamma$-twisted sector of `(1)` reads
+
+$$
+\mathcal{K}_\gamma(\mathbf{m}_0; t, \mathbf{x}_\Gamma) = \prod_{c \in \mathcal{C}_{\text{legs}}(\gamma)} K_\rho\!\big(\mathbf{m}_0;\, t^{L_c}, \mathbf{x}_c^{L_c}\big) \, ,
+$$
+
+where $K_\rho(\mathbf{m}_0; t, \mathbf{x})$ denotes the single-leg Hall--Littlewood gluing block (see [Hall--Littlewood Gluing and Slodowy Slices](21_hall_littlewood_and_slodowy_slices.md)). Here, $L_c$ is the cycle length of $c$ under $\gamma$.
+
+Let us apply this folding to two $\mathbb{Z}_2$-wreathed orthosymplectic magnetic quivers of 6d conformal matter from [arXiv:2504.03830](https://arxiv.org/abs/2504.03830). In Theory 1 ($A_3^{\mathfrak{so}(6)}([3, 1^3], [3, 1^3])$, Section 5 Eq. `(5.21)`), exchanging the two $T_{[3, 1^3]}[\mathrm{SO}(6)]$ tails identifies their $\mathrm{SU}(2)$ fugacities into $x_1$ together with the $\mathbb{Z}_2$ fugacity $w$ of $\mathrm{SO}(6)$, folding `"A3"` to `"B2"` ($\mathfrak{usp}(4)$) and matching the monopole series $1 + (4 + 6w)t + (50 + 42w)t^2$ at $x_1 = 1$. No unitary magnetic quiver exists for Theory 4 ($A_2^{\mathfrak{so}(8)}([3^2, 1^2], [3^2, 1^2])$, Section 6 Eq. `(6.2)`). While its $w$-graded series $1 + (5 + 6w)t + (65 + 56w)t^2$ fixes only the dimension $11$ of the $\mathbb{Z}_2$-wreathed global symmetry, keeping the folded $T_{[3^2, 1^2]}[\mathrm{SO}(8)]$ fugacities $(x_{1,1}, x_{1,2})$ under `refined=True` identifies the algebra as $\mathfrak{su}(2) \oplus \mathfrak{su}(3)$ (`"A1 + A2"`).
+
+```python
+import mqtools as mq
+
+q_th1 = mq.Quiver(
+    ["SO(2)", "USp(2)", "SO(6)", "USp(2)", "SO(2)", "USp(8)"],
+    [(0, 1), (1, 2), (2, 3), (3, 4), (2, 5), (5, 5, (1, 1, "antisymmetric"))],
+)
+hs_th1 = q_th1.wreathed_hs("Z2", order=2, refined=True)
+hs_th1_w = q_th1.wreathed_hs("Z2", order=2, refined="w", method="monopole")
+print("Theory 1 fugs / alg:", hs_th1.fugacities, "|", hs_th1.identify_algebra().algebra)
+print("Theory 1 w-series  :", hs_th1_w, "| x1->1 match:", hs_th1.subs({hs_th1.fugacities[1]: 1}) == hs_th1_w)
+
+q_th4 = mq.Quiver(
+    ["SO(2)", "USp(4)", "SO(8)", "USp(4)", "SO(2)", "USp(6)"],
+    [(0, 1), (1, 2), (2, 3), (3, 4), (2, 5), (5, 5, (1, 1, "antisymmetric"))],
+)
+hs_th4 = q_th4.wreathed_hs("Z2", order=2, refined=True)
+hs_th4_w = q_th4.wreathed_hs("Z2", order=2, refined="w")
+print("Theory 4 fugs / alg:", hs_th4.fugacities, "|", hs_th4.identify_algebra().algebra)
+print("Theory 4 w-series  :", hs_th4_w)
+```
+
+```text
+Theory 1 fugs / alg: (w, x1) | B2
+Theory 1 w-series  : 1 + (6*w + 4)*t + (42*w + 50)*t**2 | x1->1 match: True
+Theory 4 fugs / alg: (w, x1_1, x1_2) | A1 + A2
+Theory 4 w-series  : 1 + (6*w + 5)*t + (56*w + 65)*t**2
+```
+
 ---
 
 ## 5. Edge-Inverting Wreathing, $D_5^{(1)}$, $A_n^{(1)}$, and Discrete Anomalies

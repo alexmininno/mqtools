@@ -221,11 +221,11 @@ hs_e6_s3  # noqa: B018
 # %% [markdown]
 # ## 5. Non-Conjugate Subgroups on Affine $D_4^{(1)}$
 #
-# Affine $D_4^{(1)}$ attaches four $\mathrm{U}(1)$ legs ($0, 1, 3, 4$) to a
-# central $\mathrm{U}(2)_2$ node. Its automorphism group
-# $\operatorname{Aut}(D_4^{(1)}) \cong S_4$ of order $24$ has $30$ subgroups in
-# $11$ conjugacy classes. Since isomorphic subgroups in distinct conjugacy
-# classes act with different cycle structures on the legs, they give
+# In affine $D_4^{(1)}$, four $\mathrm{U}(1)$ legs ($0, 1, 3, 4$) attach to a
+# central $\mathrm{U}(2)_2$ node, so that the automorphism group
+# $\operatorname{Aut}(D_4^{(1)}) \cong S_4$ of order $24$ admits $30$ subgroups
+# divided into $11$ conjugacy classes. Since isomorphic subgroups in distinct
+# conjugacy classes act with different cycle structures on the legs, they give
 # inequivalent Coulomb branches,
 # $$
 # \text{Order } 2: \;\;
@@ -235,7 +235,7 @@ hs_e6_s3  # noqa: B018
 # \mathbb{Z}_4 \not\sim V_4^{\text{normal}} \not\sim V_4^{\text{non-normal}}
 # \, . \tag{5}
 # $$
-# We check all eleven classes below.
+# Let us check all eleven classes below.
 
 # %%
 q_d4 = affine_dynkin_quiver("D4")
@@ -604,3 +604,47 @@ print(
     f"(H^9/(Z_3xZ_2)={hs_a3e6_su3_z2 == hs_h9_z3_z2})"
 )
 hs_a3e6_psu3_z2  # noqa: B018
+
+# %% [markdown]
+# ## 13. Pólya-Folded Wreathed Hall--Littlewood Tail Collapse
+#
+# When a wreathed quiver $\mathcal{Q} \rtimes \Gamma$ attaches permuted
+# $T_\rho[G]$ legs to a $\Gamma$-fixed central node, passing
+# `method="hall_littlewood"` collapses each $L_c$-cycle of tails by Pólya
+# substitution $t \mapsto t^{L_c}$ before summing over central fluxes. On
+# orthosymplectic legs, this folding keeps the Cartan fugacities active. For
+# Theory 1 ($A_3^{\mathfrak{so}(6)}([3, 1^3], [3, 1^3])$) in Section 5 of
+# [arXiv:2504.03830](https://arxiv.org/abs/2504.03830), where
+# $\Gamma = \mathbb{Z}_2$ swaps the two $\mathrm{SO}(2) - \mathrm{USp}(2)$
+# tails on $\mathrm{SO}(6) - \mathrm{USp}(8)_{\mathrm{asym}}$, evaluating
+# `wreathed_hs` with `refined=True` gives
+# $$
+# \mathrm{PL}\!\left[\mathrm{HS}_{\mathcal{C}}^{\mathbb{Z}_2}(t, x_1, w)\right]
+# = \left(x_1^2 + 2 + x_1^{-2} + 2 w (x_1^2 + 1 + x_1^{-2})\right) t
+# + O(t^2) \, , \tag{13}
+# $$
+# where $x_1 = 1$ recovers (5.21), namely $(4 + 6 w) t + (19 + 18 w) t^2$
+# modulo $w^2 = 1$, while `identify_algebra()` finds
+# $\mathfrak{g}_F = \mathfrak{b}_2$ (`"B2"`).
+#
+# Let us check this $\mathfrak{b}_2$ character against `method="monopole"`. We
+# defer the general Hall--Littlewood tail formulas and $T_\rho^\sigma[G]$
+# building blocks to Tutorial 21.
+
+# %%
+q_th1_os = Quiver(
+    "0:SO(2)-1:USp(2)-2:SO(6)-3:USp(2)-4:SO(2), 2:SO(6)-5:USp(8)@asym"
+)
+hs_th1_hl = q_th1_os.wreathed_hs(
+    order=2, refined=True, method="hall_littlewood"
+)
+hs_th1_mon = q_th1_os.wreathed_hs(order=2, refined="w", method="monopole")
+match_th1 = hs_th1_hl.identify_algebra()
+
+print(f"Theory 1 HL [t^1] : {hs_th1_hl[1]}")
+print(
+    f"x1=1 matches mon  : {hs_th1_hl.subs({'x1': 1}) == hs_th1_mon} | "
+    f"algebra = {match_th1['algebra']} "
+    f"(manifest = {match_th1['manifest_algebra']})"
+)
+hs_th1_hl  # noqa: B018
