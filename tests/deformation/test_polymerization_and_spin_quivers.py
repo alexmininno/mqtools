@@ -594,6 +594,128 @@ class TestBraneLockingAndCoulombOrbifolds:
         with pytest.raises(ValueError, match="out of range"):
             q_2su2.brane_lock_cones(lock_sets=[[0, 5]])
 
+    def test_brane_lock_cones_decoupled_higgs_to_twisted_free_hypers(
+        self,
+    ) -> None:
+        """Verify `brane_lock_cones` maps decoupled Higgs hypers to CB twisted.
+
+        Covers `[U(4)]-(SU(2))-(U(2))-[U(2)]` (`arXiv:2111.04745`) as well as
+        electric quivers carrying decoupled `free_hypers` and abelian
+        `free_hypers_quotient`, verifying `cone.free_hypers == 0`,
+        `cone.free_twisted_hypers >= 2`, `cone.free_twisted_hypers_quotient ==
+        2`, and exact dimension identity `cones.dim_cb == q_elec.dim_hb`.
+        """
+        t = mq.symbols("t")
+
+        # 1. Mixed U/SU chain [U(4)]-(SU(2))-(U(2))-[U(2)] (dim_HB = 9)
+        q_u4_base = Quiver("[U(4)]-(SU(2))-(U(2))-[U(2)]")
+        u_u4_base = mq.brane_lock_cones(q_u4_base)
+        assert len(u_u4_base.cones) == 1
+        assert u_u4_base.cones[0].free_hypers == 0
+        assert u_u4_base.dim_cb == q_u4_base.dim_hb == 9
+        expected_u4_hs = (
+            1
+            + 32 * t
+            + 32 * t ** sp.Rational(3, 2)
+            + 459 * t**2
+            + 768 * t ** sp.Rational(5, 2)
+            + 4511 * t**3
+        )
+        assert u_u4_base.coulomb_hs(order=3) == expected_u4_hs
+        assert q_u4_base.higgs_hs(order=3) == expected_u4_hs
+
+        # 2. [U(4)]-(SU(2))-(U(2))-[U(2)] + 2 free / Z_2 (dim_HB = 11)
+        q_u4_quot = Quiver(
+            "[U(4)]-(SU(2))-(U(2))-[U(2)]",
+            free_hypers=2,
+            free_hypers_quotient=2,
+        )
+        u_u4_quot = mq.brane_lock_cones(q_u4_quot)
+        assert len(u_u4_quot.cones) == 1
+        for cone in u_u4_quot.cones:
+            assert cone.free_hypers == 0
+            assert cone.free_twisted_hypers == 2
+            assert cone.free_twisted_hypers_quotient == 2
+        assert u_u4_quot.dim_cb == q_u4_quot.dim_hb == 11
+        expected_u4_quot = (
+            1 + 42 * t + 32 * t ** sp.Rational(3, 2) + 814 * t**2
+        )
+        assert u_u4_quot.coulomb_hs(order=2) == expected_u4_quot
+        assert u_u4_quot.coulomb_hs(order=2) == q_u4_quot.higgs_hs(order=2)
+
+        # 3. 2-cone electric quiver [2]-(SU(2)) + 2 free / Z_2 (dim_HB = 3)
+        q_2cone_quot = Quiver(
+            "[2]-(SU(2))",
+            free_hypers=2,
+            free_hypers_quotient=2,
+        )
+        u_2cone_quot = mq.brane_lock_cones(q_2cone_quot)
+        assert len(u_2cone_quot.cones) == 2
+        for cone in u_2cone_quot.cones:
+            assert cone.free_hypers == 0
+            assert cone.free_twisted_hypers == 2
+            assert cone.free_twisted_hypers_quotient == 2
+        assert u_2cone_quot.dim_cb == q_2cone_quot.dim_hb == 3
+
+        inter_01 = u_2cone_quot.intersections()[frozenset({0, 1})]
+        assert inter_01.n == 0
+        assert inter_01.free_hypers == 0
+        assert inter_01.free_twisted_hypers == 2
+        assert inter_01.free_twisted_hypers_quotient == 2
+        assert inter_01.dim_cb == 2
+        expected_2cone_quot = 1 + 16 * t + 105 * t**2
+        assert u_2cone_quot.coulomb_hs(order=2) == expected_2cone_quot
+        assert u_2cone_quot.coulomb_hs(order=2) == q_2cone_quot.higgs_hs(
+            order=2
+        )
+        hs_2cone_dc = u_2cone_quot.coulomb_hs(order=2, double_charge=True)
+        assert hs_2cone_dc.order == 4
+        assert (
+            sp.expand(hs_2cone_dc.expr - (1 + 16 * t**2 + 105 * t**4)) == 0
+        )
+
+        # 4. Trivial-gauge [1]-(1) and 0-node electric quivers with 2 free / Z_2
+        for q_pure in (
+            Quiver("[1]-(1)", free_hypers=2, free_hypers_quotient=2),
+            Quiver([], free_hypers=2, free_hypers_quotient=2),
+        ):
+            u_pure = mq.brane_lock_cones(q_pure)
+            assert len(u_pure.cones) == 1
+            c_pure = u_pure.cones[0]
+            assert c_pure.n == 0
+            assert c_pure.free_hypers == 0
+            assert c_pure.free_twisted_hypers == 2
+            assert c_pure.free_twisted_hypers_quotient == 2
+            assert u_pure.dim_cb == q_pure.dim_hb == 2
+            assert u_pure.coulomb_hs(order=3) == (
+                1 + 10 * t + 35 * t**2 + 84 * t**3
+            )
+
+        # 5. coulomb_orbifold_quiver preserves all 4 dual free-sector attrs
+        q_orb_in = Quiver(
+            "(1)=2=(1)",
+            free_hypers=3,
+            free_hypers_quotient=2,
+            free_twisted_hypers=4,
+            free_twisted_hypers_quotient=3,
+        )
+        q_orb_out = mq.coulomb_orbifold_quiver(q_orb_in, 3)
+        assert q_orb_out.free_hypers == 3
+        assert q_orb_out.free_hypers_quotient == 2
+        assert q_orb_out.free_twisted_hypers == 4
+        assert q_orb_out.free_twisted_hypers_quotient == 3
+        assert q_orb_out.dim_cb == 1 + 4 == 5
+        assert q_orb_out.interacting_quiver().is_isomorphic(
+            mq.Quiver("(1)=6=(1)")
+        )
+        assert (
+            sp.expand(
+                q_orb_out.coulomb_hs(order=2).expr
+                - (1 + 17 * t + 40 * t ** sp.Rational(3, 2) + 117 * t**2)
+            )
+            == 0
+        )
+
     def test_coulomb_orbifold_quiver_molien_benchmarks(self) -> None:
         """Verify `coulomb_orbifold_quiver` against `integrate_series`."""
         t = mq.symbols("t")

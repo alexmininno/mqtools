@@ -284,7 +284,14 @@ def _normalize_quiver_dict(
         "foldings": q_dict.get("foldings", []),
         "graph_type": q_dict.get("graph_type", "A"),
         "free_hypers": q_dict.get("free_hypers", 0),
+        "free_twisted_hypers": q_dict.get("free_twisted_hypers", 0),
     }
+    if "free_hypers_quotient" in q_dict:
+        q_init["free_hypers_quotient"] = q_dict.get("free_hypers_quotient")
+    if "free_twisted_hypers_quotient" in q_dict:
+        q_init["free_twisted_hypers_quotient"] = q_dict.get(
+            "free_twisted_hypers_quotient"
+        )
     if "hyperedges" in q_dict and q_dict["hyperedges"] is not None:
         q_init["hyperedges"] = q_dict.get("hyperedges")
     if (
@@ -556,7 +563,9 @@ class QuiverRecord:
             self._quiver_obj = quiver
             if hs_kwargs:
                 merged_kw = dict(quiver.hs_kwargs)
-                merged_kw.update(_restore_hs_kwargs(_clean_hs_kwargs(hs_kwargs)))
+                merged_kw.update(
+                    _restore_hs_kwargs(_clean_hs_kwargs(hs_kwargs))
+                )
                 self._quiver_obj.hs_kwargs = merged_kw
         elif isinstance(quiver, Mapping):
             q_copy = dict(quiver)
@@ -803,7 +812,7 @@ class QuiverRecord:
             if self._quiver_dict is not None:
                 self._quiver_obj = Quiver(self._quiver_dict)
             else:
-                self._quiver_obj = Quiver()
+                self._quiver_obj = Quiver([])
         return self._quiver_obj
 
     @quiver.setter
@@ -1230,15 +1239,53 @@ class QuiverRecord:
             else str(q.hs_kwargs.get("branch", "coulomb"))
         )
         if eff_branch == "coulomb" and q.graph.number_of_nodes() == 0:
-            from .hilbert_series.result import SeriesResult
+            if int(getattr(q, "free_twisted_hypers", 0)) > 0:
+                from .hilbert_series.utils.utils import (
+                    free_hypers_hilbert_series,
+                )
 
-            t_sym = sp.Symbol("t", positive=True)
-            res: Any = SeriesResult(
-                sp.Integer(1),
-                grading_var=t_sym,
-                order=eff_order,
-                branch="coulomb",
-            )
+                res: Any = free_hypers_hilbert_series(
+                    int(q.free_twisted_hypers),
+                    order=eff_order,
+                    quotient=q.free_twisted_hypers_quotient,
+                    double_charge=bool(
+                        kwargs.get(
+                            "double_charge",
+                            q.hs_kwargs.get("double_charge", False),
+                        )
+                    ),
+                    refined=bool(
+                        kwargs.get("refined", q.hs_kwargs.get("refined", False))
+                    ),
+                    grading_var=kwargs.get("grading_var", "t"),
+                    branch="coulomb",
+                )
+            else:
+                from .hilbert_series.result import SeriesResult
+
+                dc_0 = bool(
+                    kwargs.get(
+                        "double_charge",
+                        q.hs_kwargs.get("double_charge", False),
+                    )
+                )
+                ord_0 = (
+                    (
+                        int(round(2 * eff_order))
+                        if abs(2 * eff_order - round(2 * eff_order)) < 1e-12
+                        else 2 * eff_order
+                    )
+                    if dc_0
+                    else eff_order
+                )
+                t_sym = sp.Symbol("t", positive=True)
+                res = SeriesResult(
+                    sp.Integer(1),
+                    grading_var=kwargs.get("grading_var", t_sym),
+                    order=ord_0,
+                    branch="coulomb",
+                    double_charge=dc_0,
+                )
         else:
             res = q.hilbert_series(order=eff_order, branch=eff_branch, **kwargs)
         if update:
@@ -3006,6 +3053,7 @@ class QuiverDatabase:
             "elapsed_seconds",
             "graph_type",
             "free_hypers",
+            "free_twisted_hypers",
             "double_charge",
             "nodes_json",
             "edges_json",
@@ -3050,6 +3098,9 @@ class QuiverDatabase:
                     ),
                     "graph_type": q_d.get("graph_type", "A"),
                     "free_hypers": int(q_d.get("free_hypers", 0)),
+                    "free_twisted_hypers": int(
+                        q_d.get("free_twisted_hypers", 0)
+                    ),
                     "double_charge": dc_val,
                     "nodes_json": json.dumps(q_d.get("nodes", [])),
                     "edges_json": json.dumps(q_d.get("edges", [])),
@@ -4931,6 +4982,10 @@ def read_csv(path: str | Path) -> QuiverDatabase:
             free_hypers_val = (
                 int(raw_fh) if raw_fh not in ("", None) else 0
             )
+            raw_fth = row.get("free_twisted_hypers", "")
+            free_twisted_val = (
+                int(raw_fth) if raw_fth not in ("", None) else 0
+            )
             raw_gt = row.get("graph_type", "")
             if raw_gt:
                 graph_type_val = str(raw_gt)
@@ -4969,6 +5024,7 @@ def read_csv(path: str | Path) -> QuiverDatabase:
                 "edges": edges,
                 "graph_type": graph_type_val,
                 "free_hypers": free_hypers_val,
+                "free_twisted_hypers": free_twisted_val,
             }
             if foldings:
                 q_dict["foldings"] = foldings

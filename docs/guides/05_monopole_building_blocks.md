@@ -8,7 +8,7 @@ For a good or ugly [`Quiver`](../reference/quiver.md#mqtools.Quiver) $Q$ with ga
 
 ![Monopole Benchmark Quivers](../assets/images/monopole_benchmark_quivers.png)
 
-The monopole formula on any unitary or orthosymplectic quiver (including nodes with adjoint loops) sums over GNO fluxes $\mathbf{m} = (\mathbf{m}_1, \dots, \mathbf{m}_V)$ in a single Weyl chamber $\Lambda_w^{\vee}(G) / \mathcal{W}_G$ and reads
+Let us start from a quiver with unitary or orthosymplectic nodes (including adjoint loops). Summing over GNO fluxes $\mathbf{m} = (\mathbf{m}_1, \dots, \mathbf{m}_V)$ in a single chamber $\Lambda_w^{\vee}(G) / \mathcal{W}_G$, the series on $\mathcal{M}_C$ is given by
 
 $$
 \mathrm{HS}_{\mathcal{C}}(t, \mathbf{z}) = \sum_{\mathbf{m} \in \Lambda_w^\vee / \mathcal{W}_G} P_G(t; \mathbf{m})\, t^{\Delta(\mathbf{m})} \prod_{i} z_i^{\sum_a m_{i,a}} \, . \tag{1}
@@ -50,6 +50,45 @@ print("SO(4) chamber (M=1)         :", fluxes_so4)
 ```text
 USp(4) / SO(5) chamber (M=1): [(1, 1), (1, 0), (0, 0)]
 SO(4) chamber (M=1)         : [(1, 1), (1, 0), (1, -1), (0, 0)]
+```
+
+### 1.3 Fractional $\mathbb{Z}_k$ Flux Cosets and Background Trace Targets
+
+For cyclic center quotients such as $\mathrm{PSU}(N)$ or $\mathrm{SU}(N)/\mathbb{Z}_d$, magnetic fluxes take fractional values $m_a = M_a / k$ on shifted cosets $M_a \equiv r \pmod{k}$. Setting `flux_scale=k` and `flux_residue=r` ($0 \le r < k$) in [`generate_fluxes`](../reference/hilbert_series.md#mqtools.generate_fluxes) enumerates these rational tuples in the Weyl chamber, whereas `trace_target` fixes the scaled sum $\sum_{a=1}^N M_a$ on `"SU"` nodes when a background baryonic flux is turned on. Here, `flux_residue=1` at `flux_scale=3` selects the $\mathbb{Z}_3$-shifted $\mathrm{PSU}(3)$ chamber.
+
+```python
+import mqtools as mq
+
+fluxes_psu3 = list(
+    mq.generate_fluxes(
+        rank=2,
+        max_flux=1,
+        algebra="SU",
+        N=3,
+        global_form="PSU",
+        flux_scale=3,
+        flux_residue=1,
+        trace_target=0,
+    )
+)
+fluxes_baryon = list(
+    mq.generate_fluxes(
+        rank=2,
+        max_flux=2,
+        algebra="SU",
+        N=3,
+        flux_scale=1,
+        flux_residue=0,
+        trace_target=2,
+    )
+)
+print("PSU(3) Z_3 coset (r=1, M=1):", fluxes_psu3)
+print("SU(3) trace_target=2 (M=2) :", fluxes_baryon)
+```
+
+```text
+PSU(3) Z_3 coset (r=1, M=1): [(1/3, 1/3, -2/3)]
+SU(3) trace_target=2 (M=2) : [(2, 2, -2), (2, 1, -1), (2, 0, 0), (1, 1, 0)]
 ```
 
 ---

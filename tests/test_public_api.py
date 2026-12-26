@@ -18,8 +18,8 @@ import mqtools as mq
 
 def test_public_namespace_and_packaging_metadata() -> None:
     """Verify `mqtools.__all__` taxonomy, submodule isolation, and metadata."""
-    assert len(mq.__all__) == 286
-    assert len(set(mq.__all__)) == 286
+    assert len(mq.__all__) == 287
+    assert len(set(mq.__all__)) == 287
 
     exported_mods = [
         name
@@ -45,7 +45,7 @@ def test_public_namespace_and_packaging_metadata() -> None:
     ]
     assert exported_mods == []
     assert len(exported_cls) == 62
-    assert len(exported_fns) == 220
+    assert len(exported_fns) == 221
     assert exported_consts == [
         "EXCEPTIONAL_ORBITS",
         "MQDB_FORMAT_VERSION",
@@ -359,7 +359,7 @@ def test_v090_public_symbols_smoke() -> None:
 
 
 def test_every_public_symbol_referenced_in_live_test_ast() -> None:
-    """Verify 100% (`286/286`) of `mqtools.__all__` are exercised in tests."""
+    """Verify 100% (`287/287`) of `mqtools.__all__` are exercised in tests."""
     tests_root = Path(__file__).resolve().parent
     excluded_fns = {
         "test_v090_public_symbols_smoke",
@@ -447,3 +447,24 @@ def test_liealgebras_submodule_exports_orbit_hasse_diagram() -> None:
     assert hasattr(mq.liealgebras, "nilpotent_orbit_hasse_diagram")
     assert "OrbitHasseDiagram" in mq.liealgebras.__all__
     assert "nilpotent_orbit_hasse_diagram" in mq.liealgebras.__all__
+
+
+def test_free_hypers_hilbert_series_public_entrypoint() -> None:
+    """Verify `free_hypers_hilbert_series` export and `H^2` closed-form HS."""
+    assert "free_hypers_hilbert_series" in mq.__all__
+    assert callable(mq.free_hypers_hilbert_series)
+
+    t = sp.Symbol("t", positive=True)
+    hs_h2 = mq.free_hypers_hilbert_series(2, order=2)
+    expected_h2 = (
+        1
+        + 4 * t ** sp.Rational(1, 2)
+        + 10 * t
+        + 20 * t ** sp.Rational(3, 2)
+        + 35 * t**2
+    )
+    assert isinstance(hs_h2, mq.SeriesResult)
+    assert hs_h2 == expected_h2
+
+    hs_h2_z2 = mq.free_hypers_hilbert_series(2, quotient=2, order=2)
+    assert hs_h2_z2 == 1 + 10 * t + 35 * t**2

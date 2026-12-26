@@ -1109,7 +1109,10 @@ class SeriesResult:
             "slansky": self.slansky,
         }
         kwargs.update(overrides)
-        return SeriesResult(new_expr, **kwargs)
+        out_clone = SeriesResult(new_expr, **kwargs)
+        if "_quiver" in self.__dict__ and "_quiver" not in out_clone.__dict__:
+            out_clone._quiver = self._quiver
+        return out_clone
 
     # ------------------------------------------------------------------
     # SymPy Interoperability & Delegation
@@ -1961,6 +1964,169 @@ class SeriesResult:
         """
         eff_ord = order if order is not None else self.order
         return self.expand(order=eff_ord)
+
+    def convolve_free_hypers(
+        self,
+        n_hypers: int,
+        *,
+        quotient: Any = None,
+        order: int | float | None = None,
+    ) -> SeriesResult:
+        """Multiply this series by `n_hypers` decoupled free hypermultiplets.
+
+        Convolves `self` with `free_hypers_hilbert_series(n_hypers, ...)`
+        under the optional abelian quotient `quotient`, truncating cleanly to
+        `order` (or `self.order` when `order is None`) via fast ascending
+        polynomial multiplication while preserving `self`'s metadata (`branch`,
+        `grading_var`, `double_charge`, `fugacities`, `node_fugacities`, and
+        `_quiver`).
+
+        Args:
+            n_hypers (int): Non-negative number of decoupled hypermultiplets.
+            quotient (Any, optional): Optional finite abelian symplectic
+                quotient specification (`None`, `int`, `Sequence[int]`, or
+                `{"orders": ..., "charges": ...}`). Defaults to `None`.
+            order (int | float | None, optional): Explicit truncation degree in
+                `self.grading_var` overriding `self.order`. Defaults to `None`.
+
+        Returns:
+            SeriesResult: Convolved `SeriesResult` instance (`self` when
+            `n_hypers == 0`).
+
+        Raises:
+            TypeError: If `n_hypers`, `quotient`, or `order` has an invalid
+                type.
+            ValueError: If `n_hypers < 0`, `order < 0`, or `quotient` is
+                invalid.
+        """
+        from ..core import (
+            _normalize_free_sector_quotient,
+            _require_int_not_bool,
+        )
+        from .utils.utils import (
+            _validate_hs_order,
+            free_hypers_hilbert_series,
+        )
+
+        h_cnt = _require_int_not_bool(n_hypers, "n_hypers")
+        if h_cnt < 0:
+            raise ValueError(f"n_hypers must be non-negative, got {n_hypers}.")
+        _normalize_free_sector_quotient(quotient, n_hypers=h_cnt)
+        if order is not None:
+            eff_t_ord: int | float | None = _validate_hs_order(order)
+        else:
+            eff_t_ord = self.order
+
+        if h_cnt == 0:
+            return self
+
+        delta_ord: int | float | None
+        if eff_t_ord is None:
+            delta_ord = None
+        elif self.double_charge:
+            delta_ord = 0.5 * float(eff_t_ord)
+        else:
+            delta_ord = eff_t_ord
+
+        hs_free = free_hypers_hilbert_series(
+            h_cnt,
+            order=delta_ord,
+            quotient=quotient,
+            double_charge=self.double_charge,
+            refined=False,
+            grading_var=self.grading_var,
+            branch=self.branch,
+        )
+
+        kept_fugs = self.fugacities if self.fugacities else None
+        if eff_t_ord is None:
+            out_rat = self._clone(
+                self.expr * hs_free.expr,
+                fugacities=kept_fugs,
+                order=None,
+                double_charge=self.double_charge,
+                decompositions=None,
+            )
+            out_rat._double_charge_explicit = getattr(
+                self, "_double_charge_explicit", False
+            )
+            return out_rat
+
+        g_var = self.grading_var
+        asc_self = _extract_ascending_terms(self, g_var)
+        if asc_self is None:
+            exp_self = _taylor_expand_rational(
+                self.expr, g_var, order=eff_t_ord
+            )
+            asc_self = _extract_ascending_terms(exp_self, g_var) or [
+                (0, exp_self)
+            ]
+        asc_free = _extract_ascending_terms(hs_free, g_var) or [
+            (0, hs_free.expr)
+        ]
+
+        lim_rat = sp.nsimplify(eff_t_ord, rational=True)
+        int_buckets: dict[int | sp.Rational, int] = {}
+        sym_buckets: dict[int | sp.Rational, list[sp.Expr]] = {}
+        for d1, c1 in asc_self:
+            if c1 == 0 or d1 > lim_rat:
+                continue
+            c1_is_int = getattr(c1, "is_Integer", False)
+            c1_int = int(c1) if c1_is_int else 0
+            for d2, c2 in asc_free:
+                if c2 == 0:
+                    continue
+                d_sum = d1 + d2
+                if d_sum > lim_rat:
+                    break
+                d_key: int | sp.Rational = (
+                    int(d_sum)
+                    if isinstance(d_sum, (int, sp.Integer))
+                    or (isinstance(d_sum, sp.Rational) and d_sum.q == 1)
+                    else d_sum
+                )
+                c2_int = int(c2)
+                if c1_is_int:
+                    int_buckets[d_key] = (
+                        int_buckets.get(d_key, 0) + c1_int * c2_int
+                    )
+                else:
+                    sym_buckets.setdefault(d_key, []).append(
+                        c1 if c2_int == 1 else c2_int * c1
+                    )
+
+        all_degs = sorted(
+            set(int_buckets) | set(sym_buckets), key=lambda d: float(d)
+        )
+        out_asc: list[tuple[int | sp.Rational, sp.Expr]] = []
+        out_terms: list[sp.Expr] = []
+        for d_k in all_degs:
+            parts_k: list[sp.Expr] = []
+            i_val = int_buckets.get(d_k, 0)
+            if i_val != 0:
+                parts_k.append(sp.Integer(i_val))
+            s_list = sym_buckets.get(d_k)
+            if s_list:
+                parts_k.extend(s_list)
+            c_tot = sp.expand(sp.Add(*parts_k)) if parts_k else sp.Integer(0)
+            if c_tot == 0:
+                continue
+            out_asc.append((d_k, c_tot))
+            out_terms.append(c_tot if d_k == 0 else c_tot * (g_var**d_k))
+
+        prod_expr = sp.Add(*out_terms) if out_terms else sp.Integer(0)
+        out_sr = self._clone(
+            prod_expr,
+            fugacities=kept_fugs,
+            order=eff_t_ord,
+            double_charge=self.double_charge,
+            decompositions=None,
+        )
+        out_sr._double_charge_explicit = getattr(
+            self, "_double_charge_explicit", False
+        )
+        out_sr._asc_terms_cache = out_asc or [(0, sp.Integer(0))]
+        return out_sr
 
     def coeff(self, var_or_deg: Any, n: Any = None) -> Any:
         """Extract a polynomial coefficient by degree or `(variable, degree)`.

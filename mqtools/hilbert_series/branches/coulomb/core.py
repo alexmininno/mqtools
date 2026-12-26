@@ -6,7 +6,7 @@ Hilbert series and wreathed discrete quotient averages for 3d N=4 quivers.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any
 
 import networkx as nx
@@ -17,20 +17,27 @@ from ....physics import _get_quiver_hyperedges, _has_collective_zero_monopole
 from ....utils import _emit_user_warning
 from ...result import SeriesResult
 from ...utils.factorization import _make_branch_subgraph
-from ...utils.utils import _validate_hs_order, _with_quiver_hs_kwargs
+from ...utils.utils import (
+    _validate_hs_order,
+    _with_quiver_hs_kwargs,
+    free_hypers_hilbert_series,
+)
 from .evaluation import (
     _average_twisted_hs,
     _evaluate_hs_coulomb,
     _expand_dg_generators,
     _extract_refined_deg_buckets,
+    _normalize_baryonic_flux,
     _normalize_discrete_gauging,
     _normalize_lattice_constraints,
     _project_and_dress_lattice_constraints,
+    _resolve_active_baryonic_pack_set,
     _resolve_refined_set,
     _warn_quiver_quality,
 )
 from .numba_compute import _configure_numba_threads, _validate_max_mem_gb
 from .utils import (
+    _resolve_cyclic_flux_cosets,
     _resolve_half_integer_coset,
     _resolve_half_integer_cosets,
     _select_decoupling_nodes_per_component,
@@ -41,6 +48,38 @@ from .utils import (
 if TYPE_CHECKING:
     from mqtools.quiver import Quiver
     from mqtools.union import QuiverUnion
+
+
+def _has_intrinsic_cyclic_quotient(quiver: Any) -> bool:
+    """Return whether `quiver` has any gauge node with intrinsic `Z_k` quotient.
+
+    Args:
+        quiver (Any): Quiver graph representation.
+
+    Returns:
+        bool: `True` if any gauge node carries `cyclic_quotient_order > 1` or
+        an intrinsic cyclic center-quotient `global_form` (`"PSU"`, `"SU/Z{d}"`,
+        or `"U/Z{k}"`).
+    """
+    for u_id in quiver.graph.nodes():
+        nd = quiver.graph.nodes[u_id].get("data")
+        if nd is None or getattr(nd, "is_flavor", False):
+            continue
+        if int(getattr(nd, "cyclic_quotient_order", 1) or 1) > 1:
+            return True
+        gf = getattr(nd, "global_form", None)
+        if isinstance(gf, str):
+            gf_up = gf.strip().upper()
+            if (
+                gf_up == "PSU"
+                or "/Z" in gf_up
+                or (
+                    getattr(nd, "algebra", "U") in ("SU", "U")
+                    and gf_up.startswith("Z")
+                )
+            ):
+                return True
+    return False
 
 
 def _combine_flux_series(
@@ -213,6 +252,7 @@ def _postprocess_coulomb_result(
     double_charge: bool,
     branch: str,
     has_ortho: bool,
+    baryonic_flux: Any = None,
 ) -> list[Any] | SeriesResult:
     """Wrap Coulomb branch output in SeriesResult and apply fugacities.
 
@@ -237,22 +277,32 @@ def _postprocess_coulomb_result(
             `SeriesResult`.
         has_ortho (bool): Whether the quiver contains orthosymplectic gauge or
             flavor nodes.
+        baryonic_flux (Any, optional): Baryonic `U(1)_B` flux specification on
+            `"SU"` gauge nodes. Defaults to `None`.
 
     Returns:
         list[Any] | SeriesResult: Raw coefficient list when `as_list` is
         `True`, or a wrapped `SeriesResult` instance otherwise.
     """
-    if as_list and isinstance(res, list) and fugacities is None:
+    k_ft = int(getattr(quiver, "free_twisted_hypers", 0))
+    q_ft = getattr(quiver, "free_twisted_hypers_quotient", None)
+    was_list = isinstance(res, list)
+    if as_list and was_list and fugacities is None and k_ft == 0:
         return res
 
+    _, b_sum_nodes = _normalize_baryonic_flux(quiver, baryonic_flux)
+    b_pack = _resolve_active_baryonic_pack_set(
+        b_sum_nodes, unrefine_nodes, fugacities
+    )
+
     node_fugacities: dict[int, tuple[sp.Symbol, ...]] = {}
+    free_by_name = (
+        {s.name: s for s in res.free_symbols}
+        if isinstance(res, sp.Basic)
+        else {}
+    )
     if not has_ortho:
         refined_set = _resolve_refined_set(quiver, eff_refined, unrefine_nodes)
-        free_by_name = (
-            {s.name: s for s in res.free_symbols}
-            if isinstance(res, sp.Basic)
-            else {}
-        )
         for n in sorted(refined_set):
             if f"z{n}" in free_by_name:
                 node_fugacities[n] = (free_by_name[f"z{n}"],)
@@ -260,6 +310,13 @@ def _postprocess_coulomb_result(
                 node_fugacities[n] = (free_by_name[f"z_{n}"],)
             elif not free_by_name:
                 node_fugacities[n] = (sp.Symbol(f"z{n}", positive=True),)
+    for n in sorted(b_pack):
+        if f"b{n}" in free_by_name:
+            node_fugacities[n] = (free_by_name[f"b{n}"],)
+        elif f"b_{n}" in free_by_name:
+            node_fugacities[n] = (free_by_name[f"b_{n}"],)
+        else:
+            node_fugacities[n] = (sp.Symbol(f"b{n}", positive=True),)
 
     sub_dict: dict[Any, Any] = {}
     if fugacities is not None:
@@ -276,13 +333,27 @@ def _postprocess_coulomb_result(
                 else:
                     v_sym = sp.sympify(v)
 
-                if isinstance(k, (int, np.integer)):
+                if isinstance(k, (int, np.integer)) and not isinstance(k, bool):
                     k_int = int(k)
-                    for nm in (f"z{k_int}", f"z_{k_int}"):
+                    is_su_k = (
+                        k_int in quiver.graph
+                        and getattr(
+                            quiver.graph.nodes[k_int]["data"], "algebra", "U"
+                        )
+                        == "SU"
+                    )
+                    names_k = (
+                        (f"b{k_int}", f"b_{k_int}")
+                        if is_su_k
+                        else (f"z{k_int}", f"z_{k_int}")
+                    )
+                    for nm in names_k:
                         sub_dict[sp.Symbol(nm, positive=True)] = v_sym
                         sub_dict[sp.Symbol(nm)] = v_sym
                     if isinstance(v_sym, sp.Symbol):
                         node_fugacities[k_int] = (v_sym,)
+                    elif v_sym == 1:
+                        node_fugacities.pop(k_int, None)
                 elif isinstance(k, str):
                     sub_dict[sp.Symbol(k, positive=True)] = v_sym
                     sub_dict[sp.Symbol(k)] = v_sym
@@ -298,6 +369,22 @@ def _postprocess_coulomb_result(
                         sub_dict[sp.Symbol(f"z_{idx_k}")] = v_sym
                         if isinstance(v_sym, sp.Symbol):
                             node_fugacities[idx_k] = (v_sym,)
+                    elif k.startswith("b_") and k[2:].isdigit():
+                        idx_k = int(k[2:])
+                        sub_dict[sp.Symbol(f"b{idx_k}", positive=True)] = v_sym
+                        sub_dict[sp.Symbol(f"b{idx_k}")] = v_sym
+                        if isinstance(v_sym, sp.Symbol):
+                            node_fugacities[idx_k] = (v_sym,)
+                        elif v_sym == 1:
+                            node_fugacities.pop(idx_k, None)
+                    elif k.startswith("b") and k[1:].isdigit():
+                        idx_k = int(k[1:])
+                        sub_dict[sp.Symbol(f"b_{idx_k}", positive=True)] = v_sym
+                        sub_dict[sp.Symbol(f"b_{idx_k}")] = v_sym
+                        if isinstance(v_sym, sp.Symbol):
+                            node_fugacities[idx_k] = (v_sym,)
+                        elif v_sym == 1:
+                            node_fugacities.pop(idx_k, None)
                 elif isinstance(k, sp.Basic):
                     sub_dict[k] = v_sym
         elif isinstance(fugacities, (list, tuple, str)):
@@ -326,7 +413,19 @@ def _postprocess_coulomb_result(
                         if isinstance(v, str)
                         else sp.sympify(v)
                     )
-                    for nm in (f"z{n_idx}", f"z_{n_idx}"):
+                    is_su_n = (
+                        n_idx in quiver.graph
+                        and getattr(
+                            quiver.graph.nodes[n_idx]["data"], "algebra", "U"
+                        )
+                        == "SU"
+                    )
+                    names_n = (
+                        (f"b{n_idx}", f"b_{n_idx}")
+                        if is_su_n
+                        else (f"z{n_idx}", f"z_{n_idx}")
+                    )
+                    for nm in names_n:
                         sub_dict[sp.Symbol(nm, positive=True)] = v_sym
                         sub_dict[sp.Symbol(nm)] = v_sym
                     if isinstance(v_sym, sp.Symbol):
@@ -342,7 +441,7 @@ def _postprocess_coulomb_result(
                 else item
                 for item in res
             ]
-        if as_list:
+        if as_list and k_ft == 0:
             return res
         t_sym = sp.Symbol("t", positive=True)
         res = sp.Add(
@@ -376,8 +475,13 @@ def _postprocess_coulomb_result(
         node_fugacities=node_fugacities,
         double_charge=double_charge,
     )
+    if k_ft > 0:
+        sr = sr.convolve_free_hypers(k_ft, quotient=q_ft, order=sr.order)
     if as_list:
-        return sr.to_list(order=eff_sr_order)
+        return sr.to_list(
+            order=eff_sr_order,
+            half_steps=(not double_charge) if was_list else None,
+        )
     return sr
 
 
@@ -402,6 +506,9 @@ def _eval_coulomb_sector_with_constraints(
     cc_set: set[int] | None,
     flavor_refs: dict[int, int] | None = None,
     group_elements: Sequence[Sequence[Sequence[int]]] | None = None,
+    flux_scale: int = 1,
+    coset_map: Mapping[int, int] | None = None,
+    baryonic_flux: Any = None,
     warn: bool = True,
 ) -> list[int] | sp.Expr:
     """Evaluate a Coulomb sector subject to linear determinant constraints.
@@ -438,21 +545,39 @@ def _eval_coulomb_sector_with_constraints(
             reflection parity code map. Defaults to `None`.
         group_elements (Sequence | None): Wreathed permutation group elements,
             or `None` for standard evaluation. Defaults to `None`.
+        flux_scale (int): Positive integer magnetic flux denominator `k >= 1`.
+            Defaults to `1`.
+        coset_map (Mapping[int, int] | None): Per-node `Z_k` coset residue map
+            `{u: r_u}`. Defaults to `None`.
+        baryonic_flux (Any): Baryonic `U(1)_B` flux specification on `"SU"`
+            gauge nodes. Defaults to `None`.
         warn (bool): Whether to emit quality warnings. Defaults to `True`.
 
     Returns:
         list[int] | sp.Expr: Constrained Coulomb branch sector series.
     """
-    user_refined_set = _resolve_refined_set(
-        quiver, eff_refined, unrefine_nodes, fugacities
+    b_fixed_c, b_sum_c = _normalize_baryonic_flux(quiver, baryonic_flux)
+    b_pack_c = _resolve_active_baryonic_pack_set(
+        b_sum_c, unrefine_nodes, fugacities
+    )
+    user_refined_set = (
+        _resolve_refined_set(quiver, eff_refined, unrefine_nodes, fugacities)
+        | b_pack_c
     )
     is_user_refined = len(user_refined_set) > 0
     constrained_nodes = {u for w_map in constraints for u in w_map}
-    full_refined_set = user_refined_set | constrained_nodes
+    full_refined_set = (user_refined_set - b_pack_c) | constrained_nodes
 
     t_sym = sp.Symbol("t", positive=True)
     all_nodes = sorted(quiver.graph.nodes())
-    z_sym_map = {u: sp.Symbol(f"z{u}", positive=True) for u in all_nodes}
+    z_sym_map = {
+        u: (
+            sp.Symbol(f"b{u}", positive=True)
+            if u in b_pack_c
+            else sp.Symbol(f"z{u}", positive=True)
+        )
+        for u in all_nodes
+    }
     z_sym_to_node = {sym: u for u, sym in z_sym_map.items()}
 
     conn_g = quiver.graph.copy()
@@ -490,6 +615,8 @@ def _eval_coulomb_sector_with_constraints(
             refined=full_refined_set,
             half_integer=half_integer,
             double_charge=double_charge,
+            flux_scale=flux_scale,
+            coset_map=coset_map,
             warn=warn,
             ungauge_mode=ungauge_mode,
             _charge_conj_nodes=cc_set,
@@ -572,6 +699,19 @@ def _eval_coulomb_sector_with_constraints(
             if isinstance(half_integer, (set, frozenset))
             else half_integer
         )
+        comp_coset = (
+            {u: int(r) for u, r in coset_map.items() if u in comp_set}
+            if coset_map is not None
+            else None
+        )
+        if b_fixed_c:
+            comp_bf: Any = {
+                u: m_b for u, m_b in b_fixed_c.items() if u in comp_set
+            }
+        elif b_sum_c:
+            comp_bf = sorted(b_sum_c & comp_set)
+        else:
+            comp_bf = None
         comp_cc = (cc_set & comp_set) if cc_set else None
         comp_fref = (
             {f_n: hc for f_n, hc in flavor_refs.items() if f_n in comp_set}
@@ -593,6 +733,11 @@ def _eval_coulomb_sector_with_constraints(
             refined=comp_ref if comp_ref else False,
             half_integer=comp_hi,
             double_charge=double_charge,
+            unrefine_nodes=unrefine_nodes,
+            fugacities=fugacities,
+            flux_scale=flux_scale,
+            coset_map=comp_coset,
+            baryonic_flux=comp_bf,
             warn=(warn and len(gauge_comps) == 1 and comp_idx == 0),
             ungauge_mode=ungauge_mode,
             _charge_conj_nodes=comp_cc,
@@ -851,6 +996,8 @@ def hilbert_series_coulomb_branch(
         | dict[int, int | bool]
         | None
     ) = None,
+    cyclic_quotient: int | Sequence[int] | Mapping[int, int] | None = None,
+    baryonic_flux: Mapping[int, int] | Sequence[int] | bool | None = None,
     group: str | list | bool | None = None,
     subgroup: str | list | bool | None = None,
     generators: list | None = None,
@@ -919,6 +1066,14 @@ def hilbert_series_coulomb_branch(
             integer flux sector. If `None`, defaults to `True` when
             orthosymplectic gauge nodes are present without any `SO(2r+1)`
             gauge nodes, and `False` otherwise. Defaults to `None`.
+        cyclic_quotient (int | Sequence[int] | Mapping[int, int] | None):
+            Cyclic center-quotient magnetic flux coset specification (`None`,
+            integer `k >= 1`, sequence of gauge node indices, or
+            `{node_id: divisor}` mapping). Defaults to `None`.
+        baryonic_flux (Mapping[int, int] | Sequence[int] | bool | None):
+            Baryonic `U(1)_B` background flux sector `{node_id: m_B}` or
+            baryonic fugacity `b{u}` summation selector (`True` or sequence of
+            `"SU"` gauge node indices). Defaults to `None`.
         group (str | list | bool | None, optional): Discrete wreathing subgroup
             specification. Defaults to None.
         subgroup (str | list | bool | None, optional): Alias for `group`
@@ -966,6 +1121,8 @@ def hilbert_series_coulomb_branch(
             unrefine_nodes=unrefine_nodes,
             fugacities=fugacities,
             half_integer=half_integer,
+            cyclic_quotient=cyclic_quotient,
+            baryonic_flux=baryonic_flux,
             group=group,
             subgroup=subgroup,
             generators=generators,
@@ -992,6 +1149,8 @@ def hilbert_series_coulomb_branch(
             unrefine_nodes=unrefine_nodes,
             fugacities=fugacities,
             half_integer=half_integer,
+            cyclic_quotient=cyclic_quotient,
+            baryonic_flux=baryonic_flux,
             group=group,
             subgroup=subgroup,
             generators=generators,
@@ -1019,6 +1178,8 @@ def _hilbert_series_coulomb_branch_impl(
     unrefine_nodes: Sequence[int] | int | None,
     fugacities: dict[Any, Any] | Sequence[Any] | None,
     half_integer: bool | Sequence[int] | set[int] | dict[int, Any] | None,
+    cyclic_quotient: int | Sequence[int] | Mapping[int, int] | None,
+    baryonic_flux: Mapping[int, int] | Sequence[int] | bool | None,
     group: str | list | bool | None,
     subgroup: str | list | bool | None,
     generators: list | None,
@@ -1047,6 +1208,10 @@ def _hilbert_series_coulomb_branch_impl(
         fugacities (dict[Any, Any] | Sequence[Any] | None): Fugacity mapping.
         half_integer (bool | Sequence[int] | set[int] | dict | None): Coset
             selector.
+        cyclic_quotient (int | Sequence[int] | Mapping[int, int] | None):
+            Cyclic center-quotient magnetic flux coset specification.
+        baryonic_flux (Mapping[int, int] | Sequence[int] | bool | None):
+            Baryonic `U(1)_B` flux sector or `"SU"` fugacity selector.
         group (str | list | bool | None): Discrete wreathing group.
         subgroup (str | list | bool | None): Alias for `group`.
         generators (list | None): Explicit wreathing generators.
@@ -1059,6 +1224,10 @@ def _hilbert_series_coulomb_branch_impl(
 
     Returns:
         list | SeriesResult: Evaluated Coulomb branch Hilbert series.
+
+    Raises:
+        ValueError: If `baryonic_flux` is combined with discrete wreathing, or
+            if `half_integer` and `cyclic_quotient` are both active.
     """
     if refined is None:
         refined = False
@@ -1072,6 +1241,11 @@ def _hilbert_series_coulomb_branch_impl(
         or (group not in (False, None))
         or (generators is not None)
     ):
+        if baryonic_flux is not None:
+            raise ValueError(
+                "baryonic_flux is not supported for wreathed Coulomb "
+                "branch evaluations."
+            )
         return hilbert_series_coulomb_branch_wreathed(
             quiver=quiver,
             order=order,
@@ -1090,6 +1264,7 @@ def _hilbert_series_coulomb_branch_impl(
             unrefine_nodes=unrefine_nodes,
             fugacities=fugacities,
             half_integer=half_integer,
+            cyclic_quotient=cyclic_quotient,
             ungauge_mode=ungauge_mode,
             lattice_constraints=lattice_constraints,
             discrete_gauging=discrete_gauging,
@@ -1100,6 +1275,12 @@ def _hilbert_series_coulomb_branch_impl(
         quiver, discrete_gauging
     )
     _validate_exceptional_ad_dirac_quantization(quiver)
+    baryonic_fixed, baryonic_sum_nodes = _normalize_baryonic_flux(
+        quiver, baryonic_flux
+    )
+    b_pack = _resolve_active_baryonic_pack_set(
+        baryonic_sum_nodes, unrefine_nodes, fugacities
+    )
     dg_elements = _expand_dg_generators(cc_gens, flavor_refs)
     all_cc_union: set[int] = set().union(*(cc_s for cc_s, _ in dg_elements))
     norm_constraints = _normalize_lattice_constraints(
@@ -1109,12 +1290,39 @@ def _hilbert_series_coulomb_branch_impl(
     eff_refined: bool | Sequence[int] | set[int] = refined
     if fugacities is not None and refined is False and unrefine_nodes is None:
         if isinstance(fugacities, dict):
-            int_keys = [
+            non_b_int_keys = [
                 int(k)
                 for k in fugacities
-                if isinstance(k, (int, np.integer)) and not isinstance(k, bool)
+                if isinstance(k, (int, np.integer))
+                and not isinstance(k, bool)
+                and not (
+                    int(k) in quiver.graph
+                    and getattr(
+                        quiver.graph.nodes[int(k)]["data"], "algebra", "U"
+                    )
+                    == "SU"
+                )
             ]
-            eff_refined = int_keys if int_keys else True
+            has_non_b_other = any(
+                not (
+                    (
+                        isinstance(k, (int, np.integer))
+                        and not isinstance(k, bool)
+                    )
+                    or (
+                        isinstance(k, str)
+                        and (
+                            (k.startswith("b_") and k[2:].isdigit())
+                            or (k.startswith("b") and k[1:].isdigit())
+                        )
+                    )
+                )
+                for k in fugacities
+            )
+            if non_b_int_keys:
+                eff_refined = non_b_int_keys
+            elif has_non_b_other or not (baryonic_sum_nodes or baryonic_fixed):
+                eff_refined = True
         else:
             eff_refined = True
 
@@ -1129,13 +1337,36 @@ def _hilbert_series_coulomb_branch_impl(
             elif alg == "U":
                 has_unitary = True
 
-    cosets = _resolve_half_integer_cosets(
-        quiver,
-        half_integer,
-        cc_nodes=all_cc_union if half_integer is None else None,
+    use_cyclic = (cyclic_quotient is not None) or (
+        _has_intrinsic_cyclic_quotient(quiver)
     )
-    shift_mask = cosets[0] if cosets else set()
-    use_half_integer = len(cosets) > 0
+    if use_cyclic:
+        if half_integer not in (None, False) and cyclic_quotient not in (
+            None,
+            1,
+        ):
+            raise ValueError(
+                "Cannot combine explicit half_integer and cyclic_quotient; "
+                "use cyclic_quotient alone."
+            )
+        cyclic_scale_0, cyclic_cosets_0 = _resolve_cyclic_flux_cosets(
+            quiver,
+            cyclic_quotient,
+            cc_nodes=all_cc_union if all_cc_union else None,
+        )
+        cosets: list[set[int]] = []
+        shift_mask: set[int] = set()
+        use_half_integer = False
+    else:
+        cyclic_scale_0 = 1
+        cyclic_cosets_0 = [{}]
+        cosets = _resolve_half_integer_cosets(
+            quiver,
+            half_integer,
+            cc_nodes=all_cc_union if half_integer is None else None,
+        )
+        shift_mask = cosets[0] if cosets else set()
+        use_half_integer = len(cosets) > 0
 
     if not norm_constraints and not has_dg:
         conn_g = quiver.graph.copy()
@@ -1152,6 +1383,29 @@ def _hilbert_series_coulomb_branch_impl(
             if any(not quiver.graph.nodes[u]["data"].is_flavor for u in c)
         ]
         if len(gauge_comps) == 0:
+            k_ft_0 = int(getattr(quiver, "free_twisted_hypers", 0))
+            if k_ft_0 > 0:
+                sr_ft = free_hypers_hilbert_series(
+                    k_ft_0,
+                    order=order,
+                    quotient=getattr(
+                        quiver, "free_twisted_hypers_quotient", None
+                    ),
+                    double_charge=double_charge,
+                    refined=bool(eff_refined),
+                    grading_var=sp.Symbol("t", positive=True),
+                    branch="coulomb",
+                )
+                if as_list:
+                    return sr_ft.to_list(
+                        order=sr_ft.order,
+                        half_steps=(
+                            (not double_charge)
+                            if not bool(eff_refined)
+                            else None
+                        ),
+                    )
+                return sr_ft
             order_2x = (
                 2 * order if isinstance(order, int) else int(round(2 * order))
             )
@@ -1166,6 +1420,7 @@ def _hilbert_series_coulomb_branch_impl(
                 double_charge=double_charge,
                 branch="coulomb",
                 has_ortho=has_ortho,
+                baryonic_flux=baryonic_flux,
             )
         if len(gauge_comps) > 1:
             import copy
@@ -1178,7 +1433,9 @@ def _hilbert_series_coulomb_branch_impl(
             order_2x = (
                 2 * order if isinstance(order, int) else int(round(2 * order))
             )
-            is_unref_fast = not bool(eff_refined) and fugacities is None
+            is_unref_fast = (
+                not bool(eff_refined) and not b_pack and fugacities is None
+            )
             acc_ints: list[int] | None = None
             t_sym_c = sp.Symbol("t", positive=True)
             max_t_deg = (
@@ -1258,6 +1515,42 @@ def _hilbert_series_coulomb_branch_impl(
                     if isinstance(max_flux, dict)
                     else max_flux
                 )
+                if cyclic_quotient is None or isinstance(
+                    cyclic_quotient, (int, np.integer)
+                ):
+                    comp_cq: Any = cyclic_quotient
+                elif isinstance(cyclic_quotient, Mapping):
+                    m_cq_map = {
+                        orig_to_local[int(u)]: int(d)
+                        for u, d in cyclic_quotient.items()
+                        if int(u) in orig_to_local
+                    }
+                    comp_cq = m_cq_map if m_cq_map else None
+                else:
+                    m_cq_seq = [
+                        orig_to_local[int(u)]
+                        for u in cyclic_quotient
+                        if int(u) in orig_to_local
+                    ]
+                    comp_cq = m_cq_seq if m_cq_seq else None
+
+                if baryonic_flux is None or isinstance(baryonic_flux, bool):
+                    comp_bf: Any = baryonic_flux
+                elif baryonic_fixed:
+                    m_bf_map = {
+                        orig_to_local[u]: m_b
+                        for u, m_b in baryonic_fixed.items()
+                        if u in orig_to_local
+                    }
+                    comp_bf = m_bf_map if m_bf_map else None
+                else:
+                    m_bf_seq = [
+                        orig_to_local[u]
+                        for u in sorted(baryonic_sum_nodes)
+                        if u in orig_to_local
+                    ]
+                    comp_bf = m_bf_seq if m_bf_seq else None
+
                 if is_unref_fast:
                     comp_raw = hilbert_series_coulomb_branch(
                         comp_q,
@@ -1273,6 +1566,8 @@ def _hilbert_series_coulomb_branch_impl(
                         num_cpus=num_cpus,
                         force_dfs=force_dfs,
                         half_integer=comp_hi,
+                        cyclic_quotient=comp_cq,
+                        baryonic_flux=comp_bf,
                         ungauge_mode=ungauge_mode,
                         warn=False,
                     )
@@ -1333,6 +1628,8 @@ def _hilbert_series_coulomb_branch_impl(
                         num_cpus=num_cpus,
                         force_dfs=force_dfs,
                         half_integer=comp_hi,
+                        cyclic_quotient=comp_cq,
+                        baryonic_flux=comp_bf,
                         ungauge_mode=ungauge_mode,
                         warn=False,
                     )
@@ -1341,11 +1638,18 @@ def _hilbert_series_coulomb_branch_impl(
                     step1_sub: dict[sp.Symbol, sp.Symbol] = {}
                     step2_sub: dict[sp.Symbol, sp.Symbol] = {}
                     for idx_l, u_orig in local_to_orig.items():
-                        tmp_s = sp.Symbol(f"_tmp_z_{u_orig}", positive=True)
-                        orig_s = sp.Symbol(f"z{u_orig}", positive=True)
-                        step1_sub[sp.Symbol(f"z{idx_l}", positive=True)] = tmp_s
-                        step1_sub[sp.Symbol(f"z{idx_l}")] = tmp_s
-                        step2_sub[tmp_s] = orig_s
+                        for pref in ("z", "b"):
+                            tmp_s = sp.Symbol(
+                                f"_tmp_{pref}_{u_orig}", positive=True
+                            )
+                            orig_s = sp.Symbol(
+                                f"{pref}{u_orig}", positive=True
+                            )
+                            step1_sub[
+                                sp.Symbol(f"{pref}{idx_l}", positive=True)
+                            ] = tmp_s
+                            step1_sub[sp.Symbol(f"{pref}{idx_l}")] = tmp_s
+                            step2_sub[tmp_s] = orig_s
                     if c_expr.free_symbols:
                         c_expr = c_expr.xreplace(step1_sub).xreplace(step2_sub)
 
@@ -1403,6 +1707,7 @@ def _hilbert_series_coulomb_branch_impl(
                     double_charge=double_charge,
                     branch="coulomb",
                     has_ortho=has_ortho,
+                    baryonic_flux=baryonic_flux,
                 )
 
             out_terms: list[sp.Expr] = []
@@ -1428,6 +1733,7 @@ def _hilbert_series_coulomb_branch_impl(
                 double_charge=double_charge,
                 branch="coulomb",
                 has_ortho=has_ortho,
+                baryonic_flux=baryonic_flux,
             )
 
     if isinstance(decoupling_node, (list, tuple, set, frozenset)):
@@ -1452,6 +1758,9 @@ def _hilbert_series_coulomb_branch_impl(
         cc_set: set[int] | None,
         fref_map: dict[int, int] | None,
         warn_flag: bool,
+        *,
+        f_scale: int = 1,
+        c_map: Mapping[int, int] | None = None,
     ) -> list[Any] | sp.Expr:
         """Evaluate a single flux and discrete-gauging sector.
 
@@ -1460,6 +1769,10 @@ def _hilbert_series_coulomb_branch_impl(
             cc_set (set[int] | None): Active charge-conjugation node set.
             fref_map (dict[int, int] | None): Active flavor-reflection code map.
             warn_flag (bool): Whether to emit quality warnings.
+            f_scale (int, optional): Magnetic flux scale `k >= 1`. Defaults to
+                `1`.
+            c_map (Mapping[int, int] | None, optional): Per-node `Z_k` coset
+                residue map. Defaults to `None`.
 
         Returns:
             list[Any] | sp.Expr: Sector Hilbert series.
@@ -1486,8 +1799,16 @@ def _hilbert_series_coulomb_branch_impl(
                 cc_set,
                 flavor_refs=fref_map,
                 group_elements=None,
+                flux_scale=f_scale,
+                coset_map=c_map,
+                baryonic_flux=baryonic_flux,
                 warn=warn_flag,
             )
+        sec_ref = (
+            False
+            if (has_ortho or (use_half_integer and not use_cyclic))
+            else eff_refined
+        )
         base_sec = _evaluate_hs_coulomb(
             quiver,
             max_flux,
@@ -1499,16 +1820,20 @@ def _hilbert_series_coulomb_branch_impl(
             dp_state_threshold,
             num_cpus,
             force_dfs,
-            False if (has_ortho or use_half_integer) else eff_refined,
+            sec_ref,
             half_integer=hi_arg,
             double_charge=double_charge,
             unrefine_nodes=unrefine_nodes,
+            fugacities=fugacities,
+            flux_scale=f_scale,
+            coset_map=c_map,
+            baryonic_flux=baryonic_flux,
             warn=warn_flag,
             ungauge_mode=ungauge_mode,
             _charge_conj_nodes=cc_set,
             _flavor_refs=fref_map,
         )
-        if hi_arg is False and cc_set:
+        if hi_arg is False and c_map is None and cc_set:
             even_cc_comps = _even_unframed_cc_components(
                 quiver, cc_set, decoupling_node
             )
@@ -1529,12 +1854,12 @@ def _hilbert_series_coulomb_branch_impl(
                             dp_state_threshold,
                             num_cpus,
                             force_dfs,
-                            False
-                            if (has_ortho or use_half_integer)
-                            else eff_refined,
+                            sec_ref,
                             half_integer=sh_union,
                             double_charge=double_charge,
                             unrefine_nodes=unrefine_nodes,
+                            fugacities=fugacities,
+                            baryonic_flux=baryonic_flux,
                             warn=False,
                             ungauge_mode=ungauge_mode,
                             _charge_conj_nodes=cc_set,
@@ -1553,7 +1878,81 @@ def _hilbert_series_coulomb_branch_impl(
                             base_sec = sp.expand(base_sec + extra_sec)
         return base_sec
 
-    if use_half_integer:
+    if use_cyclic:
+        if decoupling_node is None and not any(
+            not quiver.graph.nodes[u]["data"].is_flavor
+            and getattr(quiver.graph.nodes[u]["data"], "algebra", "U") == "U"
+            for u in quiver.graph.nodes()
+        ):
+            decoupling_node = False
+        order_2x_cyc = (
+            2 * order if isinstance(order, int) else int(round(2 * order))
+        )
+        is_cyc_symbolic = (bool(eff_refined) and not has_ortho) or bool(b_pack)
+
+        def _eval_cyclic_elem(
+            cc_s: set[int] | None,
+            fref_s: dict[int, int] | None,
+            w_f: bool,
+        ) -> list[Any] | sp.Expr:
+            """Evaluate all `Z_k` cyclic flux cosets for one discrete element.
+
+            Args:
+                cc_s (set[int] | None): Active charge-conjugation node set.
+                fref_s (dict[int, int] | None): Active flavor-reflection map.
+                w_f (bool): Whether to emit quality warnings on index 0.
+
+            Returns:
+                list[Any] | sp.Expr: Summed cyclic-coset sector series.
+            """
+            c_sc, c_maps = (
+                (cyclic_scale_0, cyclic_cosets_0)
+                if not cc_s
+                else _resolve_cyclic_flux_cosets(
+                    quiver, cyclic_quotient, cc_nodes=cc_s
+                )
+            )
+            sectors = [
+                _run_single_sector(
+                    False,
+                    cc_s,
+                    fref_s,
+                    warn and w_f and idx_c == 0,
+                    f_scale=c_sc,
+                    c_map=cm,
+                )
+                for idx_c, cm in enumerate(c_maps)
+            ]
+            if (
+                has_ortho
+                and bool(eff_refined)
+                and c_sc == 2
+                and len(sectors) > 1
+            ):
+                hs_0 = sectors[0]
+                hs_sh = _sum_coset_sectors(
+                    sectors[1:],
+                    as_list=as_list and not is_cyc_symbolic,
+                    order_2x=order_2x_cyc,
+                )
+                return _combine_flux_series(
+                    hs_0,
+                    hs_sh,
+                    as_list=as_list and not is_cyc_symbolic,
+                    refined=True,
+                )
+            return _sum_coset_sectors(
+                sectors,
+                as_list=as_list and not is_cyc_symbolic,
+                order_2x=order_2x_cyc,
+            )
+
+        res = _average_over_dg_elements(
+            _eval_cyclic_elem,
+            dg_elements,
+            as_list=as_list and not is_cyc_symbolic,
+        )
+    elif use_half_integer:
         if decoupling_node is None and not any(
             not quiver.graph.nodes[u]["data"].is_flavor
             and getattr(quiver.graph.nodes[u]["data"], "algebra", "U") == "U"
@@ -1589,13 +1988,17 @@ def _hilbert_series_coulomb_branch_impl(
                 )
             )
             if not el_cosets:
-                return [0] * (order_2x_hi + 1) if as_list else sp.Integer(0)
+                return (
+                    [0] * (order_2x_hi + 1)
+                    if (as_list and not b_pack)
+                    else sp.Integer(0)
+                )
             return _sum_coset_sectors(
                 [
                     _run_single_sector(frozenset(s_c), cc_s, fref_s, False)
                     for s_c in el_cosets
                 ],
-                as_list=as_list,
+                as_list=as_list and not b_pack,
                 order_2x=order_2x_hi,
             )
 
@@ -1604,15 +2007,18 @@ def _hilbert_series_coulomb_branch_impl(
                 False, cc_s, f_s, warn and w_f
             ),
             dg_elements,
-            as_list=as_list,
+            as_list=as_list and not b_pack,
         )
         hs_half = _average_over_dg_elements(
             _eval_half_elem,
             dg_elements,
-            as_list=as_list,
+            as_list=as_list and not b_pack,
         )
         res = _combine_flux_series(
-            hs_int, hs_half, as_list=as_list, refined=bool(eff_refined)
+            hs_int,
+            hs_half,
+            as_list=as_list and not b_pack,
+            refined=bool(eff_refined),
         )
     else:
         res = _average_over_dg_elements(
@@ -1620,7 +2026,7 @@ def _hilbert_series_coulomb_branch_impl(
                 False, cc_s, f_s, warn and w_f
             ),
             dg_elements,
-            as_list=as_list,
+            as_list=as_list and not b_pack,
         )
 
     _warn_if_unexpected_c0(quiver, res, warn=warn, stacklevel=3)
@@ -1630,13 +2036,20 @@ def _hilbert_series_coulomb_branch_impl(
         order=order,
         as_list=as_list,
         eff_refined=(
-            False if (has_ortho and not use_half_integer) else eff_refined
+            False
+            if (
+                has_ortho
+                and not use_half_integer
+                and not (use_cyclic and cyclic_scale_0 == 2)
+            )
+            else eff_refined
         ),
         unrefine_nodes=unrefine_nodes,
         fugacities=fugacities,
         double_charge=double_charge,
         branch="coulomb",
         has_ortho=has_ortho,
+        baryonic_flux=baryonic_flux,
     )
 
 
@@ -1680,6 +2093,7 @@ def hilbert_series_coulomb_branch_wreathed(
         | dict[int, int | bool]
         | None
     ) = None,
+    cyclic_quotient: int | Sequence[int] | Mapping[int, int] | None = None,
     ungauge_mode: str = "standard",
     lattice_constraints: Sequence[dict[str, Any]] | None = None,
     discrete_gauging: dict[str, Any] | Sequence[dict[str, Any]] | None = None,
@@ -1746,6 +2160,10 @@ def hilbert_series_coulomb_branch_wreathed(
             integer flux sector. If `None`, defaults to `True` when
             orthosymplectic gauge nodes are present without any `SO(2r+1)`
             gauge nodes, and `False` otherwise. Defaults to `None`.
+        cyclic_quotient (int | Sequence[int] | Mapping[int, int] | None):
+            Cyclic center-quotient magnetic flux coset specification (`None`,
+            integer `k >= 1`, sequence of gauge node indices, or
+            `{node_id: divisor}` mapping). Defaults to `None`.
         ungauge_mode (str, optional): Overall `U(1)` gauge-fixing convention,
             either `'standard'` or `'fixed-charge'`. Defaults to `'standard'`.
         lattice_constraints (Sequence[dict[str, Any]] | None, optional):
@@ -1787,6 +2205,7 @@ def hilbert_series_coulomb_branch_wreathed(
             unrefine_nodes=unrefine_nodes,
             fugacities=fugacities,
             half_integer=half_integer,
+            cyclic_quotient=cyclic_quotient,
             ungauge_mode=ungauge_mode,
             lattice_constraints=lattice_constraints,
             discrete_gauging=discrete_gauging,
@@ -1813,6 +2232,7 @@ def _hilbert_series_coulomb_branch_wreathed_impl(
     unrefine_nodes: Sequence[int] | int | None,
     fugacities: dict[Any, Any] | Sequence[Any] | None,
     half_integer: bool | Sequence[int] | set[int] | dict[int, Any] | None,
+    cyclic_quotient: int | Sequence[int] | Mapping[int, int] | None,
     ungauge_mode: str,
     lattice_constraints: Sequence[dict[str, Any]] | None,
     discrete_gauging: dict[str, Any] | Sequence[dict[str, Any]] | None,
@@ -1840,6 +2260,8 @@ def _hilbert_series_coulomb_branch_wreathed_impl(
         fugacities (dict[Any, Any] | Sequence[Any] | None): Fugacity mapping.
         half_integer (bool | Sequence[int] | set[int] | dict | None): Coset
             selector.
+        cyclic_quotient (int | Sequence[int] | Mapping[int, int] | None):
+            Cyclic center-quotient magnetic flux coset specification.
         ungauge_mode (str): Overall `U(1)` fixing convention.
         lattice_constraints (Sequence[dict[str, Any]] | None): Lattice
             constraints.
@@ -1848,6 +2270,9 @@ def _hilbert_series_coulomb_branch_wreathed_impl(
 
     Returns:
         list | SeriesResult: Averaged twisted Coulomb branch Hilbert series.
+
+    Raises:
+        ValueError: If `half_integer` and `cyclic_quotient` are both active.
     """
     from mqtools.analysis import _resolve_wreathing_group
 
@@ -1885,21 +2310,66 @@ def _hilbert_series_coulomb_branch_wreathed_impl(
 
     has_ortho = False
     has_unitary = False
+    has_any_gauge = False
     for n in quiver.graph.nodes():
         node_data = quiver.graph.nodes[n]["data"]
         if not getattr(node_data, "is_flavor", False):
+            has_any_gauge = True
             alg = getattr(node_data, "algebra", "U")
             if alg in ("SO", "USp"):
                 has_ortho = True
             elif alg == "U":
                 has_unitary = True
 
-    cosets = _resolve_half_integer_cosets(
-        quiver,
-        half_integer,
-        cc_nodes=all_cc_union if half_integer is None else None,
+    use_cyclic = (cyclic_quotient is not None) or (
+        _has_intrinsic_cyclic_quotient(quiver)
     )
-    use_half_integer = len(cosets) > 0
+    if use_cyclic:
+        if half_integer not in (None, False) and cyclic_quotient not in (
+            None,
+            1,
+        ):
+            raise ValueError(
+                "Cannot combine explicit half_integer and cyclic_quotient; "
+                "use cyclic_quotient alone."
+            )
+        cyclic_scale_w, cyclic_cosets_w = _resolve_cyclic_flux_cosets(
+            quiver,
+            cyclic_quotient,
+            cc_nodes=all_cc_union if all_cc_union else None,
+        )
+        cosets: list[set[int]] = []
+        use_half_integer = False
+    else:
+        cyclic_scale_w = 1
+        cyclic_cosets_w = [{}]
+        cosets = _resolve_half_integer_cosets(
+            quiver,
+            half_integer,
+            cc_nodes=all_cc_union if half_integer is None else None,
+        )
+        use_half_integer = len(cosets) > 0
+
+    if not has_any_gauge and not norm_constraints:
+        k_ft_w = int(getattr(quiver, "free_twisted_hypers", 0))
+        if k_ft_w > 0:
+            sr_ft_w = free_hypers_hilbert_series(
+                k_ft_w,
+                order=order,
+                quotient=getattr(quiver, "free_twisted_hypers_quotient", None),
+                double_charge=double_charge,
+                refined=bool(eff_refined),
+                grading_var=sp.Symbol("t", positive=True),
+                branch="wreathed_coulomb",
+            )
+            if as_list:
+                return sr_ft_w.to_list(
+                    order=sr_ft_w.order,
+                    half_steps=(
+                        (not double_charge) if not bool(eff_refined) else None
+                    ),
+                )
+            return sr_ft_w
 
     if has_ortho and has_unitary and bool(eff_refined):
         _emit_user_warning(
@@ -1915,6 +2385,9 @@ def _hilbert_series_coulomb_branch_wreathed_impl(
         cc_set: set[int] | None,
         fref_map: dict[int, int] | None,
         warn_flag: bool,
+        *,
+        f_scale: int = 1,
+        c_map: Mapping[int, int] | None = None,
     ) -> list[Any] | sp.Expr:
         """Evaluate a single wreathed flux and discrete-gauging sector.
 
@@ -1923,6 +2396,10 @@ def _hilbert_series_coulomb_branch_wreathed_impl(
             cc_set (set[int] | None): Active charge-conjugation node set.
             fref_map (dict[int, int] | None): Active flavor-reflection code map.
             warn_flag (bool): Whether to emit quality warnings.
+            f_scale (int, optional): Magnetic flux scale `k >= 1`. Defaults to
+                `1`.
+            c_map (Mapping[int, int] | None, optional): Per-node `Z_k` coset
+                residue map. Defaults to `None`.
 
         Returns:
             list[Any] | sp.Expr: Wreathed sector Hilbert series.
@@ -1949,8 +2426,15 @@ def _hilbert_series_coulomb_branch_wreathed_impl(
                 cc_set,
                 flavor_refs=fref_map,
                 group_elements=group_elements,
+                flux_scale=f_scale,
+                coset_map=c_map,
                 warn=warn_flag,
             )
+        sec_ref_w = (
+            False
+            if (has_ortho or (use_half_integer and not use_cyclic))
+            else eff_refined
+        )
         return _average_twisted_hs(
             quiver,
             group_elements,
@@ -1963,17 +2447,94 @@ def _hilbert_series_coulomb_branch_wreathed_impl(
             dp_state_threshold,
             num_cpus,
             force_dfs,
-            False if (has_ortho or use_half_integer) else eff_refined,
+            sec_ref_w,
             hi_arg,
             double_charge,
             unrefine_nodes=unrefine_nodes,
+            fugacities=fugacities,
+            flux_scale=f_scale,
+            coset_map=c_map,
             warn=warn_flag,
             ungauge_mode=ungauge_mode,
             _charge_conj_nodes=cc_set,
             _flavor_refs=fref_map,
         )
 
-    if use_half_integer:
+    if use_cyclic:
+        if decoupling_node is None and not any(
+            not quiver.graph.nodes[u]["data"].is_flavor
+            and getattr(quiver.graph.nodes[u]["data"], "algebra", "U") == "U"
+            for u in quiver.graph.nodes()
+        ):
+            decoupling_node = False
+        order_2x_wc = (
+            2 * order if isinstance(order, int) else int(round(2 * order))
+        )
+        is_wc_symbolic = bool(eff_refined) and not has_ortho
+
+        def _eval_wreathed_cyclic(
+            cc_s: set[int] | None,
+            fref_s: dict[int, int] | None,
+            w_f: bool,
+        ) -> list[Any] | sp.Expr:
+            """Evaluate wreathed `Z_k` cyclic flux cosets for one element.
+
+            Args:
+                cc_s (set[int] | None): Active charge-conjugation node set.
+                fref_s (dict[int, int] | None): Active flavor-reflection map.
+                w_f (bool): Whether to emit quality warnings on index 0.
+
+            Returns:
+                list[Any] | sp.Expr: Summed wreathed cyclic-coset series.
+            """
+            c_sc, c_maps = (
+                (cyclic_scale_w, cyclic_cosets_w)
+                if not cc_s
+                else _resolve_cyclic_flux_cosets(
+                    quiver, cyclic_quotient, cc_nodes=cc_s
+                )
+            )
+            sectors = [
+                _run_wreathed_sector(
+                    False,
+                    cc_s,
+                    fref_s,
+                    warn and w_f and idx_c == 0,
+                    f_scale=c_sc,
+                    c_map=cm,
+                )
+                for idx_c, cm in enumerate(c_maps)
+            ]
+            if (
+                has_ortho
+                and bool(eff_refined)
+                and c_sc == 2
+                and len(sectors) > 1
+            ):
+                hs_0 = sectors[0]
+                hs_sh = _sum_coset_sectors(
+                    sectors[1:],
+                    as_list=as_list and not is_wc_symbolic,
+                    order_2x=order_2x_wc,
+                )
+                return _combine_flux_series(
+                    hs_0,
+                    hs_sh,
+                    as_list=as_list and not is_wc_symbolic,
+                    refined=True,
+                )
+            return _sum_coset_sectors(
+                sectors,
+                as_list=as_list and not is_wc_symbolic,
+                order_2x=order_2x_wc,
+            )
+
+        res = _average_over_dg_elements(
+            _eval_wreathed_cyclic,
+            dg_elements,
+            as_list=as_list and not is_wc_symbolic,
+        )
+    elif use_half_integer:
         if decoupling_node is None and not any(
             not quiver.graph.nodes[u]["data"].is_flavor
             and getattr(quiver.graph.nodes[u]["data"], "algebra", "U") == "U"
@@ -2049,7 +2610,13 @@ def _hilbert_series_coulomb_branch_wreathed_impl(
         order=order,
         as_list=as_list,
         eff_refined=(
-            False if (has_ortho and not use_half_integer) else eff_refined
+            False
+            if (
+                has_ortho
+                and not use_half_integer
+                and not (use_cyclic and cyclic_scale_w == 2)
+            )
+            else eff_refined
         ),
         unrefine_nodes=unrefine_nodes,
         fugacities=fugacities,

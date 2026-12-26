@@ -453,10 +453,11 @@ def test_callable_hilbert_series_subpackage_and_exports() -> None:
         if not callable(getattr(mq, n)) and not inspect.ismodule(getattr(mq, n))
     ]
     expected_consts = 4 if "MQDB_MAGIC" in mq.__all__ else 1
+    assert "free_hypers_hilbert_series" in mq.__all__
     assert len(non_callable_modules) == 0
-    assert len(mq.__all__) == 282 + expected_consts
+    assert len(mq.__all__) == 283 + expected_consts
     assert len(classes) == 62
-    assert len(functions) == 220
+    assert len(functions) == 221
     assert len(constants) == expected_consts
 
 
@@ -4224,3 +4225,449 @@ def test_arxiv_2612_00127_orthosymplectic_z2k_cosets_and_ortho_parity() -> (
         ).unrefine()
         == cb_223_w
     )
+
+
+def test_ad_a3_e6_and_a5_e8_3d_reduction_cyclic_quotients() -> None:
+    """Verify `(A_3, E_6)` and `(A_5, E_8)` 3d reductions (`arXiv:2203.16550`).
+
+    Checks Sec. `4.1.3` (`(A_3, E_6)` -> `H^9 / Z_3` for `SU(3)` vs `H^9` for
+    `PSU(3)`) and Sec. `4.3.2` (`(A_5, E_8)` -> `H^20 / Z_5` for `SU(5)` with
+    class-`S` center charges `1^10, 2^10` vs `H^20` for `PSU(5)`).
+    """
+    t = sp.Symbol("t", positive=True)
+    tau = sp.Symbol("tau", positive=True)
+
+    edges_a3e6 = [(0, 1), (1, 2), (2, 3), (3, 4), (2, 5)]
+    q_a3e6_su3 = mq.Quiver(
+        ["U(1)", "U(2)", "SU(3)", "U(2)", "U(1)", "U(1)"], edges_a3e6
+    )
+    q_a3e6_psu3 = mq.Quiver(
+        ["U(1)", "U(2)", "PSU(3)", "U(2)", "U(1)", "U(1)"], edges_a3e6
+    )
+
+    exp_h9_z3 = (
+        1
+        + 81 * t
+        + 330 * t ** sp.Rational(3, 2)
+        + 2025 * t**2
+        + 8910 * t ** sp.Rational(5, 2)
+        + 33231 * t**3
+    )
+    hs_su3 = q_a3e6_su3.coulomb_hs(order=3)
+    hs_free_h9_z3 = mq.free_hypers_hilbert_series(9, order=3, quotient=3)
+    assert sp.expand(hs_su3.expr - exp_h9_z3) == 0
+    assert sp.expand(hs_free_h9_z3.expr - exp_h9_z3) == 0
+
+    exp_h9 = (
+        1
+        + 18 * t ** sp.Rational(1, 2)
+        + 171 * t
+        + 1140 * t ** sp.Rational(3, 2)
+        + 5985 * t**2
+        + 26334 * t ** sp.Rational(5, 2)
+        + 100947 * t**3
+    )
+    closed_h9 = (
+        sp.series((1 - tau) ** (-18), tau, 0, 7)
+        .removeO()
+        .subs(tau, t ** sp.Rational(1, 2))
+    )
+    assert sp.expand(closed_h9 - exp_h9) == 0
+
+    hs_psu3_gf = q_a3e6_psu3.coulomb_hs(order=3)
+    hs_psu3_cq = q_a3e6_su3.coulomb_hs(order=3, cyclic_quotient=3)
+    hs_psu3_dfs = q_a3e6_su3.coulomb_hs(
+        order=3, cyclic_quotient=3, force_dfs=True
+    )
+    assert sp.expand(hs_psu3_gf.expr - exp_h9) == 0
+    assert sp.expand(hs_psu3_cq.expr - exp_h9) == 0
+    assert sp.expand(hs_psu3_dfs.expr - exp_h9) == 0
+
+    hs_psu3_ref = q_a3e6_psu3.coulomb_hs(order=1.5, refined=True)
+    coeff_half = sp.expand(hs_psu3_ref.expr).coeff(t ** sp.Rational(1, 2))
+    z0 = sp.Symbol("z0", positive=True)
+    assert coeff_half.subs(dict.fromkeys(coeff_half.free_symbols, 1)) == 18
+    assert any(
+        not p.is_Integer
+        for term in sp.Add.make_args(coeff_half)
+        for base, p in [term.as_independent(z0)[1].as_base_exp()]
+        if base == z0
+    )
+    exp_h9_15 = (
+        1
+        + 18 * t ** sp.Rational(1, 2)
+        + 171 * t
+        + 1140 * t ** sp.Rational(3, 2)
+    )
+    assert sp.expand(hs_psu3_ref.unrefine().expr - exp_h9_15) == 0
+
+    # (A_5, E_8) 3d reduction (arXiv:2203.16550 Sec. 4.3.2): legs [1, 3],
+    # [1, 2, 3, 4], [2] attached to central SU(5) vs PSU(5).
+    q_a5e8_su5 = mq.Quiver(
+        [
+            "U(1)",
+            "U(3)",
+            "SU(5)",
+            "U(4)",
+            "U(3)",
+            "U(2)",
+            "U(1)",
+            "U(2)",
+        ],
+        [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 6), (2, 7)],
+    )
+    hs_a5e8_su5 = q_a5e8_su5.coulomb_hs(order=1.5)
+    z5_class_s_quotient = {
+        "orders": [5],
+        "charges": [(1,)] * 10 + [(2,)] * 10,
+    }
+    hs_h20_z5 = mq.free_hypers_hilbert_series(
+        20, order=1.5, quotient=z5_class_s_quotient
+    )
+    exp_a5e8_su5 = 1 + 200 * t + 2200 * t ** sp.Rational(3, 2)
+    assert sp.expand(hs_a5e8_su5.expr - exp_a5e8_su5) == 0
+    assert sp.expand(hs_h20_z5.expr - exp_a5e8_su5) == 0
+
+    hs_a5e8_psu5 = q_a5e8_su5.coulomb_hs(order=1.5, cyclic_quotient=5)
+    exp_h20 = (
+        1
+        + 40 * t ** sp.Rational(1, 2)
+        + 820 * t
+        + 11480 * t ** sp.Rational(3, 2)
+    )
+    assert sp.expand(hs_a5e8_psu5.expr - exp_h20) == 0
+    assert (
+        sp.expand(
+            mq.free_hypers_hilbert_series(20, order=1.5).expr - exp_h20
+        )
+        == 0
+    )
+
+
+def test_ad_a5_e6_3d_reduction_z2_discrete_gauging() -> None:
+    """Verify `(A_5, E_6)` 3d reduction `Z_2` cosets (`arXiv:2203.16550`).
+
+    Matches Sec. `4.1.2` and Appendix B (`main.tex:L1186-1208, L1670-1765`):
+    integer fluxes give `1 + 58*t + 256*t**(3/2)`, half-odd fluxes add
+    `8*t**(1/2) + 24*t + 360*t**(3/2)`, and stripping `(1 - t**(1/2))**(-8)`
+    yields `1 + 46*t + 128*t**(3/2)` (`dim(SU(4)^3 x U(1)) = 46`).
+    """
+    t = sp.Symbol("t", positive=True)
+    tau = sp.Symbol("tau", positive=True)
+    edges_a5e6 = [
+        (0, 1),
+        (1, 2),
+        (2, 3),
+        (2, 4),
+        (4, 5),
+        (5, 6),
+        (6, 7),
+    ]
+    q_a5e6 = mq.Quiver(
+        [
+            "U(1)",
+            "U(2)",
+            "SU(4)",
+            "SU(2)",
+            "U(3)",
+            "U(2)",
+            "SU(2)",
+            "U(1)",
+        ],
+        edges_a5e6,
+    )
+    q_a5e6_intrinsic = mq.Quiver(
+        [
+            "U(1)",
+            "U(2)",
+            "SU(4)/Z2",
+            "PSU(2)",
+            "U(3)",
+            "U(2)",
+            "PSU(2)",
+            "U(1)",
+        ],
+        edges_a5e6,
+    )
+
+    hs_int = q_a5e6.coulomb_hs(order=1.5)
+    exp_int = 1 + 58 * t + 256 * t ** sp.Rational(3, 2)
+    assert sp.expand(hs_int.expr - exp_int) == 0
+
+    hs_z2_cq = q_a5e6.coulomb_hs(order=1.5, cyclic_quotient=2)
+    hs_z2_intr = q_a5e6_intrinsic.coulomb_hs(order=1.5)
+    exp_z2 = (
+        1
+        + 8 * t ** sp.Rational(1, 2)
+        + 82 * t
+        + 616 * t ** sp.Rational(3, 2)
+    )
+    assert sp.expand(hs_z2_cq.expr - exp_z2) == 0
+    assert sp.expand(hs_z2_intr.expr - exp_z2) == 0
+
+    half_odd_diff = sp.expand(hs_z2_cq.expr - hs_int.expr)
+    exp_half_odd = (
+        8 * t ** sp.Rational(1, 2)
+        + 24 * t
+        + 360 * t ** sp.Rational(3, 2)
+    )
+    assert sp.expand(half_odd_diff - exp_half_odd) == 0
+
+    stripped_tau = sp.series(
+        hs_z2_cq.expr.subs(t, tau**2) * (1 - tau) ** 8, tau, 0, 4
+    ).removeO()
+    stripped = stripped_tau.subs(tau, t ** sp.Rational(1, 2))
+    assert (
+        sp.expand(stripped - (1 + 46 * t + 128 * t ** sp.Rational(3, 2))) == 0
+    )
+
+
+def test_multi_d3_su3_trinion_fractional_coset_monopole_oracle() -> None:
+    """Verify 3-leg `D_3(SU(3))` trinion `Z_3` cosets (`arXiv:2303.16216`).
+
+    Cross-checks three `U(1) - U(2)` legs glued to central `SU(3)` vs `PSU(3)`
+    against an independent Cremonesi-Hanany-Zaffaroni monopole sum over the 3
+    fractional cosets `r in {0, 1/3, 2/3}` and DP vs `force_dfs=True`.
+    """
+    t = sp.Symbol("t", positive=True)
+
+    def _p_un(flux_vec: tuple[sp.Rational, ...]) -> sp.Expr:
+        """Return classical `P_{U(N)}(m)` dressing (`arXiv:1309.2657`)."""
+        out = sp.Integer(1)
+        idx = 0
+        n_len = len(flux_vec)
+        while idx < n_len:
+            nxt = idx + 1
+            while nxt < n_len and flux_vec[nxt] == flux_vec[idx]:
+                nxt += 1
+            for deg_d in range(1, nxt - idx + 1):
+                out *= 1 / (1 - t**deg_d)
+            idx = nxt
+        return out
+
+    def _arm_u1_u2(
+        m_su3: tuple[sp.Rational, ...], r_frac: sp.Rational
+    ) -> sp.Expr:
+        """Evaluate one `U(1) - U(2)` arm up to `t**2` on coset `r_frac`."""
+        acc = sp.Integer(0)
+        grid = [sp.Integer(k) + r_frac for k in range(-3, 4)]
+        for i_a, a1 in enumerate(grid):
+            for a2 in grid[: i_a + 1]:
+                d_23 = sp.Rational(1, 2) * sum(
+                    abs(a - b) for a in (a1, a2) for b in m_su3
+                ) - abs(a1 - a2)
+                if d_23 > 2:
+                    continue
+                p2 = _p_un((a1, a2))
+                for b1 in grid:
+                    deg = d_23 + sp.Rational(1, 2) * (
+                        abs(b1 - a1) + abs(b1 - a2)
+                    )
+                    if deg <= 2:
+                        acc += t**deg * p2 / (1 - t)
+        return sp.series(acc, t, 0, 3).removeO()
+
+    coset_polys: list[sp.Expr] = []
+    for r_num in (0, 1, 2):
+        r_f = sp.Rational(r_num, 3)
+        grid = [sp.Integer(k) + r_f for k in range(-3, 4)]
+        s_coset = sp.Integer(0)
+        for i1, m1 in enumerate(grid):
+            for i2, m2 in enumerate(grid[: i1 + 1]):
+                for m3 in grid[: i2 + 1]:
+                    if m1 + m2 + m3 != 0:
+                        continue
+                    v_su3 = abs(m1 - m2) + abs(m1 - m3) + abs(m2 - m3)
+                    h_arm = _arm_u1_u2((m1, m2, m3), r_f)
+                    term = (
+                        t ** (-v_su3)
+                        * (1 - t)
+                        * _p_un((m1, m2, m3))
+                        * (h_arm**3)
+                    )
+                    s_coset += sp.series(term, t, 0, 3).removeO()
+        coset_polys.append(sp.expand(s_coset))
+
+    assert coset_polys == [
+        1 + 24 * t + 810 * t**2,
+        27 * t + 810 * t**2,
+        27 * t + 810 * t**2,
+    ]
+    oracle_psu3_o2 = sp.expand(sum(coset_polys))
+    assert oracle_psu3_o2 == 1 + 78 * t + 2430 * t**2
+
+    edges_trin = [(0, 1), (1, 6), (2, 3), (3, 6), (4, 5), (5, 6)]
+    q_trin_su3 = mq.Quiver(
+        ["U(1)", "U(2)", "U(1)", "U(2)", "U(1)", "U(2)", "SU(3)"], edges_trin
+    )
+    q_trin_psu3 = mq.Quiver(
+        ["U(1)", "U(2)", "U(1)", "U(2)", "U(1)", "U(2)", "PSU(3)"], edges_trin
+    )
+
+    assert (
+        sp.expand(q_trin_su3.coulomb_hs(order=2).expr - coset_polys[0]) == 0
+    )
+    assert (
+        sp.expand(
+            q_trin_su3.coulomb_hs(order=2, cyclic_quotient=3).expr
+            - oracle_psu3_o2
+        )
+        == 0
+    )
+    exp_su3_o3 = 1 + 24 * t + 810 * t**2 + 14598 * t**3
+    exp_psu3_o3 = 1 + 78 * t + 2430 * t**2 + 43758 * t**3
+    assert sp.expand(q_trin_su3.coulomb_hs(order=3).expr - exp_su3_o3) == 0
+    assert (
+        sp.expand(
+            q_trin_su3.coulomb_hs(order=3, force_dfs=True).expr - exp_su3_o3
+        )
+        == 0
+    )
+    assert sp.expand(q_trin_psu3.coulomb_hs(order=3).expr - exp_psu3_o3) == 0
+    assert (
+        sp.expand(
+            q_trin_su3.coulomb_hs(
+                order=3, cyclic_quotient=3, force_dfs=True
+            ).expr
+            - exp_psu3_o3
+        )
+        == 0
+    )
+
+
+def test_baryonic_flux_casimir_stripping_and_free_twisted_hypers() -> None:
+    """Verify `baryonic_flux` Casimir stripping and `free_twisted_hypers`."""
+    t = sp.Symbol("t", positive=True)
+    tau = sp.Symbol("tau", positive=True)
+    z0 = sp.Symbol("z0", positive=True)
+    b0 = sp.Symbol("b0", positive=True)
+    u_var = sp.Symbol("u_var")
+
+    # (1 - t) * [HS_C(U(N)-[U(F)])(t, z_0)]_{z_0^{N m_B}} == HS_C(SU(N)-[U(F)])
+    q_u2_4 = mq.Quiver("(2)-[4]")
+    q_su2_4 = mq.Quiver("(SU(2))-[4]")
+    u2_stripped = sp.expand(
+        (1 - t) * q_u2_4.coulomb_hs(order=4, refined=True).expr
+    )
+    u2_poly = sp.Poly(sp.expand(u2_stripped.subs(z0, u_var) * u_var**20), u_var)
+    exp_su2_sectors = {
+        -1: t**2 + t**3 + 3 * t**4,
+        0: 1 + 2 * t**2 + t**3 + 3 * t**4,
+        1: t**2 + t**3 + 3 * t**4,
+    }
+    for mb, exp_mb in exp_su2_sectors.items():
+        cas_coeff = (
+            sp.series(u2_poly.coeff_monomial(u_var ** (20 + 2 * mb)), t, 0, 5)
+            .removeO()
+        )
+        hs_mb = q_su2_4.coulomb_hs(order=4, baryonic_flux={0: mb})
+        assert sp.expand(cas_coeff - exp_mb) == 0
+        assert sp.expand(hs_mb.expr - exp_mb) == 0
+
+    hs_su2_btrue = q_su2_4.coulomb_hs(order=4, baryonic_flux=True)
+    hs_su2_bseq = q_su2_4.coulomb_hs(order=4, baryonic_flux=[0])
+    sum_b0 = sum(
+        (b0**mb) * q_su2_4.coulomb_hs(order=4, baryonic_flux={0: mb}).expr
+        for mb in range(-2, 3)
+    )
+    assert hs_su2_btrue.fugacities == (b0,)
+    assert sp.expand(hs_su2_btrue.expr - sum_b0) == 0
+    assert sp.expand(hs_su2_bseq.expr - sum_b0) == 0
+
+    q_u3_6 = mq.Quiver("(3)-[6]")
+    q_su3_6 = mq.Quiver("(SU(3))-[6]")
+    u3_stripped = sp.expand(
+        (1 - t) * q_u3_6.coulomb_hs(order=3, refined=True).expr
+    )
+    u3_poly = sp.Poly(sp.expand(u3_stripped.subs(z0, u_var) * u_var**20), u_var)
+    exp_su3_sectors = {
+        -1: t**3,
+        0: 1 + 2 * t**2 + 3 * t**3,
+        1: t**3,
+    }
+    for mb, exp_mb in exp_su3_sectors.items():
+        cas_coeff = (
+            sp.series(u3_poly.coeff_monomial(u_var ** (20 + 3 * mb)), t, 0, 4)
+            .removeO()
+        )
+        hs_mb = q_su3_6.coulomb_hs(order=3, baryonic_flux={0: mb})
+        assert sp.expand(cas_coeff - exp_mb) == 0
+        assert sp.expand(hs_mb.expr - exp_mb) == 0
+
+    # Cut-vertex U(1) - SU(2)[U(2)] - U(1) with refined=True, baryonic_flux=True
+    q_cv = mq.Quiver(
+        ["U(1)", "SU(2)", "U(1)", "[U(2)]"], [(0, 1), (1, 2), (1, 3)]
+    )
+    hs_cv_dp = q_cv.coulomb_hs(order=2, refined=True, baryonic_flux=True)
+    hs_cv_dfs = q_cv.coulomb_hs(
+        order=2, refined=True, baryonic_flux=True, force_dfs=True
+    )
+    b1 = sp.Symbol("b1", positive=True)
+    z2 = sp.Symbol("z2", positive=True)
+    assert hs_cv_dp.fugacities == (b1, z0, z2)
+    assert sp.expand(hs_cv_dp.expr - hs_cv_dfs.expr) == 0
+    assert sp.expand(hs_cv_dp.unrefine().expr - (1 + 6 * t + 49 * t**2)) == 0
+
+    # Validation errors on baryonic_flux
+    with pytest.raises(TypeError, match="baryonic_flux must be a mapping"):
+        q_su2_4.coulomb_hs(order=1, baryonic_flux="invalid")
+    with pytest.raises(TypeError, match="node key must be an int"):
+        q_su2_4.coulomb_hs(order=1, baryonic_flux={True: 0})
+    with pytest.raises(TypeError, match="sector value must be an int"):
+        q_su2_4.coulomb_hs(order=1, baryonic_flux={0: True})
+    with pytest.raises(ValueError, match="unknown node"):
+        q_su2_4.coulomb_hs(order=1, baryonic_flux={99: 0})
+    with pytest.raises(ValueError, match="must be an 'SU' gauge node"):
+        q_cv.coulomb_hs(order=1, baryonic_flux={0: 1})
+    with pytest.raises(ValueError, match="not supported for wreathed"):
+        mq.hilbert_series_coulomb_branch(
+            mq.Quiver(["SU(2)", "SU(2)"], [(0, 1, 2)]),
+            order=1,
+            wreathed="Z2",
+            baryonic_flux=True,
+        )
+
+    # free_twisted_hypers + free_twisted_hypers_quotient on 0-node & interacting
+    q_0_fth = mq.Quiver(
+        [], [], free_twisted_hypers=3, free_twisted_hypers_quotient=2
+    )
+    assert (
+        sp.expand(
+            q_0_fth.coulomb_hs(order=2).expr - (1 + 21 * t + 126 * t**2)
+        )
+        == 0
+    )
+    assert mq.hilbert_series_coulomb_branch(
+        q_0_fth, order=2, double_charge=True, as_list=True
+    ) == [1, 0, 21, 0, 126]
+    assert mq.hilbert_series_coulomb_branch(
+        q_0_fth, order=4, double_charge=True, as_list=True
+    ) == [1, 0, 21, 0, 126, 0, 462, 0, 1287]
+
+    q_int_fth = mq.Quiver(
+        "(1)-[2]", free_twisted_hypers=2, free_twisted_hypers_quotient=3
+    )
+    exp_conv = (
+        sp.series(
+            (
+                (1 + 3 * t + 5 * t**2)
+                * mq.free_hypers_hilbert_series(2, order=2, quotient=3).expr
+            ).subs(t, tau**2),
+            tau,
+            0,
+            5,
+        )
+        .removeO()
+        .subs(tau, t ** sp.Rational(1, 2))
+    )
+    assert (
+        sp.expand(
+            q_int_fth.coulomb_hs(order=2).expr
+            - (1 + 7 * t + 8 * t ** sp.Rational(3, 2) + 26 * t**2)
+        )
+        == 0
+    )
+    assert sp.expand(q_int_fth.coulomb_hs(order=2).expr - exp_conv) == 0
+    assert mq.hilbert_series_coulomb_branch(
+        q_int_fth, order=4, double_charge=True, as_list=True
+    ) == [1, 0, 7, 8, 26, 44, 84, 136, 229]

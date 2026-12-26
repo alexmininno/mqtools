@@ -57,7 +57,7 @@ where $\Lambda_w / \mathcal{W}$ is the dominant chamber of the GNO magnetic latt
 
 ### 3.1 Partial Unrefinement (`unrefine_nodes`)
 
-We fix $z_i = 1$ on selected vertices during summation by passing `unrefine_nodes=[...]`, keeping all remaining fugacities refined.
+When only part of the topological symmetry is needed, passing `unrefine_nodes=[...]` fixes $z_i = 1$ on the chosen vertices during summation while keeping all remaining fugacities refined.
 
 ```python
 import mqtools as mq
@@ -73,7 +73,7 @@ Partial refinement (z0=1) at O(t^1): 2*z1 + 4 + 2/z1
 
 ### 3.2 Changing Topological Fugacity Coordinates (`fugacities`)
 
-Topological variables default to simple-root fugacities $z_i$. Passing a dictionary `fugacities={node_id: expr}` substitutes Laurent monomials for $z_i$; on $T[\mathrm{SU}(3)]$, setting $z_0 = x_1 / x_2$ and $z_1 = x_2 / x_3$ writes the $\mathcal{O}(t)$ adjoint character in $\mathrm{SU}(3)$ Cartan coordinates.
+We assign simple-root fugacities $z_i$ to topological variables by default, whereas passing `fugacities={node_id: expr}` substitutes custom Laurent monomials; for instance, setting $z_0 = x_1 / x_2$ and $z_1 = x_2 / x_3$ on $T[\mathrm{SU}(3)]$ writes the $\mathcal{O}(t)$ adjoint character in $\mathrm{SU}(3)$ Cartan coordinates.
 
 ```python
 import sympy as sp
@@ -116,9 +116,7 @@ Unrefined check at O(t^1)   : 15
 
 ## 4. Unframed Quivers and `decoupling_node`
 
-The diagonal subgroup $\mathrm{U}(1)_{\text{diag}} \subset \prod_i \mathrm{U}(N_i)$ acts as the identity on all bifundamental fields of an unframed quiver of unitary nodes and must be decoupled so that (1) converges.
-
-Leaving `decoupling_node=None` instructs `coulomb_hs` to select one long $\mathrm{U}(N)$ vertex per unframed component of unitary nodes and fix one of its Cartan fluxes to zero. Ungauging a short root on a non-simply-laced quiver, however, differs by a discrete quotient from ungauging a long root ([arXiv:2002.05716](https://arxiv.org/abs/2002.05716)). Consider the affine quiver $C_2^{(1)}$, namely $\mathrm{U}(1)_0 \Rightarrow \mathrm{U}(2)_1 \Leftarrow \mathrm{U}(1)_2$. Decoupling either outer long $\mathrm{U}(1)$ node (`0` or `2`) gives the minimal nilpotent orbit closure $\overline{\mathcal{O}}_{\text{min}}(\mathfrak{usp}(4))$ of complex dimension $4$ with $[t^1]\,\mathrm{HS}_C = \dim \mathfrak{usp}(4) = 10$, whereas decoupling the middle $\mathrm{U}(2)$ node (`1`) on the short root takes a $\mathbb{Z}_2$ quotient and lowers the $\mathcal{O}(t)$ coefficient to $6$.
+Since the diagonal subgroup $\mathrm{U}(1)_{\text{diag}} \subset \prod_i \mathrm{U}(N_i)$ acts as the identity on all bifundamental fields of an unframed quiver of unitary nodes, we must decouple one $\mathrm{U}(1)$ factor so that (1) converges. Leaving `decoupling_node=None` instructs `coulomb_hs` to select one long $\mathrm{U}(N)$ vertex per unframed component of unitary nodes and fix one of its Cartan fluxes to zero. On a simply-laced quiver, any unit-comark vertex gives the same Coulomb branch. Ungauging a short root on a non-simply-laced quiver, however, differs by a discrete quotient from ungauging a long root ([arXiv:2002.05716](https://arxiv.org/abs/2002.05716)). Let us check this on the affine quiver $C_2^{(1)}$, namely $\mathrm{U}(1)_0 \Rightarrow \mathrm{U}(2)_1 \Leftarrow \mathrm{U}(1)_2$. Decoupling either outer long $\mathrm{U}(1)$ node (`0` or `2`) gives the minimal nilpotent orbit closure $\overline{\mathcal{O}}_{\text{min}}(\mathfrak{usp}(4))$ of complex dimension $4$ with $[t^1]\,\mathrm{HS}_C = \dim \mathfrak{usp}(4) = 10$. Decoupling the middle $\mathrm{U}(2)$ node (`1`) on the short root instead takes a $\mathbb{Z}_2$ quotient and lowers the $\mathcal{O}(t)$ coefficient to $6$.
 
 ```python
 import mqtools as mq
@@ -135,17 +133,17 @@ Ungauge node 0 (long U(1)) : 1 + 10*t + 35*t**2 + 84*t**3
 Ungauge node 1 (short U(2)): 1 + 6*t + 19*t**2 + 44*t**3
 ```
 
-Directed charges $\lvert q_u \rvert \neq \lvert q_v \rvert$ attached to a non-abelian node ($N \ge 2$, as in $C_2^{(1)}$ or $F_4^{(1)}$) admit no Lagrangian Higgs branch in 3d, so `higgs_hs` issues an [`MqtoolsWarning`](../reference/core.md#mqtools.MqtoolsWarning) and returns `None`. When both endpoints are abelian $\mathrm{U}(1)$ nodes (as in $B_2^{(1)}$ at $k = 1$), the arrow instead defines an abelian hypermultiplet of charge $(q_u, -q_v)$.
+Whenever directed charges $\lvert q_u \rvert \neq \lvert q_v \rvert$ attach to a non-abelian vertex ($N \ge 2$, as in $C_2^{(1)}$ or $F_4^{(1)}$), no $3\text{d}$ Lagrangian Higgs branch exists; in this case, `higgs_hs` issues an [`MqtoolsWarning`](../reference/core.md#mqtools.MqtoolsWarning) and returns `None`, whereas on two abelian $\mathrm{U}(1)$ endpoints (such as $B_2^{(1)}$ at $k = 1$) the bond defines a hypermultiplet of charge $(q_u, -q_v)$.
 
 ---
 
-## 5. R-Charge Grading, Half-Integer Cosets, and Orthogonal Global Forms
+## 5. R-Charge Grading, Fractional Flux Cosets, Global Forms, and Baryonic Sectors
 
 ![SQED(3), Shifted Coset SO(2)-USp(4), and O+(4)-USp(6)](../assets/images/half_int_and_osp_parity.png)
 
 ### 5.1 R-Charge Conventions (`double_charge`)
 
-Operators carry weights $t^{\Delta}$ by default (`double_charge=False`). Odd magnetic fluxes on $\mathrm{SQED}(3) = \mathrm{U}(1) - [\mathrm{U}(3)]$ have half-integer conformal dimension $\Delta(m) = \frac{3}{2}\lvert m \rvert$ and enter with fractional powers $t^{3/2}$ and $t^{5/2}$. The option `double_charge=True` substitutes $t \mapsto t^2$ to weight operators by integer spin $t^{2\Delta}$ without changing the truncation bound $\Delta \le N$.
+Under the default setting `double_charge=False`, chiral-ring operators carry weights $t^{\Delta}$, so that odd magnetic fluxes on $\mathrm{SQED}(3) = \mathrm{U}(1) - [\mathrm{U}(3)]$ with half-integer conformal dimension $\Delta(m) = \frac{3}{2}\lvert m \rvert$ enter with fractional powers $t^{3/2}$ and $t^{5/2}$. Here, `order=N` always truncates at $\Delta \le N$. Passing `double_charge=True` instead substitutes $t \mapsto t^2$ to grade operators by integer spin $t^{2\Delta}$ up to $t^{2N}$.
 
 ```python
 import mqtools as mq
@@ -206,9 +204,77 @@ O+(4)-[USp(6)]   -> 1 + t + 3*t**2 + 4*t**3
 O-(4)-[USp(6)]   -> 1 + 3*t**2 + 2*t**3
 ```
 
+### 5.4 Fractional $\mathbb{Z}_k$ Flux Cosets (`cyclic_quotient` and `PSU(N)` / `SU(N)/Zd`)
+
+For unitary and special-unitary quivers whose center subgroup $\mathbb{Z}_k$ acts as the identity on all matter fields, `coulomb_hs` sums over all Dirac-admissible fractional cosets $m_{u,a} \in \mathbb{Z} + r_u/k$ when we either pass `cyclic_quotient` or set `"PSU(N)"` and `"SU(N)/Zd"` on the gauge vertices ([arXiv:2203.16550](https://arxiv.org/abs/2203.16550)). Let us first inspect the $3\text{d}$ reduction of the $(A_3, E_6)$ Argyres--Douglas theory ([arXiv:2203.16550](https://arxiv.org/abs/2203.16550), Section 4.1.3). With a central $\mathrm{SU}(3)$ node, its Coulomb branch reproduces the orbifold $\mathbb{H}^9/\mathbb{Z}_3$ (`mq.free_hypers_hilbert_series(9, order=2, quotient=3)`), whereas replacing that hub by $\mathrm{PSU}(3)$ adds the two $\mathbb{Z}_3$ cosets with $18\,t^{1/2}$ twisted hypermultiplet generators and restores free $\mathbb{H}^9$. In the $(A_5, E_6)$ reduction ([arXiv:2203.16550](https://arxiv.org/abs/2203.16550), Section 4.1.2 and Appendix B), passing `cyclic_quotient=2` gives the same $\mathbb{Z}_2$-gauged series as labeling the central and outer special-unitary nodes `"SU(4)/Z2"` and `"PSU(2)"`.
+
+```python
+import mqtools as mq
+
+edges_a3e6 = [(0, 1), (1, 2), (2, 3), (3, 4), (2, 5)]
+q_a3e6_su = mq.Quiver(["1", "2", "SU(3)", "2", "1", "1"], edges_a3e6)
+q_a3e6_psu = mq.Quiver(["1", "2", "PSU(3)", "2", "1", "1"], edges_a3e6)
+print("(A3, E6) SU(3) :", q_a3e6_su.coulomb_hs(order=2))
+print("H^9 / Z_3      :", mq.free_hypers_hilbert_series(9, order=2, quotient=3))
+print("(A3, E6) PSU(3):", q_a3e6_psu.coulomb_hs(order=2))
+
+edges_a5e6 = [(0, 1), (1, 2), (2, 3), (2, 4), (4, 5), (5, 6), (6, 7)]
+q_a5e6 = mq.Quiver(
+    ["1", "2", "SU(4)", "SU(2)", "3", "2", "SU(2)", "1"], edges_a5e6
+)
+q_a5e6_z2 = mq.Quiver(
+    ["1", "2", "SU(4)/Z2", "PSU(2)", "3", "2", "PSU(2)", "1"], edges_a5e6
+)
+print("(A5, E6) int   :", q_a5e6.coulomb_hs(order=1.5))
+print("(A5, E6) Z_2   :", q_a5e6.coulomb_hs(order=1.5, cyclic_quotient=2))
+print(
+    "Intrinsic match:",
+    q_a5e6_z2.coulomb_hs(order=1.5)
+    == q_a5e6.coulomb_hs(order=1.5, cyclic_quotient=2),
+)
+```
+
+```text
+(A3, E6) SU(3) : 1 + 81*t + 330*t**(3/2) + 2025*t**2
+H^9 / Z_3      : 1 + 81*t + 330*t**(3/2) + 2025*t**2
+(A3, E6) PSU(3): 1 + 18*t**(1/2) + 171*t + 1140*t**(3/2) + 5985*t**2
+(A5, E6) int   : 1 + 58*t + 256*t**(3/2)
+(A5, E6) Z_2   : 1 + 8*t**(1/2) + 82*t + 616*t**(3/2)
+Intrinsic match: True
+```
+
+### 5.5 Baryonic $\mathrm{U}(1)_B$ Sectors on the Coulomb and Higgs Branches
+
+Special-unitary gauge nodes carry baryonic $\mathrm{U}(1)_B$ charges on both branches. On $\mathcal{M}_C$, passing `baryonic_flux={u: m_B}` to `coulomb_hs` restricts an $\mathrm{SU}(N_u)$ node $u$ to the background trace sector $\sum_{a=1}^{N_u} m_{u,a} = N_u m_B$, whereas `baryonic_flux=True` sums over all $m_B \in \mathbb{Z}$ weighted by $b_u^{m_B}$. On $\mathcal{M}_H$, whenever an unframed $\mathrm{SU}(N)$ quiver has $\mathrm{U}(1)_B$ symmetries not already covered by gauged $\mathrm{U}(N)$ or flavor $[\mathrm{U}(M)]$ nodes, `higgs_hs(refined=True)` selects an independent basis by reduced row-echelon reduction (RREF) and assigns baryonic fugacities `b{u}`, such as the baryon/antibaryon pair $20\,(b_0^3 + b_0^{-3})\,t^{3/2}$ of `(SU(3))=4=(SU(3))`.
+
+```python
+import mqtools as mq
+
+q_su2 = mq.Quiver("(SU(2))-[4]")
+print("SU(2)-[4] m_B=1:", q_su2.coulomb_hs(order=3, baryonic_flux={0: 1}))
+print(
+    "SU(2)-[4] b0   :",
+    q_su2.coulomb_hs(order=3, baryonic_flux=True).collect(),
+)
+
+q_unfr_su = mq.Quiver("(SU(3))=4=(SU(3))")
+hs_b_ref = q_unfr_su.higgs_hs(order=2, refined=True)
+print("RREF fugacities:", hs_b_ref.node_fugacities)
+print("O(t^(3/2)) term:", hs_b_ref[1.5])
+```
+
+```text
+SU(2)-[4] m_B=1: t**2 + t**3
+SU(2)-[4] b0   : 1 + (b0 + 2 + 1/b0)*t**2 + (b0 + 1 + 1/b0)*t**3
+RREF fugacities: {0: (b0,)}
+O(t^(3/2)) term: 20*b0**3 + 20/b0**3
+```
+
 ---
 
-## 6. Product Moduli Spaces of Disconnected Quivers
+## 6. Product Moduli Spaces and Decoupled Free Sectors
+
+### 6.1 Disconnected Quivers
 
 Since a disconnected quiver $Q = Q_1 \sqcup \dots \sqcup Q_k$ describes non-interacting sectors, its moduli space factorizes into $\mathcal{M}(Q) = \prod_{r=1}^k \mathcal{M}(Q_r)$. Computing each connected component on its own (decoupling one $\mathrm{U}(1)_{\text{diag}}$ per unframed component of unitary nodes) and multiplying the truncated polynomials gives the product Hilbert series.
 
@@ -230,6 +296,29 @@ print("Matches (HS_1)^2 :", hs_prod == (hs_single * hs_single).truncate(4))
 Single SQED(2)   : 1 + 3*t + 5*t**2 + 7*t**3 + 9*t**4
 Product Quiver HS: 1 + 6*t + 19*t**2 + 44*t**3 + 85*t**4
 Matches (HS_1)^2 : True
+```
+
+### 6.2 Decoupled Free Sectors (`free_hypers_hilbert_series` and `convolve_free_hypers`)
+
+We compute the Hilbert series of $H$ free hypermultiplets (or of an abelian symplectic orbifold $\mathbb{H}^H / \Gamma \cong \mathbb{C}^{2H} / \Gamma$) with `mq.free_hypers_hilbert_series(H, quotient=...)`, and multiply any interacting `SeriesResult` by a decoupled free sector using `hs.convolve_free_hypers(H, quotient=...)`. Let us check $\mathbb{H}^4 / \mathbb{Z}_2$ as an example ([arXiv:2105.08064](https://arxiv.org/abs/2105.08064), Section 5.3). Its expansion agrees with the Higgs branch of `(O+(1))-[USp(8)]` ($\dim \mathfrak{usp}(8) = 36$ at $\mathcal{O}(t)$), and convolving it onto $\mathrm{SQED}(2)$ reproduces `(1)-[2] + 4 free / Z2`.
+
+```python
+import mqtools as mq
+
+hs_h4_z2 = mq.free_hypers_hilbert_series(4, order=3, quotient=2)
+hs_o1_usp8 = mq.Quiver("(O+(1))-[USp(8)]").higgs_hs(order=3)
+print("H^4 / Z_2            :", hs_h4_z2)
+print("(O+(1))-[USp(8)] HB  :", hs_o1_usp8)
+hs_conv = (
+    mq.Quiver("1-[2]").higgs_hs(order=2).convolve_free_hypers(4, quotient=2)
+)
+print("SQED(2) x (H^4 / Z_2):", hs_conv)
+```
+
+```text
+H^4 / Z_2            : 1 + 36*t + 330*t**2 + 1716*t**3
+(O+(1))-[USp(8)] HB  : 1 + 36*t + 330*t**2 + 1716*t**3
+SQED(2) x (H^4 / Z_2): 1 + 39*t + 443*t**2
 ```
 
 ---

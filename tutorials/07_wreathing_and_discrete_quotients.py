@@ -42,6 +42,7 @@ from mqtools import (
     Quiver,
     affine_dynkin_quiver,
     find_all_subgroups,
+    free_hypers_hilbert_series,
     generate_subgroup,
     get_symmetries,
     hilbert_series,
@@ -536,3 +537,70 @@ plot_quivers(
     title="Section 11: Necklace and Complete-Graph Wreathed Quivers",
 )
 hs_k5_s5  # noqa: B018
+
+# %% [markdown]
+# ## 12. Wreathing Fractional Magnetic Cosets on $(A_3, E_6)$
+#
+# Let us check how leg permutations interact with $1$-form quotients in the
+# $3\mathrm{d}$ mirror of the $(A_3, E_6)$ Argyres--Douglas theory
+# ([arXiv:2203.16550](https://arxiv.org/abs/2203.16550), Section 4.1.3), where
+# two $\mathrm{U}(1) - \mathrm{U}(2)$ legs and one $\mathrm{U}(1)$ node meet at
+# a central node of rank two. With $\mathrm{SU}(3)$ at the center, the Coulomb
+# branch is $\mathbb{H}^9 / \mathbb{Z}_3$; if we instead use `"PSU(3)"` (or
+# pass `cyclic_quotient=3`), summing over the $\mathbb{Z}_3$ flux cosets
+# $r \in \{0, 1, 2\}$ gives nine free hypermultiplets $\mathbb{H}^9$.
+#
+# Swapping the two $\mathrm{U}(1) - \mathrm{U}(2)$ legs transposes the
+# $3 \times 3$ hypermultiplet matrix $X_{ij} \mapsto X_{ji}$ on $\mathbb{H}^9$
+# and splits $\mathbb{C}^{18}$ into $12$ even ($\mathrm{Sym}^2 \mathbb{C}^3$)
+# and $6$ odd ($\Lambda^2 \mathbb{C}^3$) half-hypermultiplets. For
+# $\Gamma = \mathbb{Z}_2$, the wreathed Coulomb series takes the Molien form
+# $$
+# \mathrm{HS}_{\mathcal{C}}^{\Gamma}\!\left(
+#   \mathcal{Q}_{(A_3, E_6)}^{\mathrm{PSU}(3)}; t
+# \right) =
+# \frac{1}{2}\!\left[
+#   \frac{1}{(1 - t^{1/2})^{18}}
+#   + \frac{1}{(1 - t^{1/2})^{12}(1 + t^{1/2})^6}
+# \right] \, , \tag{12}
+# $$
+# whereas wreathing the $\mathrm{SU}(3)$ quiver without `cyclic_quotient=3`
+# gives the $\mathbb{H}^9 / (\mathbb{Z}_3 \times \mathbb{Z}_2)$ quotient. Let
+# us check both series against `free_hypers_hilbert_series`.
+
+# %%
+edges_a3e6 = [(0, 1), (1, 2), (2, 3), (3, 4), (2, 5)]
+q_a3e6_su3 = Quiver(
+    ["U(1)", "U(2)", "SU(3)", "U(2)", "U(1)", "U(1)"], edges_a3e6
+)
+q_a3e6_psu3 = Quiver(
+    ["U(1)", "U(2)", "PSU(3)", "U(2)", "U(1)", "U(1)"], edges_a3e6
+)
+gen_leg_z2 = [[(0, 4), (1, 3)]]
+
+hs_a3e6_psu3_z2 = q_a3e6_psu3.wreathed_hs(generators=gen_leg_z2, order=2)
+hs_a3e6_cq3_z2 = q_a3e6_su3.wreathed_hs(
+    generators=gen_leg_z2, order=2, cyclic_quotient=3
+)
+hs_a3e6_su3_z2 = q_a3e6_su3.wreathed_hs(generators=gen_leg_z2, order=2)
+hs_h9_z2 = free_hypers_hilbert_series(
+    9,
+    order=2,
+    quotient={"orders": [2], "charges": [(0,)] * 6 + [(1,)] * 3},
+)
+hs_h9_z3_z2 = free_hypers_hilbert_series(
+    9,
+    order=2,
+    quotient={"orders": [3, 2], "charges": [(1, 0)] * 6 + [(1, 1)] * 3},
+)
+
+print(f"(A_3, E_6) PSU(3) / Z_2 : {hs_a3e6_psu3_z2}")
+print(
+    f"Matches cyclic_quot=3   : "
+    f"{hs_a3e6_psu3_z2 == hs_a3e6_cq3_z2 == hs_h9_z2}"
+)
+print(
+    f"(A_3, E_6) SU(3)  / Z_2 : {hs_a3e6_su3_z2} "
+    f"(H^9/(Z_3xZ_2)={hs_a3e6_su3_z2 == hs_h9_z3_z2})"
+)
+hs_a3e6_psu3_z2  # noqa: B018

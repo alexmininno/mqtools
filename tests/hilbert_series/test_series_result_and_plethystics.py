@@ -2203,3 +2203,309 @@ def test_series_result_finite_iteration_degrees_items_contains() -> None:
     with pytest.raises(TypeError, match="truncate"):
         list(hs_rat)
     assert list(hs_rat.items(max_degree=2)) == [(0, 1), (1, 2), (2, 3)]
+
+
+def test_free_hypers_hilbert_series_literature_and_molien_oracles() -> None:
+    """Verify `free_hypers_hilbert_series` against literature & Molien forms.
+
+    Anchors:
+        - `arXiv:2203.16550` Sec. 4.1.3: `H^9 / Z_3` up to `O(t^3)`.
+        - `arXiv:2105.08064` Sec. 5.3: `H^4 / Z_2` closed rational & Taylor.
+        - `Z_2 x Z_2` uniform diagonal vs independent rank-2 Molien average.
+        - Spectator hypermultiplet factorization `A_2 x H` and `H^2/Z_3 x H`.
+    """
+    t = sp.Symbol("t", positive=True)
+    tau = t ** sp.Rational(1, 2)
+
+    # 1. arXiv:2203.16550 Sec. 4.1.3: H^9 / Z_3
+    hs_h9_z3 = mq.free_hypers_hilbert_series(
+        9, quotient=3, order=3, double_charge=False
+    )
+    expected_h9_z3 = (
+        1
+        + 81 * t
+        + 330 * t ** sp.Rational(3, 2)
+        + 2025 * t**2
+        + 8910 * t ** sp.Rational(5, 2)
+        + 33231 * t**3
+    )
+    assert hs_h9_z3 == expected_h9_z3
+    assert hs_h9_z3.order == 3
+    assert hs_h9_z3.double_charge is False
+
+    # 2. arXiv:2105.08064 Sec. 5.3: H^4 / Z_2
+    hs_h4_z2 = mq.free_hypers_hilbert_series(
+        4, quotient=2, order=3, double_charge=False
+    )
+    assert hs_h4_z2 == 1 + 36 * t + 330 * t**2 + 1716 * t**3
+
+    hs_h4_z2_rat = mq.free_hypers_hilbert_series(
+        4, quotient=2, order=None, double_charge=False
+    )
+    expected_h4_z2_rat = (1 + 28 * t + 70 * t**2 + 28 * t**3 + t**4) / (
+        1 - t
+    ) ** 8
+    assert hs_h4_z2_rat.order is None
+    assert sp.simplify(hs_h4_z2_rat.expr - expected_h4_z2_rat) == 0
+    assert hs_h4_z2_rat.truncate(3) == hs_h4_z2
+
+    # 3a. Product abelian group Z_2 x Z_2 with uniform charge (1, 1) on H^3:
+    # acts via effective order-2 diagonal subgroup, matching H^3 / Z_2.
+    hs_h3_z2xz2_diag = mq.free_hypers_hilbert_series(
+        3, quotient=(2, 2), order=3
+    )
+    hs_h3_z2 = mq.free_hypers_hilbert_series(3, quotient=2, order=3)
+    expected_h3_z2 = 1 + 21 * t + 126 * t**2 + 462 * t**3
+    assert hs_h3_z2xz2_diag == expected_h3_z2
+    assert hs_h3_z2 == expected_h3_z2
+    hs_h3_z2xz2_rat = mq.free_hypers_hilbert_series(
+        3, quotient=(2, 2), order=None
+    )
+    assert (
+        sp.simplify(
+            hs_h3_z2xz2_rat.expr
+            - (1 + 15 * t + 15 * t**2 + t**3) / (1 - t) ** 6
+        )
+        == 0
+    )
+
+    # 3b. Genuinely rank-2 independent Z_2 x Z_2 action on H^3 compared
+    # against explicit 4-element Molien average over (s_1, s_2) in {+-1}^2.
+    indep_q = {
+        "orders": (2, 2),
+        "charges": ((1, 0), (0, 1), (1, 1)),
+    }
+    molien_z2xz2 = sp.Rational(1, 4) * sum(
+        1
+        / (
+            (1 - s1 * tau) ** 2
+            * (1 - s2 * tau) ** 2
+            * (1 - s1 * s2 * tau) ** 2
+        )
+        for s1 in (-1, 1)
+        for s2 in (-1, 1)
+    )
+    hs_indep_rat = mq.free_hypers_hilbert_series(
+        3, quotient=indep_q, order=None
+    )
+    hs_indep_ord4 = mq.free_hypers_hilbert_series(
+        3, quotient=indep_q, order=4
+    )
+    assert sp.cancel(hs_indep_rat.expr - molien_z2xz2) == 0
+    assert hs_indep_rat.truncate(4) == hs_indep_ord4
+    assert hs_indep_ord4.truncate(2) == (
+        1 + 9 * t + 8 * t ** sp.Rational(3, 2) + 42 * t**2
+    )
+
+    # 4. Partial actions with a neutral spectator hypermultiplet:
+    # (a) H/Z_3 x H = A_2 x H (n_hypers=2, charges=((1,), (0,)))
+    spec_a2_h = {"orders": (3,), "charges": ((1,), (0,))}
+    closed_a2_h = (
+        (1 - tau**6) / ((1 - tau**2) * (1 - tau**3) ** 2) * (1 - tau) ** (-2)
+    )
+    hs_a2_h_rat = mq.free_hypers_hilbert_series(
+        2, quotient=spec_a2_h, order=None
+    )
+    hs_a2_h_ord4 = mq.free_hypers_hilbert_series(
+        2, quotient=spec_a2_h, order=4
+    )
+    assert sp.cancel(hs_a2_h_rat.expr - closed_a2_h) == 0
+    assert hs_a2_h_rat.truncate(4) == hs_a2_h_ord4
+
+    # (b) H^2/Z_3 x H (n_hypers=3, charges=((1,), (1,), (0,)))
+    spec_h2z3_h = {"orders": (3,), "charges": ((1,), (1,), (0,))}
+    closed_h2z3_h = (
+        (1 - 2 * tau + 5 * tau**2 - 2 * tau**3 + tau**4)
+        / ((1 - tau) ** 2 * (1 - tau**3) ** 2)
+        * (1 - tau) ** (-2)
+    )
+    hs_h2z3_h_rat = mq.free_hypers_hilbert_series(
+        3, quotient=spec_h2z3_h, order=None
+    )
+    hs_h2z3_h_ord4 = mq.free_hypers_hilbert_series(
+        3, quotient=spec_h2z3_h, order=4
+    )
+    assert sp.cancel(hs_h2z3_h_rat.expr - closed_h2z3_h) == 0
+    assert hs_h2z3_h_rat.truncate(4) == hs_h2z3_h_ord4
+
+
+def test_free_hypers_modes_convolve_and_validation_guards() -> None:
+    """Verify `order=None`, `double_charge`, `refined`, `convolve`, & errors."""
+    t = sp.Symbol("t", positive=True)
+    tau = t ** sp.Rational(1, 2)
+    yf0, yf1 = sp.symbols("yf0 yf1", positive=True)
+    z0 = sp.Symbol("z0", positive=True)
+
+    # 1. Zero hypers, trivial quotient=1, order=None vs order=4, double_charge
+    hs_zero = mq.free_hypers_hilbert_series(0, order=4, branch="coulomb")
+    assert hs_zero.expr == 1
+    assert hs_zero.branch == "coulomb"
+
+    hs_triv_rat = mq.free_hypers_hilbert_series(2, quotient=1, order=None)
+    hs_triv_ord4 = mq.free_hypers_hilbert_series(2, quotient=None, order=4)
+    assert sp.cancel(hs_triv_rat.expr - (1 - tau) ** (-4)) == 0
+    assert hs_triv_rat.truncate(4) == hs_triv_ord4
+
+    hs_dc_rat = mq.free_hypers_hilbert_series(
+        4, quotient=2, order=None, double_charge=True
+    )
+    hs_dc_ord3 = mq.free_hypers_hilbert_series(
+        4, quotient=2, order=3, double_charge=True
+    )
+    assert hs_dc_rat.double_charge is True
+    assert hs_dc_ord3.double_charge is True
+    assert hs_dc_ord3.order == 6
+    assert hs_dc_ord3 == 1 + 36 * t**2 + 330 * t**4 + 1716 * t**6
+    assert hs_dc_rat.truncate(6) == hs_dc_ord3
+
+    hs_h2_dc_ord3 = mq.free_hypers_hilbert_series(
+        2, order=3, double_charge=True
+    )
+    assert hs_h2_dc_ord3.order == 6
+    assert hs_h2_dc_ord3 == mq.Quiver([], free_hypers=2).higgs_hs(
+        order=3, double_charge=True
+    )
+    assert (
+        mq.free_hypers_hilbert_series(0, order=3, double_charge=True).order
+        == 6
+    )
+
+    # 2. Refined U(1)^H flavor fugacities yf0, yf1 (truncated and order=None)
+    hs_ref_ord2 = mq.free_hypers_hilbert_series(
+        2, quotient=2, order=2, refined=True
+    )
+    hs_ref_rat = mq.free_hypers_hilbert_series(
+        2, quotient=2, order=None, refined=True
+    )
+    assert tuple(s.name for s in hs_ref_ord2.fugacities) == ("yf0", "yf1")
+    expected_usp4_adj = (
+        yf0**2
+        + yf0 ** (-2)
+        + yf1**2
+        + yf1 ** (-2)
+        + yf0 * yf1
+        + yf0 / yf1
+        + yf1 / yf0
+        + 1 / (yf0 * yf1)
+        + 2
+    )
+    assert sp.expand(hs_ref_ord2[1] - expected_usp4_adj) == 0
+    assert hs_ref_ord2.unrefine() == 1 + 10 * t + 35 * t**2
+    assert hs_ref_rat.truncate(2) == hs_ref_ord2
+
+    molien_ref_triv = 1 / (
+        (1 - yf0 * t) * (1 - t / yf0) * (1 - yf1 * t) * (1 - t / yf1)
+    )
+    hs_ref_dc_rat = mq.free_hypers_hilbert_series(
+        2, order=None, refined=True, double_charge=True
+    )
+    assert sp.cancel(hs_ref_dc_rat.expr - molien_ref_triv) == 0
+
+    # 3. SeriesResult.convolve_free_hypers across polynomial, rational, and dc
+    sr_a1 = mq.SeriesResult(
+        1
+        + (z0 + 1 + 1 / z0) * t
+        + (z0**2 + z0 + 1 + 1 / z0 + 1 / z0**2) * t**2,
+        grading_var=t,
+        fugacities=(z0,),
+        node_fugacities={0: (z0,)},
+        order=2,
+        branch="coulomb",
+    )
+    assert sr_a1.convolve_free_hypers(0) is sr_a1
+
+    conv_ref = sr_a1.convolve_free_hypers(2, quotient=2)
+    assert conv_ref.branch == "coulomb"
+    assert conv_ref.order == 2
+    assert conv_ref.fugacities == (z0,)
+    assert conv_ref.node_fugacities == {0: (z0,)}
+    assert sp.expand(conv_ref[1] - (z0 + 1 / z0 + 11)) == 0
+    assert (
+        sp.expand(conv_ref[2] - (z0**2 + 11 * z0 + 46 + 11 / z0 + 1 / z0**2))
+        == 0
+    )
+    assert conv_ref.unrefine() == 1 + 13 * t + 70 * t**2
+
+    sr_a1_rat = mq.SeriesResult((1 + t) / (1 - t) ** 2, grading_var=t)
+    conv_rat = sr_a1_rat.convolve_free_hypers(2, quotient=2)
+    assert conv_rat.order is None
+    expected_conv_rat = (
+        (1 + t) / (1 - t) ** 2 * (1 + 6 * t + t**2) / (1 - t) ** 4
+    )
+    assert sp.cancel(conv_rat.expr - expected_conv_rat) == 0
+    assert conv_rat.convolve_free_hypers(0, order=2) is conv_rat
+    assert sr_a1_rat.convolve_free_hypers(2, quotient=2, order=2) == (
+        1 + 13 * t + 70 * t**2
+    )
+
+    sr_dc = mq.SeriesResult(1 + 3 * t**2, order=2, double_charge=True)
+    conv_dc = sr_dc.convolve_free_hypers(1)
+    assert conv_dc.double_charge is True
+    assert conv_dc.order == 2
+    assert conv_dc == mq.SeriesResult(
+        1 + 2 * t + 6 * t**2, order=2, double_charge=True
+    )
+    sr_dc_q = mq.Quiver("(1)-[2]").coulomb_hs(order=2, double_charge=True)
+    conv_dc_4 = sr_dc_q.convolve_free_hypers(1, order=4)
+    assert conv_dc_4.order == 4
+    assert conv_dc_4 == mq.SeriesResult(
+        1 + 2 * t + 6 * t**2 + 10 * t**3 + 19 * t**4,
+        order=4,
+        double_charge=True,
+    )
+
+    # 4. Strict TypeError and ValueError validation with explicit match=
+    bad_bool: typing.Any = True
+    bad_float: typing.Any = 1.5
+    for bad_h in (bad_bool, bad_float):
+        with pytest.raises(TypeError, match="n_hypers must be an integer"):
+            mq.free_hypers_hilbert_series(bad_h)
+        with pytest.raises(TypeError, match="n_hypers must be an integer"):
+            sr_a1.convolve_free_hypers(bad_h)
+
+    with pytest.raises(ValueError, match="n_hypers must be non-negative"):
+        mq.free_hypers_hilbert_series(-1)
+    with pytest.raises(ValueError, match="n_hypers must be non-negative"):
+        sr_a1.convolve_free_hypers(-2)
+
+    with pytest.raises(
+        TypeError, match="order must be a non-negative real number"
+    ):
+        mq.free_hypers_hilbert_series(2, order=bad_bool)
+    with pytest.raises(
+        TypeError, match="order must be a non-negative real number"
+    ):
+        sr_a1.convolve_free_hypers(2, order=bad_bool)
+
+    with pytest.raises(ValueError, match="order must be non-negative"):
+        mq.free_hypers_hilbert_series(2, order=-1)
+    with pytest.raises(ValueError, match="order must be non-negative"):
+        sr_a1.convolve_free_hypers(2, order=-0.5)
+
+    with pytest.raises(TypeError, match="cannot be a bool"):
+        mq.free_hypers_hilbert_series(2, quotient=bad_bool)
+    with pytest.raises(TypeError, match="cannot be a bool"):
+        sr_a1.convolve_free_hypers(2, quotient=bad_bool)
+
+    with pytest.raises(ValueError, match="must be >= 1"):
+        mq.free_hypers_hilbert_series(2, quotient=0)
+    with pytest.raises(ValueError, match="must be >= 1"):
+        mq.free_hypers_hilbert_series(2, quotient=(2, 0))
+    with pytest.raises(ValueError, match="exact keys"):
+        mq.free_hypers_hilbert_series(2, quotient={"orders": (2,)})
+    with pytest.raises(ValueError, match=">= 2"):
+        mq.free_hypers_hilbert_series(
+            1, quotient={"orders": (1,), "charges": ((0,),)}
+        )
+    with pytest.raises(ValueError, match="must match hypermultiplet count"):
+        mq.free_hypers_hilbert_series(
+            2, quotient={"orders": (2,), "charges": ((1,),)}
+        )
+    with pytest.raises(ValueError, match=r"len\(orders\)"):
+        mq.free_hypers_hilbert_series(
+            2, quotient={"orders": (2, 3), "charges": ((1,), (1,))}
+        )
+    with pytest.raises(TypeError, match="Unsupported free-sector quotient"):
+        mq.free_hypers_hilbert_series(2, quotient="Z2")
+    with pytest.raises(TypeError, match="grading_var"):
+        mq.free_hypers_hilbert_series(2, grading_var="")

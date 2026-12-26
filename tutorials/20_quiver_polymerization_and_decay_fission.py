@@ -436,6 +436,41 @@ mq.plot_quivers(
 display(u_4su3)
 
 # %% [markdown]
+# ### 6.1 Brane Locking With Decoupled Free Sectors
+#
+# Whenever a linear $\mathrm{U}/\mathrm{SU}$ electric quiver carries a
+# decoupled Higgs-branch factor (`free_hypers` and `free_hypers_quotient`),
+# 3d mirror symmetry maps it into `free_twisted_hypers` (with matching
+# `free_twisted_hypers_quotient` and `free_hypers = 0`) on every magnetic cone
+# $Q_a$ and intersection $Q_{a \cap b}$ returned by `brane_lock_cones`
+# (arXiv:2111.04745). Let us check `[2]-(SU(2))` with a decoupled
+# $\mathbb{H}^2 / \mathbb{Z}_2$ factor below.
+
+# %%
+q_bl_free = mq.Quiver("[2]-(SU(2))", free_hypers=2, free_hypers_quotient=2)
+u_bl_free = mq.brane_lock_cones(q_bl_free)
+inter_bl_01 = u_bl_free.intersections()[frozenset({0, 1})]
+hs_bl_cb = u_bl_free.coulomb_hs(order=2)
+
+print(
+    f"Electric quiver  : {str(q_bl_free).splitlines()[0]} "
+    f"(dim_hb={q_bl_free.dim_hb})"
+)
+print(
+    f"Magnetic cones   : {u_bl_free.n_cones} cones | "
+    f"cone0={str(u_bl_free.cones[0]).splitlines()[0]}"
+)
+print(
+    f"Intersection 0&1 : {str(inter_bl_01).splitlines()[0]} "
+    f"(dim_cb={inter_bl_01.dim_cb}, union dim_cb={u_bl_free.dim_cb})"
+)
+print(
+    f"CB == HB match   : {hs_bl_cb == q_bl_free.higgs_hs(order=2)} | "
+    f"HS = {hs_bl_cb}"
+)
+hs_bl_cb  # noqa: B018
+
+# %% [markdown]
 # ## 7. Rebalance-Free Decay & Fission and Isolated Singularities
 #
 # We now turn to top-down stratification without rebalancing nodes

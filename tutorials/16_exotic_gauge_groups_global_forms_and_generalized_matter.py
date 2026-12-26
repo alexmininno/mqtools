@@ -631,3 +631,34 @@ for gf, hs_gf4 in ooc_forms.items():
     print(f"OOC134 {gf:<7} : {hs_gf4}")
 print(f"Quad G_s / S3  : {wr_quad_s3}")
 hwg_233  # noqa: B018
+
+# %% [markdown]
+# ## 13. Cyclic Unitary Center Quotients
+#
+# For unitary and special-unitary vertices, we can also quotient by a cyclic
+# subgroup of the center using `"PSU(N)"` (i.e., `"SU(N)/ZN"`), `"SU(N)/Zd"`
+# ($d \mid N$), or `"U(N)/Zk"` ($k \ge 1$). Here, `cyclic_quotient_order`
+# stores the divisor $k$ governing the fractional magnetic flux cosets
+# $m_{u, a} \in \mathbb{Z} + r_u / k$ permitted by Dirac quantization
+# (`arXiv:2203.16550`). When matter charges vanish modulo $k$, additional
+# fractional sectors enter at $\Delta \in \frac{1}{2}\mathbb{Z}$ and enlarge
+# the Coulomb-branch chiral ring.
+#
+# Let us inspect `"PSU(3)"`, `"SU(4)/Z2"`, and `"U(2)/Z3"` nodes below and
+# compare `"U(2)/Z3"` with `"U(2)"` on a charge-$(3, -3)$ hypermultiplet.
+
+# %%
+q_cyc_forms = mq.Quiver("(PSU(3))-(SU(4)/Z2)-(U(2)/Z3)-[4]")
+for nd in q_cyc_forms.nodes[:3]:
+    print(
+        f"{nd.label:<9} | form={str(nd.global_form):<5} "
+        f"order={nd.cyclic_quotient_order} latex={nd.latex}"
+    )
+
+q_u_z3 = mq.Quiver(["U(1)", "U(2)/Z3"], [(0, 1, ((1, 3, -3),))])
+q_u_std = mq.Quiver(["U(1)", "U(2)"], [(0, 1, ((1, 3, -3),))])
+hs_u_z3 = q_u_z3.coulomb_hs(order=2, warn=False)
+hs_u_std = q_u_std.coulomb_hs(order=2, warn=False)
+print(f"U(2)/Z3 charge-(3,-3) CB : {hs_u_z3}")
+print(f"U(2)    charge-(3,-3) CB : {hs_u_std}")
+hs_u_z3  # noqa: B018

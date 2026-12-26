@@ -1089,3 +1089,254 @@ def test_universal_quiver_str_round_trip_across_topologies() -> None:
     for q in cases:
         q_rt = Quiver(str(q))
         assert q_rt.equals(q, up_to_isomorphism=False)
+
+
+def test_quiver_node_cyclic_global_forms_latex_tikz_and_errors() -> None:
+    """Verify `PSU`, `SU/Z{d}`, and `U/Z{k}` global forms, LaTeX, and TikZ."""
+    psu3 = QuiverNode.from_str("PSU(3)")
+    assert psu3.algebra == "SU"
+    assert psu3.N == 3
+    assert psu3.rank == 2
+    assert psu3.is_flavor is False
+    assert psu3.global_form == "PSU"
+    assert psu3.cyclic_quotient_order == 3
+    assert psu3.label == "PSU(3)"
+    assert psu3.latex == r"\mathrm{PSU}(3)"
+    assert QuiverNode(N=3, algebra="PSU") == psu3
+    assert QuiverNode("SU(3)", global_form="PSU") == psu3
+
+    psu3_fl = QuiverNode("[PSU(3)]")
+    assert psu3_fl.algebra == "SU"
+    assert psu3_fl.N == 3
+    assert psu3_fl.is_flavor is True
+    assert psu3_fl.global_form == "PSU"
+    assert psu3_fl.cyclic_quotient_order == 3
+    assert psu3_fl.label == "[PSU(3)]"
+    assert psu3_fl.latex == r"[\mathrm{PSU}(3)]"
+
+    su4_z2 = QuiverNode.from_str("SU(4)/Z2")
+    assert su4_z2.algebra == "SU"
+    assert su4_z2.N == 4
+    assert su4_z2.rank == 3
+    assert su4_z2.global_form == "SU/Z2"
+    assert su4_z2.cyclic_quotient_order == 2
+    assert su4_z2.label == "SU(4)/Z2"
+    assert su4_z2.latex == r"\mathrm{SU}(4)/\mathbb{Z}_{2}"
+    assert QuiverNode(N=4, algebra="SU/Z2") == su4_z2
+
+    su4_z1 = QuiverNode.from_str("SU(4)/Z1")
+    assert su4_z1.algebra == "SU"
+    assert su4_z1.N == 4
+    assert su4_z1.global_form is None
+    assert su4_z1.cyclic_quotient_order == 1
+    assert su4_z1.label == "SU(4)"
+
+    su4_z4 = QuiverNode.from_str("SU(4)/Z4")
+    assert su4_z4.algebra == "SU"
+    assert su4_z4.N == 4
+    assert su4_z4.global_form == "PSU"
+    assert su4_z4.cyclic_quotient_order == 4
+    assert su4_z4.label == "PSU(4)"
+    assert su4_z4.latex == r"\mathrm{PSU}(4)"
+
+    u3_z3 = QuiverNode.from_str("U(3)/Z3")
+    assert u3_z3.algebra == "U"
+    assert u3_z3.N == 3
+    assert u3_z3.rank == 3
+    assert u3_z3.global_form == "U/Z3"
+    assert u3_z3.cyclic_quotient_order == 3
+    assert u3_z3.label == "U(3)/Z3"
+    assert u3_z3.latex == r"\mathrm{U}(3)/\mathbb{Z}_{3}"
+    assert QuiverNode(N=3, algebra="U/Z3") == u3_z3
+
+    u3_z1 = QuiverNode.from_str("U(3)/Z1")
+    assert u3_z1.algebra == "U"
+    assert u3_z1.N == 3
+    assert u3_z1.global_form is None
+    assert u3_z1.cyclic_quotient_order == 1
+    assert u3_z1.label == "U(3)"
+
+    q_tikz = Quiver("(U(3)/Z3)-(SU(4)/Z2)-(PSU(3))-[PSU(3)]")
+    tikz_src = mq.to_tikz(q_tikz)
+    assert len(q_tikz.nodes) == 4
+    for nd in q_tikz.nodes:
+        assert nd.latex.strip("[]") in tikz_src
+
+    with pytest.raises(ValueError, match="must divide"):
+        QuiverNode.from_str("SU(4)/Z3")
+    with pytest.raises(ValueError, match="requires N >= 2"):
+        QuiverNode.from_str("SU(1)/Z1")
+    with pytest.raises(ValueError, match="must be >= 1"):
+        QuiverNode.from_str("U(2)/Z0")
+    with pytest.raises(ValueError, match="conflicts with string"):
+        QuiverNode("SU(4)/Z2", global_form="PSU")
+
+
+def test_quiver_dual_free_sectors_dimensions_dsl_hash_and_shapes() -> None:
+    """Verify dual free/twisted-free dims, DSL round-trip, hash, and shapes."""
+    # 1. dim_cb includes +free_twisted_hypers only; dim_hb includes +free_hypers
+    q_tw_only = Quiver([], free_twisted_hypers=5)
+    assert q_tw_only.dim_cb == 5
+    assert mq.dim_cb(q_tw_only) == 5
+    assert q_tw_only.dim_hb == 0
+    assert mq.dim_hb(q_tw_only) == 0
+
+    q_fh_only = Quiver([], free_hypers=5)
+    assert q_fh_only.dim_cb == 0
+    assert mq.dim_cb(q_fh_only) == 0
+    assert q_fh_only.dim_hb == 5
+    assert mq.dim_hb(q_fh_only) == 5
+
+    q_mixed = Quiver(
+        "(1)-(2)-[3]",
+        free_hypers=4,
+        free_twisted_hypers=7,
+        free_hypers_quotient=2,
+        free_twisted_hypers_quotient=3,
+    )
+    assert q_mixed.dim_cb == 3 + 7 == 10
+    assert q_mixed.dim_hb == 3 + 4 == 7
+
+    # 2. interacting_quiver() zeroes all 4 free-sector attributes on a copy
+    q_int = q_mixed.interacting_quiver()
+    assert q_int is not q_mixed
+    assert q_int.free_hypers == 0
+    assert q_int.free_twisted_hypers == 0
+    assert q_int.free_hypers_quotient is None
+    assert q_int.free_twisted_hypers_quotient is None
+    assert q_int.dim_cb == 3
+    assert q_int.dim_hb == 3
+    assert q_mixed.free_hypers == 4
+    assert q_mixed.free_twisted_hypers == 7
+    assert q_mixed.free_hypers_quotient == 2
+    assert q_mixed.free_twisted_hypers_quotient == 3
+
+    # 3. ASCII DSL parsing and Quiver(str(q)).equals(q, up_to_isomorphism=False)
+    q_psu_dual = Quiver(
+        "(1)-(2)-(PSU(3))-(2)-(1) + 4 free / Z2 + 3 twisted_free / Z3"
+    )
+    assert q_psu_dual[2].algebra == "SU"
+    assert q_psu_dual[2].global_form == "PSU"
+    assert q_psu_dual.free_hypers == 4
+    assert q_psu_dual.free_hypers_quotient == 2
+    assert q_psu_dual.free_twisted_hypers == 3
+    assert q_psu_dual.free_twisted_hypers_quotient == 3
+
+    q_empty_h9 = Quiver("9 free / Z3")
+    assert q_empty_h9.n == 0
+    assert q_empty_h9.free_hypers == 9
+    assert q_empty_h9.free_hypers_quotient == 3
+    assert q_empty_h9.free_twisted_hypers == 0
+
+    q_prod_quot = Quiver(
+        "(1)-(U(2)/Z2)-[3]",
+        free_hypers=3,
+        free_hypers_quotient=(2, 2),
+        free_twisted_hypers=2,
+        free_twisted_hypers_quotient=(2, 3),
+    )
+    assert "/ (Z2 x Z2)" in str(q_prod_quot)
+    assert "/ (Z2 x Z3)" in str(q_prod_quot)
+
+    q_mat_quot = Quiver(
+        "(SU(4)/Z2)-[4]",
+        free_hypers=3,
+        free_hypers_quotient={
+            "orders": (2, 2),
+            "charges": ((1, 0), (0, 1), (1, 1)),
+        },
+        free_twisted_hypers=2,
+        free_twisted_hypers_quotient={
+            "orders": (3,),
+            "charges": ((1,), (0,)),
+        },
+    )
+    assert "{quot=orders:(2,2);charges:((1,0),(0,1),(1,1))}" in str(q_mat_quot)
+    assert "{quot=orders:(3);charges:((1),(0))}" in str(q_mat_quot)
+
+    roundtrip_cases = (
+        q_psu_dual,
+        q_empty_h9,
+        Quiver("4 twisted_free / Z2"),
+        q_prod_quot,
+        q_mat_quot,
+    )
+    for q_case in roundtrip_cases:
+        q_parsed = Quiver(str(q_case))
+        assert q_parsed.equals(q_case, up_to_isomorphism=False)
+
+    # 4. equals, get_wl_hash, and is_isomorphic / are_isomorphic sensitivity
+    base_spec = "(1)-(2)-[3]"
+    q_ref = Quiver(
+        base_spec,
+        free_hypers=2,
+        free_twisted_hypers=2,
+        free_hypers_quotient=2,
+        free_twisted_hypers_quotient=2,
+    )
+    assert q_ref.get_wl_hash() == mq.get_wl_hash(q_ref)
+
+    variants = (
+        Quiver(
+            base_spec,
+            free_hypers=3,
+            free_twisted_hypers=2,
+            free_hypers_quotient=2,
+            free_twisted_hypers_quotient=2,
+        ),
+        Quiver(
+            base_spec,
+            free_hypers=2,
+            free_twisted_hypers=3,
+            free_hypers_quotient=2,
+            free_twisted_hypers_quotient=2,
+        ),
+        Quiver(
+            base_spec,
+            free_hypers=2,
+            free_twisted_hypers=2,
+            free_hypers_quotient=3,
+            free_twisted_hypers_quotient=2,
+        ),
+        Quiver(
+            base_spec,
+            free_hypers=2,
+            free_twisted_hypers=2,
+            free_hypers_quotient=2,
+            free_twisted_hypers_quotient=3,
+        ),
+    )
+    assert len(variants) == 4
+    for q_var in variants:
+        assert not q_ref.equals(q_var, up_to_isomorphism=False)
+        assert not q_ref.equals(q_var, up_to_isomorphism=True)
+        assert q_ref.is_isomorphic(q_var) is False
+        assert mq.are_isomorphic(q_ref, q_var) is False
+        assert q_ref.get_wl_hash() != q_var.get_wl_hash()
+        assert mq.get_wl_hash(q_ref) != mq.get_wl_hash(q_var)
+
+        assert q_ref.is_isomorphic(q_var, include_free_hypers=False) is True
+        assert (
+            mq.are_isomorphic(q_ref, q_var, include_free_hypers=False) is True
+        )
+        assert q_ref.get_wl_hash(
+            include_free_hypers=False
+        ) == q_var.get_wl_hash(include_free_hypers=False)
+        assert mq.get_wl_hash(q_ref, include_free_hypers=False) == (
+            mq.get_wl_hash(q_var, include_free_hypers=False)
+        )
+
+    # 5. is_star_shaped and is_scaled_affine reject free_twisted_hypers > 0
+    q_star_clean = Quiver.star(center=2, legs=[[1], [1], [1]])
+    assert mq.is_star_shaped(q_star_clean) is True
+    q_star_tw = q_star_clean.copy()
+    q_star_tw.free_twisted_hypers = 1
+    assert mq.is_star_shaped(q_star_tw) is False
+    assert q_star_tw.is_star_shaped() is False
+
+    q_aff_scaled = mq.affine_dynkin_quiver("A2", k=2)
+    assert mq.is_scaled_affine(q_aff_scaled) is True
+    q_aff_tw = q_aff_scaled.copy()
+    q_aff_tw.free_twisted_hypers = 2
+    assert mq.is_scaled_affine(q_aff_tw) is False
+    assert q_aff_tw.is_scaled_affine() is False

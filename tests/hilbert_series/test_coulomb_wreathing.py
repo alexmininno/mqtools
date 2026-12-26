@@ -877,3 +877,231 @@ def test_nonabelian_edge_cutting_and_uneven_rank_anomalies() -> None:
     )
     with pytest.raises(ValueError, match="Discrete wreathing anomaly"):
         q_uneven.wreathed_hs(generators=[[(0, 1)]], order=2)
+
+
+def test_wreathed_cyclic_quotient_a3_e6_and_psu3_trinion_polya() -> None:
+    """Verify `Z_2` and `S_3` wreathing on `Z_3` cosets (`arXiv:2203.16550`).
+
+    Swapping the two `U(1) - U(2)` legs of `(A_3, E_6)` transposes the `3 x 3`
+    bifundamental hypermultiplet matrix `X_{ij} -> X_{ji}` on `H^9`, splitting
+    `C^18` into `12` even (`Sym^2(C^3)`) and `6` odd (`Lambda^2(C^3)`)
+    half-hypermultiplets. Also checks `Z_2` and `S_3` leg permutations on the
+    3-leg `PSU(3)` vs `SU(3)` trinion (`arXiv:2007.00012` Table 1).
+    """
+    t = sp.Symbol("t", positive=True)
+    tau = sp.Symbol("tau", positive=True)
+
+    edges_a3e6 = [(0, 1), (1, 2), (2, 3), (3, 4), (2, 5)]
+    q_a3e6_su3 = mq.Quiver(
+        ["U(1)", "U(2)", "SU(3)", "U(2)", "U(1)", "U(1)"], edges_a3e6
+    )
+    q_a3e6_psu3 = mq.Quiver(
+        ["U(1)", "U(2)", "PSU(3)", "U(2)", "U(1)", "U(1)"], edges_a3e6
+    )
+    gen_swap_legs = [[(0, 4), (1, 3)]]
+
+    polya_h9_z2 = (
+        sp.series(
+            sp.Rational(1, 2)
+            * (
+                1 / (1 - tau) ** 18
+                + 1 / ((1 - tau) ** 12 * (1 + tau) ** 6)
+            ),
+            tau,
+            0,
+            7,
+        )
+        .removeO()
+        .subs(tau, t ** sp.Rational(1, 2))
+    )
+    exp_psu3_z2 = (
+        1
+        + 12 * t ** sp.Rational(1, 2)
+        + 99 * t
+        + 616 * t ** sp.Rational(3, 2)
+        + 3129 * t**2
+        + 13524 * t ** sp.Rational(5, 2)
+        + 51331 * t**3
+    )
+    assert sp.expand(polya_h9_z2 - exp_psu3_z2) == 0
+
+    hs_w_psu3 = q_a3e6_psu3.wreathed_hs(generators=gen_swap_legs, order=3)
+    hs_w_cq3 = q_a3e6_su3.wreathed_hs(
+        generators=gen_swap_legs, order=3, cyclic_quotient=3
+    )
+    hs_free_z2 = mq.free_hypers_hilbert_series(
+        9,
+        order=3,
+        quotient={"orders": [2], "charges": [(0,)] * 6 + [(1,)] * 3},
+    )
+    assert sp.expand(hs_w_psu3.expr - exp_psu3_z2) == 0
+    assert sp.expand(hs_w_cq3.expr - exp_psu3_z2) == 0
+    assert sp.expand(hs_free_z2.expr - exp_psu3_z2) == 0
+
+    hs_w_su3 = q_a3e6_su3.wreathed_hs(generators=gen_swap_legs, order=3)
+    hs_free_z3_z2 = mq.free_hypers_hilbert_series(
+        9,
+        order=3,
+        quotient={
+            "orders": [3, 2],
+            "charges": [(1, 0)] * 6 + [(1, 1)] * 3,
+        },
+    )
+    exp_su3_z2 = (
+        1
+        + 45 * t
+        + 184 * t ** sp.Rational(3, 2)
+        + 1053 * t**2
+        + 4572 * t ** sp.Rational(5, 2)
+        + 16915 * t**3
+    )
+    assert sp.expand(hs_w_su3.expr - exp_su3_z2) == 0
+    assert sp.expand(hs_free_z3_z2.expr - exp_su3_z2) == 0
+
+    # Symmetric 3-leg PSU(3) and SU(3) trinion under Z_2 and S_3
+    edges_trin = [(0, 1), (1, 6), (2, 3), (3, 6), (4, 5), (5, 6)]
+    q_trin_su3 = mq.Quiver(
+        ["U(1)", "U(2)", "U(1)", "U(2)", "U(1)", "U(2)", "SU(3)"], edges_trin
+    )
+    q_trin_psu3 = mq.Quiver(
+        ["U(1)", "U(2)", "U(1)", "U(2)", "U(1)", "U(2)", "PSU(3)"], edges_trin
+    )
+    gen_trin_z2 = [[(0, 2), (1, 3)]]
+    gen_trin_s3 = [[(0, 2), (1, 3)], [(2, 4), (3, 5)]]
+
+    exp_trin_psu3_z2 = 1 + 52 * t + 1377 * t**2
+    exp_trin_psu3_s3 = 1 + 28 * t + 576 * t**2
+    assert (
+        sp.expand(
+            q_trin_su3.wreathed_hs(
+                generators=gen_trin_z2, order=2, cyclic_quotient=3
+            ).expr
+            - exp_trin_psu3_z2
+        )
+        == 0
+    )
+    assert (
+        sp.expand(
+            q_trin_psu3.wreathed_hs(generators=gen_trin_z2, order=2).expr
+            - exp_trin_psu3_z2
+        )
+        == 0
+    )
+    assert (
+        sp.expand(
+            q_trin_su3.wreathed_hs(
+                generators=gen_trin_s3, order=2, cyclic_quotient=3
+            ).expr
+            - exp_trin_psu3_s3
+        )
+        == 0
+    )
+    assert (
+        sp.expand(
+            q_trin_psu3.wreathed_hs(generators=gen_trin_s3, order=2).expr
+            - exp_trin_psu3_s3
+        )
+        == 0
+    )
+    assert (
+        sp.expand(
+            q_trin_su3.wreathed_hs(generators=gen_trin_z2, order=2).expr
+            - (1 + 16 * t + 459 * t**2)
+        )
+        == 0
+    )
+    assert (
+        sp.expand(
+            q_trin_su3.wreathed_hs(generators=gen_trin_s3, order=2).expr
+            - (1 + 8 * t + 192 * t**2)
+        )
+        == 0
+    )
+
+
+def test_wreathed_mixed_coset_residue_vanishing_and_free_twisted_hypers() -> (
+    None
+):
+    """Verify mixed-residue cycle vanishing and wreathed `free_twisted_hypers`.
+
+    In the trifundamental quiver `U(1)_0 - SU(2)_1`, `U(1)_2 - SU(2)_3`,
+    `SU(2)_4` coupled via `[1, 3, 4]`, `cyclic_quotient=2` produces 4 `Z_2^2`
+    cosets. Under `g = (0, 2)(1, 3)`, the two asymmetric cosets with
+    `(r_1, r_3) = (1, 0)` and `(0, 1)` mix shifted and unshifted residues in
+    the same permutation cycle, so their `g`-twisted sectors vanish cleanly.
+    """
+    t = sp.Symbol("t", positive=True)
+    tau = sp.Symbol("tau", positive=True)
+
+    q_tri = mq.Quiver(
+        ["U(1)", "SU(2)", "U(1)", "SU(2)", "SU(2)"],
+        [(0, 1), (2, 3)],
+    ).add_hyperedge([1, 3, 4], matter="full")
+    gen_z2 = [[(0, 2), (1, 3)]]
+
+    hs_base_unw = q_tri.coulomb_hs(order=1.5).expr
+    assert sp.expand(hs_base_unw - (1 + 12 * t)) == 0
+
+    coset_10_unw = sp.expand(
+        q_tri.coulomb_hs(order=1.5, cyclic_quotient=[1, 4]).expr - hs_base_unw
+    )
+    coset_01_unw = sp.expand(
+        q_tri.coulomb_hs(order=1.5, cyclic_quotient=[3, 4]).expr - hs_base_unw
+    )
+    exp_mixed_single = 2 * t ** sp.Rational(1, 2) + 30 * t ** sp.Rational(3, 2)
+    assert sp.expand(coset_10_unw - exp_mixed_single) == 0
+    assert sp.expand(coset_01_unw - exp_mixed_single) == 0
+
+    hs_w_sym = q_tri.wreathed_hs(
+        generators=gen_z2, order=1.5, cyclic_quotient=[1, 3]
+    ).expr
+    hs_w_all = q_tri.wreathed_hs(
+        generators=gen_z2, order=1.5, cyclic_quotient=2
+    ).expr
+    assert sp.expand(hs_w_sym - (1 + 12 * t)) == 0
+    assert (
+        sp.expand(
+            hs_w_all
+            - (
+                1
+                + 2 * t ** sp.Rational(1, 2)
+                + 12 * t
+                + 30 * t ** sp.Rational(3, 2)
+            )
+        )
+        == 0
+    )
+    mixed_twisted_contrib = sp.expand(
+        2 * (hs_w_all - hs_w_sym) - (coset_10_unw + coset_01_unw)
+    )
+    assert mixed_twisted_contrib == 0
+
+    # Wreathed free_twisted_hypers + free_twisted_hypers_quotient convolution
+    q_a2 = mq.affine_dynkin_quiver("A2")
+    q_a2_fth = mq.Quiver(
+        [1, 1, 1],
+        [(0, 1), (1, 2), (2, 0)],
+        free_twisted_hypers=2,
+        free_twisted_hypers_quotient=3,
+    )
+    hs_w_a2 = q_a2.wreathed_hs("S3", order=2)
+    hs_w_a2_fth = q_a2_fth.wreathed_hs("S3", order=2)
+    hs_free_2_q3 = mq.free_hypers_hilbert_series(2, order=2, quotient=3)
+    exp_w_conv = (
+        sp.series(
+            (hs_w_a2.expr * hs_free_2_q3.expr).subs(t, tau**2), tau, 0, 5
+        )
+        .removeO()
+        .subs(tau, t ** sp.Rational(1, 2))
+    )
+    assert (
+        sp.expand(
+            hs_w_a2_fth.expr
+            - (1 + 4 * t + 8 * t ** sp.Rational(3, 2) + 15 * t**2)
+        )
+        == 0
+    )
+    assert sp.expand(hs_w_a2_fth.expr - exp_w_conv) == 0
+    assert mq.hilbert_series_coulomb_branch_wreathed(
+        q_a2_fth, group="S3", order=4, double_charge=True, as_list=True
+    ) == [1, 0, 4, 8, 15, 20, 63, 84, 170]

@@ -148,6 +148,41 @@ D4^(1) / non_normal_klein    : 1 + 15*t + 125*t**2 + 685*t**3
 D4^(1) / S4                  : 1 + 8*t + 48*t**2 + 210*t**3
 ```
 
+### 3.3 Fractional $\mathbb{Z}_k$ Flux Cosets Under Wreathing on $(A_3, E_6)$
+
+Let us now consider the 3d magnetic quiver of the $(A_3, E_6)$ Argyres--Douglas theory ([arXiv:2203.16550](https://arxiv.org/abs/2203.16550), Section 4.1.3), where two $\mathrm{U}(1) - \mathrm{U}(2)$ legs and one $\mathrm{U}(1)$ leg meet at a central $\mathrm{SU}(3)$ node. Its unwreathed Coulomb branch is $\mathbb{H}^9 / \mathbb{Z}_3$. Replacing the junction by `"PSU(3)"` (or passing `cyclic_quotient=3` on the `"SU(3)"` quiver) sums over all three fractional $\mathbb{Z}_3$ cosets of magnetic flux $r \in \{0, \tfrac{1}{3}, \tfrac{2}{3}\}$ and lifts the quotient to $\mathbb{H}^9$, while swapping the two $\mathrm{U}(1) - \mathrm{U}(2)$ legs under $\mathbb{Z}_2$ transposes the $3 \times 3$ hypermultiplet matrix ($X_{ij} \mapsto X_{ji}$). We therefore obtain $\mathbb{H}^9 / \mathbb{Z}_2$ for $\mathrm{PSU}(3)$ and $\mathbb{H}^9 / (\mathbb{Z}_3 \times \mathbb{Z}_2)$ for $\mathrm{SU}(3)$.
+
+```python
+import mqtools as mq
+
+edges_a3e6 = [(0, 1), (1, 2), (2, 3), (3, 4), (2, 5)]
+q_su3 = mq.Quiver(
+    ["U(1)", "U(2)", "SU(3)", "U(2)", "U(1)", "U(1)"], edges_a3e6
+)
+q_psu3 = mq.Quiver(
+    ["U(1)", "U(2)", "PSU(3)", "U(2)", "U(1)", "U(1)"], edges_a3e6
+)
+hs_su3_z2 = q_su3.wreathed_hs("Z2", order=3)
+hs_psu3_z2 = q_psu3.wreathed_hs("Z2", order=3)
+hs_cq3_z2 = q_su3.wreathed_hs("Z2", order=3, cyclic_quotient=3)
+hs_h9_z2 = mq.free_hypers_hilbert_series(
+    9, order=3, quotient={"orders": [2], "charges": [(0,)] * 6 + [(1,)] * 3}
+)
+print("(A3, E6) SU(3)  / Z2   :", hs_su3_z2)
+print("(A3, E6) PSU(3) / Z2   :", hs_psu3_z2)
+print(
+    "Matches cq=3 & H^9 / Z2:",
+    hs_psu3_z2 == hs_cq3_z2,
+    hs_psu3_z2 == hs_h9_z2,
+)
+```
+
+```text
+(A3, E6) SU(3)  / Z2   : 1 + 45*t + 184*t**(3/2) + 1053*t**2 + 4572*t**(5/2) + 16915*t**3
+(A3, E6) PSU(3) / Z2   : 1 + 12*t**(1/2) + 99*t + 616*t**(3/2) + 3129*t**2 + 13524*t**(5/2) + 51331*t**3
+Matches cq=3 & H^9 / Z2: True True
+```
+
 ---
 
 ## 4. Refined Wreathing and Outer-Automorphism Folding

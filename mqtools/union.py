@@ -27,6 +27,25 @@ if TYPE_CHECKING:
     from .quiver import Quiver
 
 
+def _scale_dc_order(ord_val: int | float, dc_flag: bool) -> int | float:
+    """Scale conformal-dimension `ord_val` to `t`-degree order.
+
+    Args:
+        ord_val (int | float): Conformal-dimension truncation cap.
+        dc_flag (bool): Whether `double_charge` grading is active.
+
+    Returns:
+        int | float: `2 * ord_val` (as `int` when integral) if `dc_flag` is
+        `True`, else `ord_val`.
+    """
+    if not dc_flag:
+        return ord_val
+    ord_2x = 2 * ord_val
+    if abs(ord_2x - round(ord_2x)) < 1e-12:
+        return int(round(ord_2x))
+    return ord_2x
+
+
 def _coerce_cone_quiver(item: Any) -> Quiver:
     """Coerce a cone or intersection specification into an independent `Quiver`.
 
@@ -201,7 +220,11 @@ def _meet_hasse_entries(
             if q_a.is_isomorphic(
                 q_b, include_rebalancing=False, include_free_hypers=False
             ):
-                if int(q_a.dim_cb) == 0 and int(q_a.free_hypers) == 0:
+                if (
+                    int(q_a.dim_cb) == 0
+                    and int(q_a.free_hypers) == 0
+                    and int(q_a.free_twisted_hypers) == 0
+                ):
                     return _Quiver([])
                 return q_a.copy()
 
@@ -602,7 +625,10 @@ class QuiverUnion:
         cone_hds: dict[int, Any] = {}
         cone_entries: dict[int, list[tuple[int, str, Quiver]]] = {}
         for idx, cone in enumerate(self.cones):
-            if cone.n == 0 or int(cone.dim_cb) == 0:
+            if (
+                cone.n == 0
+                or int(cone.dim_cb) - int(cone.free_twisted_hypers) <= 0
+            ):
                 cone_hds[idx] = None
                 cone_entries[idx] = []
             else:
@@ -627,7 +653,10 @@ class QuiverUnion:
                 list[tuple[int, str, Quiver]]: Sorted `(dim_cb, wl_hash, q)`
                 entries.
             """
-            if q_obj.n == 0 or int(q_obj.dim_cb) == 0:
+            if (
+                q_obj.n == 0
+                or int(q_obj.dim_cb) - int(q_obj.free_twisted_hypers) <= 0
+            ):
                 return []
             h_key = q_obj.get_wl_hash(
                 include_rebalancing=False, include_free_hypers=False
@@ -721,6 +750,8 @@ class QuiverUnion:
                 if any(
                     full_map[frozenset((x, y))].n == 0
                     and int(full_map[frozenset((x, y))].free_hypers) == 0
+                    and int(full_map[frozenset((x, y))].free_twisted_hypers)
+                    == 0
                     for x, y in itertools.combinations(comb, 2)
                 ):
                     full_map[key_fs] = _Quiver([])
@@ -776,6 +807,8 @@ class QuiverUnion:
         from .hilbert_series.result import SeriesResult
 
         as_list = bool(kwargs.pop("as_list", False))
+        dc = bool(kwargs.get("double_charge", False))
+        sr_order = _scale_dc_order(order, dc)
         m = len(self.cones)
         can_cache_iso = not bool(kwargs.get("refined")) and not bool(
             kwargs.get("fugacities")
@@ -792,8 +825,35 @@ class QuiverUnion:
                 SeriesResult | int: `1` for a zero-dimensional origin quiver,
                 else `SeriesResult`.
             """
-            if int(q_item.dim_cb) == 0 and int(q_item.free_hypers) == 0:
+            if (
+                int(q_item.dim_cb) == 0
+                and int(q_item.free_twisted_hypers) == 0
+            ):
                 return 1
+            if q_item.n == 0 and int(q_item.free_twisted_hypers) > 0:
+                from .hilbert_series.utils.utils import (
+                    free_hypers_hilbert_series,
+                )
+
+                dc_cone = bool(
+                    kwargs.get(
+                        "double_charge",
+                        q_item.hs_kwargs.get("double_charge", False),
+                    )
+                )
+                return free_hypers_hilbert_series(
+                    int(q_item.free_twisted_hypers),
+                    order=order,
+                    quotient=q_item.free_twisted_hypers_quotient,
+                    double_charge=dc_cone,
+                    refined=bool(
+                        kwargs.get(
+                            "refined", q_item.hs_kwargs.get("refined", False)
+                        )
+                    ),
+                    grading_var=kwargs.get("grading_var", "t"),
+                    branch="coulomb",
+                )
             use_cache = can_cache_iso and not q_item.hs_kwargs
             if use_cache:
                 h_k = q_item.get_wl_hash(include_rebalancing=False)
@@ -807,15 +867,23 @@ class QuiverUnion:
         if m == 1:
             only = _eval_cone_cb(self.cones[0])
             if isinstance(only, int):
+                dc_m1 = bool(
+                    kwargs.get(
+                        "double_charge",
+                        self.cones[0].hs_kwargs.get("double_charge", False),
+                    )
+                )
+                ord_m1 = _scale_dc_order(order, dc_m1)
                 res_cb = SeriesResult(
                     1,
                     grading_var=kwargs.get("grading_var"),
-                    order=order,
+                    order=ord_m1,
                     branch="coulomb",
-                    double_charge=bool(kwargs.get("double_charge", False)),
+                    double_charge=dc_m1,
                 )
-                return res_cb.to_list(order=order) if as_list else res_cb
-            return only.to_list(order=order) if as_list else only
+                return res_cb.to_list(order=ord_m1) if as_list else res_cb
+            eff_m1_ord = only.order if only.order is not None else sr_order
+            return only.to_list(order=eff_m1_ord) if as_list else only
 
         inter_map = self._resolve_subset_quivers_for_ie()
         total: Any = None
@@ -841,14 +909,15 @@ class QuiverUnion:
             res_out = SeriesResult(
                 scalar_offset,
                 grading_var=kwargs.get("grading_var"),
-                order=order,
+                order=sr_order,
                 branch="coulomb",
-                double_charge=bool(kwargs.get("double_charge", False)),
+                double_charge=dc,
             )
-            return res_out.to_list(order=order) if as_list else res_out
+            return res_out.to_list(order=sr_order) if as_list else res_out
         if scalar_offset != 0:
             total = total + scalar_offset
-        return total.to_list(order=order) if as_list else total
+        eff_tot_ord = total.order if total.order is not None else sr_order
+        return total.to_list(order=eff_tot_ord) if as_list else total
 
     def higgs_hs(self, order: int | float = 10, **kwargs: Any) -> Any:
         """Evaluate the Higgs branch Hilbert series via inclusion-exclusion.
@@ -868,6 +937,8 @@ class QuiverUnion:
         from .hilbert_series.result import SeriesResult
 
         as_list = bool(kwargs.pop("as_list", False))
+        dc = bool(kwargs.get("double_charge", False))
+        sr_order = _scale_dc_order(order, dc)
         m = len(self.cones)
         can_cache_iso = not bool(kwargs.get("refined")) and not bool(
             kwargs.get("fugacities")
@@ -886,6 +957,34 @@ class QuiverUnion:
             """
             if q_item.n == 0 and int(q_item.free_hypers) == 0:
                 return 1
+            if (
+                q_item.n == 0
+                and int(q_item.free_hypers) > 0
+                and q_item.free_hypers_quotient is not None
+            ):
+                from .hilbert_series.utils.utils import (
+                    free_hypers_hilbert_series,
+                )
+
+                dc_cone = bool(
+                    kwargs.get(
+                        "double_charge",
+                        q_item.hs_kwargs.get("double_charge", False),
+                    )
+                )
+                return free_hypers_hilbert_series(
+                    int(q_item.free_hypers),
+                    order=order,
+                    quotient=q_item.free_hypers_quotient,
+                    double_charge=dc_cone,
+                    refined=bool(
+                        kwargs.get(
+                            "refined", q_item.hs_kwargs.get("refined", False)
+                        )
+                    ),
+                    grading_var=kwargs.get("grading_var", "t"),
+                    branch="higgs",
+                )
             use_cache = can_cache_iso and not q_item.hs_kwargs
             if use_cache:
                 h_k = q_item.get_wl_hash(include_rebalancing=False)
@@ -901,15 +1000,23 @@ class QuiverUnion:
             if only is None:
                 return None
             if isinstance(only, int):
+                dc_m1 = bool(
+                    kwargs.get(
+                        "double_charge",
+                        self.cones[0].hs_kwargs.get("double_charge", False),
+                    )
+                )
+                ord_m1 = _scale_dc_order(order, dc_m1)
                 res_hb = SeriesResult(
                     1,
                     grading_var=kwargs.get("grading_var"),
-                    order=order,
+                    order=ord_m1,
                     branch="higgs",
-                    double_charge=bool(kwargs.get("double_charge", False)),
+                    double_charge=dc_m1,
                 )
-                return res_hb.to_list(order=order) if as_list else res_hb
-            return only.to_list(order=order) if as_list else only
+                return res_hb.to_list(order=ord_m1) if as_list else res_hb
+            eff_m1_ord = only.order if only.order is not None else sr_order
+            return only.to_list(order=eff_m1_ord) if as_list else only
 
         inter_map = self._resolve_subset_quivers_for_ie()
         total: Any = None
@@ -937,14 +1044,15 @@ class QuiverUnion:
             res_hb_out = SeriesResult(
                 scalar_offset,
                 grading_var=kwargs.get("grading_var"),
-                order=order,
+                order=sr_order,
                 branch="higgs",
-                double_charge=bool(kwargs.get("double_charge", False)),
+                double_charge=dc,
             )
-            return res_hb_out.to_list(order=order) if as_list else res_hb_out
+            return res_hb_out.to_list(order=sr_order) if as_list else res_hb_out
         if scalar_offset != 0:
             total = total + scalar_offset
-        return total.to_list(order=order) if as_list else total
+        eff_tot_ord = total.order if total.order is not None else sr_order
+        return total.to_list(order=eff_tot_ord) if as_list else total
 
     def hilbert_series(
         self,
@@ -978,6 +1086,8 @@ class QuiverUnion:
             else str(branch).strip().lower()
         )
         cb_only_keys = {
+            "cyclic_quotient",
+            "baryonic_flux",
             "half_integer",
             "max_flux",
             "dp_width_threshold",
@@ -1049,7 +1159,11 @@ class QuiverUnion:
                     include_decoration=include_decoration,
                 )
                 for k, q in self.intersections(compute=True).items()
-                if q.n > 0 or int(q.free_hypers) > 0
+                if (
+                    q.n > 0
+                    or int(q.free_hypers) > 0
+                    or int(q.free_twisted_hypers) > 0
+                )
             )
             if inter_hashes:
                 payload.extend(["__inter__", *inter_hashes])
@@ -1117,7 +1231,11 @@ class QuiverUnion:
                         ),
                     )
                     for k, q in self.intersections(compute=True).items()
-                    if q.n > 0 or int(q.free_hypers) > 0
+                    if (
+                        q.n > 0
+                        or int(q.free_hypers) > 0
+                        or int(q.free_twisted_hypers) > 0
+                    )
                 )
                 i_other = Counter(
                     (
@@ -1129,7 +1247,11 @@ class QuiverUnion:
                         ),
                     )
                     for k, q in other.intersections(compute=True).items()
-                    if q.n > 0 or int(q.free_hypers) > 0
+                    if (
+                        q.n > 0
+                        or int(q.free_hypers) > 0
+                        or int(q.free_twisted_hypers) > 0
+                    )
                 )
                 if i_self != i_other:
                     return False
@@ -1203,7 +1325,11 @@ class QuiverUnion:
                 idx_str = ",".join(str(i) for i in sorted(key_fs))
                 int_diag = (
                     "origin {0}"
-                    if (q_int.n == 0 and int(q_int.free_hypers) == 0)
+                    if (
+                        q_int.n == 0
+                        and int(q_int.free_hypers) == 0
+                        and int(q_int.free_twisted_hypers) == 0
+                    )
                     else str(q_int).splitlines()[0]
                 )
                 lines.append(
@@ -1284,7 +1410,11 @@ class QuiverUnion:
             idx_s = ",".join(str(i) for i in sorted(key_fs))
             diag_i = (
                 "origin {0}"
-                if (q_int.n == 0 and int(q_int.free_hypers) == 0)
+                if (
+                    q_int.n == 0
+                    and int(q_int.free_hypers) == 0
+                    and int(q_int.free_twisted_hypers) == 0
+                )
                 else str(q_int).splitlines()[0]
             )
             i_hb = q_int.higgs_dim

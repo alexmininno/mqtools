@@ -120,7 +120,7 @@ Spin(3) gluing Q_4 x Q_8: CB=9, matches catalog=True
 
 ### 2.1 Multi-Cone $\mathrm{U}/\mathrm{SU}$ Higgs Branches from Brane Locking
 
-In a linear quiver mixing $\mathrm{U}(N_i)$ and $\mathrm{SU}(N_i)$ gauge nodes, ungauging the center-of-mass $\mathrm{U}(1)$ of an $\mathrm{SU}(N_i)$ factor freezes the distance between its bounding NS5-branes in Type IIB ([arXiv:2111.04745](https://arxiv.org/abs/2111.04745)). Each maximal subset of locked NS5-branes generates a cone $\mathcal{C}_\alpha \subset \mathcal{M}_H$. We decompose $\mathcal{M}_H$ into a [`QuiverUnion`](../reference/core.md#mqtools.QuiverUnion) of magnetic quivers (together with their intersection quivers) using [`mq.brane_lock_cones`](../reference/deformations.md#mqtools.brane_lock_cones). On $\mathrm{SU}(3)$ SQCD with four flavors, `[4]-(SU(3))`, brane locking produces two cones of dimension four intersecting along $a_3$, while `[2]-(SU(3))-(U(2))([1])-(SU(3))-[1]` splits into five cones whose inclusion--exclusion Coulomb series matches the Molien--Weyl Higgs series.
+In a linear quiver mixing $\mathrm{U}(N_i)$ and $\mathrm{SU}(N_i)$ gauge nodes, ungauging the center-of-mass $\mathrm{U}(1)$ of an $\mathrm{SU}(N_i)$ factor freezes the distance between its bounding NS5-branes in Type IIB ([arXiv:2111.04745](https://arxiv.org/abs/2111.04745)). Each maximal subset of locked NS5-branes generates a cone $\mathcal{C}_\alpha \subset \mathcal{M}_H$. We decompose $\mathcal{M}_H$ into a [`QuiverUnion`](../reference/core.md#mqtools.QuiverUnion) of magnetic quivers (together with their intersection quivers) using [`mq.brane_lock_cones`](../reference/deformations.md#mqtools.brane_lock_cones). Whenever the electric quiver carries decoupled hypermultiplets (`free_hypers` and `free_hypers_quotient`), 3d mirror symmetry transfers them into `free_twisted_hypers` (`free_twisted_hypers_quotient`, with `free_hypers = 0`) on every magnetic cone and intersection. On $\mathrm{SU}(3)$ SQCD with four flavors, `[4]-(SU(3))`, brane locking produces two cones of dimension four intersecting along $a_3$, while `[2]-(SU(3))-(U(2))([1])-(SU(3))-[1]` splits into five cones whose inclusion--exclusion Coulomb series matches the Molien--Weyl Higgs series.
 
 ```python
 import mqtools as mq
@@ -130,6 +130,9 @@ u_4su3 = mq.brane_lock_cones(q_4su3)
 inter_slice = u_4su3.intersections()[frozenset({0, 1})].identify_slice()
 q_mix = mq.Quiver.linear(["SU(3)", "U(2)", "SU(3)"], flavors={0: 2, 1: 1, 2: 1})
 u_mix = q_mix.brane_lock_cones()
+q_free = mq.Quiver("[2]-(SU(2))", free_hypers=2, free_hypers_quotient=2)
+u_free = mq.brane_lock_cones(q_free)
+c0 = u_free.cones[0]
 print(
     f"[4]-(SU(3)): {u_4su3.n_cones} cones, intersection={inter_slice}, "
     f"CB==HB HS: {u_4su3.coulomb_hs(order=2) == q_4su3.higgs_hs(order=2)}"
@@ -139,11 +142,18 @@ print(
     f"dims={sorted(c.dim_cb for c in u_mix.cones)}, "
     f"HS={u_mix.coulomb_hs(order=2)}"
 )
+print(
+    f"With 2 free / Z2: cone0 free=(H={c0.free_hypers}, "
+    f"C={c0.free_twisted_hypers}/Z_{c0.free_twisted_hypers_quotient}), "
+    f"CB==HB HS: {u_free.coulomb_hs(order=2) == q_free.higgs_hs(order=2)} "
+    f"({u_free.coulomb_hs(order=2)})"
+)
 ```
 
 ```text
 [4]-(SU(3)): 2 cones, intersection=a3, CB==HB HS: True
 Mixed U/SU chain: 5 cones, dims=[3, 3, 3, 4, 4], HS=1 + 7*t + 6*t**(3/2) + 34*t**2
+With 2 free / Z2: cone0 free=(H=0, C=2/Z_2), CB==HB HS: True (1 + 16*t + 105*t**2)
 ```
 
 ### 2.2 Diagrammatic Abelian Orbifolds on the Coulomb Branch

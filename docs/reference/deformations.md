@@ -148,7 +148,7 @@ class mqtools.SubtractionMatch(
 
 `SubtractionMatch` records a single transition from a subtraction or deformation as a `tuple` subclass. Positional unpacking gives `(name, subquiver, slice_quiver)` for Kraft--Procesi subtractions and hyperkähler quotients, whereas [`QuiverDeformer`](#mqtools.QuiverDeformer) appends the integer multiplicity and IR quiver to form a five-tuple.
 
-The parent embedding is stored in `.nodes` and `.mapping`. Once applied to construct the rebalanced quiver (or read a precomputed IR quiver), `.delta_cb` and `.delta_hb` give the dimension drops $\dim_{\mathbb{H}}\mathcal{M}_{C,H}(Q) - \dim_{\mathbb{H}}\mathcal{M}_{C,H}(Q')$. We can also export highlighted diagrams through `.to_tikz()`, coloring subtracted vertices red and rebalancing nodes orange (with positive-deficit neighbors in green).
+Here, `match.nodes` and `match.mapping` specify how the slice sits inside the parent quiver. After rebalancing (or reading a cached IR quiver), `match.delta_cb` and `match.delta_hb` measure $\dim_{\mathbb{H}}\mathcal{M}_{C,H}(Q) - \dim_{\mathbb{H}}\mathcal{M}_{C,H}(Q')$, whereas `match.to_tikz()` colors subtracted nodes red, rebalancing nodes orange, and positive-deficit neighbors green.
 
 ##### Parameters
 
@@ -762,7 +762,7 @@ class mqtools.PolymerizationLeg(
 )
 ```
 
-`PolymerizationLeg` records an external balanced leg on a magnetic quiver—such as a unitary $T[\mathrm{SU}(k)]$ tail $(1)-(2)-\dots-(k)$ ending at `peak_node`—whose Coulomb-branch flavor symmetry `group` can be diagonally gauged against another matching leg under chain or cyclic quiver polymerization.
+Let us consider an external balanced tail $(1)-(2)-\dots-(k)$ ($T[\mathrm{SU}(k)]$) ending at `peak_node`. `PolymerizationLeg` stores its vertices, ranks, and Coulomb-branch symmetry `group`, allowing two matching legs to be glued along the diagonal subgroup of `group`.
 
 ```python
 import mqtools as mq
@@ -932,10 +932,10 @@ mqtools.available_deformations(
 - **`include_affine`** (`bool`, default `True`): Includes rescaled affine Dynkin slices in addition to finite Dynkin quivers during the subgraph search.
 - **`check_hb`** (`bool`, default `True`): Enforces $\dim_{\mathbb{H}}\mathcal{M}_H(Q') = \dim_{\mathbb{H}}\mathcal{M}_H(Q)$.
 - **`templates`** (`Any`, default `None`): Custom subquiver `Quiver` or list of `(name, Quiver)` pairs overriding the built-in Dynkin families.
-- **`fi_only`** (`bool`, default `False`): Restricts built-in candidates to finite Dynkin quivers that are not `Good`.
-- **`freeze_rebalancing`** (`bool`, default `False`): Holds nodes marked with `is_rebalancing=True` frozen during further subtractions.
-- **`allow_bad_quivers`** (`bool`, default `False`): Permits `Bad` parent quivers.
-- **`allow_bad_leaves`** (`bool`, default `False`): Keeps IR quivers whose status becomes `Bad` after rebalancing, which are otherwise discarded when `check_hb=True`.
+- **`fi_only`** (`bool`, default `False`): Restricts the scan over finite Dynkin templates to quivers outside the `Good` balance regime (`Ugly` or `Bad`).
+- **`freeze_rebalancing`** (`bool`, default `False`): Leaves vertices tagged with `is_rebalancing=True` untouched in multi-step flows.
+- **`allow_bad_quivers`** (`bool`, default `False`): Accepts `Bad` parent quivers.
+- **`allow_bad_leaves`** (`bool`, default `False`): Keeps IR quivers whose balance drops to `Bad` after rebalancing, whereas `False` with `check_hb=True` discards them.
 - **`unit_ranks`** (`bool | str`, default `False`): Finite non-$A$ Dynkin rank convention (`False` for Kac comarks, `True` for unit ranks, `"both"` for their union).
 - **`warn`** (`bool`, default `True`): If `True`, issues [`MqtoolsWarning`](core.md#mqtools.MqtoolsWarning) notices.
 
@@ -985,7 +985,7 @@ mqtools.deform_quiver(
 ) -> Quiver | list[Quiver] | None | list[tuple[str, int, Quiver]]
 ```
 
-`deform_quiver` applies an FI deformation—specified either by a rescaled Dynkin subquiver or by active FI vertices `fi_nodes`—to `quiver`; when both `target` and `fi_nodes` are `None`, it returns all `(algebra_name, multiplicity, deformed_quiver)` triples.
+Let us pass either a Dynkin slice `target` or FI vertices `fi_nodes`. Then `deform_quiver` performs the FI flow on `quiver`, whereas leaving both `target` and `fi_nodes` as `None` returns all `(algebra_name, multiplicity, deformed_quiver)` triples.
 
 ##### Parameters
 
@@ -1046,10 +1046,10 @@ mqtools.available_quotients(
 
 - **`quiver`** (`Quiver | str`): Parent [`Quiver`](quiver.md#mqtools.Quiver) or linear quiver string.
 - **`templates`** (`Any`, default `None`): Quotient group label (`"SU(2)"`, `"SO(3)"`, `"USp(2)"`, `"SU(2)xSU(2)"`), list of labels, leg `Quiver`, or `(name, Quiver)` pairs, or `None`.
-- **`rank_limit`** (`int`, default `10`): Maximum Cartan rank of quotient legs when `templates` is `None`.
-- **`keep_connected`** (`bool`, default `False`): If `True`, keeps only connected quotient results.
-- **`algebra`** (`str | list[str] | None`, default `None`): Quotient family filter (`"SU"`, `"U"`, `"SO"`, `"USp"`, or a list thereof), or `None`.
-- **`allow_bad_quivers`** (`bool`, default `False`): If `True`, retains transitions producing `Bad` child cones.
+- **`rank_limit`** (`int`, default `10`): Upper bound on the Cartan rank of built-in quotient legs whenever `templates` is left as `None`.
+- **`keep_connected`** (`bool`, default `False`): Discards disconnected quotient quivers.
+- **`algebra`** (`str | list[str] | None`, default `None`): Restricts the search to one or more quotient families (`"SU"`, `"U"`, `"SO"`, `"USp"`), or scans all families when `None`.
+- **`allow_bad_quivers`** (`bool`, default `False`): Keeps child cones with balance `Bad`.
 - **`framed`** (`bool | None`, default `None`): Select framed (`True`), unframed (`False`), or automatic (`None`) orthosymplectic quotient legs.
 - **`warn`** (`bool`, default `True`): If `True`, issues [`MqtoolsWarning`](core.md#mqtools.MqtoolsWarning) notices.
 
@@ -1304,7 +1304,7 @@ mqtools.hk_quotient(
 ) -> Any
 ```
 
-`hk_quotient` computes the hyperkähler quotient by `group` on $\mathcal{M}_C$: when `other=None`, it gauges `group` on `quiver` (by leg subtraction or cyclic polymerization depending on `mode`); when `other` is provided, it gauges the diagonal subgroup of `group` between `quiver` and `other` through chain polymerization.
+On $\mathcal{M}_C$, `hk_quotient` takes the hyperkähler quotient by `group`, gauging `group` on `quiver` alone when `other=None` (by leg subtraction or cyclic gluing according to `mode`) and gauging the diagonal subgroup between `quiver` and `other` when `other` is given.
 
 ```python
 import mqtools as mq
@@ -1419,7 +1419,7 @@ mqtools.decay_and_fission(
 ) -> HasseDiagram
 ```
 
-`decay_and_fission` builds the Coulomb-branch [`HasseDiagram`](diagrams.md#mqtools.HasseDiagram) of a unitary or orthosymplectic `quiver` using the rebalance-free decay and fission stratification of [`DecayAndFission`](#mqtools.DecayAndFission).
+Without rebalancing vertices, `decay_and_fission` constructs the [`HasseDiagram`](diagrams.md#mqtools.HasseDiagram) on $\mathcal{M}_C$ for a unitary or orthosymplectic `quiver` from the decay and fission rules of [`DecayAndFission`](#mqtools.DecayAndFission).
 
 ```python
 import mqtools as mq
@@ -1444,7 +1444,7 @@ mqtools.available_decays(
 ) -> list[DecayTransition]
 ```
 
-`available_decays` returns all elementary decays $Q \to Q'$ into a single connected component on `quiver` as [`DecayTransition`](#mqtools.DecayTransition) instances.
+Here, `available_decays` collects single-component transitions $Q \to Q'$ on `quiver` as [`DecayTransition`](#mqtools.DecayTransition) objects.
 
 ```python
 import mqtools as mq
@@ -1468,7 +1468,7 @@ mqtools.available_fissions(
 ) -> list[DecayTransition]
 ```
 
-`available_fissions` returns all elementary fissions $Q \to Q_1 \otimes Q_2$ into multiple components conserving total gauge rank on `quiver` as [`DecayTransition`](#mqtools.DecayTransition) instances.
+By contrast, `available_fissions` lists rank-preserving splittings $Q \to Q_1 \otimes Q_2$ of `quiver` into two or more pieces, returning each step as a [`DecayTransition`](#mqtools.DecayTransition).
 
 ```python
 import mqtools as mq
@@ -1767,7 +1767,7 @@ mqtools.brane_lock_cones(
 ) -> QuiverUnion
 ```
 
-`brane_lock_cones` decomposes the Higgs branch of a linear $\mathrm{U}/\mathrm{SU}$ quiver into its irreducible cones by NS5-brane locking in the Type IIB Hanany--Witten setup, returning a [`QuiverUnion`](core.md#mqtools.QuiverUnion) of magnetic quivers together with their pairwise and higher-order cone intersections.
+`brane_lock_cones` decomposes the Higgs branch of a linear $\mathrm{U}/\mathrm{SU}$ quiver into its irreducible cones by NS5-brane locking in the Type IIB Hanany--Witten setup ([arXiv:2111.04745](https://arxiv.org/abs/2111.04745)), returning a [`QuiverUnion`](core.md#mqtools.QuiverUnion) of magnetic quivers (together with their intersections) on which any decoupled hypermultiplets populate `free_twisted_hypers` and inherit `free_twisted_hypers_quotient` with `free_hypers = 0`.
 
 ```python
 import mqtools as mq
@@ -1795,7 +1795,7 @@ mqtools.coulomb_orbifold_quiver(
 ) -> Quiver
 ```
 
-`coulomb_orbifold_quiver` applies a diagrammatic abelian orbifold action for the cyclic group $\mathbb{Z}_q$ (`quotient_order = q`) on an active subset `cycle_nodes` of $\mathrm{U}(1)$ gauge nodes (scaling internal and flavor bond multiplicities by $q$ and rescaling directed lace factors into neighboring gauge nodes by $q_u \mapsto q\,q_u$), without requiring a cycle in the quiver graph or replacing $\mathrm{SU}(N)$ nodes.
+For a cyclic group $\mathbb{Z}_q$ (`quotient_order = q`) acting on a subset `cycle_nodes` of $\mathrm{U}(1)$ gauge vertices, `coulomb_orbifold_quiver` multiplies internal and flavor bonds by $q$ while rescaling directed lace factors into adjacent gauge nodes as $q_u \mapsto q\,q_u$, even when the graph has no cycle or contains $\mathrm{SU}(N)$ nodes.
 
 ```python
 import mqtools as mq

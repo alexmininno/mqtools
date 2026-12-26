@@ -637,22 +637,30 @@ def test_multi_channel_blue_edges_and_diagram_alignment() -> None:
 
 
 def test_su2_flavor_enhancement_restricted_to_unit_charge_unitary() -> None:
-    """Verify [SO(4)] adjacent to SU(2) keeps D_2 fugacities rather than D_4."""
+    """Verify [SO(4)] adjacent to SU(2) keeps D_2 fugacities and b0."""
+    b0 = sp.Symbol("b0", positive=True)
     q_so4 = mq.Quiver("SU(2)-[SO(4)]")
     res_so4 = q_so4.higgs_hs(order=2, refined=True)
     assert res_so4 is not None
-    assert len(res_so4.fugacities) == 2
+    assert len(res_so4.node_fugacities[1]) == 2
+    assert res_so4.node_fugacities[0] == (b0,)
+    assert len(res_so4.fugacities) == 3
     assert res_so4.unrefine().to_list(order=2) == [1, 28, 300]
 
     res_so4_w = q_so4.wreathed_hs(
         branch="higgs", group=[[]], order=2, refined=True
     )
     assert res_so4_w is not None
-    assert len(res_so4_w.fugacities) == 2
+    assert len(res_so4_w.node_fugacities[1]) == 2
+    assert res_so4_w.node_fugacities[0] == (b0,)
+    assert len(res_so4_w.fugacities) == 3
+    assert res_so4_w == res_so4
+    assert res_so4_w.unrefine().to_list(order=2) == [1, 28, 300]
 
     q_u3 = mq.Quiver("SU(2)-[U(3)]")
     res_u3 = q_u3.higgs_hs(order=2, refined=True)
     assert res_u3 is not None
+    assert 0 not in res_u3.node_fugacities
     assert len(res_u3.fugacities) == 3
     assert res_u3.unrefine().to_list(order=2) == [1, 15, 84]
 
@@ -2482,3 +2490,381 @@ def test_arxiv_2612_00127_trivial_higgs_branch_trifundamentals() -> None:
     ).add_hyperedge([0, 1, 2, 3], matter="half")
     hs_quad = q_quad.higgs_hs(order=2)
     assert hs_quad is not None and hs_quad.expr == 1
+
+
+def test_higgs_rref_baryonic_fugacities_on_unframed_su_quivers() -> None:
+    """Verify automatic RREF baryonic fugacities `b{u}` on unframed `SU` nodes.
+
+    Cross-checks refined Higgs Hilbert series against standalone
+    `mq.integrate_series` Molien--Weyl contour integrals (`arXiv:0807.3720`)
+    and verifies negative controls where `U(1)` charges are covered by gauged
+    `U(N)` or `[U(M)]` flavor nodes.
+    """
+    t = sp.Symbol("t")
+    b0 = sp.Symbol("b0", positive=True)
+    u1, v1, z1, z2, w1, w2 = sp.symbols("u1 v1 z1 z2 w1 w2", positive=True)
+
+    # 1. Unframed (SU(2))=3=(SU(2)) (dim_hb = 6): single RREF baryonic b0
+    q_su2_pair = Quiver("(SU(2))=3=(SU(2))")
+    assert q_su2_pair.dim_hb == 6
+    hs_22_ref = q_su2_pair.higgs_hs(order=2, refined=True)
+    hs_22_unref = q_su2_pair.higgs_hs(order=2, refined=False)
+    assert hs_22_ref is not None and hs_22_unref is not None
+    assert b0 in hs_22_ref.fugacities
+    assert hs_22_ref.node_fugacities == {0: (b0,)}
+    assert 1 not in hs_22_ref.node_fugacities
+    assert hs_22_ref.unrefine() == hs_22_unref == 1 + 21 * t + 216 * t**2
+
+    chi_22 = 3 * (b0 + 1 / b0) * (u1 + 1 / u1) * (v1 + 1 / v1)
+    mw_22 = (
+        mq.pe(chi_22 * t ** sp.Rational(1, 2), order=2)
+        .integrate("SU(2)", fugacities=[u1], vector_factor=True, vector_power=1)
+        .integrate("SU(2)", fugacities=[v1], vector_factor=True, vector_power=1)
+    )
+    assert hs_22_ref == mw_22
+
+    # 2. Unframed (SU(3))=4=(SU(3)) (dim_hb = 20): single RREF baryonic b0
+    q_su3_pair = Quiver("(SU(3))=4=(SU(3))")
+    assert q_su3_pair.dim_hb == 20
+    hs_33_ref = q_su3_pair.higgs_hs(order=2, refined=True)
+    hs_33_unref = q_su3_pair.higgs_hs(order=2, refined=False)
+    assert hs_33_ref is not None and hs_33_unref is not None
+    assert b0 in hs_33_ref.fugacities
+    assert hs_33_ref.node_fugacities == {0: (b0,)}
+    assert 1 not in hs_33_ref.node_fugacities
+    assert (
+        hs_33_ref.unrefine()
+        == hs_33_unref
+        == 1 + 16 * t + 40 * t ** sp.Rational(3, 2) + 240 * t**2
+    )
+
+    c3_z = mq.irrep_character("SU(3)", [1, 0], [z1, z2]).expr
+    c3b_z = mq.irrep_character("SU(3)", [0, 1], [z1, z2]).expr
+    c3_w = mq.irrep_character("SU(3)", [1, 0], [w1, w2]).expr
+    c3b_w = mq.irrep_character("SU(3)", [0, 1], [w1, w2]).expr
+    chi_33 = 4 * (c3_z * c3b_w / b0 + b0 * c3b_z * c3_w)
+    mw_33 = (
+        mq.pe(chi_33 * t ** sp.Rational(1, 2), order=2)
+        .integrate(
+            "SU(3)", fugacities=[z1, z2], vector_factor=True, vector_power=1
+        )
+        .integrate(
+            "SU(3)", fugacities=[w1, w2], vector_factor=True, vector_power=1
+        )
+    )
+    assert hs_33_ref == mw_33
+
+    # 3. Single-node rank-2 self-loops (SU(3))@sym@asym and (SU(3))=3=(SU(2))
+    q_sa = Quiver("(SU(3))@sym@asym")
+    assert q_sa.dim_hb == 1
+    hs_sa_ref = q_sa.higgs_hs(order=2, refined=True)
+    hs_sa_unref = q_sa.higgs_hs(order=2, refined=False)
+    assert hs_sa_ref is not None and hs_sa_unref is not None
+    assert hs_sa_ref.node_fugacities == {0: (b0,)}
+    assert (
+        hs_sa_ref.unrefine()
+        == hs_sa_unref
+        == 1 + 2 * t + 4 * t ** sp.Rational(3, 2) + 3 * t**2
+    )
+    c6_z = mq.irrep_character("SU(3)", [2, 0], [z1, z2]).expr
+    c6b_z = mq.irrep_character("SU(3)", [0, 2], [z1, z2]).expr
+    chi_sa = (c6_z + c3b_z) / (b0**2) + (b0**2) * (c6b_z + c3_z)
+    mw_sa = mq.pe(chi_sa * t ** sp.Rational(1, 2), order=2).integrate(
+        "SU(3)", fugacities=[z1, z2], vector_factor=True, vector_power=1
+    )
+    assert hs_sa_ref == mw_sa
+
+    q_32 = Quiver("(SU(3))=3=(SU(2))")
+    assert q_32.dim_hb == 7
+    hs_32_ref = q_32.higgs_hs(order=2, refined=True)
+    hs_32_unref = q_32.higgs_hs(order=2, refined=False)
+    assert hs_32_ref is not None and hs_32_unref is not None
+    assert hs_32_ref.node_fugacities == {0: (b0,)}
+    assert 1 not in hs_32_ref.node_fugacities
+    assert hs_32_ref.unrefine() == hs_32_unref == 1 + 9 * t + 72 * t**2
+    chi_32 = 3 * (c3_z / b0 + b0 * c3b_z) * (u1 + 1 / u1)
+    mw_32 = (
+        mq.pe(chi_32 * t ** sp.Rational(1, 2), order=2)
+        .integrate(
+            "SU(3)", fugacities=[z1, z2], vector_factor=True, vector_power=1
+        )
+        .integrate("SU(2)", fugacities=[u1], vector_factor=True, vector_power=1)
+    )
+    assert hs_32_ref == mw_32
+
+    # 4. Multi-leg hyperedges: matter="full" receives b0, matter="half" does not
+    q_he_full = Quiver(["SU(2)", "SU(2)", "[SO(4)]"], []).add_hyperedge(
+        [0, 1, 2], charges=[1, 1, 1], matter="full"
+    )
+    hs_he_ref = q_he_full.higgs_hs(order=1, refined=True)
+    hs_he_unref = q_he_full.higgs_hs(order=1, refined=False)
+    assert hs_he_ref is not None and hs_he_unref is not None
+    assert b0 in hs_he_ref.fugacities
+    assert b0 in hs_he_ref.expr.free_symbols
+    assert hs_he_ref.node_fugacities[0] == (b0,)
+    assert 1 not in hs_he_ref.node_fugacities
+    assert sp.expand(hs_he_unref.expr - (1 + 36 * t)) == 0
+    assert hs_he_ref.unrefine() == hs_he_unref
+    y_he1, y_he2 = hs_he_ref.node_fugacities[2]
+    chi_so4_he = mq.irrep_character("SO(4)", [1, 1], [y_he1, y_he2]).expr
+    chi_he_full = (b0 + 1 / b0) * (u1 + 1 / u1) * (v1 + 1 / v1) * chi_so4_he
+    mw_he_full = (
+        mq.pe(chi_he_full * t ** sp.Rational(1, 2), order=1)
+        .integrate("SU(2)", fugacities=[u1], vector_factor=True, vector_power=1)
+        .integrate("SU(2)", fugacities=[v1], vector_factor=True, vector_power=1)
+    )
+    assert hs_he_ref == mw_he_full
+
+    q_he_half = Quiver(["SO(4)", "SO(3)", "SU(2)"], []).add_hyperedge(
+        [0, 1, 2], matter="half"
+    )
+    hs_half_ref = q_he_half.higgs_hs(order=1, refined=True)
+    assert hs_half_ref is not None
+    assert hs_half_ref.fugacities == ()
+    assert hs_half_ref.expr == 1
+
+    # 5. Negative controls: [U(4)]-(SU(2)) and (SU(3))-(U(2))-[U(4)]
+    for neg_spec, exp_neg_unref in (
+        ("[U(4)]-(SU(2))", 1 + 28 * t),
+        ("(SU(3))-(U(2))-[U(4)]", 1 + 16 * t),
+    ):
+        q_neg = Quiver(neg_spec)
+        hs_neg = q_neg.higgs_hs(order=1, refined=True)
+        assert hs_neg is not None
+        assert len(hs_neg.fugacities) == 4
+        assert all(not s.name.startswith("b") for s in hs_neg.fugacities)
+        assert sp.expand(hs_neg.unrefine().expr - exp_neg_unref) == 0
+        for u_idx in q_neg.graph.nodes():
+            if not q_neg.graph.nodes[u_idx]["data"].is_flavor:
+                assert u_idx not in hs_neg.node_fugacities
+
+
+def test_wreathed_higgs_baryonic_orbit_rref_and_unrefinement() -> None:
+    """Verify wreathed `Z_2` Higgs RREF baryonic orbit projection (`b{rep}`).
+
+    Cross-checks cancelled orbit-sum baryonic symmetry on `(SU(2))=4=(SU(2))`,
+    surviving `Z_2`-invariant orbit baryonic symmetry `b0` on unframed
+    `(SU(2))=2=(SU(2))=2=(SU(2))` and relabeled `(SU(3))=3=(SU(3))=3=(SU(3))`
+    isomorphs, and `[U(2)]`-covered `[U(2)]-(SU(2))=2=(SU(2))-[U(2)]` against
+    independent Polya / wreathed Molien--Weyl contour integrals
+    (`arXiv:2007.04667`).
+    """
+    t = sp.Symbol("t")
+    b0 = sp.Symbol("b0", positive=True)
+    u1, v1, z1, z2, w1, w2 = sp.symbols("u1 v1 z1 z2 w1 w2", positive=True)
+    adj_su2_u = mq.adjoint_character("SU(2)", [u1]).expr
+    vec_2cyc_u = (1 - t**2 * u1**2) * (1 - t**2) * (1 - t**2 / u1**2)
+
+    # 1. (SU(2))=4=(SU(2)) under Z_2: Q[0] + Q[1] == 0 so b0 is projected out
+    q_w4 = Quiver("(SU(2))=4=(SU(2))")
+    hs_w4_ref = q_w4.wreathed_hs("Z2", branch="higgs", order=2, refined=True)
+    hs_w4_unref = q_w4.wreathed_hs("Z2", branch="higgs", order=2, refined=False)
+    assert hs_w4_ref is not None and hs_w4_unref is not None
+    assert hs_w4_ref.fugacities == ()
+    i_w4_e = (
+        mq.pe(
+            8 * (u1 + 1 / u1) * (v1 + 1 / v1) * t ** sp.Rational(1, 2),
+            order=2,
+        )
+        .integrate("SU(2)", fugacities=[u1], vector_factor=True, vector_power=1)
+        .integrate("SU(2)", fugacities=[v1], vector_factor=True, vector_power=1)
+    )
+    ser_w4_g = sp.series(
+        ((1 + t * u1**2) * (1 + t) ** 2 * (1 + t / u1**2)) ** (-4) * vec_2cyc_u,
+        t,
+        0,
+        3,
+    ).removeO()
+    i_w4_g = mq.SeriesResult(sp.expand(ser_w4_g), t, order=2).integrate(
+        "SU(2)", fugacities=[u1], vector_factor=False
+    )
+    mw_w4 = (i_w4_e + i_w4_g) * sp.Rational(1, 2)
+    exp_w4 = 1 + 16 * t + 350 * t**2
+    assert hs_w4_ref == hs_w4_unref == mw_w4 == exp_w4
+
+    # 2. Unframed symmetric chain (SU(2))=2=(SU(2))=2=(SU(2)) under Z_2
+    q_w3 = Quiver(["SU(2)", "SU(2)", "SU(2)"], [(0, 1, 2), (1, 2, 2)])
+    hs_w3_ref = q_w3.wreathed_hs("Z2", branch="higgs", order=2, refined=True)
+    hs_w3_unref = q_w3.wreathed_hs("Z2", branch="higgs", order=2, refined=False)
+    assert hs_w3_ref is not None and hs_w3_unref is not None
+    assert hs_w3_ref.fugacities == (b0,)
+    assert hs_w3_ref.node_fugacities == {0: (b0,)}
+    arm_w3_e = mq.pe(
+        2 * (b0 + 1 / b0) * (u1 + 1 / u1) * (v1 + 1 / v1)
+        * t ** sp.Rational(1, 2),
+        order=2,
+    ).integrate("SU(2)", fugacities=[u1], vector_factor=True, vector_power=1)
+    i_w3_e = (
+        (arm_w3_e * arm_w3_e)
+        .truncate(2)
+        .integrate("SU(2)", fugacities=[v1], vector_factor=True, vector_power=1)
+    )
+    chi_w3_g = 2 * (b0**2 + 1 / b0**2) * (u1 + 1 / u1) * (v1**2 + 1 / v1**2)
+    i_w3_g = (
+        mq.pe(chi_w3_g * t + adj_su2_u * (t - t**2), order=2)
+        .integrate("SU(2)", fugacities=[u1], vector_factor=True, vector_power=1)
+        .integrate("SU(2)", fugacities=[v1], vector_factor=True, vector_power=1)
+    )
+    mw_w3 = (i_w3_e + i_w3_g) * sp.Rational(1, 2)
+    assert hs_w3_ref == mw_w3
+    assert hs_w3_ref.unrefine() == hs_w3_unref == 1 + 10 * t + 120 * t**2
+
+    # 3. Framed [U(2)]-(SU(2))=2=(SU(2))-[U(2)] under Z_2: covered by [U(2)]
+    q_wfr = Quiver("[U(2)]-(SU(2))=2=(SU(2))-[U(2)]")
+    hs_wfr_ref = q_wfr.wreathed_hs("Z2", branch="higgs", order=2, refined=True)
+    hs_wfr_unref = q_wfr.wreathed_hs(
+        "Z2", branch="higgs", order=2, refined=False
+    )
+    assert hs_wfr_ref is not None and hs_wfr_unref is not None
+    assert all(not s.name.startswith("b") for s in hs_wfr_ref.fugacities)
+    yf_1, yf_2 = hs_wfr_ref.node_fugacities[0]
+    chi_f = (yf_1 + 1 / yf_1) * (yf_2 + 1 / yf_2)
+    chi_wfr_e = (
+        (u1 + 1 / u1) * chi_f
+        + (v1 + 1 / v1) * chi_f
+        + 4 * (u1 + 1 / u1) * (v1 + 1 / v1)
+    )
+    i_wfr_ep = (
+        mq.pe(chi_wfr_e * t ** sp.Rational(1, 2), order=2)
+        .integrate("SU(2)", fugacities=[u1], vector_factor=True, vector_power=1)
+        .integrate("SU(2)", fugacities=[v1], vector_factor=True, vector_power=1)
+    )
+    i_wfr_em = mq.SeriesResult(
+        sum(
+            ((-1) ** int(2 * deg)) * coeff * (t**deg)
+            for deg, coeff in i_wfr_ep.items()
+        ),
+        t,
+        order=2,
+    )
+    pe_wfr_arm_g = mq.pe(
+        chi_f.subs({yf_1: yf_1**2, yf_2: yf_2**2}) * (u1 + 1 / u1) * t,
+        order=2,
+    )
+    ser_wfr_mid_g = sp.series(
+        ((1 + t * u1**2) * (1 + t) ** 2 * (1 + t / u1**2)) ** (-2) * vec_2cyc_u,
+        t,
+        0,
+        3,
+    ).removeO()
+    i_wfr_g = (
+        (pe_wfr_arm_g * mq.SeriesResult(sp.expand(ser_wfr_mid_g), t, order=2))
+        .truncate(2)
+        .integrate("SU(2)", fugacities=[u1], vector_factor=False)
+    )
+    mw_wfr = (i_wfr_ep + i_wfr_em + 2 * i_wfr_g) * sp.Rational(1, 4)
+    assert hs_wfr_ref == mw_wfr
+    assert hs_wfr_ref.unrefine() == hs_wfr_unref == 1 + 10 * t + 176 * t**2
+
+    # 4. Graph-relabeling invariance: b0 on 2-cycle (0, 2) vs fixed center (0,)
+    q_chain = Quiver(["SU(3)", "SU(3)", "SU(3)"], [(0, 1, 3), (1, 2, 3)])
+    q_center = Quiver(["SU(3)", "SU(3)", "SU(3)"], [(0, 1, 3), (0, 2, 3)])
+    hs_chain = q_chain.wreathed_hs("Z2", branch="higgs", order=2, refined=True)
+    hs_center = q_center.wreathed_hs(
+        "Z2", branch="higgs", order=2, refined=True
+    )
+    assert hs_chain is not None and hs_center is not None
+    assert hs_chain.node_fugacities == {0: (b0,)}
+    assert hs_center.node_fugacities == {0: (b0,)}
+    c3_z = mq.irrep_character("SU(3)", [1, 0], [z1, z2]).expr
+    c3b_z = mq.irrep_character("SU(3)", [0, 1], [z1, z2]).expr
+    c3_w = mq.irrep_character("SU(3)", [1, 0], [w1, w2]).expr
+    c3b_w = mq.irrep_character("SU(3)", [0, 1], [w1, w2]).expr
+    arm_su3_e = mq.pe(
+        3 * (c3_z * c3b_w / b0 + b0 * c3b_z * c3_w) * t ** sp.Rational(1, 2),
+        order=2,
+    ).integrate(
+        "SU(3)", fugacities=[z1, z2], vector_factor=True, vector_power=1
+    )
+    i_su3_e = (
+        (arm_su3_e * arm_su3_e)
+        .truncate(2)
+        .integrate(
+            "SU(3)", fugacities=[w1, w2], vector_factor=True, vector_power=1
+        )
+    )
+    adj_su3_z = mq.adjoint_character("SU(3)", [z1, z2]).expr
+    chi_su3_g = 3 * (
+        c3_z * c3b_w.subs({w1: w1**2, w2: w2**2}) / (b0**2)
+        + (b0**2) * c3b_z * c3_w.subs({w1: w1**2, w2: w2**2})
+    )
+    i_su3_g = (
+        mq.pe(chi_su3_g * t + adj_su3_z * (t - t**2), order=2)
+        .integrate(
+            "SU(3)", fugacities=[z1, z2], vector_factor=True, vector_power=1
+        )
+        .integrate(
+            "SU(3)", fugacities=[w1, w2], vector_factor=True, vector_power=1
+        )
+    )
+    mw_su3_w = (i_su3_e + i_su3_g) * sp.Rational(1, 2)
+    assert hs_chain == hs_center == mw_su3_w
+    assert (
+        hs_chain.unrefine()
+        == 1 + 9 * t + 20 * t ** sp.Rational(3, 2) + 162 * t**2
+    )
+
+
+def test_higgs_free_hypers_quotient_convolution_benchmarks() -> None:
+    """Verify `free_hypers_quotient` on 0-node and interacting Higgs branches.
+
+    Benchmarks anchored to `H^9 / Z_3` (`arXiv:2203.16550` Sec. `4.1.3`) and
+    `C^8 / Z_2 == (O+(1))-[USp(8)]` (`arXiv:2105.08064` Sec. `5.3`).
+    """
+    t = sp.Symbol("t", positive=True)
+
+    # 1. H^9 / Z_3 (arXiv:2203.16550 Sec. 4.1.3)
+    q_h9_z3 = Quiver([], free_hypers=9, free_hypers_quotient=3)
+    expected_h9_z3 = (
+        1
+        + 81 * t
+        + 330 * t ** sp.Rational(3, 2)
+        + 2025 * t**2
+        + 8910 * t ** sp.Rational(5, 2)
+        + 33231 * t**3
+    )
+    assert q_h9_z3.higgs_hs(order=3) == expected_h9_z3
+    assert q_h9_z3.higgs_hs(order=3, as_list=True) == [
+        1,
+        0,
+        81,
+        330,
+        2025,
+        8910,
+        33231,
+    ]
+
+    # 2. C^8 / Z_2 == (O+(1))-[USp(8)] (arXiv:2105.08064 Sec. 5.3)
+    q_h4_z2 = Quiver([], free_hypers=4, free_hypers_quotient=2)
+    hs_o1_usp8 = Quiver("(O+(1))-[USp(8)]").higgs_hs(order=3)
+    expected_h4_z2 = 1 + 36 * t + 330 * t**2 + 1716 * t**3
+    assert q_h4_z2.higgs_hs(order=3) == hs_o1_usp8 == expected_h4_z2
+
+    # 3. Interacting [U(2)]-(U(1)) with free_hypers=4, free_hypers_quotient=2
+    q_sqed2 = Quiver("[U(2)]-(U(1))")
+    q_sqed2_quot = Quiver(
+        "[U(2)]-(U(1))", free_hypers=4, free_hypers_quotient=2
+    )
+    hs_base = q_sqed2.higgs_hs(order=3)
+    assert hs_base is not None and hs_o1_usp8 is not None
+    expected_conv = 1 + 39 * t + 443 * t**2 + 2893 * t**3
+    assert (hs_base * hs_o1_usp8).truncate(3) == expected_conv
+    assert q_sqed2_quot.higgs_hs(order=3) == expected_conv
+    assert q_sqed2_quot.higgs_hs(order=3, as_list=True) == [
+        1,
+        0,
+        39,
+        0,
+        443,
+        0,
+        2893,
+    ]
+    hs_ref_quot = q_sqed2_quot.higgs_hs(order=3, refined=True)
+    assert hs_ref_quot is not None
+    assert hs_ref_quot.unrefine() == expected_conv
+    assert q_sqed2_quot.wreathed_hs("1", branch="higgs", order=3) == (
+        expected_conv
+    )
+    assert q_sqed2_quot.wreathed_hs(
+        "1", branch="higgs", order=3, as_list=True
+    ) == [1, 0, 39, 0, 443, 0, 2893]

@@ -16,7 +16,7 @@ For derivations and worked examples, see [Hilbert Series](../guides/03_hilbert_s
 
 [`SeriesResult`](series_result.md#mqtools.SeriesResult) represents truncated and rational Hilbert series in `mqtools`, providing fugacity specialization and plethystic maps as well as character decomposition and LaTeX or Mathematica export; see [SeriesResult Class](series_result.md).
 
-Top-level functions acting on series or SymPy expressions follow in Sections 3 through 6.
+In Sections 3 through 6, we document the top-level functions acting on series or SymPy expressions.
 
 ---
 
@@ -35,7 +35,7 @@ class mqtools.PolySeries(
 ) -> None
 ```
 
-`PolySeries` represents a truncated power series $\sum_{n=0}^{\text{order}} c_n(\boldsymbol{x})\, t^n$ in Laurent fugacities $\boldsymbol{x} = (x_1, \dots, x_r)$, where each coefficient $c_n(\boldsymbol{x})$ maps exponent tuples $(e_1, \dots, e_r) \in \mathbb{Z}^r$ to numerical weights. Zero monomials are omitted at every degree. We use this sparse representation for torus integration by variable elimination on the Higgs branch and for Newton--Girard plethystic recurrences, raising a `MemoryError` whenever the monomial count exceeds `max_terms` or memory usage crosses `max_mem_gb`.
+In Laurent fugacities $\boldsymbol{x} = (x_1, \dots, x_r)$, `PolySeries` stores a truncated power series $\sum_{n=0}^{\text{order}} c_n(\boldsymbol{x})\, t^n$, where each coefficient $c_n(\boldsymbol{x})$ maps exponent tuples $(e_1, \dots, e_r) \in \mathbb{Z}^r$ to numerical weights. At every degree, zero monomials are omitted. We use this sparse representation for torus integration by variable elimination on the Higgs branch and for Newton--Girard plethystic recurrences, raising a `MemoryError` whenever the monomial count exceeds `max_terms` or memory usage crosses `max_mem_gb`.
 
 ##### Parameters
 
@@ -326,6 +326,8 @@ mqtools.hilbert_series(
     lattice_constraints: Sequence[dict] | None = None,
     discrete_gauging: dict | Sequence[dict] | None = None,
     half_integer: bool | Sequence[int] | set[int] | frozenset[int] | dict[int, int | bool] | None = None,
+    cyclic_quotient: int | Sequence[int] | Mapping[int, int] | None = None,
+    baryonic_flux: Mapping[int, int] | Sequence[int] | bool | None = None,
     warn: bool = True,
     **kwargs: Any,
 ) -> list | SeriesResult | tuple | None
@@ -333,7 +335,7 @@ mqtools.hilbert_series(
 
 `hilbert_series` computes unwreathed or wreathed Hilbert series on $\mathcal{M}_C(Q)$ and $\mathcal{M}_H(Q)$ for a 3d $\mathcal{N}=4$ quiver $Q$ (or by inclusion-exclusion over cone intersections when `quiver` is a [`QuiverUnion`](core.md#mqtools.QuiverUnion)). Keyword arguments override any defaults stored in `quiver.hs_kwargs`. Passing `branch="both"` returns the pair `(hs_coulomb, hs_higgs)` with a shared convention for $\mathrm{U}(1)_{\text{diag}}$ decoupling on unframed quivers of unitary nodes, so that three-dimensional mirror relations $\mathrm{HS}_C(Q) = \mathrm{HS}_H(Q^\vee)$ can be checked at once. Magnetic-lattice options apply only to the Coulomb sum, whereas monomial limits apply only to the Higgs integral.
 
-Whenever a Higgs branch is non-Lagrangian or suffers from incomplete Higgsing, its component is `None`. Unless `warn=False` is set, an [`MqtoolsWarning`](core.md#mqtools.MqtoolsWarning) also flags $\mathbb{Z}_2$ parity anomalies on half-hypermultiplets, bad balance, or $c_0 > 1$.
+Whenever a Higgs branch is non-Lagrangian or has incomplete Higgsing, `hilbert_series` gives `None` for that branch, while issuing an [`MqtoolsWarning`](core.md#mqtools.MqtoolsWarning) on $\mathbb{Z}_2$ parity anomalies, bad balance, or $c_0 > 1$. Setting `warn=False` mutes these warnings.
 
 ##### Parameters
 
@@ -357,6 +359,8 @@ Whenever a Higgs branch is non-Lagrangian or suffers from incomplete Higgsing, i
 - **`unrefine_nodes`** (`Sequence[int] | int | None`, default `None`): Node indices excluded from fugacity refinement.
 - **`fugacities`** (`dict | Sequence | None`, default `None`): Custom `{node_id: symbol}` dictionary or symbol sequence.
 - **`half_integer`** (`bool | Sequence[int] | set[int] | frozenset[int] | dict[int, int | bool] | None`, default `None`): Half-integer magnetic coset $(\mathbb{Z} + \tfrac{1}{2})^{r_v}$ control on the Coulomb branch (`None` includes Dirac-admissible cosets on orthosymplectic quivers).
+- **`cyclic_quotient`** (`int | Sequence[int] | Mapping[int, int] | None`, default `None`): Fractional $\mathbb{Z}_k$ magnetic-flux coset selector on the Coulomb branch ($k \ge 1$, sequence of gauge-node indices, or `{node_id: divisor}` mapping).
+- **`baryonic_flux`** (`Mapping[int, int] | Sequence[int] | bool | None`, default `None`): Background $\mathrm{U}(1)_B$ flux `{node_id: m_B}` or baryonic fugacity selector (`True` or node sequence) on $\mathrm{SU}(N)$ gauge nodes of the Coulomb branch.
 - **`ungauge_mode`** (`str`, default `"standard"`): Overall $\mathrm{U}(1)$ decoupling convention (`"standard"` or `"fixed-charge"`).
 - **`lattice_constraints`**, **`discrete_gauging`**: Linear constraints on magnetic fluxes together with $\mathbb{Z}_2^{\mathcal{C}}$ charge-conjugation or $\mathrm{O}(1)$ parity gauging.
 - **`warn`** (`bool`, default `True`): Issue [`MqtoolsWarning`](core.md#mqtools.MqtoolsWarning) notices for 3d $\mathbb{Z}_2$ parity anomalies, bad balance, or $c_0 > 1$.
@@ -409,6 +413,8 @@ mqtools.hilbert_series_coulomb_branch(
     unrefine_nodes: Sequence[int] | int | None = None,
     fugacities: dict | Sequence | None = None,
     half_integer: bool | Sequence[int] | set[int] | frozenset[int] | dict[int, int | bool] | None = None,
+    cyclic_quotient: int | Sequence[int] | Mapping[int, int] | None = None,
+    baryonic_flux: Mapping[int, int] | Sequence[int] | bool | None = None,
     group: str | list | bool | None = None,
     subgroup: str | list | bool | None = None,
     generators: list | None = None,
@@ -447,16 +453,18 @@ Shifted magnetic cosets implement center quotients of the gauge group. Whenever 
 - **`force_dfs`** (`bool`, default `False`): Use depth-first search even when `estimate_hs_complexity` allows dynamic programming.
 - **`unrefine_nodes`**, **`fugacities`**: Node indices specialized to $1$, or custom `{node_id: expr}` / sequence fugacity overrides.
 - **`half_integer`** (`bool | Sequence[int] | set[int] | frozenset[int] | dict[int, int | bool] | None`, default `None`): Sum all Dirac-admissible half-integer flux cosets (`True`), restrict to integer fluxes (`False`), or restrict shifted cosets to listed nodes (`None` includes admissible cosets on orthosymplectic quivers and defaults to `False` on unitary `@sym`/`@asym` quivers).
-- **`group`**, **`subgroup`**, **`generators`**, **`wreathed`**: Wreathing arguments passed to `hilbert_series_coulomb_branch_wreathed`.
-- **`ungauge_mode`**, **`lattice_constraints`**, **`discrete_gauging`**, **`warn`**: Decoupling mode (`"standard"` or `"fixed-charge"`), linear flux constraints, $\mathbb{Z}_2^{\mathcal{C}}$ discrete gauging, and [`MqtoolsWarning`](core.md#mqtools.MqtoolsWarning) control.
+- **`cyclic_quotient`** (`int | Sequence[int] | Mapping[int, int] | None`, default `None`): Sum over Dirac-admissible fractional cosets $(\mathbb{Z} + r/k)$ implementing cyclic center quotients (`PSU(N)`, `SU(N)/Zd`, `U(N)/Zk`, or an integer divisor $k \ge 1$ / `{node_id: k}` mapping).
+- **`baryonic_flux`** (`Mapping[int, int] | Sequence[int] | bool | None`, default `None`): Fix a background baryonic $\mathrm{U}(1)_B$ flux `{node_id: m_B}` on $\mathrm{SU}(N)$ gauge nodes, or sum over all baryonic sectors weighted by fugacities `b{u}` (`True` or a sequence of $\mathrm{SU}(N)$ node indices).
+- **`group`**, **`subgroup`**, **`generators`**, **`wreathed`**: Subgroup options forwarded to `hilbert_series_coulomb_branch_wreathed` whenever discrete wreathing is active.
+- **`ungauge_mode`**, **`lattice_constraints`**, **`discrete_gauging`**, **`warn`**: Sets the decoupling mode (`"standard"` or `"fixed-charge"`), linear flux constraints, and $\mathbb{Z}_2^{\mathcal{C}}$ discrete gauging. Here, `warn=False` mutes [`MqtoolsWarning`](core.md#mqtools.MqtoolsWarning) notices.
 
 ##### Returns
 
-- **`list | SeriesResult`**: Truncated Coulomb-branch Hilbert series (`SeriesResult` by default, or `list[int]` when `as_list=True`).
+- **`list | SeriesResult`**: By default, we obtain a `SeriesResult` truncated in $t$, whereas `as_list=True` returns the half-step `list[int]` of coefficients.
 
 ##### Raises
 
-- **`TypeError`**: If `quiver`, `order`, `max_mem_gb`, or `num_cpus` has an invalid type.
+- **`TypeError`**: When `quiver`, `order`, `max_mem_gb`, or `num_cpus` has an invalid type.
 - **`ValueError`**: If `order < 0`, `num_cpus < 1`, `decoupling_node` or `ungauge_mode` is invalid, or Dirac quantization is violated (e.g., fundamental $\mathbf{27}$ or $\mathbf{56}$ matter coupled to adjoint `E6_Ad` or `E7_Ad`).
 - **`MemoryError`**: If `max_mem_gb > 0` and summation exceeds `max_mem_gb`.
 
@@ -501,6 +509,7 @@ mqtools.hilbert_series_coulomb_branch_wreathed(
     unrefine_nodes: Sequence[int] | int | None = None,
     fugacities: dict | Sequence | None = None,
     half_integer: bool | Sequence[int] | set[int] | frozenset[int] | dict[int, int | bool] | None = None,
+    cyclic_quotient: int | Sequence[int] | Mapping[int, int] | None = None,
     ungauge_mode: str = "standard",
     lattice_constraints: Sequence[dict[str, Any]] | None = None,
     discrete_gauging: dict[str, Any] | Sequence[dict[str, Any]] | None = None,
@@ -524,17 +533,17 @@ Distinct embeddings inside $\mathrm{Aut}(Q)$ need not be equivalent. Isomorphic 
 - **`quiver`** (`Quiver`): Input [`Quiver`](quiver.md#mqtools.Quiver).
 - **`order`**, **`refined`**, **`as_list`**, **`double_charge`**: Truncation order, orbit-folded topological refinement ($z_u \mapsto z_{\mathcal{O}}$ on each $\Gamma$-orbit $\mathcal{O}$, or orthosymplectic $\mathbb{Z}_2$ fugacity `w`), coefficient-list output, and doubled $R$-charge grading.
 - **`group`**, **`subgroup`**, **`generators`**: Subgroup $\Gamma \subseteq \mathrm{Aut}(Q)$ given by label (`"S2"`, `"double_transposition"`, `"Z3"`, `"S3"`, `"full"`), `SymmetryGroup`, or disjoint-cycle generators (defaulting to $\mathrm{Aut}(Q)$ when omitted).
-- **`max_flux`**, **`decoupling_node`**, **`ungauge_mode`**, **`half_integer`**: Magnetic flux bounds, overall $\mathrm{U}(1)$ decoupling choice (`None` or `True` picks a $\Gamma$-fixed long $\mathrm{U}(N)$ node when present or per-sector $\gamma$-cycle decoupling otherwise), decoupling mode, and half-integer coset control.
-- **`max_mem_gb`**, **`dp_width_threshold`**, **`dp_state_threshold`**, **`num_cpus`**, **`force_dfs`**: Memory limit (`0.0` disables `MemoryError` caps), dynamic-programming frontier bounds, CPU core count (`num_cpus >= 1`), and depth-first search override.
-- **`unrefine_nodes`**, **`fugacities`**, **`lattice_constraints`**, **`discrete_gauging`**, **`warn`**: Fugacity specializations, linear flux constraints, $\mathbb{Z}_2^{\mathcal{C}}$ discrete gauging, and [`MqtoolsWarning`](core.md#mqtools.MqtoolsWarning) control.
+- **`max_flux`**, **`decoupling_node`**, **`ungauge_mode`**, **`half_integer`**, **`cyclic_quotient`**: Magnetic flux bounds, overall $\mathrm{U}(1)$ decoupling choice (`None` or `True` picks a $\Gamma$-fixed long $\mathrm{U}(N)$ node when present or per-sector $\gamma$-cycle decoupling otherwise), decoupling mode, half-integer coset control, and $\mathbb{Z}_k$ center-quotient coset selector.
+- **`max_mem_gb`**, **`dp_width_threshold`**, **`dp_state_threshold`**, **`num_cpus`**, **`force_dfs`**: Controls the memory cap (`0.0` disables `MemoryError` limits), dynamic-programming frontier bounds, CPU core count (`num_cpus >= 1`), and depth-first search override.
+- **`unrefine_nodes`**, **`fugacities`**, **`lattice_constraints`**, **`discrete_gauging`**, **`warn`**: When refinement or discrete symmetries are active, specifies fugacity specializations, linear flux constraints, $\mathbb{Z}_2^{\mathcal{C}}$ discrete gauging, and [`MqtoolsWarning`](core.md#mqtools.MqtoolsWarning) notices.
 
 ##### Returns
 
-- **`list | SeriesResult`**: $\Gamma$-averaged wreathed Coulomb-branch Hilbert series.
+- **`list | SeriesResult`**: After averaging over $\Gamma$, returns the wreathed Coulomb-branch Hilbert series.
 
 ##### Raises
 
-- **`ValueError`**: If `subgroup` or `generators` do not define a subgroup of $\mathrm{Aut}(Q)$, if $\Gamma$ carries a discrete wreathing anomaly ($H^2(\Gamma, \mathrm{Hom}(\Lambda_{\text{top}}, \mathbb{F}_2)) \neq 0$, such as `"Z4"` on $K_4^{(1)}$), or if `order` / `num_cpus` is out of range.
+- **`ValueError`**: When `subgroup` or `generators` do not define a subgroup of $\mathrm{Aut}(Q)$, when $\Gamma$ carries a discrete wreathing anomaly ($H^2(\Gamma, \mathrm{Hom}(\Lambda_{\text{top}}, \mathbb{F}_2)) \neq 0$, such as `"Z4"` on $K_4^{(1)}$), or when `order` / `num_cpus` is out of range.
 - **`MemoryError`**: If `max_mem_gb > 0` and twisted-sector summation exceeds `max_mem_gb`.
 
 ```python
@@ -643,7 +652,7 @@ mqtools.hilbert_series_higgs_branch_wreathed(
 ) -> list | SeriesResult | None
 ```
 
-For a diagram-automorphism subgroup $\Gamma \subseteq \mathrm{Aut}(Q)$, `hilbert_series_higgs_branch_wreathed` applies the Weyl integration formula for the disconnected group $G \rtimes \Gamma$ on the Higgs branch, giving
+Let us now turn to quiver wreathing on the Higgs branch. Given a subgroup $\Gamma \subseteq \mathrm{Aut}(Q)$, `hilbert_series_higgs_branch_wreathed` integrates over the disconnected group $G \rtimes \Gamma$, so that we obtain
 
 $$
 \mathrm{HS}_H(Q \rtimes \Gamma; t, \boldsymbol{x}) = \frac{1}{\lvert\Gamma\rvert} \sum_{\gamma \in \Gamma} \oint_{T_{G^\gamma}} d\mu_{G^\gamma}(\boldsymbol{w})\, \frac{\det_{\mathfrak{g}_\mathbb{C}}\!\big(\mathbf{1} - t\, P(\gamma)\rho_{\text{adj}}(\boldsymbol{w})\big)}{\det_{\mathcal{R}_{\text{half}}}\!\big(\mathbf{1} - t^{1/2}\, P(\gamma)\rho_{\text{half}}(\boldsymbol{w}, \boldsymbol{x})\big)} \, ,
@@ -667,6 +676,72 @@ print("Z2-wreathed HB:      ", hs_z2)
 ```text
 Unwreathed D4^(1) HB: 1 + 2*t**2 + t**3 + 3*t**4
 Z2-wreathed HB:       1 + t**2 + 2*t**4
+```
+
+---
+
+<a id="mqtools.free_hypers_hilbert_series"></a>
+
+### 2.6 `free_hypers_hilbert_series`
+
+```python
+mqtools.free_hypers_hilbert_series(
+    n_hypers: int,
+    *,
+    order: int | float | None = 10,
+    quotient: Any = None,
+    double_charge: bool = False,
+    refined: bool = False,
+    grading_var: Any = "t",
+    branch: str | None = None,
+) -> SeriesResult
+```
+
+For $H \ge 0$ decoupled hypermultiplets (or twisted hypermultiplets) subject to a finite abelian subgroup $G = \mathbb{Z}_{k_1} \times \dots \times \mathbb{Z}_{k_r} \subset \mathrm{USp}(2H)$, `free_hypers_hilbert_series` computes the Molien--Weyl orbifold sum on $\mathbb{H}^H / G \cong \mathbb{C}^{2H} / G$, which is given by
+
+$$
+\mathrm{HS}\!\left(\mathbb{H}^H / G;\, t, \boldsymbol{y}\right) = \frac{1}{\lvert G\rvert} \sum_{g \in G} \prod_{j=1}^{H} \frac{1}{\left(1 - \omega_j(g)\, y_j\, t^{1/2}\right)\left(1 - \omega_j(g)^{-1}\, y_j^{-1}\, t^{1/2}\right)} \, ,
+$$
+
+where $\omega_j(g)$ is the root-of-unity eigenvalue of $g$ on the $j$-th hypermultiplet pair and $y_j$ denotes its $\mathrm{U}(1)_j$ flavor fugacity. Here, `quotient=None` (or `1`) reproduces $(1 - t^{1/2})^{-2H}$. Instead of floating-point roots of unity, the series is accumulated by integer dynamic programming in the group ring $\mathbb{Z}[G]$, while `order=None` returns the closed-form rational function. Let us verify two symplectic-quotient benchmarks from the magnetic-quiver literature, namely $\mathbb{H}^4 / \mathbb{Z}_2$ (`arXiv:2105.08064`, Section 5.3), whose spin-$1$ coefficient gives $\dim \mathfrak{usp}(8) = 36$, and $\mathbb{H}^9 / \mathbb{Z}_3$ (`arXiv:2203.16550`, Section 4.1.3), where $\mathrm{SU}(9)$ generators at $t^1$ (`81`, including the trace) sit beside $2\times \binom{9}{3} + 162$ baryonic invariants (`330` at $t^{3/2}$).
+
+##### Parameters
+
+- **`n_hypers`** (`int`): Number $H \ge 0$ of hypermultiplets.
+- **`order`** (`int | float | None`, default `10`): Maximum conformal-dimension truncation $\Delta \le \text{order}$ (reaching $t^{2\,\text{order}}$ when `double_charge=True`), or `None` for the rational closed form.
+- **`quotient`** (`Any`, default `None`): Finite abelian quotient $G \subset \mathrm{USp}(2H)$, given as `None`, an integer $k \ge 1$ (acting diagonally with charges $(+1, -1)$ mod $k$), a sequence `(k_1, ..., k_r)`, or a dictionary `{"orders": ..., "charges": ...}`.
+- **`double_charge`** (`bool`, default `False`): Rescale $t^{1/2} \mapsto t$ so that each half-hypermultiplet carries degree $1$.
+- **`refined`** (`bool`, default `False`): Keep $\mathrm{U}(1)^H$ fugacities `yf0, ..., yf{H-1}` on the $H$ hypermultiplet pairs.
+- **`grading_var`** (`Any`, default `"t"`): Grading variable name or SymPy symbol.
+- **`branch`** (`str | None`, default `None`): Moduli-branch tag (`"higgs"`, `"coulomb"`, or `None`) stored on the returned [`SeriesResult`](series_result.md#mqtools.SeriesResult).
+
+##### Returns
+
+- **`SeriesResult`**: Truncated polynomial expansion or rational closed form of $\mathrm{HS}(\mathbb{H}^H / G)$.
+
+##### Raises
+
+- **`TypeError`**: If `n_hypers`, `order`, or `quotient` has an invalid type.
+- **`ValueError`**: If `n_hypers < 0`, `order < 0`, or `quotient` specifies non-positive orders or mismatched charge rows.
+
+```python
+import mqtools as mq
+
+
+hs_h4_z2 = mq.free_hypers_hilbert_series(4, quotient=2, order=3)
+hs_h4_rat = mq.free_hypers_hilbert_series(4, quotient=2, order=None)
+hs_h9_z3 = mq.free_hypers_hilbert_series(9, quotient=3, order=2)
+print("H^4 / Z_2 (order=3) :", hs_h4_z2)
+print("H^4 / Z_2 closed    :", hs_h4_rat)
+print("H^9 / Z_3 (order=2) :", hs_h9_z3)
+print("PL[H^9 / Z_3]       :", hs_h9_z3.pl())
+```
+
+```text
+H^4 / Z_2 (order=3) : 1 + 36*t + 330*t**2 + 1716*t**3
+H^4 / Z_2 closed    : (1 + 28*t + 70*t**2 + 28*t**3 + t**4)/(1 - t)**8
+H^9 / Z_3 (order=2) : 1 + 81*t + 330*t**(3/2) + 2025*t**2
+PL[H^9 / Z_3]       : 81*t + 330*t**(3/2) - 1296*t**2
 ```
 
 ---
@@ -731,10 +806,10 @@ mqtools.pl(
 Inverting `pe` on formal power series with $g(0, \boldsymbol{z}) = 1$, `pl` computes the bosonic Plethystic Logarithm
 
 $$
-\mathrm{PL}\big[g(t, \boldsymbol{z})\big] = \sum_{k=1}^\infty \frac{\mu(k)}{k} \log g(t^k, \boldsymbol{z}^k) \, ,
+\mathrm{PL}\big[g(t, \boldsymbol{z})\big] = \sum_{k=1}^\infty \frac{\mu(k)}{k} \log g(t^k, \boldsymbol{z}^k) \, .
 $$
 
-where $\mu(k)$ denotes the Möbius function. Positive coefficients in $\mathrm{PL}[\mathrm{HS}(t, \boldsymbol{z})]$ count chiral-ring generators, whereas negative coefficients count first-order relations; the expansion terminates as a finite polynomial if and only if the moduli space is a complete intersection. A vanishing constant term raises a `ValueError`, while $c_0 \neq 1$ normalizes $g / c_0$ with an `MqtoolsWarning` unless `warn=False`. On the Coulomb branch $\mathbb{C}^2 / \mathbb{Z}_3$ of $\mathrm{SQED}(3) = \mathrm{U}(1) - [\mathrm{U}(3)]$, we find $t + 2t^{3/2} - t^3$, matching the hypersurface $uv = w^3$.
+Here, $\mu(k)$ denotes the Möbius function. In $\mathrm{PL}[\mathrm{HS}(t, \boldsymbol{z})]$, positive coefficients count chiral-ring generators whereas negative coefficients count first-order relations, so that we obtain a finite polynomial if and only if the moduli space is a complete intersection. Whenever $c_0 = 0$, `pl` raises a `ValueError`, while for $c_0 \neq 1$ it divides $g$ by $c_0$ and issues an `MqtoolsWarning` unless `warn=False`. On the Coulomb branch $\mathbb{C}^2 / \mathbb{Z}_3$ of $\mathrm{SQED}(3) = \mathrm{U}(1) - [\mathrm{U}(3)]$, we find $t + 2t^{3/2} - t^3$, matching the hypersurface $uv = w^3$.
 
 ```python
 import mqtools as mq
@@ -864,21 +939,49 @@ mqtools.generate_fluxes(
     N: int | None = None,
     global_form: str | None = None,
     half_integer: bool = False,
+    flux_scale: int | None = None,
+    flux_residue: int = 0,
+    trace_target: int = 0,
 ) -> Iterator[tuple[int | sp.Rational, ...]]
 ```
 
-`generate_fluxes` produces an iterator over GNO magnetic fluxes $\boldsymbol{m} = (m_1, \dots, m_{\text{rank}}) \in \Lambda_m(G) / \mathcal{W}_G$ bounded by `max_flux`. For $\mathrm{U}(N)$, it enumerates all $\binom{2\,\text{max\_flux} + \text{rank}}{\text{rank}}$ non-increasing integer tuples $m_1 \ge m_2 \ge \dots \ge m_{\text{rank}}$ with $\lvert m_a \rvert \le \text{max\_flux}$, whereas other Lie algebras, Spin or Pin global forms, and `half_integer=True` iterate over Weyl-chamber coweights (using `sp.Rational(k, 2)` on half-integer cosets).
+`generate_fluxes` produces an iterator over dominant magnetic fluxes $\boldsymbol{m} = (m_1, \dots, m_{\text{rank}}) \in \Lambda_m(G) / \mathcal{W}_G$ bounded by `max_flux`. For $\mathrm{U}(N)$ with integer fluxes, it enumerates all $\binom{2\,\text{max\_flux} + \text{rank}}{\text{rank}}$ non-increasing integer tuples $m_1 \ge m_2 \ge \dots \ge m_{\text{rank}}$ with $\lvert m_a \rvert \le \text{max\_flux}$. Other Lie algebras, Spin or Pin and cyclic-quotient global forms, half-integer cosets (`half_integer=True`), and fractional $\mathbb{Z}_k$ cosets $m_a = M_a / k$ with $M_a \equiv r \pmod{k}$ (`flux_scale=k`, `flux_residue=r`, and $\sum_a M_a = \text{trace\_target}$ on $\mathrm{SU}(N)$ nodes) iterate over Weyl-chamber coweights as integers or `sp.Rational` entries.
+
+##### Parameters
+
+- **`rank`** (`int`): Cartan rank $r$ ($N - 1$ for $\mathrm{SU}(N)$).
+- **`max_flux`** (`int`): Bound $\lvert m_a \rvert \le \text{max\_flux}$ on dominant coweight coordinates.
+- **`algebra`** (`str`, default `"U"`): Lie algebra, Cartan label, or node string (`"U"`, `"SU"`, `"PSU(N)"`, `"SO"`, `"USp"`, `"Spin"`, `"G2"`, `"E8"`, etc.).
+- **`N`** (`int | None`, default `None`): Defining dimension $N$ (distinguishing $\mathrm{SO}(2r)$ from $\mathrm{SO}(2r+1)$ and setting tuple length $N$ on $\mathrm{SU}(N)$).
+- **`global_form`** (`str | None`, default `None`): Global group form (`"Spin"`, `"O+"`, `"O-"`, `"Pin+"`, `"Pin-"`, `"Ad"`, `"PSU"`, `"SU/Z{d}"`, `"U/Z{k}"`, or `None`).
+- **`half_integer`** (`bool`, default `False`): When `True` (and `flux_scale` is `None`), enumerates the shifted coset $(\mathbb{Z} + \tfrac{1}{2})^r$.
+- **`flux_scale`** (`int | None`, default `None`): Positive denominator $k \ge 1$ for fractional cosets $m_a = M_a / k$.
+- **`flux_residue`** (`int`, default `0`): Residue $0 \le r < k$ such that $M_a \equiv r \pmod{k}$ when `flux_scale=k` is given.
+- **`trace_target`** (`int`, default `0`): Scaled trace constraint $\sum_{a=1}^N M_a = \text{trace\_target}$ on $\mathrm{SU}(N)$ nodes.
 
 ```python
 import mqtools as mq
 
 
-fluxes = list(mq.generate_fluxes(rank=2, max_flux=1))
-print("Count:", len(fluxes), "| Fluxes:", fluxes)
+f_u = list(mq.generate_fluxes(rank=2, max_flux=1))
+f_psu = list(
+    mq.generate_fluxes(
+        rank=2,
+        max_flux=1,
+        algebra="SU",
+        N=3,
+        flux_scale=3,
+        flux_residue=1,
+        trace_target=0,
+    )
+)
+print("U(2) integer :", f_u)
+print("PSU(3) r=1/3 :", f_psu)
 ```
 
 ```text
-Count: 6 | Fluxes: [(1, 1), (1, 0), (1, -1), (0, 0), (0, -1), (-1, -1)]
+U(2) integer : [(1, 1), (1, 0), (1, -1), (0, 0), (0, -1), (-1, -1)]
+PSU(3) r=1/3 : [(1/3, 1/3, -2/3)]
 ```
 
 ---

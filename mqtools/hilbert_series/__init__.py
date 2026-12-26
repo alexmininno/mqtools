@@ -47,6 +47,7 @@ from .utils.plethystics import (
 from .utils.utils import (
     collect_expansion,
     decompose_series_characters,
+    free_hypers_hilbert_series,
     omega_z2_replace,
     resum_hilbert_series,
     rewrite_in_fugacities,
@@ -65,6 +66,7 @@ __all__ = [
     "delta_contribution",
     "estimate_hs_complexity",
     "find_cut_vertices",
+    "free_hypers_hilbert_series",
     "generate_fluxes",
     "get_best_cut_vertex",
     "get_dynkin",

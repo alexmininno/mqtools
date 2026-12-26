@@ -576,3 +576,100 @@ print(
     )
 )
 q_e6_os  # noqa: B018
+
+# %% [markdown]
+# ## 13. Cyclic Center-Quotient Global Forms
+#
+# Let us now refine vertex groups beyond their Lie algebras by quotienting out
+# cyclic central subgroups. For $\mathrm{SU}(N)$ and $\mathrm{U}(N)$ vertices,
+# `QuiverNode` parses strings such as `"PSU(3)"` or `"SU(4)/Z2"` (whenever the
+# divisor $d$ divides $N$) as well as $\mathrm{U}(N)/\mathbb{Z}_k$ quotients
+# ($k \ge 1$), storing the group label in `node.global_form` and the central
+# order in `node.cyclic_quotient_order`. Trivial quotients with $k = 1$ reduce
+# back to $\mathrm{SU}(N)$ or $\mathrm{U}(N)$, whereas
+# $\mathrm{SU}(N)/\mathbb{Z}_N$ is written as $\mathrm{PSU}(N)$.
+#
+# As for simply connected groups, square brackets such as `"[PSU(3)]"` denote
+# flavor vertices, while `to_tikz` writes each quotient in math mode.
+
+# %%
+nd_psu3 = QuiverNode("PSU(3)")
+nd_su4_z2 = QuiverNode("SU(4)/Z2")
+nd_u3_z3 = QuiverNode("U(3)/Z3")
+nd_su4_z4 = QuiverNode("SU(4)/Z4")
+
+for nd in (nd_psu3, nd_su4_z2, nd_u3_z3, nd_su4_z4):
+    print(
+        f"{nd.label:<9} | alg={nd.algebra:<2} form={str(nd.global_form):<5} "
+        f"order={nd.cyclic_quotient_order} | latex={nd.latex}"
+    )
+
+q_cyclic_chain = Quiver("(U(3)/Z3)=2=(SU(4)/Z2)-(PSU(3))-[PSU(3)]")
+q_cyclic_rt = Quiver(str(q_cyclic_chain))
+print("Cyclic chain :", str(q_cyclic_chain).splitlines()[0])
+print(
+    "Round-trip   :",
+    q_cyclic_rt.equals(q_cyclic_chain, up_to_isomorphism=False),
+)
+q_cyclic_chain.plot(
+    label="algebra",
+    figsize=(6.8, 2.5),
+    node_size=520,
+    title="Cyclic Center-Quotient Global Forms: U(3)/Z3, SU(4)/Z2, PSU(3)",
+)
+q_cyclic_chain  # noqa: B018
+
+# %% [markdown]
+# ## 14. Dual Decoupled Free Hypermultiplet Sectors
+#
+# Since 3d reductions and quiver subtractions often leave behind decoupled
+# hypermultiplets on one branch together with twisted hypermultiplets on the
+# mirror branch, a `Quiver` records both free sectors separately. Here,
+# `free_hypers` counts $k_{\text{free}}$ Higgs-branch hypermultiplets and
+# `free_twisted_hypers` counts $k_{\text{tw}}$ Coulomb-branch twisted
+# hypermultiplets. Discrete orbifolds are specified through
+# `free_hypers_quotient` and `free_twisted_hypers_quotient`. Adding both
+# sectors shifts the quaternionic dimensions to
+# $$
+# \dim_{\mathbb{H}} \mathcal{M}_C(Q)
+# = \dim_{\mathbb{H}} \mathcal{M}_C(Q_{\text{int}}) + k_{\text{tw}} \,,
+# \qquad
+# \dim_{\mathbb{H}} \mathcal{M}_H(Q)
+# = \dim_{\mathbb{H}} \mathcal{M}_H(Q_{\text{int}}) + k_{\text{free}} \,,
+# \tag{4}
+# $$
+# where $Q_{\text{int}}$ is the interacting subgraph stripped of free fields.
+# Finite orbifolds leave both dimensions unchanged. Let us check string
+# round-tripping next: appending `+ k free / Z_m` or `+ k twisted_free` to a
+# quiver string parses back into an identical quiver.
+
+# %%
+q_dual = Quiver(
+    "(1)-(2)-[3]",
+    free_hypers=4,
+    free_hypers_quotient=2,
+    free_twisted_hypers=7,
+    free_twisted_hypers_quotient=3,
+)
+q_int_only = q_dual.interacting_quiver()
+
+q_dsl_dual = Quiver("(1)-(2)-(PSU(3))-[4] + 4 free / Z2 + 3 twisted_free")
+q_dsl_prod = Quiver(
+    "(1)-(U(2)/Z2)-[3] + 3 free / (Z2 x Z2) + 2 twisted_free / Z3"
+)
+
+print(
+    f"Dual vs interacting (CB, HB) : {(q_dual.dim_cb, q_dual.dim_hb)} vs "
+    f"{(q_int_only.dim_cb, q_int_only.dim_hb)}"
+)
+print("Parsed dual DSL :", str(q_dsl_dual).splitlines()[0])
+print(
+    "Dual round-trip :",
+    Quiver(str(q_dsl_dual)).equals(q_dsl_dual, up_to_isomorphism=False),
+)
+print("Product orbifold:", str(q_dsl_prod).splitlines()[0])
+print(
+    "Prod round-trip :",
+    Quiver(str(q_dsl_prod)).equals(q_dsl_prod, up_to_isomorphism=False),
+)
+q_dsl_dual  # noqa: B018

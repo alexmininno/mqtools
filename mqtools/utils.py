@@ -7,6 +7,7 @@ quiver string DSL parsing and ASCII/HTML/LaTeX/TikZ formatters (`to_tikz`,
 diagnostic controls (`set_warnings`, `mute_warnings`).
 """
 
+import ast
 import contextvars
 import html
 import math
@@ -926,18 +927,231 @@ def _parse_indexed_quiver_clauses(
     return nodes, edges
 
 
+_FREE_CLAUSE_HEAD_RE = re.compile(
+    r"^(?P<cnt>\d+)\s+"
+    r"(?:"
+    r"(?P<tw>"
+    r"twisted_free(?:\s+hypers?)?"
+    r"|free_twisted(?:\s+hypers?)?"
+    r"|free\s+twisted(?:\s+hypers?)?"
+    r"|twisted\s+free(?:\s+hypers?)?"
+    r")"
+    r"|(?P<fh>free(?:\s+hypers?)?)"
+    r")(?=\s|$|/|\{)",
+    re.IGNORECASE,
+)
+
+
+def _format_free_sector_quotient(quotient: Any) -> str:
+    """Format a normalized free-sector quotient as an ASCII suffix.
+
+    Args:
+        quotient (Any): Normalized quotient (`None`, `int`, `tuple[int, ...]`,
+            or `{"orders": ..., "charges": ...}`).
+
+    Returns:
+        str: Formatted suffix string (empty when `quotient is None`).
+    """
+    if quotient is None:
+        return ""
+    if isinstance(quotient, int):
+        return f" / Z{quotient}"
+    if isinstance(quotient, tuple):
+        if len(quotient) == 1:
+            return f" / (Z{quotient[0]})"
+        inner_z = " x ".join(f"Z{k}" for k in quotient)
+        return f" / ({inner_z})"
+    if isinstance(quotient, Mapping):
+        ord_s = ",".join(str(int(k)) for k in quotient["orders"])
+        chg_s = ",".join(
+            "(" + ",".join(str(int(q)) for q in row) + ")"
+            for row in quotient["charges"]
+        )
+        return f" {{quot=orders:({ord_s});charges:({chg_s})}}"
+    return ""
+
+
+def _parse_free_sector_quotient_tail(
+    tail: str, n_hypers: int, spec: str
+) -> Any:
+    """Parse an optional quotient suffix on a free-hypermultiplet clause.
+
+    Args:
+        tail (str): Stripped suffix following the free-sector keyword.
+        n_hypers (int): Parsed hypermultiplet count on this clause.
+        spec (str): Full input quiver string for error reporting.
+
+    Returns:
+        int | tuple[int, ...] | dict[str, Any] | None: Canonical normalized
+        quotient value.
+
+    Raises:
+        ValueError: If `tail` is malformed or fails quotient validation.
+    """
+    from .core import _normalize_free_sector_quotient
+
+    t_clean = tail.strip()
+    if not t_clean:
+        return None
+
+    m_brace = re.fullmatch(
+        r"\{\s*quot\s*=\s*(?P<body>.*)\s*\}",
+        t_clean,
+        re.IGNORECASE,
+    )
+    if m_brace is not None:
+        body = m_brace.group("body").strip()
+        m_oc = re.fullmatch(
+            r"orders\s*:\s*\((?P<ords>[^()]*)\)\s*;\s*"
+            r"charges\s*:\s*\((?P<chgs>.*)\)",
+            body,
+            re.IGNORECASE,
+        )
+        if m_oc is not None:
+            ords_raw = m_oc.group("ords").strip()
+            chgs_raw = m_oc.group("chgs").strip()
+            try:
+                orders = [
+                    int(x.strip())
+                    for x in ords_raw.split(",")
+                    if x.strip()
+                ]
+            except ValueError as exc:
+                raise ValueError(
+                    f"Malformed orders in free-sector quotient {t_clean!r} "
+                    f"of {spec!r}."
+                ) from exc
+            if chgs_raw:
+                rem_chk = re.sub(r"\([^()]*\)", "", chgs_raw)
+                if rem_chk.replace(",", "").strip():
+                    raise ValueError(
+                        f"Malformed charges in free-sector quotient "
+                        f"{t_clean!r} of {spec!r}."
+                    )
+                row_strs = re.findall(r"\(([^()]*)\)", chgs_raw)
+                try:
+                    charges = [
+                        [
+                            int(x.strip())
+                            for x in r_s.split(",")
+                            if x.strip()
+                        ]
+                        for r_s in row_strs
+                    ]
+                except ValueError as exc:
+                    raise ValueError(
+                        f"Malformed charge integer in free-sector quotient "
+                        f"{t_clean!r} of {spec!r}."
+                    ) from exc
+            else:
+                charges = []
+            try:
+                return _normalize_free_sector_quotient(
+                    {"orders": orders, "charges": charges},
+                    n_hypers=n_hypers,
+                )
+            except (TypeError, ValueError) as exc:
+                raise ValueError(str(exc)) from exc
+
+        try:
+            lit_val = ast.literal_eval(body)
+        except (ValueError, SyntaxError) as exc:
+            raise ValueError(
+                f"Malformed {{quot=...}} free-sector suffix {t_clean!r} "
+                f"in {spec!r}."
+            ) from exc
+        try:
+            return _normalize_free_sector_quotient(lit_val, n_hypers=n_hypers)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(str(exc)) from exc
+
+    if not t_clean.startswith("/"):
+        raise ValueError(
+            f"Malformed free-sector quotient suffix {t_clean!r} in {spec!r}."
+        )
+    rhs = t_clean[1:].strip()
+    is_paren = rhs.startswith("(") and rhs.endswith(")")
+    inner = rhs[1:-1].strip() if is_paren else rhs
+    if not inner:
+        raise ValueError(
+            f"Empty free-sector quotient suffix {t_clean!r} in {spec!r}."
+        )
+    parts_z = re.split(r"\s*(?:x|\*|\u00d7)\s*", inner, flags=re.IGNORECASE)
+    z_ords: list[int] = []
+    for p_z in parts_z:
+        m_z = re.fullmatch(r"[Zz]_?([+-]?\d+)", p_z.strip())
+        if m_z is None:
+            raise ValueError(
+                f"Invalid cyclic factor {p_z!r} in free-sector quotient "
+                f"{t_clean!r} of {spec!r}."
+            )
+        z_ords.append(int(m_z.group(1)))
+
+    raw_q: Any = z_ords if (is_paren or len(z_ords) >= 2) else z_ords[0]
+    try:
+        return _normalize_free_sector_quotient(raw_q, n_hypers=n_hypers)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(str(exc)) from exc
+
+
+def _try_parse_free_clause(
+    clause_text: str, spec: str
+) -> tuple[bool, int, Any] | None:
+    """Parse `clause_text` if it begins with a free-hypermultiplet header.
+
+    Args:
+        clause_text (str): Candidate free-sector clause without leading `+`.
+        spec (str): Full input quiver string for error diagnostics.
+
+    Returns:
+        tuple[bool, int, Any] | None: `(is_twisted, count, quotient)` if
+        `clause_text` starts with a free-sector header, else `None`.
+    """
+    m_head = _FREE_CLAUSE_HEAD_RE.match(clause_text.strip())
+    if m_head is None:
+        return None
+    cnt = int(m_head.group("cnt"))
+    is_twisted = m_head.group("tw") is not None
+    tail = clause_text.strip()[m_head.end() :]
+    quot = _parse_free_sector_quotient_tail(tail, cnt, spec)
+    return is_twisted, cnt, quot
+
+
+def _find_rightmost_top_level_plus(text: str) -> int | None:
+    """Locate the rightmost top-level `+` outside `()`, `[]`, and `{}`.
+
+    Args:
+        text (str): Working quiver diagram line.
+
+    Returns:
+        int | None: Character index of the rightmost top-level `+`, or `None`.
+    """
+    depth = 0
+    last_plus: int | None = None
+    for idx, ch in enumerate(text):
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth = max(0, depth - 1)
+        elif depth == 0 and ch == "+":
+            prev_c = text[idx - 1] if idx > 0 else " "
+            if prev_c.isspace() or idx == 0:
+                last_plus = idx
+    return last_plus
+
+
 def _parse_quiver_string_with_free_sectors(
     spec: str,
-) -> tuple[list[Any], list[Any], int, int]:
-    """Parse a quiver string into `(nodes, edges, free_hypers, free_twisted)`.
+) -> tuple[list[Any], list[Any], int, int, Any, Any]:
+    """Parse a quiver string into nodes, edges, and dual free sectors.
 
     Args:
         spec (str): Linear or indexed quiver string (including `str(q)`).
 
     Returns:
-        tuple[list[Any], list[Any], int, int]: Parsed node list, weighted
-        edge/hyperedge list, decoupled `free_hypers` count, and decoupled
-        `free_twisted_hypers` count.
+        tuple[list[Any], list[Any], int, int, Any, Any]: Tuple
+        `(nodes, edges, free_hypers, free_twisted_hypers,
+        free_hypers_quotient, free_twisted_hypers_quotient)`.
 
     Raises:
         ValueError: If `spec` is empty or contains malformed tokens.
@@ -952,38 +1166,64 @@ def _parse_quiver_string_with_free_sectors(
                 f"Unexpected extra line {extra!r} in quiver string {spec!r}."
             )
     if first_line == "Empty Quiver":
-        return [], [], 0, 0
+        return [], [], 0, 0, None, None
 
-    m_only_free = re.fullmatch(
-        r"(?:(?P<fh>\d+)\s+free\s+hypers?"
-        r"(?:\s+\+\s+(?P<fth2>\d+)\s+free\s+twisted\s+hypers?)?"
-        r"|(?P<fth>\d+)\s+free\s+twisted\s+hypers?)",
-        first_line,
-        re.IGNORECASE,
-    )
-    if m_only_free:
-        fh_only = int(m_only_free.group("fh") or 0)
-        fth_only = int(
-            m_only_free.group("fth2") or m_only_free.group("fth") or 0
-        )
-        return [], [], fh_only, fth_only
+    parsed_free_clauses: list[tuple[bool, int, Any]] = []
+    while first_line:
+        plus_pos = _find_rightmost_top_level_plus(first_line)
+        if plus_pos is None:
+            break
+        rhs = first_line[plus_pos + 1 :].strip()
+        parsed_rhs = _try_parse_free_clause(rhs, spec)
+        if parsed_rhs is None:
+            break
+        parsed_free_clauses.append(parsed_rhs)
+        first_line = first_line[:plus_pos].strip()
 
+    if first_line:
+        parsed_whole = _try_parse_free_clause(first_line, spec)
+        if parsed_whole is not None:
+            parsed_free_clauses.append(parsed_whole)
+            first_line = ""
+
+    parsed_free_clauses.reverse()
     free_hypers = 0
     free_twisted_hypers = 0
-    tail_free_re = re.compile(
-        r"\s+\+\s+(\d+)\s+free\s+(twisted\s+)?hypers?\s*$",
-        re.IGNORECASE,
-    )
-    while True:
-        m_tail = tail_free_re.search(first_line)
-        if not m_tail:
-            break
-        cnt = int(m_tail.group(1))
-        if m_tail.group(2):
+    fh_quot: Any = None
+    fth_quot: Any = None
+    seen_fh_clause = False
+    seen_fth_clause = False
+    for is_tw, cnt, quot in parsed_free_clauses:
+        if is_tw:
+            if seen_fth_clause and (fth_quot is not None or quot is not None):
+                raise ValueError(
+                    "Duplicate quotiented twisted-free hypermultiplet "
+                    f"clauses in {spec!r}."
+                )
+            seen_fth_clause = True
             free_twisted_hypers += cnt
+            if quot is not None:
+                fth_quot = quot
         else:
+            if seen_fh_clause and (fh_quot is not None or quot is not None):
+                raise ValueError(
+                    "Duplicate quotiented free hypermultiplet clauses in "
+                    f"{spec!r}."
+                )
+            seen_fh_clause = True
             free_hypers += cnt
-        first_line = first_line[: m_tail.start()].strip()
+            if quot is not None:
+                fh_quot = quot
+
+    if not first_line:
+        return (
+            [],
+            [],
+            free_hypers,
+            free_twisted_hypers,
+            fh_quot,
+            fth_quot,
+        )
 
     clauses = _split_top_level_commas(first_line)
     is_indexed = len(clauses) > 1 or bool(
@@ -994,7 +1234,14 @@ def _parse_quiver_string_with_free_sectors(
     )
     if is_indexed:
         nodes_idx, edges_idx = _parse_indexed_quiver_clauses(clauses, spec)
-        return nodes_idx, edges_idx, free_hypers, free_twisted_hypers
+        return (
+            nodes_idx,
+            edges_idx,
+            free_hypers,
+            free_twisted_hypers,
+            fh_quot,
+            fth_quot,
+        )
 
     masked_line, brace_map = _mask_braces_for_edge_split(first_line)
     parts = _EDGE_TOKEN_RE.split(masked_line)
@@ -1031,7 +1278,14 @@ def _parse_quiver_string_with_free_sectors(
         nodes.append(flav_node)
         edges.append((parent_id, flav_id, 1))
 
-    return nodes, edges, free_hypers, free_twisted_hypers
+    return (
+        nodes,
+        edges,
+        free_hypers,
+        free_twisted_hypers,
+        fh_quot,
+        fth_quot,
+    )
 
 
 def _parse_quiver_string_full(
@@ -1050,7 +1304,9 @@ def _parse_quiver_string_full(
         ValueError: If `spec` contains an empty or malformed node or edge
             token.
     """
-    nodes, edges, free_hypers, _ = _parse_quiver_string_with_free_sectors(spec)
+    nodes, edges, free_hypers, _, _, _ = _parse_quiver_string_with_free_sectors(
+        spec
+    )
     return nodes, edges, free_hypers
 
 
@@ -1189,7 +1445,14 @@ def _format_node_ascii(
     if node.is_flavor or indexed:
         base = f"{node.label}{meta_str}"
     else:
-        core_lbl = f"({node.N})" if node.algebra == "U" else f"({node.label})"
+        core_lbl = (
+            f"({node.N})"
+            if (
+                node.algebra == "U"
+                and getattr(node, "global_form", None) is None
+            )
+            else f"({node.label})"
+        )
         base = f"{core_lbl}{meta_str}"
     if not self_loop:
         return base
@@ -1235,15 +1498,27 @@ def _format_quiver_repr(quiver: Any) -> str:
             edge_tokens.append(f"{u}-{v}" if w == 1 else f"{u}-{v}({w})")
     edges_str = ", ".join(edge_tokens)
     fh = int(getattr(quiver, "free_hypers", 0))
+    fth = int(getattr(quiver, "free_twisted_hypers", 0))
+    fh_q = getattr(quiver, "free_hypers_quotient", None)
+    fth_q = getattr(quiver, "free_twisted_hypers_quotient", None)
+    extra_tails: list[str] = []
+    if fh > 0:
+        extra_tails.append(f"free_hypers={fh}")
+    if fh_q is not None:
+        extra_tails.append(f"free_hypers_quotient={fh_q!r}")
+    if fth > 0:
+        extra_tails.append(f"free_twisted_hypers={fth}")
+    if fth_q is not None:
+        extra_tails.append(f"free_twisted_hypers_quotient={fth_q!r}")
     if not hasattr(quiver, "dim_cb"):
-        fh_tail = f", free_hypers={fh}" if fh > 0 else ""
+        fh_tail = f", {', '.join(extra_tails)}" if extra_tails else ""
         return (
             f"{type(quiver).__name__}("
             f"nodes=[{node_str}], edges=[{edges_str}]{fh_tail})"
         )
     from . import physics
 
-    fh_part = f"free_hypers={fh}, " if fh > 0 else ""
+    fh_part = f"{', '.join(extra_tails)}, " if extra_tails else ""
     dim_c = int(quiver.dim_cb)
     balance = quiver.classify_quiver()
     try:
@@ -1364,18 +1639,26 @@ def _format_quiver_str(quiver: Any) -> str:
     """
     fh = int(getattr(quiver, "free_hypers", 0))
     fth = int(getattr(quiver, "free_twisted_hypers", 0))
+    fh_q = getattr(quiver, "free_hypers_quotient", None)
+    fth_q = getattr(quiver, "free_twisted_hypers_quotient", None)
     if quiver.n == 0:
         free_segs: list[str] = []
-        if fh > 0:
+        if fh > 0 or fh_q is not None:
             noun = "free hyper" if fh == 1 else "free hypers"
-            free_segs.append(f"{fh} {noun}")
-        if fth > 0:
+            free_segs.append(
+                f"{fh} {noun}{_format_free_sector_quotient(fh_q)}"
+            )
+        if fth > 0 or fth_q is not None:
             t_noun = (
                 "free twisted hyper" if fth == 1 else "free twisted hypers"
             )
-            free_segs.append(f"{fth} {t_noun}")
+            free_segs.append(
+                f"{fth} {t_noun}{_format_free_sector_quotient(fth_q)}"
+            )
         if free_segs:
             hdr = " + ".join(free_segs)
+            if not hasattr(quiver, "dim_cb"):
+                return hdr
             return (
                 f"{hdr}\n"
                 f"dim_CB = {fth} | dim_HB = {fh} | "
@@ -1512,12 +1795,14 @@ def _format_quiver_str(quiver: Any) -> str:
 
         diagram_line = ", ".join(edge_parts)
 
-    if fh > 0:
+    if fh > 0 or fh_q is not None:
         noun = "free hyper" if fh == 1 else "free hypers"
-        diagram_line = f"{diagram_line} + {fh} {noun}"
-    if fth > 0:
+        q_sfx = _format_free_sector_quotient(fh_q)
+        diagram_line = f"{diagram_line} + {fh} {noun}{q_sfx}"
+    if fth > 0 or fth_q is not None:
         t_noun = "free twisted hyper" if fth == 1 else "free twisted hypers"
-        diagram_line = f"{diagram_line} + {fth} {t_noun}"
+        tq_sfx = _format_free_sector_quotient(fth_q)
+        diagram_line = f"{diagram_line} + {fth} {t_noun}{tq_sfx}"
 
     if not hasattr(quiver, "dim_cb"):
         return diagram_line
@@ -2810,6 +3095,7 @@ def _parse_color_spec(
 _COLOR_MAP_KEY_ALIASES: dict[str, str] = {
     "u": "U",
     "su": "SU",
+    "psu": "PSU",
     "u/su": "U/SU",
     "u_su": "U/SU",
     "so": "SO",
@@ -3235,7 +3521,7 @@ def _export_quiver_tikz(
         if (
             nd.algebra in ("SU", "G2", "F4", "E6", "E7", "E8")
             or dt_nd is not None
-            or gf_nd in ("Spin", "O", "O+", "O-", "Pin+", "Pin-")
+            or gf_nd is not None
         ):
             base_lbl = nd.latex.strip("[]")
         else:

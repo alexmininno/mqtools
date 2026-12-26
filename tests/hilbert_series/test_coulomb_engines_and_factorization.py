@@ -31,14 +31,19 @@ from mqtools.hilbert_series.branches.coulomb.numba_compute import (
     _compute_edge_potentials_numba,
     _DPSoftMemoryLimitError,
     compute_conditioned_dp_numba,
+    compute_dfs_numba,
     compute_dp_numba,
     compute_dp_numba_branch,
     mixing_dim_2x_numba,
 )
 from mqtools.hilbert_series.branches.coulomb.utils import (
     _cached_prefactor_series_2x,
+    _count_weyl_chamber_fluxes,
+    _flux_int_sum,
     _generate_weyl_chamber_fluxes,
     _order_nodes_for_dp,
+    _resolve_cyclic_flux_cosets,
+    generate_fluxes,
     prefactor_series_2x,
 )
 
@@ -749,7 +754,7 @@ def test_edge_potentials_nonnegative_residual() -> None:
     """Verify shifted edge mixing dimensions remain `>= 0` across all modes."""
     rng = np.random.default_rng(42)
     for t_mode in (0, 1, 2, 3, 4):
-        for half_int in (0, 1):
+        for f_scale in (1, 2, 3, 5):
             for sign_bit in (0, 1):
                 r_lo = int(rng.integers(1, 5))
                 r_hi = int(rng.integers(1, 5))
@@ -784,7 +789,7 @@ def test_edge_potentials_nonnegative_residual() -> None:
                         edge_v,
                         edge_w,
                         edge_t,
-                        half_int,
+                        f_scale,
                         skip_node,
                     )
                     if skip_node == 0:
@@ -797,15 +802,17 @@ def test_edge_potentials_nonnegative_residual() -> None:
                     for f_hi in range(nf):
                         for f_lo in range(nf):
                             raw_e = (
-                                mixing_dim_2x_numba(
-                                    flux_arr[1, f_hi],
-                                    flux_arr[0, f_lo],
-                                    w,
-                                    r_hi,
-                                    r_lo,
-                                    packed_t,
+                                int(
+                                    mixing_dim_2x_numba(
+                                        flux_arr[1, f_hi],
+                                        flux_arr[0, f_lo],
+                                        w,
+                                        r_hi,
+                                        r_lo,
+                                        packed_t,
+                                    )
                                 )
-                                >> half_int
+                                // f_scale
                             )
                             res_e = (
                                 raw_e
@@ -814,7 +821,7 @@ def test_edge_potentials_nonnegative_residual() -> None:
                             )
                             assert res_e >= 0, (
                                 t_mode,
-                                half_int,
+                                f_scale,
                                 sign_bit,
                                 skip_node,
                                 res_e,
@@ -949,7 +956,7 @@ def test_dp_hard_memory_error_and_soft_ceiling_fallback() -> None:
             edge_w,
             edge_t,
             0,
-            0,
+            1,
             0.0,
             bits_arr,
             num_cpus=1,
@@ -1036,7 +1043,7 @@ def test_framed_k23_bipartite_conditioned_dp_order8_parity() -> None:
         np.array([1, 1, 1], dtype=np.int32),
         np.array([0, 0, 0], dtype=np.int64),
         16,
-        0,
+        1,
         num_cpus=2,
     )
     t_warm = sp.Symbol("t", positive=True)
@@ -1254,7 +1261,7 @@ def test_unitary_rank1_median_edge_potential_tightness() -> None:
         edge_v,
         edge_w,
         edge_t,
-        0,
+        1,
         -1,
     )
     assert np.all(pot_lo[0] == 0)
@@ -1281,7 +1288,7 @@ def test_unitary_rank1_median_edge_potential_tightness() -> None:
         edge_w,
         edge_t,
         64,
-        0,
+        1,
         pot_hi=pot_hi,
         pot_lo=pot_lo,
     )
@@ -1509,7 +1516,7 @@ def test_dp_multilimb_bigint_promotion_beyond_int64() -> None:
         edge_w,
         edge_t,
         0,
-        0,
+        1,
         4.0,
         bits_arr,
     )
@@ -1529,7 +1536,7 @@ def test_dp_multilimb_bigint_promotion_beyond_int64() -> None:
         edge_w,
         edge_t,
         0,
-        0,
+        1,
         4.0,
         bits_arr,
         keep_node_flux=2,
@@ -1670,3 +1677,421 @@ def test_factorization_type_guards_hyperedge_matching_and_flux_counts() -> None:
         )
     assert mock_he_nocv.call_count > 0
     assert hs_he_cv.expr == hs_he_nocv.expr == 1 + 7 * t + 26 * t**2
+
+
+def _naive_scaled_weyl_fluxes(
+    algebra: str,
+    flux_len: int,
+    mf_u: int,
+    *,
+    flux_scale: int = 1,
+    flux_residue: int = 0,
+    trace_target: int = 0,
+    n_val: int | None = None,
+    global_form: str | None = None,
+    fix_last_zero: bool = False,
+) -> list[tuple[int, ...]]:
+    """Enumerate scaled dominant Weyl-chamber fluxes via Cartesian filtering.
+
+    Forms the full Cartesian product `[-mf_u * k .. mf_u * k]^flux_len` over
+    the residue lattice `M_a == flux_residue (mod flux_scale)` and filters by
+    the defining dominant Weyl-chamber inequalities of `algebra`.
+    """
+    grid = [
+        m
+        for m in range(mf_u * flux_scale, -mf_u * flux_scale - 1, -1)
+        if (m - flux_residue) % flux_scale == 0
+    ]
+    if algebra == "USp" and (2 * flux_residue) % flux_scale != 0:
+        return []
+    n_eff = n_val if n_val is not None else 2 * flux_len
+    if algebra == "SO":
+        if global_form in ("O", "O+", "O-") and flux_residue != 0:
+            return []
+        if n_eff % 2 == 1 and flux_residue != 0:
+            return []
+        if (
+            n_eff % 2 == 0
+            and flux_len >= 2
+            and (2 * flux_residue) % flux_scale != 0
+        ):
+            return []
+
+    out: list[tuple[int, ...]] = []
+    for m in itertools.product(grid, repeat=flux_len):
+        if any(m[i] < m[i + 1] for i in range(flux_len - 1)):
+            continue
+        if algebra == "U":
+            if fix_last_zero and flux_len >= 1 and m[-1] != flux_residue:
+                continue
+            out.append(m)
+        elif algebra == "SU":
+            if sum(m) != trace_target:
+                continue
+            if fix_last_zero and flux_len >= 1 and m[-1] != flux_residue:
+                continue
+            out.append(m)
+        elif algebra == "USp":
+            if flux_len >= 1 and m[-1] < 0:
+                continue
+            if fix_last_zero and flux_len >= 1 and m[-1] != 0:
+                continue
+            out.append(m)
+        elif algebra == "SO":
+            if global_form in ("O", "O+", "O-") or n_eff % 2 == 1:
+                if flux_len >= 1 and m[-1] < 0:
+                    continue
+            elif flux_len >= 2 and m[-2] < abs(m[-1]):
+                continue
+            if fix_last_zero and flux_len >= 1 and m[-1] != 0:
+                continue
+            out.append(m)
+    return out
+
+
+def test_resolve_cyclic_flux_cosets_ad_and_trinion_benchmarks() -> None:
+    """Verify `Z_k` cyclic flux cosets on published AD and trinion quivers."""
+    # 1. (A_3, E_6) affine-E_6 star (arXiv:2203.16550 Sec. 4.1.3):
+    # Central SU(3) gives Z_3 flux_scale=3 and 3 cosets r in {0, 1, 2};
+    # replacing SU(3) by U(3) quotients out Z_3 by continuous U(1)_diag kernel.
+    a3e6_edges = [(0, 1, 1), (1, 2, 1), (2, 3, 1), (3, 4, 1), (2, 5, 1)]
+    q_a3e6_su = mq.Quiver(
+        ["U(1)", "U(2)", "SU(3)", "U(2)", "U(1)", "U(1)"],
+        a3e6_edges,
+    )
+    exp_a3e6_su = [dict.fromkeys(range(6), r) for r in (0, 1, 2)]
+    for cq_spec in (3, [2], {2: 3}):
+        k_su, cosets_su = _resolve_cyclic_flux_cosets(
+            q_a3e6_su, cyclic_quotient=cq_spec
+        )
+        assert k_su == 3
+        assert cosets_su == exp_a3e6_su
+
+    q_a3e6_u = mq.Quiver(
+        ["U(1)", "U(2)", "U(3)", "U(2)", "U(1)", "U(1)"],
+        a3e6_edges,
+    )
+    k_u, cosets_u = _resolve_cyclic_flux_cosets(q_a3e6_u, cyclic_quotient=3)
+    assert k_u == 1
+    assert cosets_u == [dict.fromkeys(range(6), 0)]
+
+    # 2. (A_5, E_6) 8-gauge-node star (arXiv:2203.16550 Sec. 4.1.2 & App. B):
+    # U(1)-U(2)-SU(4)(SU(2))-U(3)-U(2)-SU(2)-U(1) mod Z_2 -> 2 cosets (0, 1).
+    q_a5e6 = mq.Quiver(
+        [
+            "U(1)",
+            "U(2)",
+            "SU(4)",
+            "SU(2)",
+            "U(3)",
+            "U(2)",
+            "SU(2)",
+            "U(1)",
+        ],
+        [
+            (0, 1, 1),
+            (1, 2, 1),
+            (2, 3, 1),
+            (2, 4, 1),
+            (4, 5, 1),
+            (5, 6, 1),
+            (6, 7, 1),
+        ],
+    )
+    exp_a5e6 = [dict.fromkeys(range(8), r) for r in (0, 1)]
+    for cq_a5e6 in (2, {2: 2, 3: 2, 6: 2}, 4):
+        k_56, cosets_56 = _resolve_cyclic_flux_cosets(
+            q_a5e6, cyclic_quotient=cq_a5e6
+        )
+        assert k_56 == 2
+        assert cosets_56 == exp_a5e6
+
+    # 3. (A_5, E_8) 8-gauge-node star with central SU(5) (arXiv:2203.16550
+    # Sec. 4.3.2): U(1)-U(3)-SU(5)(U(2))-U(4)-U(3)-U(2)-U(1) mod Z_5 (5 cosets).
+    q_a5e8 = mq.Quiver(
+        [
+            "U(1)",
+            "U(3)",
+            "SU(5)",
+            "U(2)",
+            "U(4)",
+            "U(3)",
+            "U(2)",
+            "U(1)",
+        ],
+        [
+            (0, 1, 1),
+            (1, 2, 1),
+            (2, 3, 1),
+            (2, 4, 1),
+            (4, 5, 1),
+            (5, 6, 1),
+            (6, 7, 1),
+        ],
+    )
+    k_58, cosets_58 = _resolve_cyclic_flux_cosets(q_a5e8, cyclic_quotient=5)
+    assert k_58 == 5
+    assert cosets_58 == [dict.fromkeys(range(8), r) for r in range(5)]
+
+    # 4. Multi-D_3(SU(3)) trinion (arXiv:2303.16216 Sec. 2):
+    # Three U(1)-U(2) legs glued at central SU(3) (node 0) mod Z_3 -> 3 cosets;
+    # attaching fundamental flavor [U(1)] to SU(3) screens Z_3 down to 1 coset.
+    trin_edges = [
+        (0, 1, 1),
+        (1, 2, 1),
+        (0, 3, 1),
+        (3, 4, 1),
+        (0, 5, 1),
+        (5, 6, 1),
+    ]
+    q_trin = mq.Quiver(
+        ["SU(3)", "U(2)", "U(1)", "U(2)", "U(1)", "U(2)", "U(1)"],
+        trin_edges,
+    )
+    exp_trin = [dict.fromkeys(range(7), r) for r in (0, 1, 2)]
+    for cq_trin in ({0: 3}, [0], 3):
+        k_tr, cosets_tr = _resolve_cyclic_flux_cosets(
+            q_trin, cyclic_quotient=cq_trin
+        )
+        assert k_tr == 3
+        assert cosets_tr == exp_trin
+
+    q_trin_screened = mq.Quiver(
+        ["SU(3)", "U(2)", "U(1)", "U(2)", "U(1)", "U(2)", "U(1)", "[U(1)]"],
+        [*trin_edges, (0, 7, 1)],
+    )
+    k_scr, cosets_scr = _resolve_cyclic_flux_cosets(
+        q_trin_screened, cyclic_quotient={0: 3}
+    )
+    assert k_scr == 1
+    assert cosets_scr == [dict.fromkeys(range(7), 0)]
+
+    # 5. Intrinsic node global_form ("PSU(3)", "SU(4)/Z2", "U(3)/Z3") on real
+    # mq.Quiver instances, plus strict type/value validation on cyclic_quotient.
+    q_psu3 = mq.Quiver(
+        ["U(2)", "PSU(3)", "[U(1)]"],
+        [(0, 1, 1), (0, 2, (1, 3, -1))],
+    )
+    k_psu3, cosets_psu3 = _resolve_cyclic_flux_cosets(q_psu3)
+    assert k_psu3 == 3
+    assert cosets_psu3 == [{0: 0, 1: 0}, {0: 1, 1: 1}, {0: 2, 1: 2}]
+
+    q_su4_z2 = mq.Quiver(
+        ["U(2)", "SU(4)/Z2", "PSU(2)"],
+        [(0, 1, 1), (1, 2, 1)],
+    )
+    k_su4_z2, cosets_su4_z2 = _resolve_cyclic_flux_cosets(q_su4_z2)
+    assert k_su4_z2 == 2
+    assert cosets_su4_z2 == [
+        {0: 0, 1: 0, 2: 0},
+        {0: 1, 1: 1, 2: 1},
+    ]
+
+    q_u3_z3 = mq.Quiver(["U(3)/Z3", "[U(1)]"], [(0, 1, (1, 3, -1))])
+    k_u3_z3, cosets_u3_z3 = _resolve_cyclic_flux_cosets(q_u3_z3)
+    assert k_u3_z3 == 3
+    assert cosets_u3_z3 == [{0: 0}, {0: 1}, {0: 2}]
+
+    q_u3_z3_scr = mq.Quiver(["U(2)", "U(3)/Z3"], [(0, 1, 1)])
+    assert _resolve_cyclic_flux_cosets(q_u3_z3_scr) == (1, [{0: 0, 1: 0}])
+
+    for bad_bool in (True, False):
+        with pytest.raises(TypeError, match=r"not bool"):
+            _resolve_cyclic_flux_cosets(q_trin, cyclic_quotient=bad_bool)
+    with pytest.raises(ValueError, match=r">= 1"):
+        _resolve_cyclic_flux_cosets(q_trin, cyclic_quotient=0)
+    with pytest.raises(ValueError, match=r"divide"):
+        _resolve_cyclic_flux_cosets(q_trin, cyclic_quotient={0: 2})
+    with pytest.raises(ValueError, match=r"gauge node"):
+        _resolve_cyclic_flux_cosets(q_trin_screened, cyclic_quotient=[7])
+
+
+def test_scaled_weyl_chamber_fluxes_counts_and_flux_int_sum() -> None:
+    """Verify scaled Weyl flux enumeration, counts, and `_flux_int_sum`."""
+    specs: list[tuple[str, int, int, int | None, str | None]] = [
+        ("U", 1, 2, None, None),
+        ("U", 3, 2, None, None),
+        ("SU", 3, 2, None, None),
+        ("SU", 4, 2, None, None),
+        ("USp", 2, 2, None, None),
+        ("SO", 2, 2, 5, None),
+        ("SO", 2, 2, 4, None),
+        ("SO", 1, 2, 2, None),
+        ("SO", 2, 2, 4, "O+"),
+    ]
+    for alg, flen, mf, n_val, gform in specs:
+        for f_scale in (1, 2, 3, 4):
+            for r_u in range(f_scale):
+                t_targets = (
+                    (-f_scale, 0, f_scale, 1) if alg == "SU" else (0,)
+                )
+                for t_tgt in t_targets:
+                    for fix0 in (False, True):
+                        got = _generate_weyl_chamber_fluxes(
+                            alg,
+                            flen,
+                            mf,
+                            n_val=n_val,
+                            global_form=gform,
+                            fix_last_zero=fix0,
+                            flux_scale=f_scale,
+                            flux_residue=r_u,
+                            trace_target=t_tgt,
+                        )
+                        cnt = _count_weyl_chamber_fluxes(
+                            alg,
+                            flen,
+                            mf,
+                            n_val=n_val,
+                            global_form=gform,
+                            fix_last_zero=fix0,
+                            flux_scale=f_scale,
+                            flux_residue=r_u,
+                            trace_target=t_tgt,
+                        )
+                        ref = _naive_scaled_weyl_fluxes(
+                            alg,
+                            flen,
+                            mf,
+                            flux_scale=f_scale,
+                            flux_residue=r_u,
+                            trace_target=t_tgt,
+                            n_val=n_val,
+                            global_form=gform,
+                            fix_last_zero=fix0,
+                        )
+                        assert got == ref, (
+                            alg,
+                            flen,
+                            mf,
+                            n_val,
+                            gform,
+                            f_scale,
+                            r_u,
+                            t_tgt,
+                            fix0,
+                        )
+                        assert cnt == len(ref)
+
+    # Public generate_fluxes yields exact sp.Rational(M_a, k) tuples for k > 1
+    rat_psu3 = list(
+        generate_fluxes(
+            2,
+            1,
+            algebra="SU",
+            N=3,
+            global_form="PSU",
+            flux_scale=3,
+            flux_residue=1,
+            trace_target=0,
+        )
+    )
+    assert rat_psu3 == [
+        (sp.Rational(1, 3), sp.Rational(1, 3), sp.Rational(-2, 3))
+    ]
+
+    # _flux_int_sum: legacy 3-positional calls + generalized flux_scale/residue
+    assert _flux_int_sum((3, 1, -1), True, True) == 0
+    assert _flux_int_sum((4, 2, 0), True, False) == 3
+    assert _flux_int_sum((2, -1, 0), False, False) == 1
+    for f_scale in (1, 2, 3, 5):
+        for r_u in range(f_scale):
+            n_parts = (3, 0, -2, 1)
+            scaled_m = tuple(f_scale * n_a + r_u for n_a in n_parts)
+            assert (
+                _flux_int_sum(
+                    scaled_m, flux_scale=f_scale, flux_residue=r_u
+                )
+                == sum(n_parts)
+            )
+
+    # Numba Python entrypoints reject flux_scale < 1 and coerce legacy bools
+    ranks_1 = np.array([1], dtype=np.int32)
+    nf_1 = np.array([1], dtype=np.int32)
+    farr_1 = np.zeros((1, 1, 1), dtype=np.int32)
+    d2_1 = np.zeros((1, 1), dtype=np.int32)
+    carr_1 = np.ones((1, 1, 3), dtype=np.int64)
+    eu_0 = np.empty(0, dtype=np.int32)
+    et_0 = np.empty(0, dtype=np.int64)
+    bits_1 = np.array([1], dtype=np.int32)
+    for bad_scale in (0, -1):
+        with pytest.raises(ValueError, match=r"flux_scale must be >= 1"):
+            compute_dp_numba(
+                1,
+                2,
+                ranks_1,
+                nf_1,
+                farr_1,
+                d2_1,
+                carr_1,
+                eu_0,
+                eu_0,
+                eu_0,
+                et_0,
+                0,
+                bad_scale,
+                0.0,
+                bits_1,
+            )
+        with pytest.raises(ValueError, match=r"flux_scale must be >= 1"):
+            compute_conditioned_dp_numba(
+                1,
+                2,
+                ranks_1,
+                nf_1,
+                farr_1,
+                d2_1,
+                carr_1,
+                eu_0,
+                eu_0,
+                eu_0,
+                et_0,
+                0,
+                bad_scale,
+            )
+        with pytest.raises(ValueError, match=r"flux_scale must be >= 1"):
+            compute_dfs_numba(
+                1,
+                2,
+                ranks_1,
+                nf_1,
+                farr_1,
+                d2_1,
+                carr_1,
+                eu_0,
+                eu_0,
+                eu_0,
+                et_0,
+                0,
+                bad_scale,
+            )
+    # 2-node, 1-edge DFS input with scaled flux M_0 = 2, M_1 = 0 so
+    # 2 * Delta_edge // flux_scale lands at degree 2 (False/1) vs 1 (True/2).
+    ranks_2 = np.array([1, 1], dtype=np.int32)
+    nf_2 = np.array([1, 1], dtype=np.int32)
+    farr_2 = np.array([[[2]], [[0]]], dtype=np.int32)
+    d2_2 = np.zeros((2, 1), dtype=np.int32)
+    carr_2 = np.zeros((2, 1, 3), dtype=np.int64)
+    carr_2[:, 0, 0] = 1
+    eu_1 = np.array([0], dtype=np.int32)
+    ev_1 = np.array([1], dtype=np.int32)
+    ew_1 = np.array([1], dtype=np.int32)
+    et_1 = np.array([0], dtype=np.int64)
+    dfs_2 = (
+        2,
+        2,
+        ranks_2,
+        nf_2,
+        farr_2,
+        d2_2,
+        carr_2,
+        eu_1,
+        ev_1,
+        ew_1,
+        et_1,
+        0,
+    )
+    assert list(compute_dfs_numba(*dfs_2, False)) == [0, 0, 1]
+    assert list(compute_dfs_numba(*dfs_2, 1)) == [0, 0, 1]
+    assert list(compute_dfs_numba(*dfs_2, True)) == [0, 1, 0]
+    assert list(compute_dfs_numba(*dfs_2, 2)) == [0, 1, 0]

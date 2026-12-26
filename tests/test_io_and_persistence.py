@@ -744,3 +744,142 @@ def test_catalog_save_class_preservation_csv_and_lazy_match_io(
     assert (
         sub_loaded.apply().dim_cb == q_e6.dim_cb - sub_lazy.delta_cb == 0
     )
+
+
+def test_cyclic_global_forms_and_dual_free_sectors_io_roundtrip(
+    tmp_path: Path,
+) -> None:
+    """Verify `.to_dict`, `save`/`load`, and `QuiverDatabase` on cyclic/free.
+
+    Covers `PSU(3)`, `[PSU(3)]`, `SU(4)/Z2`, and `U(2)/Z2` nodes alongside
+    `free_hypers` + `free_hypers_quotient` and `free_twisted_hypers` +
+    `free_twisted_hypers_quotient`, including `QuiverRecord.compute_hs` on
+    0-node `Quiver([], free_twisted_hypers=4, free_twisted_hypers_quotient=2)`.
+
+    Args:
+        tmp_path (Path): Temporary directory fixture for persistence checks.
+    """
+    t = mq.symbols("t")
+    fth_mat = {
+        "orders": (2, 3),
+        "charges": ((1, 0), (0, 2)),
+    }
+    q_cyc = mq.Quiver(
+        ["PSU(3)", "[PSU(3)]", "SU(4)/Z2", "U(2)/Z2"],
+        [(0, 1, 1), (0, 2, 1), (2, 3, 1)],
+        free_hypers=3,
+        free_hypers_quotient=(2, 2),
+        free_twisted_hypers=2,
+        free_twisted_hypers_quotient=fth_mat,
+    )
+
+    # 1. Compact and expanded .to_dict() / .from_dict() round-trip
+    for compact_flag in (True, False):
+        d_q = q_cyc.to_dict(compact=compact_flag)
+        q_from_d = mq.Quiver.from_dict(d_q)
+        assert q_from_d.equals(q_cyc, up_to_isomorphism=False)
+        assert [nd.global_form for nd in q_from_d.nodes] == [
+            "PSU",
+            "PSU",
+            "SU/Z2",
+            "U/Z2",
+        ]
+        assert [nd.cyclic_quotient_order for nd in q_from_d.nodes] == [
+            3,
+            3,
+            2,
+            2,
+        ]
+        assert q_from_d.free_hypers == 3
+        assert q_from_d.free_hypers_quotient == (2, 2)
+        assert q_from_d.free_twisted_hypers == 2
+        assert q_from_d.free_twisted_hypers_quotient == fth_mat
+
+    # 2. Direct mq.save() / mq.load() across .json, .mqdb, and .pkl
+    for ext in ("json", "mqdb", "pkl"):
+        p_q = tmp_path / f"q_cyc_free.{ext}"
+        mq.save(q_cyc, p_q)
+        q_loaded = mq.load(p_q)
+        assert isinstance(q_loaded, mq.Quiver)
+        assert q_loaded.equals(q_cyc, up_to_isomorphism=False)
+        assert q_loaded.free_hypers_quotient == (2, 2)
+        assert q_loaded.free_twisted_hypers_quotient == fth_mat
+
+    node_su4_z2 = mq.QuiverNode.from_str("SU(4)/Z2")
+    node_p = tmp_path / "node_su4_z2.mqdb"
+    mq.save(node_su4_z2, node_p)
+    node_loaded = mq.load(node_p)
+    assert isinstance(node_loaded, mq.QuiverNode)
+    assert node_loaded == node_su4_z2
+    assert node_loaded.global_form == "SU/Z2"
+    assert node_loaded.cyclic_quotient_order == 2
+
+    cq_dual = mq.CoreQuiver(
+        ["PSU(3)", "U(2)/Z2"],
+        [(0, 1, 1)],
+        free_hypers=2,
+        free_hypers_quotient=2,
+        free_twisted_hypers=2,
+        free_twisted_hypers_quotient=fth_mat,
+    )
+    cq_p = tmp_path / "cq_dual.json"
+    mq.save(cq_dual, cq_p)
+    cq_loaded = mq.load(cq_p)
+    assert isinstance(cq_loaded, mq.CoreQuiver)
+    assert cq_loaded.free_hypers == 2
+    assert cq_loaded.free_hypers_quotient == 2
+    assert cq_loaded.free_twisted_hypers == 2
+    assert cq_loaded.free_twisted_hypers_quotient == fth_mat
+
+    # 3. 0-node twisted-free H^4 / Z_2 record compute_hs & QuiverDatabase I/O
+    q_tw_h4_z2 = mq.Quiver(
+        [],
+        free_twisted_hypers=4,
+        free_twisted_hypers_quotient=2,
+    )
+    expected_h4_z2 = 1 + 36 * t + 330 * t**2 + 1716 * t**3
+
+    db = mq.QuiverDatabase()
+    rec_cyc = db.add(q_cyc, id="cyc_dual_free", category="cyclic_global")
+    rec_tw = db.add(q_tw_h4_z2, id="tw_h4_z2", order=3, arxiv="2105.08064")
+    assert rec_cyc.id == "cyc_dual_free"
+
+    hs_tw = rec_tw.compute_hs(order=3, update=True)
+    assert hs_tw.branch == "coulomb"
+    assert hs_tw == expected_h4_z2
+    assert rec_tw.coulomb_hs == expected_h4_z2
+
+    hs_tw_dc = rec_tw.compute_hs(order=2, double_charge=True, update=False)
+    assert hs_tw_dc.double_charge is True
+    assert hs_tw_dc.order == 4
+    assert hs_tw_dc == 1 + 36 * t**2 + 330 * t**4
+    assert hs_tw_dc == q_tw_h4_z2.coulomb_hs(order=2, double_charge=True)
+
+    db_paths = (
+        tmp_path / "cyc_free_db.json",
+        tmp_path / "cyc_free_db.mqdb",
+        tmp_path / "cyc_free_db.csv",
+        tmp_path / "cyc_free_db.pkl",
+    )
+    for db_p in db_paths:
+        mq.save(db, db_p)
+        db_loaded = mq.load(db_p)
+        assert isinstance(db_loaded, mq.QuiverDatabase)
+        assert len(db_loaded) == 2
+
+        q_cyc_db = db_loaded["cyc_dual_free"].quiver
+        assert q_cyc_db.equals(q_cyc, up_to_isomorphism=False)
+        assert q_cyc_db[0].global_form == "PSU"
+        assert q_cyc_db[2].global_form == "SU/Z2"
+        assert q_cyc_db[3].global_form == "U/Z2"
+        assert q_cyc_db.free_hypers == 3
+        assert q_cyc_db.free_hypers_quotient == (2, 2)
+        assert q_cyc_db.free_twisted_hypers == 2
+        assert q_cyc_db.free_twisted_hypers_quotient == fth_mat
+
+        rec_tw_db = db_loaded["tw_h4_z2"]
+        assert rec_tw_db.quiver.n == 0
+        assert rec_tw_db.quiver.free_twisted_hypers == 4
+        assert rec_tw_db.quiver.free_twisted_hypers_quotient == 2
+        assert rec_tw_db.coulomb_hs == expected_h4_z2
+        assert rec_tw_db.compute_hs(order=3) == expected_h4_z2

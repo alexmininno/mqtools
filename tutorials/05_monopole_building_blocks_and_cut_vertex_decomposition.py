@@ -32,6 +32,7 @@
 # %%
 import sympy as sp
 
+import mqtools as mq
 from mqtools import (
     Quiver,
     affine_dynkin_quiver,
@@ -546,3 +547,68 @@ print(
     f"U(3)@det at (1,0,0): Delta={det_del}"
 )
 q_u2_asym  # noqa: B018
+
+# %% [markdown]
+# ## 11. Fractional Weyl-Chamber Cosets and Shifted Baryonic Traces
+#
+# Let us now turn to fractional magnetic lattices (`flux_scale=k`), where a
+# central $\mathbb{Z}_k$ quotient shifts the coweights onto
+# $\mathbf{m} = \mathbf{M} / k$ with `flux_residue`
+# $r \in \{0, \dots, k - 1\}$. In each coset, `mq.generate_fluxes` returns
+# `sympy.Rational` tuples in
+# $$
+# \Gamma_{\mathrm{U}(N)^\vee}^{(k, r)} / S_N =
+# \left\{
+#   \mathbf{m} = \frac{\mathbf{M}}{k} \in
+#   \left(\mathbb{Z} + \frac{r}{k}\right)^N
+#   \;\middle|\;
+#   k M \ge M_1 \ge \cdots \ge M_N \ge -k M \, , \quad
+#   M_a \equiv r \pmod{k}
+# \right\} \, , \tag{10}
+# $$
+# and on `"SU"` nodes we also impose $\sum_{a=1}^N M_a = T$ using
+# `trace_target=T`. For $T = 0$, we obtain the traceless $\mathrm{PSU}(N)$
+# cosets, whereas $T = k N m_B \neq 0$ fixes the background baryonic
+# $\mathrm{U}(1)_B$ flux sector $m_B \in \mathbb{Z}$ used by `baryonic_flux` in
+# `coulomb_hs`.
+#
+# Let us compare the $\mathbb{Z}_3$ coset $r = 1$ with shifted `"SU"` baryonic
+# sectors below.
+
+# %%
+fluxes_u2_z3 = list(mq.generate_fluxes(2, 1, flux_scale=3, flux_residue=1))
+fluxes_psu3_z3 = list(
+    mq.generate_fluxes(
+        2,
+        1,
+        algebra="SU",
+        N=3,
+        global_form="PSU",
+        flux_scale=3,
+        flux_residue=1,
+    )
+)
+fluxes_su3_bary1 = list(
+    mq.generate_fluxes(2, 2, algebra="SU", N=3, trace_target=3)
+)
+fluxes_su3_z3_bary = list(
+    mq.generate_fluxes(
+        2,
+        1,
+        algebra="SU",
+        N=3,
+        global_form="PSU",
+        flux_scale=3,
+        flux_residue=1,
+        trace_target=-3,
+    )
+)
+q_bary_su2 = Quiver("[4]-(SU(2))")
+hs_bary_mb1 = q_bary_su2.coulomb_hs(order=2, baryonic_flux={1: 1})
+
+print(f"U(2) Z_3 coset (k=3, r=1)          : {fluxes_u2_z3}")
+print(f"PSU(3) Z_3 coset (k=3, r=1, T=0)   : {fluxes_psu3_z3}")
+print(f"SU(3) baryonic m_B=1 (T=3)         : {fluxes_su3_bary1}")
+print(f"SU(3) Z_3 shifted trace (k=3, T=-3): {fluxes_su3_z3_bary}")
+print(f"[4]-(SU(2)) sector m_B=1 HS        : {hs_bary_mb1}")
+hs_bary_mb1  # noqa: B018

@@ -18,6 +18,10 @@ from typing import Any
 import sympy as sp
 from sympy.printing.mathematica import mathematica_code
 
+from mqtools.core import (
+    _normalize_free_sector_quotient,
+    _require_int_not_bool,
+)
 from mqtools.hilbert_series.result import (
     SeriesResult,
     _decompose_rational_ascending,
@@ -1787,3 +1791,690 @@ def resum_hilbert_series(
                 )
 
     return None
+
+
+def _integer_smith_normal_form(
+    mat_rows: list[list[int]],
+) -> tuple[list[int], list[list[int]]]:
+    """Compute diagonal `D` and unimodular `W in GL_m(Z)` with `U M W = D`.
+
+    Args:
+        mat_rows (list[list[int]]): Integer `k x m` constraint exponent matrix.
+
+    Returns:
+        tuple[list[int], list[list[int]]]: Pair `(diag_d, w_mat)` where
+        `diag_d = [d_0, ..., d_{r-1}]` contains the positive diagonal invariant
+        factors and `w_mat` (`m x m`, `det(w_mat) = +-1`) maps new torus
+        coordinates `tilde_x` to original coordinates via
+        `x_j = prod_a tilde_x_a^(w_mat[j][a])`.
+    """
+    if not mat_rows or not mat_rows[0]:
+        return [], []
+    k_rows = len(mat_rows)
+    m_cols = len(mat_rows[0])
+    a_mat = [[int(v) for v in row] for row in mat_rows]
+    w_mat = [[1 if i == j else 0 for j in range(m_cols)] for i in range(m_cols)]
+
+    def _swap_rows(r1: int, r2: int) -> None:
+        """Swap rows `r1` and `r2` in `a_mat` in place.
+
+        Args:
+            r1 (int): First row index.
+            r2 (int): Second row index.
+        """
+        if r1 != r2:
+            a_mat[r1], a_mat[r2] = a_mat[r2], a_mat[r1]
+
+    def _swap_cols(c1: int, c2: int) -> None:
+        """Swap columns `c1` and `c2` in `a_mat` and `w_mat` in place.
+
+        Args:
+            c1 (int): First column index.
+            c2 (int): Second column index.
+        """
+        if c1 != c2:
+            for r_i in range(k_rows):
+                a_mat[r_i][c1], a_mat[r_i][c2] = a_mat[r_i][c2], a_mat[r_i][c1]
+            for r_i in range(m_cols):
+                w_mat[r_i][c1], w_mat[r_i][c2] = w_mat[r_i][c2], w_mat[r_i][c1]
+
+    def _add_row(dst: int, src: int, mul: int) -> None:
+        """Add `mul` times row `src` onto row `dst` in `a_mat`.
+
+        Args:
+            dst (int): Destination row index.
+            src (int): Source row index.
+            mul (int): Integer multiple to add.
+        """
+        if mul != 0:
+            for c_i in range(m_cols):
+                a_mat[dst][c_i] += mul * a_mat[src][c_i]
+
+    def _add_col(dst: int, src: int, mul: int) -> None:
+        """Add `mul` times column `src` to column `dst` in `a_mat` and `w_mat`.
+
+        Args:
+            dst (int): Destination column index.
+            src (int): Source column index.
+            mul (int): Integer multiple to add.
+        """
+        if mul != 0:
+            for r_i in range(k_rows):
+                a_mat[r_i][dst] += mul * a_mat[r_i][src]
+            for r_i in range(m_cols):
+                w_mat[r_i][dst] += mul * w_mat[r_i][src]
+
+    s = 0
+    while s < k_rows and s < m_cols:
+        best_pos: tuple[int, int] | None = None
+        best_abs = 0
+        for r_i in range(s, k_rows):
+            for c_i in range(s, m_cols):
+                v_abs = abs(a_mat[r_i][c_i])
+                if v_abs > 0 and (best_pos is None or v_abs < best_abs):
+                    best_abs = v_abs
+                    best_pos = (r_i, c_i)
+        if best_pos is None:
+            break
+        _swap_rows(s, best_pos[0])
+        _swap_cols(s, best_pos[1])
+
+        while True:
+            changed = False
+            for c_i in range(s + 1, m_cols):
+                while a_mat[s][c_i] != 0:
+                    q = a_mat[s][c_i] // a_mat[s][s]
+                    _add_col(c_i, s, -q)
+                    if a_mat[s][c_i] != 0:
+                        _swap_cols(s, c_i)
+                    changed = True
+            for r_i in range(s + 1, k_rows):
+                while a_mat[r_i][s] != 0:
+                    q = a_mat[r_i][s] // a_mat[s][s]
+                    _add_row(r_i, s, -q)
+                    if a_mat[r_i][s] != 0:
+                        _swap_rows(s, r_i)
+                    changed = True
+            if changed:
+                continue
+            bad_sub: tuple[int, int] | None = None
+            piv = a_mat[s][s]
+            for r_i in range(s + 1, k_rows):
+                for c_i in range(s + 1, m_cols):
+                    if a_mat[r_i][c_i] % piv != 0:
+                        bad_sub = (r_i, c_i)
+                        break
+                if bad_sub is not None:
+                    break
+            if bad_sub is not None:
+                _add_row(s, bad_sub[0], 1)
+                continue
+            break
+
+        if a_mat[s][s] < 0:
+            for c_i in range(m_cols):
+                a_mat[s][c_i] = -a_mat[s][c_i]
+        s += 1
+
+    diag_d = [a_mat[i][i] for i in range(s) if a_mat[i][i] > 0]
+    return diag_d, w_mat
+
+
+def _unpack_effective_free_quotient(
+    norm_q: Any,
+    n_hypers: int,
+) -> tuple[tuple[int, ...], tuple[tuple[int, ...], ...]]:
+    """Expand a normalized quotient into reduced `(orders, charges)` arrays.
+
+    Divides out any factor-wise non-faithfulness `gcd(k_j, q_{0,j}, ...)` and
+    drops factors whose effective order becomes `1`.
+
+    Args:
+        norm_q (Any): Output of `_normalize_free_sector_quotient`.
+        n_hypers (int): Positive hypermultiplet count `H >= 1`.
+
+    Returns:
+        tuple[tuple[int, ...], tuple[tuple[int, ...], ...]]: Reduced factor
+        orders `(k_1, ..., k_r)` and `H x r` charge matrix.
+    """
+    if norm_q is None:
+        return (), ()
+    if isinstance(norm_q, int):
+        raw_orders = (norm_q,)
+        raw_charges = tuple((1,) for _ in range(n_hypers))
+    elif isinstance(norm_q, tuple):
+        raw_orders = norm_q
+        r_len = len(raw_orders)
+        raw_charges = tuple((1,) * r_len for _ in range(n_hypers))
+    else:
+        raw_orders = norm_q["orders"]
+        raw_charges = norm_q["charges"]
+
+    eff_orders: list[int] = []
+    eff_cols: list[tuple[int, ...]] = []
+    for j_idx, k_j in enumerate(raw_orders):
+        g_col = k_j
+        for a_idx in range(n_hypers):
+            g_col = math.gcd(g_col, raw_charges[a_idx][j_idx])
+        k_red = k_j // g_col
+        if k_red >= 2:
+            eff_orders.append(k_red)
+            eff_cols.append(
+                tuple(
+                    (raw_charges[a_idx][j_idx] // g_col) % k_red
+                    for a_idx in range(n_hypers)
+                )
+            )
+    if not eff_orders:
+        return (), ()
+    eff_charges = tuple(
+        tuple(eff_cols[c_idx][a_idx] for c_idx in range(len(eff_orders)))
+        for a_idx in range(n_hypers)
+    )
+    return tuple(eff_orders), eff_charges
+
+
+def _build_group_shift_tables(
+    orders: tuple[int, ...],
+) -> tuple[int, list[list[int]], Any]:
+    """Construct mixed-radix coordinate decode/encode helpers for `Z_{k_1}...`.
+
+    Args:
+        orders (tuple[int, ...]): Positive factor orders `(k_1, ..., k_r)`.
+
+    Returns:
+        tuple[int, list[list[int]], Callable]: Group order `K`, list of decoded
+        element coordinate vectors `g_coords`, and `make_shift(charge_vec)`
+        returning the flat permutation `tuple[int, ...]` for `+charge_vec`.
+    """
+    r_len = len(orders)
+    k_tot = math.prod(orders)
+    strides = [1] * r_len
+    for j_idx in range(r_len - 2, -1, -1):
+        strides[j_idx] = strides[j_idx + 1] * orders[j_idx + 1]
+
+    g_coords: list[list[int]] = []
+    for flat_g in range(k_tot):
+        rem = flat_g
+        coords = [0] * r_len
+        for j_idx in range(r_len):
+            coords[j_idx] = rem // strides[j_idx]
+            rem %= strides[j_idx]
+        g_coords.append(coords)
+
+    cache: dict[tuple[int, ...], tuple[int, ...]] = {}
+
+    def _make_shift(c_vec: tuple[int, ...]) -> tuple[int, ...]:
+        """Return flat index shift map `g -> g + c_vec (mod orders)`.
+
+        Args:
+            c_vec (tuple[int, ...]): Charge vector of length `len(orders)`.
+
+        Returns:
+            tuple[int, ...]: Permutation table of length `k_tot`.
+        """
+        if c_vec in cache:
+            return cache[c_vec]
+        tbl = tuple(
+            sum(
+                ((gc[j_idx] + c_vec[j_idx]) % orders[j_idx]) * strides[j_idx]
+                for j_idx in range(r_len)
+            )
+            for gc in g_coords
+        )
+        cache[c_vec] = tbl
+        return tbl
+
+    return k_tot, g_coords, _make_shift
+
+
+def free_hypers_hilbert_series(
+    n_hypers: int,
+    *,
+    order: int | float | None = 10,
+    quotient: Any = None,
+    double_charge: bool = False,
+    refined: bool = False,
+    grading_var: Any = "t",
+    branch: str | None = None,
+) -> SeriesResult:
+    """Evaluate the Hilbert series of `H` free hypermultiplets or `C^{2H}/G`.
+
+    Computes the graded Hilbert series of `H = n_hypers` decoupled 3d `N=4`
+    hypermultiplets (or their invariant ring under an abelian symplectic action
+    `G = Z_{k_1} x ... x Z_{k_r}` specified by `quotient`) using exact
+    zero-float integer group-ring dynamic programming.
+
+    Args:
+        n_hypers (int): Non-negative number of hypermultiplets `H >= 0`.
+        order (int | float | None, optional): Maximum conformal dimension
+            truncation `Delta <= order` (`t`-degree `<= order` when
+            `double_charge=False`, or `t`-degree `<= 2 * order` when
+            `double_charge=True`), or `None` to return the exact rational
+            closed form. Defaults to `10`.
+        quotient (Any, optional): Optional finite abelian symplectic quotient
+            (`None`, integer `k >= 1`, sequence `(k_1, ..., k_r)`, or mapping
+            `{"orders": ..., "charges": ...}`). Defaults to `None`.
+        double_charge (bool, optional): If `False`, each half-hypermultiplet
+            has `t`-degree `1/2`; if `True`, each half-hypermultiplet has
+            `t`-degree `1`. Defaults to `False`.
+        refined (bool, optional): If `True`, retains `U(1)^H` flavor fugacities
+            `yf0, ..., yf{H-1}` (`(+1, -1)` on each hypermultiplet pair).
+            Defaults to `False`.
+        grading_var (Any, optional): Grading variable symbol or name. Defaults
+            to `"t"`.
+        branch (str | None, optional): Optional moduli-branch metadata tag
+            (`"higgs"`, `"coulomb"`, or `None`). Defaults to `None`.
+
+    Returns:
+        SeriesResult: Truncated polynomial or exact rational `SeriesResult`.
+
+    Raises:
+        TypeError: If `n_hypers`, `order`, or `quotient` has an invalid type.
+        ValueError: If `n_hypers < 0`, `order < 0`, or `quotient` is invalid.
+    """
+    h_cnt = _require_int_not_bool(n_hypers, "n_hypers")
+    if h_cnt < 0:
+        raise ValueError(f"n_hypers must be non-negative, got {n_hypers}.")
+    eff_order: int | float | None = (
+        None if order is None else _validate_hs_order(order)
+    )
+    norm_q = _normalize_free_sector_quotient(quotient, n_hypers=h_cnt)
+    dc_bool = bool(double_charge)
+    ref_bool = bool(refined)
+
+    if isinstance(grading_var, sp.Symbol):
+        t_sym = grading_var
+    elif grading_var is None:
+        t_sym = sp.Symbol("t", positive=True)
+    elif isinstance(grading_var, str) and grading_var.strip():
+        t_sym = sp.Symbol(grading_var.strip(), positive=True)
+    else:
+        raise TypeError(
+            "grading_var must be a SymPy Symbol or non-empty string, "
+            f"got {grading_var!r}."
+        )
+
+    sr_order: int | float | None
+    if eff_order is None:
+        sr_order = None
+    elif dc_bool:
+        sr_order = (
+            int(round(2 * eff_order))
+            if abs(2 * eff_order - round(2 * eff_order)) < 1e-12
+            else 2 * eff_order
+        )
+    else:
+        sr_order = eff_order
+
+    if h_cnt == 0:
+        return SeriesResult(
+            sp.Integer(1),
+            grading_var=t_sym,
+            order=sr_order,
+            branch=branch,
+            double_charge=dc_bool,
+        )
+
+    orders, charges = _unpack_effective_free_quotient(norm_q, h_cnt)
+    yf_syms = (
+        tuple(sp.Symbol(f"yf{a_i}", positive=True) for a_i in range(h_cnt))
+        if ref_bool
+        else ()
+    )
+
+    def _deg_from_step(step_s: int) -> int | sp.Rational:
+        """Convert half-hyper step count `step_s` into `t`-degree.
+
+        Args:
+            step_s (int): Total degree in `tau`.
+
+        Returns:
+            int | sp.Rational: Exponent of `t_sym`.
+        """
+        if dc_bool:
+            return step_s
+        if step_s % 2 == 0:
+            return step_s // 2
+        return sp.Rational(step_s, 2)
+
+    if eff_order is not None:
+        order_2x = int(math.floor(2.0 * float(eff_order) + 1e-12))
+        if not ref_bool:
+            if not orders:
+                coeffs_2x = [
+                    math.comb(2 * h_cnt + s_i - 1, s_i)
+                    for s_i in range(order_2x + 1)
+                ]
+            else:
+                k_tot, _, make_shift = _build_group_shift_tables(orders)
+                dp_int = [[0] * k_tot for _ in range(order_2x + 1)]
+                dp_int[0][0] = 1
+                for a_i in range(h_cnt):
+                    q_pos = charges[a_i]
+                    q_neg = tuple(
+                        (-q_pos[j_i]) % orders[j_i]
+                        for j_i in range(len(orders))
+                    )
+                    for q_half in (q_pos, q_neg):
+                        sh_tbl = make_shift(q_half)
+                        for s_i in range(1, order_2x + 1):
+                            prev_row = dp_int[s_i - 1]
+                            curr_row = dp_int[s_i]
+                            for g_i in range(k_tot):
+                                val = prev_row[g_i]
+                                if val:
+                                    curr_row[sh_tbl[g_i]] += val
+                coeffs_2x = [dp_int[s_i][0] for s_i in range(order_2x + 1)]
+
+            asc_terms: list[tuple[int | sp.Rational, sp.Expr]] = []
+            expr_terms: list[sp.Expr] = []
+            for s_i, c_int in enumerate(coeffs_2x):
+                if c_int == 0:
+                    continue
+                deg_t = _deg_from_step(s_i)
+                c_sp = sp.Integer(c_int)
+                asc_terms.append((deg_t, c_sp))
+                expr_terms.append(
+                    c_sp if deg_t == 0 else c_sp * (t_sym**deg_t)
+                )
+            built = sp.Add(*expr_terms) if expr_terms else sp.Integer(0)
+            out_sr = SeriesResult(
+                built,
+                grading_var=t_sym,
+                fugacities=(),
+                order=sr_order,
+                branch=branch,
+                double_charge=dc_bool,
+            )
+            out_sr._asc_terms_cache = asc_terms or [(0, sp.Integer(0))]
+            return out_sr
+
+        # Truncated refined group-ring DP over Laurent exponent tuples
+        k_tot_r = math.prod(orders) if orders else 1
+        make_shift_r = (
+            _build_group_shift_tables(orders)[2]
+            if orders
+            else (lambda _c: (0,))
+        )
+        dp_ref: list[list[dict[tuple[int, ...], int]]] = [
+            [{} for _ in range(k_tot_r)] for _ in range(order_2x + 1)
+        ]
+        dp_ref[0][0][(0,) * h_cnt] = 1
+        for a_i in range(h_cnt):
+            if orders:
+                q_pos_r = charges[a_i]
+                q_neg_r = tuple(
+                    (-q_pos_r[j_i]) % orders[j_i]
+                    for j_i in range(len(orders))
+                )
+            else:
+                q_pos_r = ()
+                q_neg_r = ()
+            for sign_y, q_half_r in ((1, q_pos_r), (-1, q_neg_r)):
+                sh_r = make_shift_r(q_half_r)
+                for s_i in range(1, order_2x + 1):
+                    prev_g = dp_ref[s_i - 1]
+                    curr_g = dp_ref[s_i]
+                    for g_i in range(k_tot_r):
+                        src_map = prev_g[g_i]
+                        if not src_map:
+                            continue
+                        dst_map = curr_g[sh_r[g_i]]
+                        for exps, cnt in src_map.items():
+                            nxt = (
+                                *exps[:a_i],
+                                exps[a_i] + sign_y,
+                                *exps[a_i + 1 :],
+                            )
+                            dst_map[nxt] = dst_map.get(nxt, 0) + cnt
+
+        asc_ref: list[tuple[int | sp.Rational, sp.Expr]] = []
+        ref_terms: list[sp.Expr] = []
+        for s_i in range(order_2x + 1):
+            inv_map = dp_ref[s_i][0]
+            if not inv_map:
+                continue
+            deg_t = _deg_from_step(s_i)
+            char_terms: list[sp.Expr] = []
+            for exps, cnt in sorted(inv_map.items()):
+                mon_factors: list[sp.Expr] = (
+                    [sp.Integer(cnt)] if cnt != 1 else []
+                )
+                for a_i, e_val in enumerate(exps):
+                    if e_val != 0:
+                        mon_factors.append(yf_syms[a_i] ** e_val)
+                char_terms.append(
+                    sp.Mul(*mon_factors) if mon_factors else sp.Integer(1)
+                )
+            c_poly = sp.Add(*char_terms)
+            asc_ref.append((deg_t, c_poly))
+            ref_terms.append(c_poly if deg_t == 0 else c_poly * (t_sym**deg_t))
+
+        built_ref = sp.Add(*ref_terms) if ref_terms else sp.Integer(0)
+        out_ref = SeriesResult(
+            built_ref,
+            grading_var=t_sym,
+            fugacities=yf_syms,
+            order=sr_order,
+            branch=branch,
+            double_charge=dc_bool,
+        )
+        out_ref._asc_terms_cache = asc_ref or [(0, sp.Integer(0))]
+        return out_ref
+
+    # Exact rational closed form (`order=None`)
+    tau_expr: sp.Expr = t_sym if dc_bool else t_sym ** sp.Rational(1, 2)
+    if not orders:
+        if not ref_bool:
+            closed_triv = (sp.Integer(1) - tau_expr) ** (-2 * h_cnt)
+            return SeriesResult(
+                closed_triv,
+                grading_var=t_sym,
+                fugacities=(),
+                order=None,
+                branch=branch,
+                double_charge=dc_bool,
+            )
+        den_triv = sp.Mul(
+            *(
+                (sp.Integer(1) - y_s * tau_expr)
+                * (sp.Integer(1) - tau_expr / y_s)
+                for y_s in yf_syms
+            )
+        )
+        return SeriesResult(
+            sp.Integer(1) / den_triv,
+            grading_var=t_sym,
+            fugacities=yf_syms,
+            order=None,
+            branch=branch,
+            double_charge=dc_bool,
+        )
+
+    # Exact root-of-unity-free bounded group-ring numerator over common
+    # rational denominator prod_a (1 - (y_a tau)^{D_a})(1 - (tau/y_a)^{D_a}).
+    lcm_ord = 1
+    for k_j in orders:
+        lcm_ord = math.lcm(lcm_ord, k_j)
+    d_per_hyper: list[int] = []
+    for a_i in range(h_cnt):
+        g_div = lcm_ord
+        for j_i, k_j in enumerate(orders):
+            g_div = math.gcd(
+                g_div, (charges[a_i][j_i] * (lcm_ord // k_j)) % lcm_ord
+            )
+        d_per_hyper.append(lcm_ord // g_div)
+
+    k_tot_c, g_coords_c, _ = _build_group_shift_tables(orders)
+    strides_c = [1] * len(orders)
+    for j_i in range(len(orders) - 2, -1, -1):
+        strides_c[j_i] = strides_c[j_i + 1] * orders[j_i + 1]
+
+    if not ref_bool:
+        poly_dp: list[dict[int, int]] = [{} for _ in range(k_tot_c)]
+        poly_dp[0][0] = 1
+        for a_i in range(h_cnt):
+            d_a = d_per_hyper[a_i]
+            if d_a == 1:
+                continue
+            q_pos_c = charges[a_i]
+            q_neg_c = tuple(
+                (-q_pos_c[j_i]) % orders[j_i] for j_i in range(len(orders))
+            )
+            for q_half_c in (q_pos_c, q_neg_c):
+                c_shifts = [
+                    tuple(
+                        sum(
+                            (
+                                (gc[j_i] + c_step * q_half_c[j_i])
+                                % orders[j_i]
+                            )
+                            * strides_c[j_i]
+                            for j_i in range(len(orders))
+                        )
+                        for gc in g_coords_c
+                    )
+                    for c_step in range(d_a)
+                ]
+                nxt_dp: list[dict[int, int]] = [{} for _ in range(k_tot_c)]
+                for g_i in range(k_tot_c):
+                    if not poly_dp[g_i]:
+                        continue
+                    for c_step in range(d_a):
+                        dst_bucket = nxt_dp[c_shifts[c_step][g_i]]
+                        for deg_s, val in poly_dp[g_i].items():
+                            d_new = deg_s + c_step
+                            dst_bucket[d_new] = dst_bucket.get(d_new, 0) + val
+                poly_dp = nxt_dp
+
+        tau_dum = sp.Symbol("_tau_free", positive=True)
+        num_poly = sp.Add(
+            *(
+                sp.Integer(val) * (tau_dum**deg_s)
+                for deg_s, val in sorted(poly_dp[0].items())
+                if val != 0
+            )
+        )
+        # Cancel common polynomial factors factor-by-factor while keeping
+        # surviving Euler factors `(1 - tau^{D_a})` unexpanded.
+        euler_counts: dict[int, int] = {}
+        for d_a in d_per_hyper:
+            euler_counts[d_a] = euler_counts.get(d_a, 0) + 2
+        rem_num = sp.Poly(num_poly, tau_dum, domain="ZZ")
+        kept_euler: dict[int, int] = {}
+        extra_den_polys: list[sp.Expr] = []
+        for d_a, mult_e in sorted(euler_counts.items()):
+            fac_poly = sp.Poly(1 - tau_dum**d_a, tau_dum, domain="ZZ")
+            for _ in range(mult_e):
+                g_poly = sp.gcd(rem_num, fac_poly)
+                if g_poly.degree() <= 0:
+                    kept_euler[d_a] = kept_euler.get(d_a, 0) + 1
+                else:
+                    rem_num = rem_num.quo(g_poly)
+                    q_den = fac_poly.quo(g_poly)
+                    if q_den.degree() > 0:
+                        q_expr = q_den.as_expr()
+                        if int(q_expr.subs(tau_dum, 0)) < 0:
+                            q_expr = -q_expr
+                            rem_num = -rem_num
+                        extra_den_polys.append(q_expr)
+
+        num_expr_tau = rem_num.as_expr()
+        if int(num_expr_tau.subs(tau_dum, 0)) < 0:
+            num_expr_tau = -num_expr_tau
+            if extra_den_polys:
+                extra_den_polys[0] = -extra_den_polys[0]
+        den_factors_out: list[sp.Expr] = [
+            (sp.Integer(1) - (tau_expr**d_a)) ** p_e
+            for d_a, p_e in sorted(kept_euler.items())
+        ]
+        for q_ex in extra_den_polys:
+            den_factors_out.append(q_ex.subs(tau_dum, tau_expr))
+        den_closed = (
+            sp.Mul(*den_factors_out) if den_factors_out else sp.Integer(1)
+        )
+        num_closed = num_expr_tau.subs(tau_dum, tau_expr)
+        return SeriesResult(
+            num_closed / den_closed,
+            grading_var=t_sym,
+            fugacities=(),
+            order=None,
+            branch=branch,
+            double_charge=dc_bool,
+        )
+
+    # Exact rational closed form (`order=None, refined=True`)
+    ref_dp_c: list[dict[tuple[int, tuple[int, ...]], int]] = [
+        {} for _ in range(k_tot_c)
+    ]
+    ref_dp_c[0][(0, (0,) * h_cnt)] = 1
+    for a_i in range(h_cnt):
+        d_a = d_per_hyper[a_i]
+        if d_a == 1:
+            continue
+        q_pos_c = charges[a_i]
+        q_neg_c = tuple(
+            (-q_pos_c[j_i]) % orders[j_i] for j_i in range(len(orders))
+        )
+        for sign_y, q_half_c in ((1, q_pos_c), (-1, q_neg_c)):
+            c_shifts = [
+                tuple(
+                    sum(
+                        ((gc[j_i] + c_step * q_half_c[j_i]) % orders[j_i])
+                        * strides_c[j_i]
+                        for j_i in range(len(orders))
+                    )
+                    for gc in g_coords_c
+                )
+                for c_step in range(d_a)
+            ]
+            nxt_ref_c: list[dict[tuple[int, tuple[int, ...]], int]] = [
+                {} for _ in range(k_tot_c)
+            ]
+            for g_i in range(k_tot_c):
+                if not ref_dp_c[g_i]:
+                    continue
+                for c_step in range(d_a):
+                    dst_b = nxt_ref_c[c_shifts[c_step][g_i]]
+                    for (deg_s, exps), val in ref_dp_c[g_i].items():
+                        nxt_e = (
+                            *exps[:a_i],
+                            exps[a_i] + sign_y * c_step,
+                            *exps[a_i + 1 :],
+                        )
+                        key_ce = (deg_s + c_step, nxt_e)
+                        dst_b[key_ce] = dst_b.get(key_ce, 0) + val
+            ref_dp_c = nxt_ref_c
+
+    num_ref_terms: list[sp.Expr] = []
+    for (deg_s, exps), val in sorted(ref_dp_c[0].items()):
+        if val == 0:
+            continue
+        deg_t = _deg_from_step(deg_s)
+        m_facs: list[sp.Expr] = [sp.Integer(val)] if val != 1 else []
+        for a_i, e_val in enumerate(exps):
+            if e_val != 0:
+                m_facs.append(yf_syms[a_i] ** e_val)
+        if deg_t != 0:
+            m_facs.append(t_sym**deg_t)
+        num_ref_terms.append(sp.Mul(*m_facs) if m_facs else sp.Integer(1))
+
+    num_ref_closed = (
+        sp.Add(*num_ref_terms) if num_ref_terms else sp.Integer(0)
+    )
+    den_ref_facs: list[sp.Expr] = []
+    for a_i, y_s in enumerate(yf_syms):
+        d_a = d_per_hyper[a_i]
+        t_da = t_sym**d_a if dc_bool else t_sym ** _deg_from_step(d_a)
+        den_ref_facs.append(sp.Integer(1) - (y_s**d_a) * t_da)
+        den_ref_facs.append(sp.Integer(1) - t_da / (y_s**d_a))
+    den_ref_closed = sp.Mul(*den_ref_facs) if den_ref_facs else sp.Integer(1)
+    return SeriesResult(
+        num_ref_closed / den_ref_closed,
+        grading_var=t_sym,
+        fugacities=yf_syms,
+        order=None,
+        branch=branch,
+        double_charge=dc_bool,
+    )

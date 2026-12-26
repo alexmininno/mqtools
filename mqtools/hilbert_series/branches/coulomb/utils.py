@@ -14,7 +14,7 @@ import itertools
 import math
 import re
 from collections import Counter, defaultdict
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from fractions import Fraction
 from typing import Any
 
@@ -34,6 +34,7 @@ _EXCEPTIONAL_RANK_N: dict[str, tuple[int, int]] = {
 _PARENTHESIZED_CLASSICAL_PREFIX: dict[str, str] = {
     "u": "U",
     "su": "SU",
+    "psu": "PSU",
     "so": "SO",
     "usp": "USp",
 }
@@ -758,28 +759,68 @@ def _flux_int_sum(
     m_vec: Sequence[int],
     is_doubled: bool = False,
     is_shifted: bool = False,
+    *,
+    flux_scale: int | None = None,
+    flux_residue: int = 0,
 ) -> int:
-    """Return the integer-normalized coordinate sum `sum_a tilde_m_a`.
+    """Return the integer-normalized coordinate sum `sum_a n_a`.
+
+    For scaled magnetic flux coordinates `M_a = k * n_a + r` with integer
+    scale `k >= 1` and residue `0 <= r < k`, recovers `sum_a n_a =
+    (sum(m_vec) - r * len(m_vec)) // k`. When `flux_scale` is `None`,
+    preserves legacy `is_doubled` / `is_shifted` behavior (`k = 2` when
+    `is_doubled` is `True`, else `1`; `r = 1` when `is_doubled and
+    is_shifted`, else `0`).
 
     Args:
-        m_vec (Sequence[int]): Flux vector `m` (either in integer units or
-            doubled `2 * m` units when `is_doubled=True`).
-        is_doubled (bool, optional): Whether `m_vec` is stored in doubled
-            units (`2 * m`). Defaults to `False`.
-        is_shifted (bool, optional): Whether `m_vec` belongs to a
-            half-integer shifted node (`m_a in Z + 1/2`). Defaults to `False`.
+        m_vec (Sequence[int]): Flux vector `m` (in integer units, doubled
+            `2 * m` units, or `flux_scale * m` units).
+        is_doubled (bool, optional): Legacy flag indicating doubled units
+            (`2 * m`) when `flux_scale` is `None`. Defaults to `False`.
+        is_shifted (bool, optional): Legacy flag indicating half-integer
+            shifted entries (`m_a in Z + 1/2`) when `flux_scale` is `None`.
+            Defaults to `False`.
+        flux_scale (int | None, optional): Positive integer flux denominator
+            scale `k >= 1`, overriding `is_doubled` / `is_shifted` when not
+            `None`. Defaults to `None`.
+        flux_residue (int, optional): Integer coset residue `r` (`M_a == r
+            mod k`) used when `flux_scale` is not `None`. Defaults to `0`.
 
     Returns:
-        int: Integer flux sum `sum_a (m_a - 1/2)` if shifted, else `sum_a m_a`.
+        int: Integer-part coordinate sum `sum_a n_a`.
+
+    Raises:
+        TypeError: If `flux_scale` or `flux_residue` is a `bool` or
+            non-integer.
+        ValueError: If `flux_scale` is `< 1`.
     """
+    if flux_scale is not None:
+        if isinstance(flux_scale, bool) or not isinstance(
+            flux_scale, (int, np.integer)
+        ):
+            raise TypeError(
+                "flux_scale must be an integer >= 1, "
+                f"got {type(flux_scale).__name__}."
+            )
+        if isinstance(flux_residue, bool) or not isinstance(
+            flux_residue, (int, np.integer)
+        ):
+            raise TypeError(
+                "flux_residue must be an integer, "
+                f"got {type(flux_residue).__name__}."
+            )
+        eff_scale = int(flux_scale)
+        if eff_scale < 1:
+            raise ValueError(f"flux_scale must be >= 1, got {eff_scale}.")
+        eff_res = int(flux_residue)
+    else:
+        eff_scale = 2 if is_doubled else 1
+        eff_res = 1 if (is_doubled and is_shifted) else 0
+
     if not m_vec:
         return 0
     s = sum(int(x) for x in m_vec)
-    if not is_doubled:
-        return s
-    if is_shifted:
-        return (s - len(m_vec)) // 2
-    return s // 2
+    return (s - eff_res * len(m_vec)) // eff_scale
 
 
 @functools.lru_cache(maxsize=4096)
@@ -1732,6 +1773,21 @@ def _normalize_flux_primitive_algebra(
         elif gf_up in ("SC", "SIMPLYCONNECTED", "SIMPLY_CONNECTED"):
             cand_gf = "SC"
             cand_ambig = None
+        elif gf_up == "PSU":
+            cand_gf = "PSU"
+            cand_ambig = None
+        elif (
+            m_su_zf := re.match(
+                r"^SU\s*/\s*Z_?(\d+)$", gf_clean, re.IGNORECASE
+            )
+        ) is not None:
+            cand_gf = f"SU/Z{int(m_su_zf.group(1))}"
+            cand_ambig = None
+        elif (
+            m_u_zf := re.match(r"^U\s*/\s*Z_?(\d+)$", gf_clean, re.IGNORECASE)
+        ) is not None:
+            cand_gf = f"U/Z{int(m_u_zf.group(1))}"
+            cand_ambig = None
         else:
             raise ValueError(
                 f"Unsupported global_form {global_form!r} for {alg_norm!r}."
@@ -1787,7 +1843,56 @@ def _normalize_flux_primitive_algebra(
             eff_gf = "Ad" if cand_gf == "Ad" else None
         elif alg_norm in ("U", "SU", "USp", "G2", "F4", "E8"):
             if cand_gf == "SC" and alg_norm != "U":
+                if parsed_gf is not None:
+                    raise ValueError(
+                        f"Conflicting global_form={global_form!r} "
+                        f"for {algebra!r}."
+                    )
                 eff_gf = None
+            elif alg_norm == "SU" and (
+                cand_gf == "PSU" or cand_gf.startswith("SU/Z")
+            ):
+                n_ref = parsed_n if parsed_n is not None else eff_n
+                if cand_gf == "PSU":
+                    norm_su_gf: str | None = "PSU"
+                else:
+                    d_su = int(cand_gf[4:])
+                    if d_su < 1:
+                        raise ValueError(
+                            f"Invalid cyclic divisor in global_form="
+                            f"{global_form!r}."
+                        )
+                    if n_ref is not None and n_ref > 0 and n_ref % d_su != 0:
+                        raise ValueError(
+                            f"Cyclic divisor {d_su} in global_form="
+                            f"{global_form!r} must divide N={n_ref}."
+                        )
+                    if d_su == 1:
+                        norm_su_gf = None
+                    elif n_ref is not None and d_su == n_ref:
+                        norm_su_gf = "PSU"
+                    else:
+                        norm_su_gf = f"SU/Z{d_su}"
+                if parsed_gf is not None and parsed_gf != norm_su_gf:
+                    raise ValueError(
+                        f"Conflicting global_form={global_form!r} "
+                        f"for {algebra!r}."
+                    )
+                eff_gf = norm_su_gf
+            elif alg_norm == "U" and cand_gf.startswith("U/Z"):
+                d_u = int(cand_gf[3:])
+                if d_u < 1:
+                    raise ValueError(
+                        f"Invalid cyclic divisor in global_form="
+                        f"{global_form!r}."
+                    )
+                norm_u_gf = None if d_u == 1 else f"U/Z{d_u}"
+                if parsed_gf is not None and parsed_gf != norm_u_gf:
+                    raise ValueError(
+                        f"Conflicting global_form={global_form!r} "
+                        f"for {algebra!r}."
+                    )
+                eff_gf = norm_u_gf
             else:
                 raise ValueError(
                     f"global_form={global_form!r} is not supported "
@@ -1883,15 +1988,19 @@ def generate_fluxes(
     N: int | None = None,
     global_form: str | None = None,
     half_integer: bool = False,
+    flux_scale: int | None = None,
+    flux_residue: int = 0,
+    trace_target: int = 0,
 ) -> Iterator[tuple[int | sp.Rational, ...]]:
     """Generate dominant Weyl-chamber magnetic flux tuples `m`.
 
     When called with default keyword arguments (`algebra="U"`,
-    `global_form=None`, `half_integer=False`, `N=None`), returns a lazy
-    `itertools.combinations_with_replacement` iterator over non-increasing
-    integer tuples `m_1 >= m_2 >= ... >= m_rank` with `|m_i| <= max_flux`.
-    For general classical, spin/pin, and exceptional gauge groups (or shifted
-    half-integer cosets `half_integer=True`), delegates to
+    `global_form=None`, `half_integer=False`, `flux_scale=None`, `N=None`),
+    returns a lazy `itertools.combinations_with_replacement` iterator over
+    non-increasing integer tuples `m_1 >= m_2 >= ... >= m_rank` with
+    `|m_i| <= max_flux`. For general classical, spin/pin, and exceptional
+    gauge groups, shifted half-integer cosets (`half_integer=True`), or
+    fractional `Z_k` cosets (`flux_scale=k`, `flux_residue=r`), delegates to
     `_generate_weyl_chamber_fluxes`.
 
     Args:
@@ -1899,29 +2008,38 @@ def generate_fluxes(
             `SU(N)` when `N` is omitted).
         max_flux (int): Maximum absolute flux value `max_flux`.
         algebra (str, optional): Gauge algebra, Cartan label, or node string
-            (`"U"`, `"SU"`, `"SO"`, `"USp"`, `"Spin"`, `"O+"`, `"O-"`,
-            `"Pin+"`, `"Pin-"`, `"G2"`, `"F4"`, `"E6"`, `"E7"`, `"E8"`, Cartan
-            labels such as `"A2"`, `"B2"`, `"C2"`, `"D2"`, `"U1"`, or node
-            strings such as `"SO(5)"`). Defaults to `"U"`.
+            (`"U"`, `"SU"`, `"PSU(N)"`, `"SO"`, `"USp"`, `"Spin"`, `"O+"`,
+            `"O-"`, `"Pin+"`, `"Pin-"`, `"G2"`, `"F4"`, `"E6"`, `"E7"`,
+            `"E8"`, Cartan labels such as `"A2"`, `"B2"`, `"C2"`, `"D2"`,
+            `"U1"`, or node strings such as `"SO(5)"`). Defaults to `"U"`.
         N (int | None, optional): Defining dimension `N` (disambiguating
             `SO(2r)` vs `SO(2r+1)` and setting `SU(N)` tuple length). Defaults
             to `None`.
         global_form (str | None, optional): Global group form (`"Spin"`,
-            `"O+"`, `"O-"`, `"Pin+"`, `"Pin-"`, `"Ad"`, or `None`). Defaults
-            to `None`.
-        half_integer (bool, optional): If `True`, enumerates the shifted
-            half-integer coset `(Z + 1/2)^r` as exact `sp.Rational` tuples.
-            Defaults to `False`.
+            `"O+"`, `"O-"`, `"Pin+"`, `"Pin-"`, `"Ad"`, `"PSU"`, `"SU/Z{d}"`,
+            `"U/Z{k}"`, or `None`). Defaults to `None`.
+        half_integer (bool, optional): If `True` (and `flux_scale` is `None`),
+            enumerates the shifted half-integer coset `(Z + 1/2)^r` as exact
+            `sp.Rational` tuples. Defaults to `False`.
+        flux_scale (int | None, optional): Optional positive integer flux
+            denominator `k >= 1` (`m_a = M_a / k` with `M_a == flux_residue
+            mod k`). Defaults to `None`.
+        flux_residue (int, optional): Residue `0 <= r < flux_scale` when
+            `flux_scale` is specified. Defaults to `0`.
+        trace_target (int, optional): Target scaled coordinate sum
+            `sum(M_a) == trace_target` for `"SU"` nodes. Defaults to `0`.
 
     Returns:
         Iterator[tuple[int | sp.Rational, ...]]: Iterator of dominant
         Weyl-chamber magnetic flux tuples.
 
     Raises:
-        TypeError: If `rank`, `max_flux`, or `N` is a `bool` or non-integer,
-            if `half_integer` is not a `bool`, or if `algebra` or
-            `global_form` has an invalid type.
-        ValueError: If `rank` or `N` is negative, or if `algebra`, `N`,
+        TypeError: If `rank`, `max_flux`, `N`, `flux_scale`, `flux_residue`,
+            or `trace_target` is a `bool` or non-integer, if `half_integer` is
+            not a `bool`, or if `algebra` or `global_form` has an invalid
+            type.
+        ValueError: If `rank` or `N` is negative, if `flux_scale < 1` or
+            `flux_residue` is outside `[0, flux_scale)`, or if `algebra`, `N`,
             `rank`, and `global_form` are invalid or mutually inconsistent.
     """
     if isinstance(rank, bool) or not isinstance(rank, (int, np.integer)):
@@ -1939,6 +2057,32 @@ def generate_fluxes(
         raise TypeError(
             f"half_integer must be a bool, got {type(half_integer).__name__}."
         )
+    if flux_scale is not None:
+        if isinstance(flux_scale, bool) or not isinstance(
+            flux_scale, (int, np.integer)
+        ):
+            raise TypeError(
+                "flux_scale must be an integer >= 1, "
+                f"got {type(flux_scale).__name__}."
+            )
+        if int(flux_scale) < 1:
+            raise ValueError(
+                f"flux_scale must be >= 1, got {int(flux_scale)}."
+            )
+    if isinstance(flux_residue, bool) or not isinstance(
+        flux_residue, (int, np.integer)
+    ):
+        raise TypeError(
+            "flux_residue must be an integer, "
+            f"got {type(flux_residue).__name__}."
+        )
+    if isinstance(trace_target, bool) or not isinstance(
+        trace_target, (int, np.integer)
+    ):
+        raise TypeError(
+            "trace_target must be an integer, "
+            f"got {type(trace_target).__name__}."
+        )
     rk_in = int(rank)
     mf_in = int(max_flux)
     if rk_in < 0:
@@ -1949,6 +2093,9 @@ def generate_fluxes(
         and N is None
         and global_form is None
         and not half_integer
+        and flux_scale is None
+        and int(flux_residue) == 0
+        and int(trace_target) == 0
     ):
         rev_range = range(mf_in, -mf_in - 1, -1)
         return itertools.combinations_with_replacement(rev_range, rk_in)
@@ -1975,7 +2122,18 @@ def generate_fluxes(
         half_integer=half_integer,
         n_val=n_val,
         global_form=eff_gf,
+        flux_scale=flux_scale,
+        flux_residue=int(flux_residue),
+        trace_target=int(trace_target),
     )
+    if flux_scale is not None:
+        k_val = int(flux_scale)
+        if k_val > 1:
+            return iter(
+                tuple(sp.Rational(x, k_val) for x in tup)
+                for tup in raw_tuples
+            )
+        return iter(raw_tuples)
     if half_integer:
         return iter(
             tuple(sp.Rational(x, 2) for x in tup) for tup in raw_tuples
@@ -2442,16 +2600,20 @@ def _generate_weyl_chamber_fluxes(
     doubled_even: bool = False,
     global_form: str | None = None,
     fix_any_zero: bool = False,
+    flux_scale: int | None = None,
+    flux_residue: int = 0,
+    trace_target: int = 0,
 ) -> list[tuple[int, ...]]:
     """Enumerate dominant Weyl-chamber magnetic flux tuples directly.
 
     Constructs non-increasing dominant magnetic flux vectors `m` without
-    materializing out-of-chamber tuples. Supports `U(N)`, traceless `SU(N)`
-    (`sum(m) == 0`), `USp(2r)`, `SO(2r+1)`, and disconnected `O(N)` / `Pin(N)`
-    (`m_a >= 0`), `SO(2r)` (`m_{r-2} >= |m_{r-1}|`), simply connected
-    `Spin(N)` and `Pin+/Pin-(N)` (`sum(m) in 2Z` in integer units), and
-    exceptional `G2`, `F4`, `E6`, `E7`, `E8`, as well as `m[-1] == 0` or
-    `0 in m` gauge fixing.
+    materializing out-of-chamber tuples. Supports `U(N)`, traceless or
+    trace-shifted `SU(N)` (`sum(m) == trace_target`), `USp(2r)`, `SO(2r+1)`,
+    and disconnected `O(N)` / `Pin(N)` (`m_a >= 0`), `SO(2r)`
+    (`m_{r-2} >= |m_{r-1}|`), simply connected `Spin(N)` and `Pin+/Pin-(N)`
+    (`sum(m) in 2Z` in integer units), and exceptional `G2`, `F4`, `E6`,
+    `E7`, `E8`, as well as general `Z_k`-scaled cosets (`M_a = k * n_a + r_u`
+    with `flux_scale=k`, `flux_residue=r_u`).
 
     Args:
         algebra (str): Gauge algebra family (`"U"`, `"SU"`, `"USp"`, `"SO"`,
@@ -2459,27 +2621,385 @@ def _generate_weyl_chamber_fluxes(
         flux_len (int): Number of flux components (`N` for `"SU"`, Cartan
             rank otherwise).
         mf_u (int): Non-negative integer magnetic flux bound per coordinate.
-        half_integer (bool, optional): If `True`, enumerates doubled flux
-            coordinates (`2 * m_a`). Defaults to `False`.
+        half_integer (bool, optional): Legacy flag enumerating doubled flux
+            coordinates (`2 * m_a`) when `flux_scale` is `None`. Defaults to
+            `False`.
         n_val (int | None, optional): Fundamental dimension `N` for `"SO"`
             nodes. Defaults to `None`.
         fix_last_zero (bool, optional): If `True`, restricts to tuples with
-            `m[-1] == 0` when `flux_len >= 1`. Defaults to `False`.
-        doubled_even (bool, optional): If `True` while `half_integer=True`,
-            enumerates doubled even integers in `[-2*mf_u, 2*mf_u]` (for
-            unshifted nodes in a mixed half-integer coset) instead of doubled
-            odd integers in `[-2*mf_u + 1, 2*mf_u - 1]`. Defaults to `False`.
+            `m[-1] == 0` (or `m[-1] == flux_residue` on `"U"` when
+            `flux_scale` is active) when `flux_len >= 1`. Defaults to `False`.
+        doubled_even (bool, optional): If `True` while `half_integer=True`
+            (and `flux_scale` is `None`), enumerates doubled even integers in
+            `[-2*mf_u, 2*mf_u]` instead of doubled odd integers. Defaults to
+            `False`.
         global_form (str | None, optional): Global group form (`"Spin"`,
-            `"O"`, `"O+"`, `"O-"`, `"Pin+"`, `"Pin-"`, or `None`). Defaults
-            to `None`.
+            `"O"`, `"O+"`, `"O-"`, `"Pin+"`, `"Pin-"`, `"Ad"`, `"PSU"`,
+            `"SU/Z{d}"`, `"U/Z{k}"`, or `None`). Defaults to `None`.
         fix_any_zero (bool, optional): If `True`, restricts to tuples that
             contain at least one `0` coordinate (`0 in m`). Defaults to
             `False`.
+        flux_scale (int | None, optional): Positive integer flux denominator
+            scale `k >= 1` (`M_a = k * m_a`). When `None`, falls back to
+            `half_integer` / `doubled_even`. Defaults to `None`.
+        flux_residue (int, optional): Coset residue `0 <= r_u < flux_scale`
+            satisfying `M_a == r_u (mod flux_scale)`. Defaults to `0`.
+        trace_target (int, optional): Target scaled coordinate sum
+            `sum_a M_a == trace_target` for `"SU"`. Defaults to `0`.
 
     Returns:
         list[tuple[int, ...]]: Dominant Weyl-chamber flux tuples in descending
         lexicographical order.
+
+    Raises:
+        TypeError: If `flux_scale`, `flux_residue`, or `trace_target` is a
+            `bool` or non-integer.
+        ValueError: If `flux_scale < 1` or `flux_residue` lies outside
+            `[0, flux_scale)`.
     """
+    if isinstance(flux_residue, bool) or not isinstance(
+        flux_residue, (int, np.integer)
+    ):
+        raise TypeError(
+            "flux_residue must be an integer, "
+            f"got {type(flux_residue).__name__}."
+        )
+    if isinstance(trace_target, bool) or not isinstance(
+        trace_target, (int, np.integer)
+    ):
+        raise TypeError(
+            "trace_target must be an integer, "
+            f"got {type(trace_target).__name__}."
+        )
+    t_target = int(trace_target)
+
+    if flux_scale is not None:
+        if isinstance(flux_scale, bool) or not isinstance(
+            flux_scale, (int, np.integer)
+        ):
+            raise TypeError(
+                "flux_scale must be an integer >= 1, "
+                f"got {type(flux_scale).__name__}."
+            )
+        k_sc = int(flux_scale)
+        if k_sc < 1:
+            raise ValueError(f"flux_scale must be >= 1, got {k_sc}.")
+        r_u = int(flux_residue)
+        if r_u < 0 or r_u >= k_sc:
+            raise ValueError(
+                f"flux_residue must satisfy 0 <= flux_residue < {k_sc}, "
+                f"got {r_u}."
+            )
+    elif int(flux_residue) != 0 or t_target != 0:
+        k_sc = 2 if half_integer else 1
+        r_u = (
+            int(flux_residue)
+            if int(flux_residue) != 0
+            else (1 if (half_integer and not doubled_even) else 0)
+        )
+        if r_u < 0 or r_u >= k_sc:
+            raise ValueError(
+                f"flux_residue must satisfy 0 <= flux_residue < {k_sc}, "
+                f"got {r_u}."
+            )
+    else:
+        k_sc = 0
+        r_u = 0
+
+    if k_sc >= 1:
+        if flux_len <= 0:
+            if r_u != 0 or (algebra == "SU" and t_target != 0):
+                return []
+            return [()]
+        if mf_u < 0:
+            return []
+        if fix_any_zero and r_u != 0:
+            return []
+
+        def _filter_any_z_scaled(
+            tuples: list[tuple[int, ...]],
+        ) -> list[tuple[int, ...]]:
+            """Filter scaled flux tuples to those containing `0` if requested.
+
+            Args:
+                tuples (list[tuple[int, ...]]): Candidate scaled flux tuples.
+
+            Returns:
+                list[tuple[int, ...]]: Filtered scaled flux tuples.
+            """
+            if not fix_any_zero:
+                return tuples
+            return [m for m in tuples if 0 in m]
+
+        if algebra in _EXCEPTIONAL_ALGEBRAS:
+            if r_u != 0:
+                return []
+            base_ex = _generate_weyl_chamber_fluxes(
+                algebra=algebra,
+                flux_len=flux_len,
+                mf_u=mf_u,
+                half_integer=False,
+                n_val=n_val,
+                fix_last_zero=fix_last_zero,
+                doubled_even=False,
+                global_form=global_form,
+                fix_any_zero=fix_any_zero,
+            )
+            if k_sc == 1:
+                return base_ex
+            return [tuple(k_sc * x for x in tup) for tup in base_ex]
+
+        sc_bound = (
+            int(round(mf_u * k_sc))
+            if isinstance(mf_u, float)
+            else int(mf_u) * k_sc
+        )
+        hi_top = sc_bound - ((sc_bound - r_u) % k_sc)
+        lo_bot = -sc_bound + ((r_u - (-sc_bound)) % k_sc)
+        if hi_top < lo_bot:
+            return []
+
+        if algebra == "U":
+            if fix_last_zero:
+                if not (lo_bot <= r_u <= hi_top):
+                    return []
+                if flux_len == 1:
+                    return _filter_any_z_scaled([(r_u,)])
+                return _filter_any_z_scaled(
+                    [
+                        (*p, r_u)
+                        for p in itertools.combinations_with_replacement(
+                            range(hi_top, r_u - 1, -k_sc), flux_len - 1
+                        )
+                    ]
+                )
+            return _filter_any_z_scaled(
+                list(
+                    itertools.combinations_with_replacement(
+                        range(hi_top, lo_bot - 1, -k_sc), flux_len
+                    )
+                )
+            )
+
+        if algebra == "SU":
+            if (t_target - flux_len * r_u) % k_sc != 0:
+                return []
+            pin_su = r_u
+            if flux_len == 1:
+                if lo_bot <= t_target <= hi_top and (
+                    not fix_last_zero or t_target == pin_su
+                ):
+                    return _filter_any_z_scaled([(t_target,)])
+                return []
+            if fix_last_zero and not (lo_bot <= pin_su <= hi_top):
+                return []
+            res_su_sc: list[tuple[int, ...]] = []
+            buf_sc = [0] * flux_len
+            eff_lo_su = pin_su if fix_last_zero else lo_bot
+
+            def _rec_su_scaled(
+                idx: int, prev_m: int, curr_sum: int
+            ) -> None:
+                """Recursively enumerate scaled `SU(N)` dominant flux tuples.
+
+                Args:
+                    idx (int): Current coordinate index in `buf_sc`.
+                    prev_m (int): Preceding entry upper bound `M_{idx-1}`.
+                    curr_sum (int): Partial sum of `buf_sc[:idx]`.
+                """
+                rem = flux_len - idx
+                rem_sum = t_target - curr_sum
+                if rem == 1:
+                    m_last = rem_sum
+                    if (
+                        eff_lo_su <= m_last <= prev_m
+                        and (m_last - r_u) % k_sc == 0
+                        and (not fix_last_zero or m_last == pin_su)
+                    ):
+                        buf_sc[idx] = m_last
+                        res_su_sc.append(tuple(buf_sc))
+                    return
+                hi_raw = min(prev_m, rem_sum - (rem - 1) * eff_lo_su)
+                if fix_last_zero:
+                    rem_free = rem - 1
+                    ceil_lb = -((-(rem_sum - pin_su)) // rem_free)
+                else:
+                    ceil_lb = -((-rem_sum) // rem)
+                lo_raw = max(eff_lo_su, ceil_lb)
+                hi_s = hi_raw - ((hi_raw - r_u) % k_sc)
+                lo_s = lo_raw + ((r_u - lo_raw) % k_sc)
+                if hi_s < lo_s:
+                    return
+                for m_val in range(hi_s, lo_s - 1, -k_sc):
+                    buf_sc[idx] = m_val
+                    _rec_su_scaled(idx + 1, m_val, curr_sum + m_val)
+
+            _rec_su_scaled(0, hi_top, 0)
+            return _filter_any_z_scaled(res_su_sc)
+
+        is_disc_sc = algebra in _DISCONNECTED_ORTHO_FORMS or (
+            algebra == "SO" and global_form in _DISCONNECTED_ORTHO_FORMS
+        )
+        eff_alg_sc = "SO" if algebra in _DISCONNECTED_ORTHO_FORMS else algebra
+
+        def _filter_spin_scaled(
+            tuples: list[tuple[int, ...]],
+        ) -> list[tuple[int, ...]]:
+            """Filter scaled orthogonal fluxes to `Spin(N)` / `Pin(N)` lattice.
+
+            Args:
+                tuples (list[tuple[int, ...]]): Unfiltered scaled dominant
+                    flux tuples.
+
+            Returns:
+                list[tuple[int, ...]]: Spin/Pin-filtered scaled flux tuples.
+            """
+            if eff_alg_sc != "SO" or global_form not in (
+                "Spin",
+                "Pin+",
+                "Pin-",
+            ):
+                return _filter_any_z_scaled(tuples)
+            if r_u != 0 and global_form in ("Pin+", "Pin-"):
+                return _filter_any_z_scaled(tuples)
+            return _filter_any_z_scaled(
+                [
+                    m
+                    for m in tuples
+                    if ((sum(m) - flux_len * r_u) // k_sc) % 2 == 0
+                ]
+            )
+
+        if eff_alg_sc == "USp":
+            if (2 * r_u) % k_sc != 0:
+                return []
+            if fix_last_zero:
+                if r_u != 0 or hi_top < 0:
+                    return []
+                if flux_len == 1:
+                    return _filter_any_z_scaled([(0,)])
+                return _filter_any_z_scaled(
+                    [
+                        (*p, 0)
+                        for p in itertools.combinations_with_replacement(
+                            range(hi_top, -1, -k_sc), flux_len - 1
+                        )
+                    ]
+                )
+            if hi_top < r_u:
+                return []
+            return _filter_any_z_scaled(
+                list(
+                    itertools.combinations_with_replacement(
+                        range(hi_top, r_u - 1, -k_sc), flux_len
+                    )
+                )
+            )
+
+        if eff_alg_sc == "SO":
+            n_eff_so = n_val if n_val is not None else 2 * flux_len
+            if n_eff_so % 2 == 1:
+                if r_u != 0:
+                    return []
+                if fix_last_zero:
+                    if hi_top < 0:
+                        return []
+                    if flux_len == 1:
+                        return _filter_spin_scaled([(0,)])
+                    return _filter_spin_scaled(
+                        [
+                            (*p, 0)
+                            for p in itertools.combinations_with_replacement(
+                                range(hi_top, -1, -k_sc), flux_len - 1
+                            )
+                        ]
+                    )
+                if hi_top < 0:
+                    return []
+                return _filter_spin_scaled(
+                    list(
+                        itertools.combinations_with_replacement(
+                            range(hi_top, -1, -k_sc), flux_len
+                        )
+                    )
+                )
+            if is_disc_sc:
+                if (2 * r_u) % k_sc != 0:
+                    return []
+                if (
+                    global_form in ("O", "O+", "O-")
+                    or algebra in ("O", "O+", "O-")
+                ) and r_u != 0:
+                    return []
+                if fix_last_zero:
+                    if r_u != 0 or hi_top < 0:
+                        return []
+                    if flux_len == 1:
+                        return _filter_spin_scaled([(0,)])
+                    return _filter_spin_scaled(
+                        [
+                            (*p, 0)
+                            for p in itertools.combinations_with_replacement(
+                                range(hi_top, -1, -k_sc), flux_len - 1
+                            )
+                        ]
+                    )
+                if hi_top < r_u:
+                    return []
+                return _filter_spin_scaled(
+                    list(
+                        itertools.combinations_with_replacement(
+                            range(hi_top, r_u - 1, -k_sc), flux_len
+                        )
+                    )
+                )
+            if flux_len == 1:
+                if (
+                    global_form in ("Spin", "Pin+", "Pin-")
+                    and (2 * r_u) % k_sc != 0
+                ):
+                    return []
+                if fix_last_zero:
+                    if not (lo_bot <= 0 <= hi_top) or r_u != 0:
+                        return []
+                    return _filter_spin_scaled([(0,)])
+                return _filter_spin_scaled(
+                    [(m,) for m in range(hi_top, lo_bot - 1, -k_sc)]
+                )
+            if (2 * r_u) % k_sc != 0:
+                return []
+            if fix_last_zero:
+                if r_u != 0 or hi_top < 0:
+                    return []
+                return _filter_spin_scaled(
+                    [
+                        (*p, 0)
+                        for p in itertools.combinations_with_replacement(
+                            range(hi_top, -1, -k_sc), flux_len - 1
+                        )
+                    ]
+                )
+            if hi_top < r_u:
+                return []
+            return _filter_spin_scaled(
+                [
+                    (*p, m_last)
+                    for p in itertools.combinations_with_replacement(
+                        range(hi_top, r_u - 1, -k_sc), flux_len - 1
+                    )
+                    for m_last in range(p[-1], -p[-1] - 1, -k_sc)
+                ]
+            )
+
+        f_raw_sc = list(
+            itertools.combinations_with_replacement(
+                range(hi_top, lo_bot - 1, -k_sc), flux_len
+            )
+        )
+        if fix_last_zero:
+            return [m for m in f_raw_sc if not m or m[-1] == 0]
+        return _filter_any_z_scaled(f_raw_sc)
+
     if flux_len <= 0:
         if half_integer and not doubled_even:
             return []
@@ -4070,13 +4590,16 @@ def _count_weyl_chamber_fluxes(
     doubled_even: bool = False,
     global_form: str | None = None,
     fix_any_zero: bool = False,
+    flux_scale: int | None = None,
+    flux_residue: int = 0,
+    trace_target: int = 0,
 ) -> int:
     """Count dominant Weyl-chamber magnetic flux tuples without allocation.
 
     Uses closed-form binomial formulas for standard classical and `G_2`
-    lattices when `half_integer=False` and `fix_any_zero=False`, falling back
-    to `len(_generate_weyl_chamber_fluxes(...))` for constrained or
-    exceptional lattices.
+    lattices when unconstrained, falling back to
+    `len(_generate_weyl_chamber_fluxes(...))` for trace-constrained,
+    spin-filtered, or exceptional lattices.
 
     Args:
         algebra (str): Gauge algebra family (`"U"`, `"SU"`, `"USp"`, `"SO"`,
@@ -4085,22 +4608,236 @@ def _count_weyl_chamber_fluxes(
             rank otherwise).
         mf_u (int): Non-negative integer magnetic flux bound per coordinate.
         half_integer (bool, optional): Whether fluxes lie in doubled
-            coordinates (`2 * m_a`). Defaults to `False`.
+            coordinates (`2 * m_a`) when `flux_scale` is `None`. Defaults to
+            `False`.
         n_val (int | None, optional): Fundamental dimension `N` for `"SO"`
             nodes. Defaults to `None`.
-        fix_last_zero (bool, optional): Whether `m[-1] == 0` is enforced.
-            Defaults to `False`.
+        fix_last_zero (bool, optional): Whether `m[-1] == 0` (or
+            `m[-1] == flux_residue` on `"U"` when `flux_scale` is active) is
+            enforced. Defaults to `False`.
         doubled_even (bool, optional): Whether `half_integer=True` enumerates
-            doubled even integers. Defaults to `False`.
+            doubled even integers when `flux_scale` is `None`. Defaults to
+            `False`.
         global_form (str | None, optional): Global group form (`"Spin"`,
-            `"O"`, `"O+"`, `"O-"`, `"Pin+"`, `"Pin-"`, `"Ad"`, or `None`).
-            Defaults to `None`.
+            `"O"`, `"O+"`, `"O-"`, `"Pin+"`, `"Pin-"`, `"Ad"`, `"PSU"`,
+            `"SU/Z{d}"`, `"U/Z{k}"`, or `None`). Defaults to `None`.
         fix_any_zero (bool, optional): Whether `0 in m` is enforced. Defaults
             to `False`.
+        flux_scale (int | None, optional): Positive integer flux denominator
+            scale `k >= 1`. Defaults to `None`.
+        flux_residue (int, optional): Coset residue `0 <= r_u < flux_scale`.
+            Defaults to `0`.
+        trace_target (int, optional): Target scaled coordinate sum
+            `sum_a M_a == trace_target` for `"SU"`. Defaults to `0`.
 
     Returns:
         int: Exact cardinality of `_generate_weyl_chamber_fluxes(...)`.
     """
+    if (
+        flux_scale is not None
+        or (
+            not isinstance(flux_residue, bool)
+            and isinstance(flux_residue, (int, np.integer))
+            and int(flux_residue) != 0
+        )
+        or (
+            not isinstance(trace_target, bool)
+            and isinstance(trace_target, (int, np.integer))
+            and int(trace_target) != 0
+        )
+        or isinstance(flux_residue, bool)
+        or not isinstance(flux_residue, (int, np.integer))
+        or isinstance(trace_target, bool)
+        or not isinstance(trace_target, (int, np.integer))
+    ):
+        if (
+            flux_scale is not None
+            and not isinstance(flux_scale, bool)
+            and isinstance(flux_scale, (int, np.integer))
+            and not isinstance(flux_residue, bool)
+            and isinstance(flux_residue, (int, np.integer))
+            and not isinstance(trace_target, bool)
+            and isinstance(trace_target, (int, np.integer))
+            and not fix_any_zero
+        ):
+            k_c = int(flux_scale)
+            r_c = int(flux_residue)
+            t_c = int(trace_target)
+            if k_c >= 1 and 0 <= r_c < k_c:
+                if flux_len <= 0:
+                    if r_c != 0 or (algebra == "SU" and t_c != 0):
+                        return 0
+                    return 1
+                if mf_u < 0:
+                    return 0
+                sc_b = (
+                    int(round(mf_u * k_c))
+                    if isinstance(mf_u, float)
+                    else int(mf_u) * k_c
+                )
+                hi_t = sc_b - ((sc_b - r_c) % k_c)
+                lo_b = -sc_b + ((r_c - (-sc_b)) % k_c)
+                if hi_t < lo_b:
+                    return 0
+                if algebra == "U":
+                    if fix_last_zero:
+                        if not (lo_b <= r_c <= hi_t):
+                            return 0
+                        if flux_len == 1:
+                            return 1
+                        n_pos = (hi_t - r_c) // k_c + 1
+                        return math.comb(n_pos + flux_len - 2, flux_len - 1)
+                    n_pts = (hi_t - lo_b) // k_c + 1
+                    return math.comb(n_pts + flux_len - 1, flux_len)
+                if algebra == "SU":
+                    if (t_c - flux_len * r_c) % k_c != 0:
+                        return 0
+                    if flux_len == 1:
+                        if lo_b <= t_c <= hi_t and (
+                            not fix_last_zero or t_c == r_c
+                        ):
+                            return 1
+                        return 0
+                    if fix_last_zero and not (lo_b <= r_c <= hi_t):
+                        return 0
+                    eff_lo_c = r_c if fix_last_zero else lo_b
+                    memo_su: dict[tuple[int, int, int], int] = {}
+
+                    def _cnt_su(
+                        rem: int, prev_m: int, rem_sum: int
+                    ) -> int:
+                        """Count scaled `SU(N)` completions via memoized DP.
+
+                        Args:
+                            rem (int): Remaining coordinate slots.
+                            prev_m (int): Upper bound from previous entry.
+                            rem_sum (int): Remaining target scaled sum.
+
+                        Returns:
+                            int: Number of valid dominant completions.
+                        """
+                        if rem == 1:
+                            return int(
+                                eff_lo_c <= rem_sum <= prev_m
+                                and (rem_sum - r_c) % k_c == 0
+                                and (not fix_last_zero or rem_sum == r_c)
+                            )
+                        key = (rem, prev_m, rem_sum)
+                        cached = memo_su.get(key)
+                        if cached is not None:
+                            return cached
+                        hi_r = min(prev_m, rem_sum - (rem - 1) * eff_lo_c)
+                        if fix_last_zero:
+                            lb_r = -((-(rem_sum - r_c)) // (rem - 1))
+                        else:
+                            lb_r = -((-rem_sum) // rem)
+                        lo_r = max(eff_lo_c, lb_r)
+                        hi_s = hi_r - ((hi_r - r_c) % k_c)
+                        lo_s = lo_r + ((r_c - lo_r) % k_c)
+                        tot_c = 0
+                        if hi_s >= lo_s:
+                            for mv in range(hi_s, lo_s - 1, -k_c):
+                                tot_c += _cnt_su(rem - 1, mv, rem_sum - mv)
+                        memo_su[key] = tot_c
+                        return tot_c
+
+                    return _cnt_su(flux_len, hi_t, t_c)
+                is_disc_c = algebra in _DISCONNECTED_ORTHO_FORMS or (
+                    algebra == "SO" and global_form in _DISCONNECTED_ORTHO_FORMS
+                )
+                eff_alg_c = (
+                    "SO" if algebra in _DISCONNECTED_ORTHO_FORMS else algebra
+                )
+                if eff_alg_c == "USp":
+                    if (2 * r_c) % k_c != 0:
+                        return 0
+                    if fix_last_zero:
+                        if r_c != 0 or hi_t < 0:
+                            return 0
+                        if flux_len == 1:
+                            return 1
+                        n_pos = hi_t // k_c + 1
+                        return math.comb(n_pos + flux_len - 2, flux_len - 1)
+                    if hi_t < r_c:
+                        return 0
+                    n_pos = (hi_t - r_c) // k_c + 1
+                    return math.comb(n_pos + flux_len - 1, flux_len)
+                if eff_alg_c == "SO" and global_form not in (
+                    "Spin",
+                    "Pin+",
+                    "Pin-",
+                ):
+                    n_so_c = n_val if n_val is not None else 2 * flux_len
+                    if n_so_c % 2 == 1:
+                        if r_c != 0 or hi_t < 0:
+                            return 0
+                        n_pos = hi_t // k_c + 1
+                        if fix_last_zero:
+                            return (
+                                1
+                                if flux_len == 1
+                                else math.comb(
+                                    n_pos + flux_len - 2, flux_len - 1
+                                )
+                            )
+                        return math.comb(n_pos + flux_len - 1, flux_len)
+                    if is_disc_c:
+                        if (2 * r_c) % k_c != 0:
+                            return 0
+                        if (
+                            global_form in ("O", "O+", "O-")
+                            or algebra in ("O", "O+", "O-")
+                        ) and r_c != 0:
+                            return 0
+                        if fix_last_zero:
+                            if r_c != 0 or hi_t < 0:
+                                return 0
+                            if flux_len == 1:
+                                return 1
+                            n_pos = hi_t // k_c + 1
+                            return math.comb(
+                                n_pos + flux_len - 2, flux_len - 1
+                            )
+                        if hi_t < r_c:
+                            return 0
+                        n_pos = (hi_t - r_c) // k_c + 1
+                        return math.comb(n_pos + flux_len - 1, flux_len)
+                    if flux_len == 1:
+                        if fix_last_zero:
+                            return int(lo_b <= 0 <= hi_t and r_c == 0)
+                        return (hi_t - lo_b) // k_c + 1
+                    if (2 * r_c) % k_c != 0:
+                        return 0
+                    if fix_last_zero:
+                        if r_c != 0 or hi_t < 0:
+                            return 0
+                        n_pos = hi_t // k_c + 1
+                        return math.comb(n_pos + flux_len - 2, flux_len - 1)
+                    if hi_t < r_c:
+                        return 0
+                    n_pos = (hi_t - r_c) // k_c + 1
+                    return sum(
+                        ((2 * (r_c + j * k_c)) // k_c + 1)
+                        * math.comb(n_pos - j + flux_len - 3, flux_len - 2)
+                        for j in range(n_pos)
+                    )
+        return len(
+            _generate_weyl_chamber_fluxes(
+                algebra=algebra,
+                flux_len=flux_len,
+                mf_u=mf_u,
+                half_integer=half_integer,
+                n_val=n_val,
+                fix_last_zero=fix_last_zero,
+                doubled_even=doubled_even,
+                global_form=global_form,
+                fix_any_zero=fix_any_zero,
+                flux_scale=flux_scale,
+                flux_residue=flux_residue,
+                trace_target=trace_target,
+            )
+        )
+
     if flux_len <= 0:
         return 0 if (half_integer and not doubled_even) else 1
     if mf_u < 0:
@@ -5015,6 +5752,779 @@ def _resolve_half_integer_coset(
         quiver, half_integer, cc_nodes=cc_nodes
     )
     return cosets[0] if cosets else set()
+
+
+def _resolve_cyclic_flux_cosets(
+    quiver: Any,
+    cyclic_quotient: Any = None,
+    *,
+    cc_nodes: set[int] | frozenset[int] | None = None,
+) -> tuple[int, list[dict[int, int]]]:
+    """Resolve Dirac-admissible `Z_k` fractional magnetic flux cosets.
+
+    Solves the linear congruence system `A r == 0 (mod k)` over `(Z / kZ)^|V_G|`
+    combining intrinsic gauge-node global forms (`"PSU"`, `"SU/Z{d}"`,
+    `"U/Z{d}"`) with `cyclic_quotient`, subject to single-node center/Weyl
+    constraints, pairwise 2-edge, flavor-edge, self-loop, and multi-leg
+    hyperedge Dirac-quantization congruences, half-integral conformal
+    dimensions (`2 * Delta(m) in Z`), and quotienting by the `(mod k)` image
+    of the continuous `U(1)` abelian matter kernel `K_0`.
+
+    Args:
+        quiver (CoreQuiver): Quiver graph representation.
+        cyclic_quotient (int | Sequence[int] | Mapping[int, int] | None):
+            Cyclic center-quotient specification. `None` or `1` uses intrinsic
+            node `global_form` divisors only; an integer `q_k >= 2` applies an
+            overall `Z_{q_k}` quotient across all gauge nodes; a sequence or
+            set of gauge node IDs targets those specific nodes (`d_u = N_u` on
+            `SU(N_u)`); a mapping `{u: d_u}` specifies explicit per-node cyclic
+            divisors `d_u >= 1`. Defaults to `None`.
+        cc_nodes (set[int] | frozenset[int] | None, optional): Gauge nodes
+            twisted by `Z_2` charge conjugation (`m_{u,a} -> -m_{u,N+1-a}`).
+            Defaults to `None`.
+
+    Returns:
+        tuple[int, list[dict[int, int]]]: Pair `(flux_scale_k,
+        coset_residue_maps)` with minimal denominator `flux_scale_k >= 1` and
+        coset residue dictionaries `{u: r_u}` (`0 <= r_u < flux_scale_k`),
+        always placing the trivial zero coset `{u: 0 for u in gauge_nodes}` at
+        index `0`.
+
+    Raises:
+        TypeError: If `cyclic_quotient` or any node index / divisor entry is a
+            `bool` or unsupported type.
+        ValueError: If an integer `cyclic_quotient < 1`, if a referenced node
+            is not a gauge node in `quiver`, or if a divisor `d_u` is `< 1` or
+            incompatible with the gauge node's center (such as `d_u` not
+            dividing `N_u` on `SU(N_u)`).
+    """
+    from mqtools.core import _canonicalize_hyperedge_rep
+    from mqtools.physics import (
+        _get_quiver_hyperedges,
+        _unpack_edge_channels,
+        _unpack_self_loop_channels,
+    )
+
+    try:
+        from ...utils.utils import _integer_smith_normal_form
+    except ImportError:
+        from ..higgs.evaluation import _integer_smith_normal_form
+
+    if isinstance(cyclic_quotient, bool):
+        raise TypeError(
+            "cyclic_quotient must be an int >= 1, sequence, mapping, or "
+            "None, not bool."
+        )
+
+    def _nd_get(nd_obj: Any, attr: str, default: Any = None) -> Any:
+        """Read `attr` from either a `QuiverNode` object or a mapping spec.
+
+        Args:
+            nd_obj (Any): Node metadata object or mapping.
+            attr (str): Attribute or key name.
+            default (Any, optional): Fallback value. Defaults to `None`.
+
+        Returns:
+            Any: Attribute value or `default`.
+        """
+        if isinstance(nd_obj, Mapping):
+            return nd_obj.get(attr, default)
+        return getattr(nd_obj, attr, default)
+
+    def _ext_gcd(a_in: int, b_in: int) -> tuple[int, int, int]:
+        """Compute `(g, x, y)` satisfying `a_in * x + b_in * y == g >= 0`.
+
+        Args:
+            a_in (int): First integer operand.
+            b_in (int): Second integer operand.
+
+        Returns:
+            tuple[int, int, int]: Triple `(gcd, bezout_x, bezout_y)`.
+        """
+        old_r, r_cur = a_in, b_in
+        old_s, s_cur = 1, 0
+        old_t, t_cur = 0, 1
+        while r_cur != 0:
+            q_div = old_r // r_cur
+            old_r, r_cur = r_cur, old_r - q_div * r_cur
+            old_s, s_cur = s_cur, old_s - q_div * s_cur
+            old_t, t_cur = t_cur, old_t - q_div * t_cur
+        if old_r < 0:
+            return -old_r, -old_s, -old_t
+        return old_r, old_s, old_t
+
+    all_n: dict[int, int] = {}
+    node_alg: dict[int, str] = {}
+    node_rk: dict[int, int] = {}
+    node_n: dict[int, int] = {}
+    node_gf: dict[int, str | None] = {}
+    d_intr: dict[int, int | None] = {}
+    gauge_nodes: list[int] = []
+    flavor_map: dict[int, int] = {}
+
+    for u_id in sorted(quiver.graph.nodes()):
+        nd = quiver.graph.nodes[u_id].get("data")
+        alg_u = str(_nd_get(nd, "algebra", "U"))
+        rk_u = int(_nd_get(nd, "rank", 0))
+        def_n = (
+            (rk_u + 1 if rk_u > 0 else 0)
+            if alg_u == "SU"
+            else (rk_u if alg_u == "U" else 2 * rk_u)
+        )
+        n_raw = _nd_get(nd, "N", def_n)
+        n_u = int(def_n if n_raw is None else n_raw)
+        all_n[u_id] = n_u
+        if bool(_nd_get(nd, "is_flavor", False)):
+            flavor_map[u_id] = 0
+            continue
+        gauge_nodes.append(u_id)
+        node_alg[u_id] = alg_u
+        node_rk[u_id] = rk_u
+        node_n[u_id] = n_u
+        gf_raw = _nd_get(nd, "global_form", None)
+        gf_u = str(gf_raw).strip() if isinstance(gf_raw, str) else None
+        node_gf[u_id] = gf_u
+
+        intr_d: int | None = None
+        if gf_u is not None:
+            gf_up = gf_u.upper()
+            if alg_u == "SU":
+                if gf_up == "PSU":
+                    intr_d = n_u if n_u >= 2 else None
+                elif (
+                    m_su := re.match(
+                        r"^(?:SU\s*/\s*)?Z_?(\d+)$", gf_u, re.IGNORECASE
+                    )
+                ) is not None:
+                    d_parsed = int(m_su.group(1))
+                    if d_parsed < 1 or (n_u > 0 and n_u % d_parsed != 0):
+                        raise ValueError(
+                            f"Invalid cyclic global_form={gf_u!r} on "
+                            f"SU({n_u}) gauge node {u_id}."
+                        )
+                    intr_d = d_parsed if d_parsed >= 2 else None
+            elif (
+                alg_u == "U"
+                and (
+                    m_u := re.match(
+                        r"^(?:U\s*/\s*)?Z_?(\d+)$", gf_u, re.IGNORECASE
+                    )
+                )
+                is not None
+            ):
+                d_parsed = int(m_u.group(1))
+                if d_parsed < 1:
+                    raise ValueError(
+                        f"Invalid cyclic global_form={gf_u!r} on "
+                        f"U({n_u}) gauge node {u_id}."
+                    )
+                intr_d = d_parsed if d_parsed >= 2 else None
+        d_intr[u_id] = intr_d
+
+    gauge_set = set(gauge_nodes)
+    mode = "none"
+    q_k = 1
+    map_div: dict[int, int] = {}
+    seq_div: dict[int, int] = {}
+
+    if cyclic_quotient is None:
+        mode = "none"
+    elif isinstance(cyclic_quotient, (int, np.integer)):
+        q_k = int(cyclic_quotient)
+        if q_k < 1:
+            raise ValueError(
+                f"cyclic_quotient integer order must be >= 1, got {q_k}."
+            )
+        mode = "none" if q_k == 1 else "overall_int"
+    elif isinstance(cyclic_quotient, Mapping):
+        mode = "mapping"
+        for u_raw, d_raw in cyclic_quotient.items():
+            if isinstance(u_raw, bool) or not isinstance(
+                u_raw, (int, np.integer)
+            ):
+                raise TypeError(
+                    "cyclic_quotient node key must be an int, "
+                    f"got {type(u_raw).__name__}."
+                )
+            if isinstance(d_raw, bool) or not isinstance(
+                d_raw, (int, np.integer)
+            ):
+                raise TypeError(
+                    "cyclic_quotient divisor must be an int >= 1, "
+                    f"got {type(d_raw).__name__}."
+                )
+            u_k = int(u_raw)
+            if u_k not in gauge_set:
+                raise ValueError(
+                    f"cyclic_quotient references non-gauge node {u_raw!r}."
+                )
+            d_val = int(d_raw)
+            if d_val < 1:
+                raise ValueError(
+                    f"cyclic_quotient divisor for node {u_k} must be >= 1, "
+                    f"got {d_val}."
+                )
+            alg_k = node_alg[u_k]
+            n_k = node_n[u_k]
+            gf_k = node_gf[u_k]
+            if alg_k == "SU":
+                if n_k <= 0 or n_k % d_val != 0:
+                    raise ValueError(
+                        f"cyclic_quotient divisor {d_val} does not divide "
+                        f"N={n_k} on SU({n_k}) gauge node {u_k}."
+                    )
+            elif alg_k in ("SO", "USp") and alg_k not in (
+                _DISCONNECTED_ORTHO_FORMS
+            ):
+                is_pinned_os = gf_k in (
+                    "Spin",
+                    "O",
+                    "O+",
+                    "O-",
+                    "Pin+",
+                    "Pin-",
+                ) or (alg_k == "SO" and n_k % 2 == 1)
+                if (is_pinned_os and d_val != 1) or (
+                    not is_pinned_os and d_val not in (1, 2)
+                ):
+                    raise ValueError(
+                        f"cyclic_quotient divisor {d_val} is inadmissible on "
+                        f"{alg_k}({n_k}) gauge node {u_k}."
+                    )
+            elif alg_k != "U" and d_val != 1:
+                raise ValueError(
+                    f"cyclic_quotient divisor {d_val} is inadmissible on "
+                    f"{alg_k} gauge node {u_k}."
+                )
+            map_div[u_k] = d_val
+    elif isinstance(
+        cyclic_quotient, (Sequence, set, frozenset)
+    ) and not isinstance(cyclic_quotient, (str, bytes)):
+        mode = "sequence"
+        for u_raw in cyclic_quotient:
+            if isinstance(u_raw, bool) or not isinstance(
+                u_raw, (int, np.integer)
+            ):
+                raise TypeError(
+                    "cyclic_quotient sequence entries must be int gauge node "
+                    f"IDs, got {type(u_raw).__name__}."
+                )
+            u_k = int(u_raw)
+            if u_k not in gauge_set:
+                raise ValueError(
+                    f"cyclic_quotient references non-gauge node {u_raw!r}."
+                )
+            alg_k = node_alg[u_k]
+            n_k = node_n[u_k]
+            gf_k = node_gf[u_k]
+            if alg_k == "SU":
+                d_seq = max(1, n_k)
+            elif alg_k == "U":
+                d_seq = (
+                    d_intr[u_k] if d_intr[u_k] is not None else max(1, n_k)
+                )
+            elif (
+                alg_k in ("SO", "USp")
+                and alg_k not in _DISCONNECTED_ORTHO_FORMS
+                and gf_k not in ("Spin", "O", "O+", "O-", "Pin+", "Pin-")
+                and not (alg_k == "SO" and n_k % 2 == 1)
+            ):
+                d_seq = 2
+            else:
+                d_seq = 1
+            seq_div[u_k] = math.lcm(seq_div.get(u_k, 1), d_seq)
+    else:
+        raise TypeError(
+            "cyclic_quotient must be an int >= 1, sequence, mapping, or "
+            f"None, got {type(cyclic_quotient).__name__}."
+        )
+
+    if not gauge_nodes:
+        return 1, [{}]
+
+    hyperedges = _get_quiver_hyperedges(quiver)
+    active_hes: list[dict[str, Any]] = []
+    g_adj: dict[int, set[int]] = defaultdict(set)
+    for u, v, edata in quiver.graph.edges(data=True):
+        if u != v and u in gauge_set and v in gauge_set:
+            if all_n.get(u, 0) <= 0 or all_n.get(v, 0) <= 0:
+                continue
+            w = edata.get("weight", 1)
+            if any(
+                m_e > 0
+                for m_e, _, _ in _unpack_edge_channels(w, u, v, False, False)
+            ):
+                g_adj[u].add(v)
+                g_adj[v].add(u)
+    for he in hyperedges:
+        if int(he.get("multiplicity", 1)) <= 0:
+            continue
+        nodes_he = he.get("nodes", ())
+        if any(all_n.get(u_a, 0) <= 0 for u_a in nodes_he):
+            continue
+        active_hes.append(he)
+        he_g = [u_a for u_a in nodes_he if u_a in gauge_set]
+        for i_a in range(len(he_g)):
+            for i_b in range(i_a + 1, len(he_g)):
+                if he_g[i_a] != he_g[i_b]:
+                    g_adj[he_g[i_a]].add(he_g[i_b])
+                    g_adj[he_g[i_b]].add(he_g[i_a])
+
+    comp_of: dict[int, int] = {}
+    k_comp: list[int] = []
+    k_global = q_k if mode == "overall_int" else 1
+    for root_g in gauge_nodes:
+        if root_g in comp_of:
+            continue
+        c_idx = len(k_comp)
+        comp_nodes: list[int] = []
+        stack_g = [root_g]
+        comp_of[root_g] = c_idx
+        while stack_g:
+            cur_g = stack_g.pop()
+            comp_nodes.append(cur_g)
+            for nb_g in g_adj.get(cur_g, ()):
+                if nb_g not in comp_of:
+                    comp_of[nb_g] = c_idx
+                    stack_g.append(nb_g)
+        kc_val = q_k if mode == "overall_int" else 1
+        for u_c in comp_nodes:
+            if d_intr[u_c] is not None:
+                kc_val = math.lcm(kc_val, int(d_intr[u_c]))
+            if u_c in map_div:
+                kc_val = math.lcm(kc_val, map_div[u_c])
+            if u_c in seq_div:
+                kc_val = math.lcm(kc_val, seq_div[u_c])
+        k_comp.append(kc_val)
+        k_global = math.lcm(k_global, kc_val)
+
+    if k_global <= 1:
+        return 1, [dict.fromkeys(gauge_nodes, 0)]
+
+    m_g = len(gauge_nodes)
+    col_of = {u: idx for idx, u in enumerate(gauge_nodes)}
+    cc_set = set(cc_nodes) if cc_nodes else set()
+    mat_rows: list[list[int]] = []
+
+    def _add_mono_congruence(col_idx: int, coeff: int) -> None:
+        """Append single-variable congruence `(coeff * r_col) == 0 (mod k)`.
+
+        Args:
+            col_idx (int): Column index of the target gauge node.
+            coeff (int): Integer multiplier on `r_col`.
+        """
+        c_mod = int(coeff) % k_global
+        if c_mod != 0:
+            row = [0] * m_g
+            row[col_idx] = c_mod
+            mat_rows.append(row)
+
+    for u in gauge_nodes:
+        c_u = col_of[u]
+        alg_u = node_alg[u]
+        rk_u = node_rk[u]
+        n_u = node_n[u]
+        gf_u = node_gf[u]
+        intr_u = d_intr[u]
+        kc_u = k_comp[comp_of[u]]
+
+        if rk_u <= 0 or n_u <= 0:
+            _add_mono_congruence(c_u, 1)
+            continue
+
+        if u in cc_set:
+            if alg_u in ("SO", "O") or (
+                alg_u in ("U", "SU") and n_u % 2 == 1
+            ):
+                _add_mono_congruence(c_u, 1)
+            else:
+                _add_mono_congruence(c_u, 2)
+
+        if alg_u == "U":
+            if mode == "mapping" and u in map_div:
+                d_eff = map_div[u]
+            elif mode == "sequence" and u in seq_div:
+                d_eff = seq_div[u]
+            elif mode == "overall_int":
+                d_eff = math.lcm(q_k, intr_u or 1)
+            elif intr_u is not None:
+                d_eff = intr_u
+            else:
+                d_eff = kc_u
+            _add_mono_congruence(c_u, d_eff)
+        elif alg_u == "SU":
+            if mode == "mapping" and u in map_div:
+                d_eff = map_div[u]
+            elif mode == "sequence" and u in seq_div:
+                d_eff = n_u
+            elif mode == "overall_int":
+                d_eff = math.lcm(intr_u or 1, math.gcd(n_u, q_k))
+            elif intr_u is not None:
+                d_eff = intr_u
+            else:
+                d_eff = 1
+            _add_mono_congruence(c_u, d_eff)
+        elif (
+            alg_u in ("SO", "USp")
+            and alg_u not in _DISCONNECTED_ORTHO_FORMS
+            and gf_u not in ("Spin", "O", "O+", "O-", "Pin+", "Pin-")
+            and not (alg_u == "SO" and n_u % 2 == 1)
+        ):
+            d_eff = (
+                map_div[u]
+                if (mode == "mapping" and u in map_div)
+                else math.gcd(2, kc_u)
+            )
+            _add_mono_congruence(c_u, d_eff)
+        else:
+            _add_mono_congruence(c_u, 1)
+
+    for u, v, edata in quiver.graph.edges(data=True):
+        if all_n.get(u, 0) <= 0 or all_n.get(v, 0) <= 0:
+            continue
+        w = edata.get("weight", 1)
+        if u == v:
+            if u in gauge_set:
+                alg_u = node_alg[u]
+                n_u = node_n[u]
+                c_u = col_of[u]
+                for mult, q_self, rep, _ in _unpack_self_loop_channels(
+                    w, alg_u
+                ):
+                    if mult <= 0 or q_self == 0:
+                        continue
+                    if rep == "determinant":
+                        if alg_u in ("U", "SU"):
+                            _add_mono_congruence(c_u, int(q_self) * n_u)
+                    elif (rep is None and abs(q_self) > 1) or rep in (
+                        "fundamental",
+                        "antifundamental",
+                    ):
+                        _add_mono_congruence(c_u, int(q_self))
+                    elif rep in ("symmetric", "antisymmetric"):
+                        _add_mono_congruence(c_u, 2 * int(q_self))
+        elif u in gauge_set and v in gauge_set:
+            alg_u = node_alg[u]
+            alg_v = node_alg[v]
+            c_u = col_of[u]
+            c_v = col_of[v]
+            both_complex = alg_u in ("U", "SU", "E6") and alg_v in (
+                "U",
+                "SU",
+                "E6",
+            )
+            for mult, q_u, q_v in _unpack_edge_channels(
+                w, u, v, False, False
+            ):
+                if mult <= 0:
+                    continue
+                row_diff = [0] * m_g
+                row_diff[c_u] = (row_diff[c_u] + int(q_u)) % k_global
+                row_diff[c_v] = (row_diff[c_v] - int(q_v)) % k_global
+                if any(x != 0 for x in row_diff):
+                    mat_rows.append(row_diff)
+                if not both_complex:
+                    row_sum = [0] * m_g
+                    row_sum[c_u] = (row_sum[c_u] + int(q_u)) % k_global
+                    row_sum[c_v] = (row_sum[c_v] + int(q_v)) % k_global
+                    if any(x != 0 for x in row_sum):
+                        mat_rows.append(row_sum)
+        else:
+            g_node = u if u in gauge_set else v
+            f_node = v if u in gauge_set else u
+            if g_node in gauge_set and f_node in flavor_map:
+                for mult, q_g, _ in _unpack_edge_channels(
+                    w, g_node, f_node, False, True
+                ):
+                    if mult > 0:
+                        _add_mono_congruence(col_of[g_node], int(q_g))
+
+    for he in active_hes:
+        nodes_he = he.get("nodes", ())
+        charges_he = he.get("charges", (1,) * len(nodes_he))
+        reps_he = he.get("reps", ("fundamental",) * len(nodes_he))
+        row_he = [0] * m_g
+        for u_a, q_a, rep_a in zip(
+            nodes_he, charges_he, reps_he, strict=False
+        ):
+            if u_a not in gauge_set:
+                continue
+            r_norm = _canonicalize_hyperedge_rep(rep_a)
+            alg_a = node_alg[u_a]
+            n_a = node_n[u_a]
+            q_int = int(q_a)
+            if r_norm == "fundamental":
+                c_a = q_int
+            elif r_norm == "antifundamental":
+                c_a = -q_int
+            elif r_norm in ("symmetric", "antisymmetric"):
+                c_a = 2 * q_int
+            elif r_norm == "determinant":
+                c_a = (n_a * q_int) if alg_a in ("U", "SU") else 0
+            else:
+                c_a = 0
+            row_he[col_of[u_a]] = (row_he[col_of[u_a]] + c_a) % k_global
+        if any(x != 0 for x in row_he):
+            mat_rows.append(row_he)
+
+    for j_col in range(m_g):
+        id_row = [0] * m_g
+        id_row[j_col] = k_global
+        mat_rows.append(id_row)
+
+    diag_d, w_mat = _integer_smith_normal_form(mat_rows)
+    z_ranges: list[range] = []
+    for j_col in range(m_g):
+        d_j = diag_d[j_col] if j_col < len(diag_d) else k_global
+        g_j = math.gcd(k_global, d_j)
+        step_j = k_global // g_j
+        z_ranges.append(range(0, k_global, step_j))
+
+    if all(len(zr) == 1 for zr in z_ranges):
+        return 1, [dict.fromkeys(gauge_nodes, 0)]
+
+    flux_len_map = {
+        u: (node_n[u] if node_alg[u] == "SU" else node_rk[u])
+        for u in gauge_nodes
+    }
+
+    def _build_rep_flux(
+        r_tup: tuple[int, ...],
+    ) -> dict[int, tuple[int | sp.Rational, ...]]:
+        """Construct minimal rational representative flux map for `r_tup`.
+
+        Args:
+            r_tup (tuple[int, ...]): Candidate residue vector in `(Z/kZ)^m_g`.
+
+        Returns:
+            dict[int, tuple[int | sp.Rational, ...]]: Minimal representative
+            flux tuple per gauge node.
+        """
+        m_rep: dict[int, tuple[int | sp.Rational, ...]] = {}
+        for j_idx, u in enumerate(gauge_nodes):
+            r_u = r_tup[j_idx]
+            f_len = flux_len_map[u]
+            if r_u == 0 or f_len <= 0:
+                m_rep[u] = (0,) * f_len
+                continue
+            alg_u = node_alg[u]
+            if alg_u == "SU":
+                c_neg = (f_len * r_u) // k_global
+                m_rep[u] = (sp.Rational(r_u, k_global),) * (
+                    f_len - c_neg
+                ) + (sp.Rational(r_u - k_global, k_global),) * c_neg
+            elif alg_u == "U" and u in cc_set and f_len % 2 == 0:
+                half_f = f_len // 2
+                m_rep[u] = (sp.Rational(r_u, k_global),) * half_f + (
+                    sp.Rational(r_u - k_global, k_global),
+                ) * half_f
+            else:
+                m_rep[u] = (sp.Rational(r_u, k_global),) * f_len
+        return m_rep
+
+    def _is_half_integral_delta(r_tup: tuple[int, ...]) -> bool:
+        """Verify hyperedge Dirac integrality and `2 * Delta(m) in Z`.
+
+        Args:
+            r_tup (tuple[int, ...]): Candidate residue tuple in `(Z/kZ)^m_g`.
+
+        Returns:
+            bool: `True` if `r_tup` satisfies exact Dirac quantization and
+            half-integral monopole conformal dimension.
+        """
+        if all(x == 0 for x in r_tup):
+            return True
+        m_rep = _build_rep_flux(r_tup)
+        if active_hes:
+            for he in active_hes:
+                nodes_he = he.get("nodes", ())
+                if not any(
+                    u_a in gauge_set and r_tup[col_of[u_a]] != 0
+                    for u_a in nodes_he
+                ):
+                    continue
+                charges_he = he.get("charges", (1,) * len(nodes_he))
+                reps_he = he.get("reps", ("fundamental",) * len(nodes_he))
+                base_sum = sp.Integer(0)
+                for u_a, q_a, rep_a in zip(
+                    nodes_he, charges_he, reps_he, strict=False
+                ):
+                    if u_a not in gauge_set:
+                        continue
+                    nd_a = quiver.graph.nodes[u_a]["data"]
+                    m_2x_a = tuple(2 * x for x in m_rep[u_a])
+                    w_a = _get_node_rep_weights_2x(
+                        m_2x_a, nd_a, rep_a, int(q_a)
+                    )
+                    w0 = sp.nsimplify(w_a[0], rational=True)
+                    base_sum += w0
+                    for w_item in w_a[1:]:
+                        diff_half = sp.nsimplify(
+                            (w_item - w0) / 2, rational=True
+                        )
+                        if not bool(diff_half.is_integer):
+                            return False
+                if not bool(
+                    sp.nsimplify(base_sum / 2, rational=True).is_integer
+                ):
+                    return False
+        two_delta = sp.nsimplify(
+            2 * delta_contribution(quiver, m_rep), rational=True
+        )
+        return bool(two_delta.is_integer)
+
+    admissible_r: list[tuple[int, ...]] = []
+    for z_vec in itertools.product(*z_ranges):
+        r_cand = tuple(
+            sum(w_mat[i_r][j_c] * z_vec[j_c] for j_c in range(m_g)) % k_global
+            for i_r in range(m_g)
+        )
+        if _is_half_integral_delta(r_cand):
+            admissible_r.append(r_cand)
+
+    basis_k0, _ = _get_abelian_matter_kernel(quiver)
+    active_k0: list[dict[int, int]] = []
+    if basis_k0:
+        if not cc_set:
+            active_k0 = list(basis_k0)
+        else:
+            cc_list = sorted(u for u in cc_set if u in gauge_set)
+            if not cc_list:
+                active_k0 = list(basis_k0)
+            else:
+                cc_mat = sp.Matrix(
+                    [
+                        [int(vec.get(u_c, 0)) for vec in basis_k0]
+                        for u_c in cc_list
+                    ]
+                )
+                for null_v in cc_mat.nullspace():
+                    lcm_d = 1
+                    for entry in null_v:
+                        lcm_d = math.lcm(lcm_d, int(sp.fraction(entry)[1]))
+                    comb_map: dict[int, int] = {}
+                    for b_idx, vec in enumerate(basis_k0):
+                        mult_b = int(null_v[b_idx] * lcm_d)
+                        if mult_b != 0:
+                            for u_b, val_b in vec.items():
+                                comb_map[u_b] = (
+                                    comb_map.get(u_b, 0) + mult_b * int(val_b)
+                                )
+                    comb_map = {
+                        u_b: val_b
+                        for u_b, val_b in comb_map.items()
+                        if val_b != 0
+                    }
+                    if comb_map:
+                        active_k0.append(comb_map)
+
+    if active_k0:
+        k0_supp = {
+            u_k for vec in active_k0 for u_k, val_k in vec.items() if val_k != 0
+        }
+        dec_pivs = [
+            u_p
+            for u_p in _select_decoupling_nodes_per_component(quiver)
+            if u_p in col_of and u_p in k0_supp and u_p not in cc_set
+        ]
+        dec_piv_set = set(dec_pivs)
+        ordered_cols = [col_of[u_p] for u_p in dec_pivs] + [
+            c_i
+            for c_i in range(m_g)
+            if gauge_nodes[c_i] not in dec_piv_set
+        ]
+        inv_order = [0] * m_g
+        for pos_i, orig_c in enumerate(ordered_cols):
+            inv_order[orig_c] = pos_i
+
+        howell: dict[int, list[int]] = {}
+        for vec in active_k0:
+            init_v = [
+                int(vec.get(gauge_nodes[orig_c], 0)) % k_global
+                for orig_c in ordered_cols
+            ]
+            if not any(x != 0 for x in init_v):
+                continue
+            work = [init_v]
+            while work:
+                v_cur = work.pop()
+                for c_pos in range(m_g):
+                    vc = v_cur[c_pos] % k_global
+                    v_cur[c_pos] = vc
+                    if vc == 0:
+                        continue
+                    if c_pos not in howell:
+                        g_h, _al, be = _ext_gcd(k_global, vc)
+                        a_pr = k_global // g_h
+                        howell[c_pos] = [(be * x) % k_global for x in v_cur]
+                        v_cur = [(a_pr * x) % k_global for x in v_cur]
+                    else:
+                        h_c = howell[c_pos]
+                        hc_v = h_c[c_pos]
+                        if vc % hc_v == 0:
+                            q_h = vc // hc_v
+                            v_cur = [
+                                (v_cur[j] - q_h * h_c[j]) % k_global
+                                for j in range(m_g)
+                            ]
+                        else:
+                            g_h, al, be = _ext_gcd(hc_v, vc)
+                            a_pr = hc_v // g_h
+                            b_pr = vc // g_h
+                            h_upd = [
+                                (al * h_c[j] + be * v_cur[j]) % k_global
+                                for j in range(m_g)
+                            ]
+                            v_rem = [
+                                (-b_pr * h_c[j] + a_pr * v_cur[j]) % k_global
+                                for j in range(m_g)
+                            ]
+                            howell[c_pos] = h_upd
+                            kill_m = k_global // g_h
+                            work.append(
+                                [(kill_m * x) % k_global for x in h_upd]
+                            )
+                            v_cur = v_rem
+
+        reduced_set: set[tuple[int, ...]] = set()
+        for r_tup in admissible_r:
+            r_perm = [r_tup[orig_c] for orig_c in ordered_cols]
+            for c_pos in range(m_g):
+                if c_pos in howell:
+                    h_c = howell[c_pos]
+                    q_r = r_perm[c_pos] // h_c[c_pos]
+                    if q_r != 0:
+                        r_perm = [
+                            (r_perm[j] - q_r * h_c[j]) % k_global
+                            for j in range(m_g)
+                        ]
+            r_orig = tuple(r_perm[inv_order[j]] for j in range(m_g))
+            reduced_set.add(r_orig)
+        canon_reps = list(reduced_set)
+    else:
+        canon_reps = list(set(admissible_r))
+
+    zero_tup = (0,) * m_g
+    if zero_tup not in canon_reps:
+        canon_reps.append(zero_tup)
+
+    canon_reps.sort(key=lambda r_t: (0 if r_t == zero_tup else 1, r_t))
+
+    g_red = k_global
+    for r_t in canon_reps:
+        for val_r in r_t:
+            g_red = math.gcd(g_red, val_r)
+    if g_red > 1:
+        k_out = k_global // g_red
+        canon_reps = [
+            tuple(val_r // g_red for val_r in r_t) for r_t in canon_reps
+        ]
+    else:
+        k_out = k_global
+
+    return k_out, [
+        {gauge_nodes[j]: r_t[j] for j in range(m_g)} for r_t in canon_reps
+    ]
 
 
 def _compute_twisted_abelian_kernel_action(

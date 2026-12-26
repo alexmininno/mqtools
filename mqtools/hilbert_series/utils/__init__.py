@@ -22,6 +22,7 @@ from .plethystics import (
 from .utils import (
     collect_expansion,
     decompose_series_characters,
+    free_hypers_hilbert_series,
     omega_z2_replace,
     resum_hilbert_series,
     rewrite_in_fugacities,
@@ -36,6 +37,7 @@ __all__ = [
     "decompose_branches",
     "decompose_series_characters",
     "find_cut_vertices",
+    "free_hypers_hilbert_series",
     "group_isomorphic_branches",
     "highest_weight_generating_function",
     "hwg_to_hs",

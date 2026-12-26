@@ -80,6 +80,50 @@ def _validate_max_mem_gb(max_mem_gb: float) -> float:
     return val
 
 
+def _normalize_flux_scale(flux_scale: int | bool) -> int:
+    """Normalize `flux_scale` (`bool` `False -> 1, True -> 2`, or `int >= 1`).
+
+    Args:
+        flux_scale (int | bool): Positive integer magnetic flux scale `k >= 1`
+            or legacy boolean `is_doubled` flag (`False -> 1`, `True -> 2`).
+
+    Returns:
+        int: Validated positive integer flux scale `>= 1`.
+
+    Raises:
+        TypeError: If `flux_scale` is neither a `bool` nor an integer.
+        ValueError: If `flux_scale` is a non-`bool` integer `< 1`.
+    """
+    if isinstance(flux_scale, bool):
+        return 2 if flux_scale else 1
+    if not isinstance(flux_scale, (int, np.integer)):
+        raise TypeError(
+            "flux_scale must be an int >= 1 or bool, "
+            f"got {type(flux_scale).__name__}."
+        )
+    val = int(flux_scale)
+    if val < 1:
+        raise ValueError(f"flux_scale must be >= 1, got {val}.")
+    return val
+
+
+def _div_flux_scale_py(val: int, flux_scale: int) -> int:
+    """Divide integer `val` by `flux_scale >= 1` using fast shift paths.
+
+    Args:
+        val (int): Scaled `2 * flux_scale * Delta` integer value.
+        flux_scale (int): Positive integer magnetic flux scale `k >= 1`.
+
+    Returns:
+        int: Floor quotient `val // flux_scale`.
+    """
+    if flux_scale <= 1:
+        return val
+    if flux_scale == 2:
+        return val >> 1
+    return val // flux_scale
+
+
 @contextlib.contextmanager
 def _configure_numba_threads(
     num_cpus: int, *, warn: bool = True
@@ -220,6 +264,24 @@ def _add_int64_checked(acc: np.int64, val: np.int64) -> tuple[np.int64, bool]:
     return acc + val, False
 
 
+@njit(inline="always")
+def _div_flux_scale_int64(val: np.int64, flux_scale: int) -> np.int64:
+    """Divide `val` by `flux_scale >= 1` using fast shift/identity paths.
+
+    Args:
+        val (np.int64): Scaled `2 * flux_scale * Delta` integer value.
+        flux_scale (int): Positive integer magnetic flux scale `k >= 1`.
+
+    Returns:
+        np.int64: Floor quotient `val // flux_scale`.
+    """
+    if flux_scale <= 1:
+        return val
+    if flux_scale == 2:
+        return val >> np.int64(1)
+    return val // np.int64(flux_scale)
+
+
 @njit(cache=True)
 def mixing_dim_2x_numba(
     m_u: np.ndarray,
@@ -330,14 +392,14 @@ def _compute_edge_potentials_numba(
     edge_v: np.ndarray,
     edge_w: np.ndarray,
     edge_t: np.ndarray,
-    half_integer: int,
+    flux_scale: int,
     skip_node: int,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Compute exact layer-cake lower-bound potentials on hypermultiplet edges.
 
-    Decomposes each hypermultiplet edge contribution `(2*Delta_e >>
-    half_integer)` into non-negative node potentials `pot_hi[e, f_hi] +
-    pot_lo[e, f_lo] <= (2*Delta_e >> half_integer)` that cancel negative
+    Decomposes each hypermultiplet edge contribution `(2*Delta_e //
+    flux_scale)` into non-negative node potentials `pot_hi[e, f_hi] +
+    pot_lo[e, f_lo] <= (2*Delta_e // flux_scale)` that cancel negative
     non-abelian vector-root terms in `dim2_arr` while keeping every residual
     edge weight non-negative and conserving total conformal dimension.
 
@@ -351,8 +413,7 @@ def _compute_edge_potentials_numba(
         edge_v (np.ndarray): Target gauge node indices for each edge.
         edge_w (np.ndarray): Edge multiplicities.
         edge_t (np.ndarray): Bit-packed edge type and charge flags.
-        half_integer (int): Bit-shift flag (`1` for half-integer, `0` for
-            integer).
+        flux_scale (int): Positive integer magnetic flux scale `k >= 1`.
         skip_node (int): Node index whose potential is pinned to `0` (`-1` if
             none, or cut-vertex index in branch mode).
 
@@ -374,7 +435,7 @@ def _compute_edge_potentials_numba(
     if num_nodes == 0 or num_edges == 0:
         return shifted_dim2, pot_hi, pot_lo
 
-    h_shift = np.int64(half_integer)
+    f_scale = np.int64(flux_scale)
     for e_idx in range(num_edges):
         u = int(edge_u[e_idx])
         v = int(edge_v[e_idx])
@@ -403,7 +464,7 @@ def _compute_edge_potentials_numba(
             # ||a| - |b||), splitting 2*Delta_e into pot_hi + pot_lo <=
             # 2*Delta_e to cancel negative vector roots.
             if hi != skip_node:
-                denom_hi = np.int64(r_hi) << h_shift
+                denom_hi = np.int64(r_hi) * f_scale
                 scale_hi = w * np.int64(r_lo) * q_hi
                 use_med_hi = r_hi >= 2 and (r_lo == 1 or lo == skip_node)
                 nf_hi = int(num_fluxes[hi])
@@ -419,15 +480,16 @@ def _compute_edge_potentials_numba(
                             r_sum += diff if diff >= 0 else -diff
                     p_val = np.int64((scale_hi * r_sum) // denom_hi)
                     if use_med_hi:
-                        p_med = (
-                            scale_hi * _unitary_median_sum_numba(m_h, r_hi)
-                        ) >> h_shift
+                        p_med = _div_flux_scale_int64(
+                            scale_hi * _unitary_median_sum_numba(m_h, r_hi),
+                            flux_scale,
+                        )
                         if p_med > p_val:
                             p_val = p_med
                     pot_hi[e_idx, f_h] = p_val
                     shifted_dim2[hi, f_h] += p_val
             if lo != skip_node:
-                denom_lo = np.int64(r_lo) << h_shift
+                denom_lo = np.int64(r_lo) * f_scale
                 scale_lo = w * np.int64(r_hi) * q_lo
                 use_med_lo = r_lo >= 2 and (r_hi == 1 or hi == skip_node)
                 nf_lo = int(num_fluxes[lo])
@@ -443,9 +505,10 @@ def _compute_edge_potentials_numba(
                             r_sum += diff if diff >= 0 else -diff
                     p_val = np.int64((scale_lo * r_sum) // denom_lo)
                     if use_med_lo:
-                        p_med = (
-                            scale_lo * _unitary_median_sum_numba(m_l, r_lo)
-                        ) >> h_shift
+                        p_med = _div_flux_scale_int64(
+                            scale_lo * _unitary_median_sum_numba(m_l, r_lo),
+                            flux_scale,
+                        )
                         if p_med > p_val:
                             p_val = p_med
                     pot_lo[e_idx, f_l] = p_val
@@ -460,7 +523,7 @@ def _compute_edge_potentials_numba(
             n_hi = np.int64(2 * r_hi) + eps_hi
             n_lo = np.int64(2 * r_lo) + eps_lo
             if hi != skip_node:
-                denom_hi = n_hi << h_shift
+                denom_hi = n_hi * f_scale
                 scale_hi = w * n_lo * q_hi
                 c1_hi = np.int64(1) + eps_hi
                 nf_hi = int(num_fluxes[hi])
@@ -483,7 +546,7 @@ def _compute_edge_potentials_numba(
                     pot_hi[e_idx, f_h] = p_val
                     shifted_dim2[hi, f_h] += p_val
             if lo != skip_node:
-                denom_lo = n_lo << h_shift
+                denom_lo = n_lo * f_scale
                 scale_lo = w * n_hi * q_lo
                 c1_lo = np.int64(1) + eps_lo
                 nf_lo = int(num_fluxes[lo])
@@ -521,7 +584,7 @@ def _compute_peeled_bounds_numba(
     edge_v: np.ndarray,
     edge_w: np.ndarray,
     edge_t: np.ndarray,
-    half_integer: int,
+    flux_scale: int,
     keep_node_flux: int,
     is_branch: bool,
     max_cv_shift: int,
@@ -564,8 +627,7 @@ def _compute_peeled_bounds_numba(
         edge_v (np.ndarray): Target gauge node indices for each edge.
         edge_w (np.ndarray): Edge multiplicities.
         edge_t (np.ndarray): Bit-packed edge type and charge flags.
-        half_integer (int): Bit-shift flag (`1` for half-integer, `0` for
-            integer).
+        flux_scale (int): Positive integer magnetic flux scale `k >= 1`.
         keep_node_flux (int): Retained cut-vertex node index in branch mode.
         is_branch (bool): Whether evaluating a cut-vertex branch.
         max_cv_shift (int): Maximum non-negative `2*Delta` truncation-order
@@ -677,7 +739,7 @@ def _compute_peeled_bounds_numba(
                 for k_e in range(n_vu_edges):
                     e_id = vu_edge_idx[k_e]
                     mix_dim += (
-                        (
+                        _div_flux_scale_int64(
                             mixing_dim_2x_numba(
                                 flux_arr[u, f_u],
                                 flux_arr[v, f_v],
@@ -685,8 +747,8 @@ def _compute_peeled_bounds_numba(
                                 rank_u,
                                 rank_v,
                                 vu_edge_t[k_e],
-                            )
-                            >> half_integer
+                            ),
+                            flux_scale,
                         )
                         - pot_hi[e_id, f_u]
                         - pot_lo[e_id, f_v]
@@ -785,7 +847,7 @@ def _compute_peeled_bounds_numba(
                 for k_e in range(n_vu_edges):
                     e_id = vu_edge_idx[k_e]
                     mix_dim += (
-                        (
+                        _div_flux_scale_int64(
                             mixing_dim_2x_numba(
                                 flux_arr[u, f_u],
                                 flux_arr[v, f_v],
@@ -793,8 +855,8 @@ def _compute_peeled_bounds_numba(
                                 rank_u,
                                 rank_v,
                                 vu_edge_t[k_e],
-                            )
-                            >> half_integer
+                            ),
+                            flux_scale,
                         )
                         - pot_hi[e_id, f_u]
                         - pot_lo[e_id, f_v]
@@ -1168,7 +1230,15 @@ def _extract_step_fi_table_numba(
                         ]
                         fi_4limb[r_out, ms2 + e2] = s_i[f_idx, arr_size2 + col]
                         fi_4limb[r_out, ms3 + e2] = s_i[f_idx, arr_size3 + col]
-        return valid_fi, fi_bdeg, fi_span, fi_1limb, fi_4limb, max_abs, True
+        return (
+            valid_fi,
+            fi_bdeg,
+            fi_span,
+            fi_1limb,
+            fi_4limb,
+            max_abs,
+            True,
+        )
 
     fi_1limb = np.zeros((n_valid, max_span), dtype=np.int64)
     fi_4limb = np.zeros((1, 4), dtype=np.int64)
@@ -1194,7 +1264,15 @@ def _extract_step_fi_table_numba(
                 ac = -c if c < 0 else c
                 if ac > max_abs:
                     max_abs = ac
-    return valid_fi, fi_bdeg, fi_span, fi_1limb, fi_4limb, max_abs, False
+    return (
+        valid_fi,
+        fi_bdeg,
+        fi_span,
+        fi_1limb,
+        fi_4limb,
+        max_abs,
+        False,
+    )
 
 
 @njit(cache=True)
@@ -1252,7 +1330,7 @@ def _eval_inc_edge_shifted_numba(
     flux_arr: np.ndarray,
     pot_hi: np.ndarray,
     pot_lo: np.ndarray,
-    half_integer: int,
+    flux_scale: int,
 ) -> np.int64:
     """Evaluate shifted edge mixing dimension on `(node_i, other)`.
 
@@ -1270,14 +1348,14 @@ def _eval_inc_edge_shifted_numba(
         flux_arr: Precomputed Weyl-ordered magnetic flux vectors.
         pot_hi: Edge potentials for higher-index endpoints.
         pot_lo: Edge potentials for lower-index endpoints.
-        half_integer: Bit-shift flag (`1` for half-integer, `0` for integer).
+        flux_scale: Positive integer magnetic flux scale `k >= 1`.
 
     Returns:
         np.int64: Non-negative potential-shifted hypermultiplet dimension.
     """
     if i_is_hi == 1:
         return np.int64(
-            (
+            _div_flux_scale_int64(
                 mixing_dim_2x_numba(
                     flux_arr[node_i, f_idx],
                     flux_arr[other, f_other],
@@ -1285,14 +1363,14 @@ def _eval_inc_edge_shifted_numba(
                     rank_i,
                     rank_other,
                     t_e,
-                )
-                >> half_integer
+                ),
+                flux_scale,
             )
             - pot_hi[e_id, f_idx]
             - pot_lo[e_id, f_other]
         )
     return np.int64(
-        (
+        _div_flux_scale_int64(
             mixing_dim_2x_numba(
                 flux_arr[other, f_other],
                 flux_arr[node_i, f_idx],
@@ -1300,8 +1378,8 @@ def _eval_inc_edge_shifted_numba(
                 rank_other,
                 rank_i,
                 t_e,
-            )
-            >> half_integer
+            ),
+            flux_scale,
         )
         - pot_hi[e_id, f_other]
         - pot_lo[e_id, f_idx]
@@ -1323,7 +1401,7 @@ def _trace_lb_edge_numba(
     flux_sum: np.ndarray,
     pot_hi: np.ndarray,
     pot_lo: np.ndarray,
-    half_integer: int,
+    flux_scale: int,
 ) -> np.int64:
     """Compute O(1) U(1)-trace lower bound on unitary shifted edge dimension.
 
@@ -1341,7 +1419,7 @@ def _trace_lb_edge_numba(
         flux_sum: Sum of flux entries `sum_a m_a` per `(node, flux_idx)`.
         pot_hi: Edge potentials for higher-index endpoints.
         pot_lo: Edge potentials for lower-index endpoints.
-        half_integer: Bit-shift flag (`1` for half-integer, `0` for integer).
+        flux_scale: Positive integer magnetic flux scale `k >= 1`.
 
     Returns:
         np.int64: Non-negative lower bound on `_eval_inc_edge_shifted_numba`.
@@ -1370,7 +1448,9 @@ def _trace_lb_edge_numba(
     # Trace triangle inequality: sum_{a,b} |q_hi m_hi[a] - q_lo m_lo[b]|
     # >= |r_lo * q_hi * sum_a m_hi[a] - r_hi * q_lo * sum_b m_lo[b]|.
     abs_tr = -tr_diff if tr_diff < 0 else tr_diff
-    lb = ((np.int64(w_e) * abs_tr) >> half_integer) - np.int64(p_sub)
+    lb = _div_flux_scale_int64(
+        np.int64(w_e) * abs_tr, flux_scale
+    ) - np.int64(p_sub)
     return lb if lb > 0 else np.int64(0)
 
 
@@ -1398,7 +1478,7 @@ def _build_step_csr_numba(
     flux_sum: np.ndarray,
     pot_hi: np.ndarray,
     pot_lo: np.ndarray,
-    half_integer: int,
+    flux_scale: int,
     wlen: int,
     max_step_idx_global: int,
 ) -> tuple[bool, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
@@ -1427,7 +1507,7 @@ def _build_step_csr_numba(
         flux_sum: Precomputed flux trace sums `sum_a m_a`.
         pot_hi: Edge potentials for higher-index endpoints.
         pot_lo: Edge potentials for lower-index endpoints.
-        half_integer: Bit-shift flag (`1` for half-integer, `0` for integer).
+        flux_scale: Positive integer magnetic flux scale `k >= 1`.
         wlen: Slab column width per limb.
         max_step_idx_global: Global maximum valid column index after this step.
 
@@ -1561,7 +1641,7 @@ def _build_step_csr_numba(
                     flux_sum,
                     pot_hi,
                     pot_lo,
-                    half_integer,
+                    flux_scale,
                 )
                 if mpf + bdeg + lb0 > max_step_idx_global:
                     continue
@@ -1579,7 +1659,7 @@ def _build_step_csr_numba(
                 flux_arr,
                 pot_hi,
                 pot_lo,
-                half_integer,
+                flux_scale,
             )
             de = bdeg + edim0
             if mpf + de <= max_step_idx_global:
@@ -1673,7 +1753,7 @@ def _dp_phase2_chunk_1limb_numba(
     flux_sum: np.ndarray,
     pot_hi: np.ndarray,
     pot_lo: np.ndarray,
-    half_integer: int,
+    flux_scale: int,
     hard_bytes: np.int64,
     soft_bytes: np.int64,
     base_prev_bytes: np.int64,
@@ -1734,7 +1814,7 @@ def _dp_phase2_chunk_1limb_numba(
         flux_sum: Precomputed flux trace sums.
         pot_hi: Edge potentials for higher-index endpoints.
         pot_lo: Edge potentials for lower-index endpoints.
-        half_integer: Bit-shift flag (`1` for half-integer, `0` for integer).
+        flux_scale: Positive integer magnetic flux scale `k >= 1`.
         hard_bytes: Hard memory limit in bytes (`-1` if disabled).
         soft_bytes: Soft memory ceiling in bytes (`-1` if disabled).
         base_prev_bytes: Bytes occupied by `prev_vals` during this step.
@@ -1857,7 +1937,7 @@ def _dp_phase2_chunk_1limb_numba(
                         flux_sum,
                         pot_hi,
                         pot_lo,
-                        half_integer,
+                        flux_scale,
                     )
                     if p_first + shift_tot + lb_e > max_step_idx:
                         pruned_edge = True
@@ -1876,7 +1956,7 @@ def _dp_phase2_chunk_1limb_numba(
                     flux_arr,
                     pot_hi,
                     pot_lo,
-                    half_integer,
+                    flux_scale,
                 )
                 if p_first + shift_tot > max_step_idx:
                     pruned_edge = True
@@ -2090,7 +2170,7 @@ def _dp_phase2_chunk_4limb_numba(
     flux_sum: np.ndarray,
     pot_hi: np.ndarray,
     pot_lo: np.ndarray,
-    half_integer: int,
+    flux_scale: int,
     hard_bytes: np.int64,
     soft_bytes: np.int64,
     base_prev_bytes: np.int64,
@@ -2151,7 +2231,7 @@ def _dp_phase2_chunk_4limb_numba(
         flux_sum: Precomputed flux trace sums.
         pot_hi: Edge potentials for higher-index endpoints.
         pot_lo: Edge potentials for lower-index endpoints.
-        half_integer: Bit-shift flag (`1` for half-integer, `0` for integer).
+        flux_scale: Positive integer magnetic flux scale `k >= 1`.
         hard_bytes: Hard memory limit in bytes (`-1` if disabled).
         soft_bytes: Soft memory ceiling in bytes (`-1` if disabled).
         base_prev_bytes: Bytes occupied by `prev_vals` during this step.
@@ -2282,7 +2362,7 @@ def _dp_phase2_chunk_4limb_numba(
                         flux_sum,
                         pot_hi,
                         pot_lo,
-                        half_integer,
+                        flux_scale,
                     )
                     if p_first + shift_tot + lb_e > max_step_idx:
                         pruned_edge = True
@@ -2301,7 +2381,7 @@ def _dp_phase2_chunk_4limb_numba(
                     flux_arr,
                     pot_hi,
                     pot_lo,
-                    half_integer,
+                    flux_scale,
                 )
                 if p_first + shift_tot > max_step_idx:
                     pruned_edge = True
@@ -3069,7 +3149,7 @@ def _dp_core_engine_numba(
     edge_w: np.ndarray,
     edge_t: np.ndarray,
     offset: int,
-    half_integer: int,
+    flux_scale: int,
     max_mem_gb: float,
     soft_mem_gb: float,
     bits_arr: np.ndarray,
@@ -3096,7 +3176,7 @@ def _dp_core_engine_numba(
         edge_w: Edge multiplicities.
         edge_t: Bit-packed edge type and charge flags.
         offset: Index offset accommodating negative conformal dimensions.
-        half_integer: Bit-shift flag (`1` for half-integer, `0` for integer).
+        flux_scale: Positive integer magnetic flux scale `k >= 1`.
         max_mem_gb: Hard memory limit in gigabytes (`<= 0` if disabled).
         soft_mem_gb: Soft per-worker memory ceiling in gigabytes.
         bits_arr: Bit widths allocated per node in packed DP keys.
@@ -3157,7 +3237,7 @@ def _dp_core_engine_numba(
         edge_v,
         edge_w,
         edge_t,
-        half_integer,
+        flux_scale,
         keep_node_flux,
         is_branch,
         max_cv_shift,
@@ -3376,7 +3456,7 @@ def _dp_core_engine_numba(
                         for k_e in range(n_vu_edges):
                             e_id = vu_edge_idx[k_e]
                             mix_dim += (
-                                (
+                                _div_flux_scale_int64(
                                     mixing_dim_2x_numba(
                                         flux_arr[u, f_u],
                                         flux_arr[v, f_v],
@@ -3384,8 +3464,8 @@ def _dp_core_engine_numba(
                                         rank_u,
                                         rank_v,
                                         vu_edge_t[k_e],
-                                    )
-                                    >> half_integer
+                                    ),
+                                    flux_scale,
                                 )
                                 - pot_hi[e_id, f_u]
                                 - pot_lo[e_id, f_v]
@@ -3472,7 +3552,7 @@ def _dp_core_engine_numba(
                         for k_e in range(n_vu_edges):
                             e_id = vu_edge_idx[k_e]
                             mix_dim += (
-                                (
+                                _div_flux_scale_int64(
                                     mixing_dim_2x_numba(
                                         flux_arr[u, f_u],
                                         flux_arr[v, f_v],
@@ -3480,8 +3560,8 @@ def _dp_core_engine_numba(
                                         rank_u,
                                         rank_v,
                                         vu_edge_t[k_e],
-                                    )
-                                    >> half_integer
+                                    ),
+                                    flux_scale,
                                 )
                                 - pot_hi[e_id, f_u]
                                 - pot_lo[e_id, f_v]
@@ -4213,7 +4293,7 @@ def _dp_core_engine_numba(
             flux_sum,
             pot_hi,
             pot_lo,
-            half_integer,
+            flux_scale,
             wlen,
             max_step_idx_glob,
         )
@@ -4276,7 +4356,7 @@ def _dp_core_engine_numba(
                 flux_sum,
                 pot_hi,
                 pot_lo,
-                half_integer,
+                flux_scale,
                 hard_bytes,
                 soft_bytes,
                 prev_bytes,
@@ -4332,7 +4412,7 @@ def _dp_core_engine_numba(
                     flux_sum,
                     pot_hi,
                     pot_lo,
-                    half_integer,
+                    flux_scale,
                     hard_bytes,
                     soft_bytes,
                     prev_bytes,
@@ -4391,7 +4471,7 @@ def _dp_core_engine_parallel_numba(
     edge_w: np.ndarray,
     edge_t: np.ndarray,
     offset: int,
-    half_integer: int,
+    flux_scale: int,
     max_mem_gb: float,
     soft_mem_gb: float,
     bits_arr: np.ndarray,
@@ -4419,7 +4499,7 @@ def _dp_core_engine_parallel_numba(
         edge_w: Edge multiplicities.
         edge_t: Bit-packed edge type and charge flags.
         offset: Index offset accommodating negative conformal dimensions.
-        half_integer: Bit-shift flag (`1` for half-integer, `0` for integer).
+        flux_scale: Positive integer magnetic flux scale `k >= 1`.
         max_mem_gb: Hard memory limit in gigabytes (`<= 0` if disabled).
         soft_mem_gb: Soft per-worker memory ceiling in gigabytes.
         bits_arr: Bit widths allocated per node in packed DP keys.
@@ -4482,7 +4562,7 @@ def _dp_core_engine_parallel_numba(
         edge_v,
         edge_w,
         edge_t,
-        half_integer,
+        flux_scale,
         keep_node_flux,
         is_branch,
         max_cv_shift,
@@ -4731,7 +4811,7 @@ def _dp_core_engine_parallel_numba(
                             for k_e in range(n_vu_edges):
                                 e_id = vu_edge_idx[k_e]
                                 mix_dim += (
-                                    (
+                                    _div_flux_scale_int64(
                                         mixing_dim_2x_numba(
                                             flux_arr[u, f_u],
                                             flux_arr[v, f_v],
@@ -4739,8 +4819,8 @@ def _dp_core_engine_parallel_numba(
                                             rank_u,
                                             rank_v,
                                             vu_edge_t[k_e],
-                                        )
-                                        >> half_integer
+                                        ),
+                                        flux_scale,
                                     )
                                     - pot_hi[e_id, f_u]
                                     - pot_lo[e_id, f_v]
@@ -4813,7 +4893,7 @@ def _dp_core_engine_parallel_numba(
                             for k_e in range(n_vu_edges):
                                 e_id = vu_edge_idx[k_e]
                                 mix_dim += (
-                                    (
+                                    _div_flux_scale_int64(
                                         mixing_dim_2x_numba(
                                             flux_arr[u, f_u],
                                             flux_arr[v, f_v],
@@ -4821,8 +4901,8 @@ def _dp_core_engine_parallel_numba(
                                             rank_u,
                                             rank_v,
                                             vu_edge_t[k_e],
-                                        )
-                                        >> half_integer
+                                        ),
+                                        flux_scale,
                                     )
                                     - pot_hi[e_id, f_u]
                                     - pot_lo[e_id, f_v]
@@ -5549,7 +5629,7 @@ def _dp_core_engine_parallel_numba(
             flux_sum,
             pot_hi,
             pot_lo,
-            half_integer,
+            flux_scale,
             wlen,
             max_step_idx_glob,
         )
@@ -5631,7 +5711,7 @@ def _dp_core_engine_parallel_numba(
                     flux_sum,
                     pot_hi,
                     pot_lo,
-                    half_integer,
+                    flux_scale,
                     hard_bytes,
                     soft_bytes,
                     prev_bytes,
@@ -5687,7 +5767,7 @@ def _dp_core_engine_parallel_numba(
                         flux_sum,
                         pot_hi,
                         pot_lo,
-                        half_integer,
+                        flux_scale,
                         hard_bytes,
                         soft_bytes,
                         prev_bytes,
@@ -5779,7 +5859,7 @@ def _dp_core_engine_parallel_numba(
                         flux_sum,
                         pot_hi,
                         pot_lo,
-                        half_integer,
+                        flux_scale,
                         hard_b_w,
                         soft_bytes,
                         prev_b_w,
@@ -5844,7 +5924,7 @@ def _dp_core_engine_parallel_numba(
                         flux_sum,
                         pot_hi,
                         pot_lo,
-                        half_integer,
+                        flux_scale,
                         hard_b_w,
                         soft_bytes,
                         prev_b_w,
@@ -6086,7 +6166,7 @@ def _dp_bigint_fallback(
     edge_w: np.ndarray,
     edge_t: np.ndarray,
     offset: int,
-    half_integer: int,
+    flux_scale: int | bool,
     max_mem_gb: float,
     soft_mem_gb: float,
     bits_arr: np.ndarray,
@@ -6113,7 +6193,8 @@ def _dp_bigint_fallback(
         edge_w (np.ndarray): Edge multiplicities.
         edge_t (np.ndarray): 64-bit packed edge type and charge flags.
         offset (int): Index offset accommodating negative conformal dimensions.
-        half_integer (int): Bit-shift flag (`1` for half-integer, `0` integer).
+        flux_scale (int | bool): Positive integer magnetic flux scale `k >= 1`
+            (or legacy `bool` `False -> 1`, `True -> 2`).
         max_mem_gb (float): Hard memory limit in gigabytes (`<= 0` disabled).
         soft_mem_gb (float): Soft memory ceiling in gigabytes.
         bits_arr (np.ndarray): Bit widths allocated per node in packed DP keys.
@@ -6139,6 +6220,7 @@ def _dp_bigint_fallback(
         MemoryError: If DP state storage exceeds `max_mem_gb`.
         _DPSoftMemoryLimitError: If DP state storage exceeds `soft_mem_gb`.
     """
+    f_scale = _normalize_flux_scale(flux_scale)
     if is_branch and keep_node_flux == -1 and num_nodes > 0:
         keep_node_flux = num_nodes - 1
 
@@ -6179,7 +6261,7 @@ def _dp_bigint_fallback(
         edge_v,
         edge_w,
         edge_t,
-        half_integer,
+        f_scale,
         keep_node_flux,
         is_branch,
         max_cv_shift,
@@ -6323,7 +6405,7 @@ def _dp_bigint_fallback(
                     mix_dim = 0
                     for e_id, w_e, t_e in vu_edges:
                         mix_dim += (
-                            (
+                            _div_flux_scale_py(
                                 _mixing_dim_2x_py(
                                     flux_arr[u, f_u],
                                     flux_arr[v, f_v],
@@ -6331,8 +6413,8 @@ def _dp_bigint_fallback(
                                     rank_u,
                                     rank_v,
                                     t_e,
-                                )
-                                >> half_integer
+                                ),
+                                f_scale,
                             )
                             - int(pot_hi[e_id, f_u])
                             - int(pot_lo[e_id, f_v])
@@ -6663,7 +6745,7 @@ def _dp_bigint_fallback(
                     f_other = active_f[other]
                     if i_hi == 1:
                         edim = (
-                            (
+                            _div_flux_scale_py(
                                 _mixing_dim_2x_py(
                                     flux_arr[node_i, f_idx],
                                     flux_arr[other, f_other],
@@ -6671,15 +6753,15 @@ def _dp_bigint_fallback(
                                     rank_i,
                                     r_o,
                                     t_e,
-                                )
-                                >> half_integer
+                                ),
+                                f_scale,
                             )
                             - int(pot_hi[e_id, f_idx])
                             - int(pot_lo[e_id, f_other])
                         )
                     else:
                         edim = (
-                            (
+                            _div_flux_scale_py(
                                 _mixing_dim_2x_py(
                                     flux_arr[other, f_other],
                                     flux_arr[node_i, f_idx],
@@ -6687,8 +6769,8 @@ def _dp_bigint_fallback(
                                     r_o,
                                     rank_i,
                                     t_e,
-                                )
-                                >> half_integer
+                                ),
+                                f_scale,
                             )
                             - int(pot_hi[e_id, f_other])
                             - int(pot_lo[e_id, f_idx])
@@ -6805,7 +6887,7 @@ def _dfs_bigint_fallback(
     edge_w: np.ndarray,
     edge_t: np.ndarray,
     offset: int,
-    half_integer: int,
+    flux_scale: int | bool,
     *,
     is_branch: bool = False,
     is_refined: bool = False,
@@ -6833,7 +6915,8 @@ def _dfs_bigint_fallback(
         edge_w (np.ndarray): Edge multiplicities.
         edge_t (np.ndarray): 64-bit packed edge type and charge flags.
         offset (int): Index offset accommodating negative conformal dimensions.
-        half_integer (int): Bit-shift flag (`1` for half-integer, `0` integer).
+        flux_scale (int | bool): Positive integer magnetic flux scale `k >= 1`
+            (or legacy `bool` `False -> 1`, `True -> 2`).
         is_branch (bool, optional): Cut-vertex branch mode. Defaults to `False`.
         is_refined (bool, optional): Topological refinement mode. Defaults to
             `False`.
@@ -6865,6 +6948,7 @@ def _dfs_bigint_fallback(
         MemoryError: If `max_mem_gb > 0` and refined dictionary entries exceed
             the configured memory budget.
     """
+    f_scale = _normalize_flux_scale(flux_scale)
     if is_branch and keep_node_flux == -1 and num_nodes > 0:
         keep_node_flux = num_nodes - 1
 
@@ -6930,7 +7014,7 @@ def _dfs_bigint_fallback(
         edge_v,
         edge_w,
         edge_t_64,
-        half_integer,
+        f_scale,
         keep_node_flux if is_branch else -1,
         is_branch,
         max_cv_shift if is_branch else 0,
@@ -7268,7 +7352,7 @@ def _dfs_bigint_fallback(
             f_other = flux_indices[other]
             if self_hi == 1:
                 extra_dim += (
-                    (
+                    _div_flux_scale_py(
                         _mixing_dim_2x_py(
                             flux_arr[node_idx, f_idx],
                             flux_arr[other, f_other],
@@ -7276,15 +7360,15 @@ def _dfs_bigint_fallback(
                             ri,
                             r_o,
                             et,
-                        )
-                        >> half_integer
+                        ),
+                        f_scale,
                     )
                     - int(pot_hi_arr[e_id, f_idx])
                     - int(pot_lo_arr[e_id, f_other])
                 )
             else:
                 extra_dim += (
-                    (
+                    _div_flux_scale_py(
                         _mixing_dim_2x_py(
                             flux_arr[other, f_other],
                             flux_arr[node_idx, f_idx],
@@ -7292,8 +7376,8 @@ def _dfs_bigint_fallback(
                             r_o,
                             ri,
                             et,
-                        )
-                        >> half_integer
+                        ),
+                        f_scale,
                     )
                     - int(pot_hi_arr[e_id, f_other])
                     - int(pot_lo_arr[e_id, f_idx])
@@ -7376,7 +7460,7 @@ def compute_dp_numba_branch(
     edge_w: np.ndarray,
     edge_t: np.ndarray,
     offset: int,
-    half_integer: int,
+    flux_scale: int | bool,
     max_mem_gb: float,
     bits_arr: np.ndarray,
     keep_node_flux: int = -1,
@@ -7410,8 +7494,8 @@ def compute_dp_numba_branch(
         edge_w (np.ndarray): Edge multiplicities.
         edge_t (np.ndarray): Bit-packed edge type and charge flags.
         offset (int): Index offset accommodating negative conformal dimensions.
-        half_integer (int): Bit-shift flag (`1` for half-integer coset, `0` for
-            integer).
+        flux_scale (int | bool): Positive integer magnetic flux scale `k >= 1`
+            (or legacy `bool` `False -> 1`, `True -> 2`).
         max_mem_gb (float): Hard memory limit in gigabytes for DP state tables.
         bits_arr (np.ndarray): Bit widths allocated per node in packed DP keys.
         keep_node_flux (int, optional): Index of the cut-vertex node whose flux
@@ -7440,10 +7524,13 @@ def compute_dp_numba_branch(
             retained flux indices to their series coefficient arrays.
 
     Raises:
+        TypeError: If `flux_scale` is neither an integer nor a `bool`.
+        ValueError: If `flux_scale` is a non-`bool` integer `< 1`.
         MemoryError: If the active DP state slab exceeds `max_mem_gb`.
         _DPSoftMemoryLimitError: If the active DP state slab exceeds
             `soft_mem_gb`.
     """
+    f_scale = _normalize_flux_scale(flux_scale)
     cv_shifts_arr = (
         np.empty(0, dtype=np.int64)
         if cv_shifts is None
@@ -7488,7 +7575,7 @@ def compute_dp_numba_branch(
                     edge_w,
                     edge_t_64,
                     offset,
-                    half_integer,
+                    f_scale,
                     max_mem_gb,
                     soft_mem_gb,
                     bits_arr,
@@ -7516,7 +7603,7 @@ def compute_dp_numba_branch(
                 edge_w,
                 edge_t_64,
                 offset,
-                half_integer,
+                f_scale,
                 max_mem_gb,
                 soft_mem_gb,
                 bits_arr,
@@ -7546,7 +7633,7 @@ def compute_dp_numba_branch(
             edge_w,
             edge_t_64,
             offset,
-            half_integer,
+            f_scale,
             max_mem_gb,
             soft_mem_gb,
             bits_arr,
@@ -7585,7 +7672,7 @@ def compute_dp_numba(
     edge_w: np.ndarray,
     edge_t: np.ndarray,
     offset: int,
-    half_integer: int,
+    flux_scale: int | bool,
     max_mem_gb: float,
     bits_arr: np.ndarray,
     num_cpus: int = 1,
@@ -7615,8 +7702,8 @@ def compute_dp_numba(
         edge_w (np.ndarray): Edge multiplicities.
         edge_t (np.ndarray): Bit-packed edge type and charge flags.
         offset (int): Index offset accommodating negative conformal dimensions.
-        half_integer (int): Bit-shift flag (`1` for half-integer coset, `0` for
-            integer).
+        flux_scale (int | bool): Positive integer magnetic flux scale `k >= 1`
+            (or legacy `bool` `False -> 1`, `True -> 2`).
         max_mem_gb (float): Hard memory limit in gigabytes for DP state tables.
         bits_arr (np.ndarray): Bit widths allocated per node in packed DP keys.
         num_cpus (int, optional): Number of parallel CPU threads. Defaults to
@@ -7634,10 +7721,13 @@ def compute_dp_numba(
         np.ndarray: Unrefined series coefficients up to `order_2x`.
 
     Raises:
+        TypeError: If `flux_scale` is neither an integer nor a `bool`.
+        ValueError: If `flux_scale` is a non-`bool` integer `< 1`.
         MemoryError: If the active DP state slab exceeds `max_mem_gb`.
         _DPSoftMemoryLimitError: If the active DP state slab exceeds
             `soft_mem_gb`.
     """
+    f_scale = _normalize_flux_scale(flux_scale)
     empty_shifts = np.empty(0, dtype=np.int64)
     max_nf_p = (
         max(1, dim2_arr.shape[1])
@@ -7677,7 +7767,7 @@ def compute_dp_numba(
                 edge_w,
                 edge_t_64,
                 offset,
-                half_integer,
+                f_scale,
                 max_mem_gb,
                 soft_mem_gb,
                 bits_arr,
@@ -7704,7 +7794,7 @@ def compute_dp_numba(
                 edge_w,
                 edge_t_64,
                 offset,
-                half_integer,
+                f_scale,
                 max_mem_gb,
                 soft_mem_gb,
                 bits_arr,
@@ -7734,7 +7824,7 @@ def compute_dp_numba(
             edge_w,
             edge_t_64,
             offset,
-            half_integer,
+            f_scale,
             max_mem_gb,
             soft_mem_gb,
             bits_arr,
@@ -7999,7 +8089,7 @@ def _eval_dfs_step_edges_numba(
     flux_indices: np.ndarray,
     ranks: np.ndarray,
     flux_arr: np.ndarray,
-    half_integer: int,
+    flux_scale: int,
     pot_hi: np.ndarray,
     pot_lo: np.ndarray,
     step_e_start: np.ndarray,
@@ -8020,7 +8110,7 @@ def _eval_dfs_step_edges_numba(
         flux_indices (np.ndarray): Active flux index chosen per placed node.
         ranks (np.ndarray): Gauge ranks per node.
         flux_arr (np.ndarray): Padded Weyl-chamber monopole fluxes.
-        half_integer (int): `1` when fluxes are doubled (`2 * m`), else `0`.
+        flux_scale (int): Positive integer magnetic flux scale `k >= 1`.
         pot_hi (np.ndarray): Upper-endpoint edge potentials `(E, max_nf)`.
         pot_lo (np.ndarray): Lower-endpoint edge potentials `(E, max_nf)`.
         step_e_start (np.ndarray): CSR start offsets of backward edges per step.
@@ -8043,7 +8133,7 @@ def _eval_dfs_step_edges_numba(
         et = step_e_t[ptr]
         if step_e_self_hi[ptr] == 1:
             acc += (
-                (
+                _div_flux_scale_int64(
                     mixing_dim_2x_numba(
                         flux_arr[node_idx, f_idx],
                         flux_arr[other, f_other],
@@ -8051,15 +8141,15 @@ def _eval_dfs_step_edges_numba(
                         ri,
                         ranks[other],
                         et,
-                    )
-                    >> half_integer
+                    ),
+                    flux_scale,
                 )
                 - pot_hi[e_id, f_idx]
                 - pot_lo[e_id, f_other]
             )
         else:
             acc += (
-                (
+                _div_flux_scale_int64(
                     mixing_dim_2x_numba(
                         flux_arr[other, f_other],
                         flux_arr[node_idx, f_idx],
@@ -8067,8 +8157,8 @@ def _eval_dfs_step_edges_numba(
                         ranks[other],
                         ri,
                         et,
-                    )
-                    >> half_integer
+                    ),
+                    flux_scale,
                 )
                 - pot_hi[e_id, f_other]
                 - pot_lo[e_id, f_idx]
@@ -8220,7 +8310,7 @@ def _extract_peeled_core_tables_numba(
     edge_w: np.ndarray,
     edge_t: np.ndarray,
     offset: int,
-    half_integer: int,
+    flux_scale: int,
     max_mem_gb: float,
     soft_mem_gb: float,
     keep_node_flux: int,
@@ -8260,7 +8350,7 @@ def _extract_peeled_core_tables_numba(
         edge_w (np.ndarray): Edge multiplicities.
         edge_t (np.ndarray): Packed edge matter representation bitmasks.
         offset (int): Negative-degree buffer offset.
-        half_integer (int): `1` when fluxes are doubled (`2 * m`), else `0`.
+        flux_scale (int): Positive integer magnetic flux scale `k >= 1`.
         max_mem_gb (float): Hard memory ceiling in GiB (`<= 0` disables).
         soft_mem_gb (float): Soft memory ceiling in GiB (`<= 0` disables).
         keep_node_flux (int): Retained cut-vertex index in branch mode (`-1`
@@ -8342,7 +8432,7 @@ def _extract_peeled_core_tables_numba(
         edge_v,
         edge_w,
         edge_t,
-        half_integer,
+        flux_scale,
         keep_node_flux,
         is_branch,
         max_cv_shift,
@@ -8567,7 +8657,7 @@ def _extract_peeled_core_tables_numba(
                         for k_e in range(n_vu_edges):
                             e_id = vu_edge_idx[k_e]
                             mix_dim += (
-                                (
+                                _div_flux_scale_int64(
                                     mixing_dim_2x_numba(
                                         flux_arr[u, f_u],
                                         flux_arr[v, f_v],
@@ -8575,8 +8665,8 @@ def _extract_peeled_core_tables_numba(
                                         rank_u,
                                         rank_v,
                                         vu_edge_t[k_e],
-                                    )
-                                    >> half_integer
+                                    ),
+                                    flux_scale,
                                 )
                                 - pot_hi[e_id, f_u]
                                 - pot_lo[e_id, f_v]
@@ -8626,7 +8716,7 @@ def _extract_peeled_core_tables_numba(
                         for k_e in range(n_vu_edges):
                             e_id = vu_edge_idx[k_e]
                             mix_dim += (
-                                (
+                                _div_flux_scale_int64(
                                     mixing_dim_2x_numba(
                                         flux_arr[u, f_u],
                                         flux_arr[v, f_v],
@@ -8634,8 +8724,8 @@ def _extract_peeled_core_tables_numba(
                                         rank_u,
                                         rank_v,
                                         vu_edge_t[k_e],
-                                    )
-                                    >> half_integer
+                                    ),
+                                    flux_scale,
                                 )
                                 - pot_hi[e_id, f_u]
                                 - pot_lo[e_id, f_v]
@@ -9650,7 +9740,7 @@ def _conditioned_forest_dp_worker_numba(
     dp_offset: int,
     wlen: int,
     arr_size: int,
-    half_integer: int,
+    flux_scale: int,
     is_branch: bool,
     keep_h: int,
     max_cv_shift: int,
@@ -9713,7 +9803,7 @@ def _conditioned_forest_dp_worker_numba(
         dp_offset (int): Internal non-negative polynomial buffer offset.
         wlen (int): Polynomial buffer width per state.
         arr_size (int): Branch output row width.
-        half_integer (int): `1` when fluxes are doubled (`2 * m`), else `0`.
+        flux_scale (int): Positive integer magnetic flux scale `k >= 1`.
         is_branch (bool): `True` when evaluating a cut-vertex branch.
         keep_h (int): Index of `keep_node_flux` in `H` (`-1` if absent).
         max_cv_shift (int): Maximum non-negative `2*Delta` truncation-order
@@ -9881,7 +9971,7 @@ def _conditioned_forest_dp_worker_numba(
                 et = cc_e_t[ptr]
                 if cc_e_self_hi[ptr] == 1:
                     cc_edim += (
-                        (
+                        _div_flux_scale_int64(
                             mixing_dim_2x_numba(
                                 flux_arr[c_glob, orig_fc],
                                 flux_arr[prev_glob, f_prev],
@@ -9889,15 +9979,15 @@ def _conditioned_forest_dp_worker_numba(
                                 rc,
                                 ranks[prev_glob],
                                 et,
-                            )
-                            >> half_integer
+                            ),
+                            flux_scale,
                         )
                         - pot_hi[e_id, orig_fc]
                         - pot_lo[e_id, f_prev]
                     )
                 else:
                     cc_edim += (
-                        (
+                        _div_flux_scale_int64(
                             mixing_dim_2x_numba(
                                 flux_arr[prev_glob, f_prev],
                                 flux_arr[c_glob, orig_fc],
@@ -9905,8 +9995,8 @@ def _conditioned_forest_dp_worker_numba(
                                 ranks[prev_glob],
                                 rc,
                                 et,
-                            )
-                            >> half_integer
+                            ),
+                            flux_scale,
                         )
                         - pot_hi[e_id, f_prev]
                         - pot_lo[e_id, orig_fc]
@@ -9945,7 +10035,7 @@ def _conditioned_forest_dp_worker_numba(
                         et = ch_e_t[ep]
                         if ch_e_c_hi[ep] == 1:
                             ed += (
-                                (
+                                _div_flux_scale_int64(
                                     mixing_dim_2x_numba(
                                         flux_arr[c_glob, orig_fc],
                                         flux_arr[h_glob, orig_fh],
@@ -9953,15 +10043,15 @@ def _conditioned_forest_dp_worker_numba(
                                         rc,
                                         rh,
                                         et,
-                                    )
-                                    >> half_integer
+                                    ),
+                                    flux_scale,
                                 )
                                 - pot_hi[e_id, orig_fc]
                                 - pot_lo[e_id, orig_fh]
                             )
                         else:
                             ed += (
-                                (
+                                _div_flux_scale_int64(
                                     mixing_dim_2x_numba(
                                         flux_arr[h_glob, orig_fh],
                                         flux_arr[c_glob, orig_fc],
@@ -9969,8 +10059,8 @@ def _conditioned_forest_dp_worker_numba(
                                         rh,
                                         rc,
                                         et,
-                                    )
-                                    >> half_integer
+                                    ),
+                                    flux_scale,
                                 )
                                 - pot_hi[e_id, orig_fh]
                                 - pot_lo[e_id, orig_fc]
@@ -10243,7 +10333,7 @@ def _conditioned_forest_dp_worker_numba(
                                                 et = hh_e_t[ep]
                                                 if hh_e_par_hi[ep] == 1:
                                                     ed += (
-                                                        (
+                                                        _div_flux_scale_int64(
                                                             mixing_dim_2x_numba(
                                                                 flux_arr[
                                                                     u_glob,
@@ -10257,15 +10347,15 @@ def _conditioned_forest_dp_worker_numba(
                                                                 ru,
                                                                 rv,
                                                                 et,
-                                                            )
-                                                            >> half_integer
+                                                            ),
+                                                            flux_scale,
                                                         )
                                                         - pot_hi[e_id, orig_fu]
                                                         - pot_lo[e_id, orig_fv]
                                                     )
                                                 else:
                                                     ed += (
-                                                        (
+                                                        _div_flux_scale_int64(
                                                             mixing_dim_2x_numba(
                                                                 flux_arr[
                                                                     v_glob,
@@ -10279,8 +10369,8 @@ def _conditioned_forest_dp_worker_numba(
                                                                 rv,
                                                                 ru,
                                                                 et,
-                                                            )
-                                                            >> half_integer
+                                                            ),
+                                                            flux_scale,
                                                         )
                                                         - pot_hi[e_id, orig_fv]
                                                         - pot_lo[e_id, orig_fu]
@@ -10423,7 +10513,7 @@ def _conditioned_forest_dp_worker_numba(
                                                 et = hh_e_t[ep]
                                                 if hh_e_par_hi[ep] == 1:
                                                     ed += (
-                                                        (
+                                                        _div_flux_scale_int64(
                                                             mixing_dim_2x_numba(
                                                                 flux_arr[
                                                                     u_glob,
@@ -10437,15 +10527,15 @@ def _conditioned_forest_dp_worker_numba(
                                                                 ru,
                                                                 rv,
                                                                 et,
-                                                            )
-                                                            >> half_integer
+                                                            ),
+                                                            flux_scale,
                                                         )
                                                         - pot_hi[e_id, orig_fu]
                                                         - pot_lo[e_id, orig_fv]
                                                     )
                                                 else:
                                                     ed += (
-                                                        (
+                                                        _div_flux_scale_int64(
                                                             mixing_dim_2x_numba(
                                                                 flux_arr[
                                                                     v_glob,
@@ -10459,8 +10549,8 @@ def _conditioned_forest_dp_worker_numba(
                                                                 rv,
                                                                 ru,
                                                                 et,
-                                                            )
-                                                            >> half_integer
+                                                            ),
+                                                            flux_scale,
                                                         )
                                                         - pot_hi[e_id, orig_fv]
                                                         - pot_lo[e_id, orig_fu]
@@ -10509,7 +10599,7 @@ def _conditioned_forest_dp_worker_numba(
                                                 et = hh_e_t[ep]
                                                 if hh_e_par_hi[ep] == 1:
                                                     ed += (
-                                                        (
+                                                        _div_flux_scale_int64(
                                                             mixing_dim_2x_numba(
                                                                 flux_arr[
                                                                     u_glob,
@@ -10523,15 +10613,15 @@ def _conditioned_forest_dp_worker_numba(
                                                                 ru,
                                                                 rv,
                                                                 et,
-                                                            )
-                                                            >> half_integer
+                                                            ),
+                                                            flux_scale,
                                                         )
                                                         - pot_hi[e_id, orig_fu]
                                                         - pot_lo[e_id, orig_fv]
                                                     )
                                                 else:
                                                     ed += (
-                                                        (
+                                                        _div_flux_scale_int64(
                                                             mixing_dim_2x_numba(
                                                                 flux_arr[
                                                                     v_glob,
@@ -10545,8 +10635,8 @@ def _conditioned_forest_dp_worker_numba(
                                                                 rv,
                                                                 ru,
                                                                 et,
-                                                            )
-                                                            >> half_integer
+                                                            ),
+                                                            flux_scale,
                                                         )
                                                         - pot_hi[e_id, orig_fv]
                                                         - pot_lo[e_id, orig_fu]
@@ -10915,7 +11005,7 @@ def _conditioned_forest_dp_worker_numba(
                 et = cc_e_t[ptr]
                 if cc_e_self_hi[ptr] == 1:
                     cc_edim += (
-                        (
+                        _div_flux_scale_int64(
                             mixing_dim_2x_numba(
                                 flux_arr[c_glob, orig_fc],
                                 flux_arr[prev_glob, f_prev],
@@ -10923,15 +11013,15 @@ def _conditioned_forest_dp_worker_numba(
                                 rc,
                                 ranks[prev_glob],
                                 et,
-                            )
-                            >> half_integer
+                            ),
+                            flux_scale,
                         )
                         - pot_hi[e_id, orig_fc]
                         - pot_lo[e_id, f_prev]
                     )
                 else:
                     cc_edim += (
-                        (
+                        _div_flux_scale_int64(
                             mixing_dim_2x_numba(
                                 flux_arr[prev_glob, f_prev],
                                 flux_arr[c_glob, orig_fc],
@@ -10939,8 +11029,8 @@ def _conditioned_forest_dp_worker_numba(
                                 ranks[prev_glob],
                                 rc,
                                 et,
-                            )
-                            >> half_integer
+                            ),
+                            flux_scale,
                         )
                         - pot_hi[e_id, f_prev]
                         - pot_lo[e_id, orig_fc]
@@ -10977,7 +11067,7 @@ def _conditioned_forest_dp_worker_numba(
                         et = ch_e_t[ep]
                         if ch_e_c_hi[ep] == 1:
                             ed += (
-                                (
+                                _div_flux_scale_int64(
                                     mixing_dim_2x_numba(
                                         flux_arr[c_glob, orig_fc],
                                         flux_arr[h_glob, orig_fh],
@@ -10985,15 +11075,15 @@ def _conditioned_forest_dp_worker_numba(
                                         rc,
                                         rh,
                                         et,
-                                    )
-                                    >> half_integer
+                                    ),
+                                    flux_scale,
                                 )
                                 - pot_hi[e_id, orig_fc]
                                 - pot_lo[e_id, orig_fh]
                             )
                         else:
                             ed += (
-                                (
+                                _div_flux_scale_int64(
                                     mixing_dim_2x_numba(
                                         flux_arr[h_glob, orig_fh],
                                         flux_arr[c_glob, orig_fc],
@@ -11001,8 +11091,8 @@ def _conditioned_forest_dp_worker_numba(
                                         rh,
                                         rc,
                                         et,
-                                    )
-                                    >> half_integer
+                                    ),
+                                    flux_scale,
                                 )
                                 - pot_hi[e_id, orig_fh]
                                 - pot_lo[e_id, orig_fc]
@@ -11077,7 +11167,7 @@ def _conditioned_forest_dp_parallel_numba(
     dp_offset: int,
     wlen: int,
     arr_size: int,
-    half_integer: int,
+    flux_scale: int,
     is_branch: bool,
     keep_h: int,
     max_cv_shift: int,
@@ -11139,7 +11229,7 @@ def _conditioned_forest_dp_parallel_numba(
         dp_offset (int): Internal non-negative polynomial buffer offset.
         wlen (int): Polynomial buffer width per state.
         arr_size (int): Branch output row width.
-        half_integer (int): `1` when fluxes are doubled (`2 * m`), else `0`.
+        flux_scale (int): Positive integer magnetic flux scale `k >= 1`.
         is_branch (bool): `True` when evaluating a cut-vertex branch.
         keep_h (int): Index of `keep_node_flux` in `H` (`-1` if absent).
         max_cv_shift (int): Maximum non-negative `2*Delta` truncation-order
@@ -11216,7 +11306,7 @@ def _conditioned_forest_dp_parallel_numba(
             dp_offset,
             wlen,
             arr_size,
-            half_integer,
+            flux_scale,
             is_branch,
             keep_h,
             max_cv_shift,
@@ -11299,7 +11389,7 @@ def _run_conditioned_dp_common(
     edge_w: np.ndarray,
     edge_t: np.ndarray,
     offset: int,
-    half_integer: int,
+    flux_scale: int | bool,
     max_mem_gb: float,
     soft_mem_gb: float,
     is_branch: bool,
@@ -11325,7 +11415,8 @@ def _run_conditioned_dp_common(
         edge_w (np.ndarray): Edge multiplicities.
         edge_t (np.ndarray): Packed edge matter representation bitmasks.
         offset (int): Degree buffer offset.
-        half_integer (int): `1` when fluxes are doubled (`2 * m`), else `0`.
+        flux_scale (int | bool): Positive integer magnetic flux scale `k >= 1`
+            (or legacy `bool` `False -> 1`, `True -> 2`).
         max_mem_gb (float): Hard memory ceiling in GiB (`<= 0` disables).
         soft_mem_gb (float): Soft memory ceiling in GiB (`<= 0` disables).
         is_branch (bool): `True` when evaluating a cut-vertex branch.
@@ -11348,10 +11439,13 @@ def _run_conditioned_dp_common(
         `order_2x + 1` when `is_branch` is `False`.
 
     Raises:
+        TypeError: If `flux_scale` is neither an integer nor a `bool`.
+        ValueError: If `flux_scale` is a non-`bool` integer `< 1`.
         MemoryError: If `max_mem_gb > 0` and estimated memory exceeds budget.
         _DPSoftMemoryLimitError: If `max_mem_gb <= 0` and `soft_mem_gb > 0`
             soft ceiling is exceeded.
     """
+    f_scale = _normalize_flux_scale(flux_scale)
     cv_shifts_arr = (
         np.empty(0, dtype=np.int64)
         if cv_shifts is None
@@ -11407,7 +11501,7 @@ def _run_conditioned_dp_common(
         edge_w,
         edge_t_64,
         offset,
-        half_integer,
+        f_scale,
         max_mem_gb,
         soft_mem_gb,
         keep_node_flux if is_branch else -1,
@@ -11435,7 +11529,7 @@ def _run_conditioned_dp_common(
             edge_w,
             edge_t_64,
             offset,
-            half_integer,
+            f_scale,
             is_branch=is_branch,
             is_refined=False,
             keep_node_flux=keep_node_flux,
@@ -11519,7 +11613,7 @@ def _run_conditioned_dp_common(
                 dp_offset,
                 wlen,
                 arr_size,
-                half_integer,
+                f_scale,
                 is_branch,
                 int(plan["keep_h"]),
                 max_cv_shift if is_branch else 0,
@@ -11582,7 +11676,7 @@ def _run_conditioned_dp_common(
                 dp_offset,
                 wlen,
                 arr_size,
-                half_integer,
+                f_scale,
                 is_branch,
                 int(plan["keep_h"]),
                 max_cv_shift if is_branch else 0,
@@ -11649,7 +11743,7 @@ def _run_conditioned_dp_common(
             edge_w,
             edge_t_64,
             offset,
-            half_integer,
+            f_scale,
             is_branch=is_branch,
             is_refined=False,
             keep_node_flux=keep_node_flux,
@@ -11682,7 +11776,7 @@ def compute_conditioned_dp_numba_branch(
     edge_w: np.ndarray,
     edge_t: np.ndarray,
     offset: int,
-    half_integer: int,
+    flux_scale: int | bool,
     max_mem_gb: float = 0.0,
     keep_node_flux: int = -1,
     max_cv_shift: int = 0,
@@ -11707,7 +11801,8 @@ def compute_conditioned_dp_numba_branch(
         edge_w (np.ndarray): Edge multiplicities.
         edge_t (np.ndarray): Packed edge matter representation bitmasks.
         offset (int): Degree buffer offset.
-        half_integer (int): `1` when fluxes are doubled (`2 * m`), else `0`.
+        flux_scale (int | bool): Positive integer magnetic flux scale `k >= 1`
+            (or legacy `bool` `False -> 1`, `True -> 2`).
         max_mem_gb (float, optional): Hard memory ceiling in GiB. Defaults to
             `0.0`.
         keep_node_flux (int, optional): Retained cut-vertex index. Defaults to
@@ -11745,7 +11840,7 @@ def compute_conditioned_dp_numba_branch(
         edge_w=edge_w,
         edge_t=edge_t,
         offset=offset,
-        half_integer=half_integer,
+        flux_scale=flux_scale,
         max_mem_gb=max_mem_gb,
         soft_mem_gb=soft_mem_gb,
         is_branch=True,
@@ -11773,7 +11868,7 @@ def compute_conditioned_dp_numba(
     edge_w: np.ndarray,
     edge_t: np.ndarray,
     offset: int,
-    half_integer: int,
+    flux_scale: int | bool,
     max_mem_gb: float = 0.0,
     num_cpus: int = 1,
     pot_hi: np.ndarray | None = None,
@@ -11795,7 +11890,8 @@ def compute_conditioned_dp_numba(
         edge_w (np.ndarray): Edge multiplicities.
         edge_t (np.ndarray): Packed edge matter representation bitmasks.
         offset (int): Degree buffer offset.
-        half_integer (int): `1` when fluxes are doubled (`2 * m`), else `0`.
+        flux_scale (int | bool): Positive integer magnetic flux scale `k >= 1`
+            (or legacy `bool` `False -> 1`, `True -> 2`).
         max_mem_gb (float, optional): Hard memory ceiling in GiB. Defaults to
             `0.0`.
         num_cpus (int, optional): Parallel worker count. Defaults to `1`.
@@ -11823,7 +11919,7 @@ def compute_conditioned_dp_numba(
         edge_w=edge_w,
         edge_t=edge_t,
         offset=offset,
-        half_integer=half_integer,
+        flux_scale=flux_scale,
         max_mem_gb=max_mem_gb,
         soft_mem_gb=soft_mem_gb,
         is_branch=False,
@@ -11953,7 +12049,7 @@ def _dfs_numba_branch_core(
     edge_w: np.ndarray,
     edge_t: np.ndarray,
     offset: int,
-    half_integer: int,
+    flux_scale: int,
     keep_node_flux: int,
     max_cv_shift: int,
     cv_shifts: np.ndarray,
@@ -11975,7 +12071,7 @@ def _dfs_numba_branch_core(
         edge_w (np.ndarray): Edge multiplicities.
         edge_t (np.ndarray): Packed 64-bit edge charge/type descriptors.
         offset (int): Negative-dimension series array offset.
-        half_integer (int): Nonzero when fluxes are stored doubled (`2*m`).
+        flux_scale (int): Positive integer magnetic flux scale `k >= 1`.
         keep_node_flux (int): Index of the retained cut-vertex node.
         max_cv_shift (int): Maximum non-negative `2*Delta` truncation-order
             allowance (`-min_ext_2x >= 0`) compensating for negative conformal
@@ -12025,7 +12121,7 @@ def _dfs_numba_branch_core(
         edge_v,
         edge_w,
         edge_t,
-        half_integer,
+        flux_scale,
         keep_node_flux,
         True,
         max_cv_shift,
@@ -12185,7 +12281,7 @@ def _dfs_numba_branch_core(
             flux_indices,
             ranks,
             flux_arr,
-            half_integer,
+            flux_scale,
             pot_hi,
             pot_lo,
             step_e_start,
@@ -12268,7 +12364,7 @@ def compute_dfs_numba_branch(
     edge_w: np.ndarray,
     edge_t: np.ndarray,
     offset: int,
-    half_integer: int,
+    flux_scale: int | bool,
     keep_node_flux: int = -1,
     max_cv_shift: int = 0,
     cv_shifts: np.ndarray | None = None,
@@ -12293,8 +12389,8 @@ def compute_dfs_numba_branch(
         edge_w (np.ndarray): Edge multiplicities.
         edge_t (np.ndarray): Bit-packed edge type and charge flags.
         offset (int): Index offset accommodating negative conformal dimensions.
-        half_integer (int): Bit-shift flag (`1` for half-integer coset, `0` for
-            integer).
+        flux_scale (int | bool): Positive integer magnetic flux scale `k >= 1`
+            (or legacy `bool` `False -> 1`, `True -> 2`).
         keep_node_flux (int, optional): Index of the cut-vertex node whose flux
             index is retained. Defaults to `-1`.
         max_cv_shift (int, optional): Maximum non-negative `2*Delta`
@@ -12316,6 +12412,7 @@ def compute_dfs_numba_branch(
         tuple[np.ndarray, np.ndarray]: Pair `(out_keys, out_vals)` mapping
             retained flux indices to their series coefficient arrays.
     """
+    f_scale = _normalize_flux_scale(flux_scale)
     cv_shifts_arr = (
         np.empty(0, dtype=np.int64)
         if cv_shifts is None
@@ -12368,7 +12465,7 @@ def compute_dfs_numba_branch(
         edge_w,
         edge_t_64,
         offset,
-        half_integer,
+        f_scale,
         keep_node_flux,
         max_cv_shift,
         cv_shifts_arr,
@@ -12389,7 +12486,7 @@ def compute_dfs_numba_branch(
             edge_w,
             edge_t_64,
             offset,
-            half_integer,
+            f_scale,
             is_branch=True,
             is_refined=False,
             keep_node_flux=keep_node_flux,
@@ -12418,7 +12515,7 @@ def _dfs_parallel_numba_branch_core(
     edge_w: np.ndarray,
     edge_t: np.ndarray,
     offset: int,
-    half_integer: int,
+    flux_scale: int,
     keep_node_flux: int,
     max_cv_shift: int,
     cv_shifts: np.ndarray,
@@ -12441,7 +12538,7 @@ def _dfs_parallel_numba_branch_core(
         edge_w (np.ndarray): Edge multiplicities.
         edge_t (np.ndarray): Packed 64-bit edge charge/type descriptors.
         offset (int): Negative-dimension series array offset.
-        half_integer (int): Nonzero when fluxes are stored doubled (`2*m`).
+        flux_scale (int): Positive integer magnetic flux scale `k >= 1`.
         keep_node_flux (int): Index of the retained cut-vertex node.
         max_cv_shift (int): Maximum non-negative `2*Delta` truncation-order
             allowance (`-min_ext_2x >= 0`) compensating for negative conformal
@@ -12492,7 +12589,7 @@ def _dfs_parallel_numba_branch_core(
         edge_v,
         edge_w,
         edge_t,
-        half_integer,
+        flux_scale,
         keep_node_flux,
         True,
         max_cv_shift,
@@ -12656,7 +12753,7 @@ def _dfs_parallel_numba_branch_core(
                     flux_indices,
                     ranks,
                     flux_arr,
-                    half_integer,
+                    flux_scale,
                     pot_hi,
                     pot_lo,
                     step_e_start,
@@ -12796,7 +12893,7 @@ def _dfs_parallel_numba_branch_core(
                         flux_indices,
                         ranks,
                         flux_arr,
-                        half_integer,
+                        flux_scale,
                         pot_hi,
                         pot_lo,
                         step_e_start,
@@ -12905,7 +13002,7 @@ def compute_dfs_parallel_numba_branch(
     edge_w: np.ndarray,
     edge_t: np.ndarray,
     offset: int,
-    half_integer: int,
+    flux_scale: int | bool,
     keep_node_flux: int = -1,
     max_cv_shift: int = 0,
     num_cpus: int = 4,
@@ -12931,8 +13028,8 @@ def compute_dfs_parallel_numba_branch(
         edge_w (np.ndarray): Edge multiplicities.
         edge_t (np.ndarray): Bit-packed edge type and charge flags.
         offset (int): Index offset accommodating negative conformal dimensions.
-        half_integer (int): Bit-shift flag (`1` for half-integer coset, `0` for
-            integer).
+        flux_scale (int | bool): Positive integer magnetic flux scale `k >= 1`
+            (or legacy `bool` `False -> 1`, `True -> 2`).
         keep_node_flux (int, optional): Index of the cut-vertex node whose flux
             index is retained. Defaults to `-1`.
         max_cv_shift (int, optional): Maximum non-negative `2*Delta`
@@ -12956,6 +13053,7 @@ def compute_dfs_parallel_numba_branch(
         tuple[np.ndarray, np.ndarray]: Pair `(out_keys, out_vals)` mapping
             retained flux indices to their series coefficient arrays.
     """
+    f_scale = _normalize_flux_scale(flux_scale)
     with _configure_numba_threads(num_cpus) as eff_cpus:
         cv_shifts_arr = (
             np.empty(0, dtype=np.int64)
@@ -13009,7 +13107,7 @@ def compute_dfs_parallel_numba_branch(
             edge_w,
             edge_t_64,
             offset,
-            half_integer,
+            f_scale,
             keep_node_flux,
             max_cv_shift,
             cv_shifts_arr,
@@ -13031,7 +13129,7 @@ def compute_dfs_parallel_numba_branch(
                 edge_w,
                 edge_t_64,
                 offset,
-                half_integer,
+                f_scale,
                 is_branch=True,
                 is_refined=False,
                 keep_node_flux=keep_node_flux,
@@ -13060,7 +13158,7 @@ def _dfs_numba_core(
     edge_w: np.ndarray,
     edge_t: np.ndarray,
     offset: int,
-    half_integer: int,
+    flux_scale: int,
     pot_hi: np.ndarray,
     pot_lo: np.ndarray,
 ) -> tuple[np.ndarray, bool]:
@@ -13079,7 +13177,7 @@ def _dfs_numba_core(
         edge_w (np.ndarray): Edge multiplicities.
         edge_t (np.ndarray): Packed 64-bit edge charge/type descriptors.
         offset (int): Unused series offset parameter.
-        half_integer (int): Nonzero when fluxes are stored doubled (`2*m`).
+        flux_scale (int): Positive integer magnetic flux scale `k >= 1`.
         pot_hi (np.ndarray): Precomputed higher-endpoint root potentials.
         pot_lo (np.ndarray): Precomputed lower-endpoint root potentials.
 
@@ -13113,7 +13211,7 @@ def _dfs_numba_core(
         edge_v,
         edge_w,
         edge_t,
-        half_integer,
+        flux_scale,
         -1,
         False,
         0,
@@ -13246,7 +13344,7 @@ def _dfs_numba_core(
             flux_indices,
             ranks,
             flux_arr,
-            half_integer,
+            flux_scale,
             pot_hi,
             pot_lo,
             step_e_start,
@@ -13326,7 +13424,7 @@ def compute_dfs_numba(
     edge_w: np.ndarray,
     edge_t: np.ndarray,
     offset: int,
-    half_integer: int,
+    flux_scale: int | bool,
     pot_hi: np.ndarray | None = None,
     pot_lo: np.ndarray | None = None,
     max_mem_gb: float = 0.0,
@@ -13348,8 +13446,8 @@ def compute_dfs_numba(
         edge_w (np.ndarray): Edge multiplicities.
         edge_t (np.ndarray): Bit-packed edge type and charge flags.
         offset (int): Index offset accommodating negative conformal dimensions.
-        half_integer (int): Bit-shift flag (`1` for half-integer coset, `0` for
-            integer).
+        flux_scale (int | bool): Positive integer magnetic flux scale `k >= 1`
+            (or legacy `bool` `False -> 1`, `True -> 2`).
         pot_hi (np.ndarray | None, optional): Edge potentials for higher-index
             endpoints. Defaults to `None`.
         pot_lo (np.ndarray | None, optional): Edge potentials for lower-index
@@ -13360,6 +13458,7 @@ def compute_dfs_numba(
     Returns:
         np.ndarray: Unrefined series coefficients up to `order_2x`.
     """
+    f_scale = _normalize_flux_scale(flux_scale)
     max_nf_p = (
         max(1, dim2_arr.shape[1])
         if (dim2_arr.ndim == 2 and num_nodes > 0)
@@ -13405,7 +13504,7 @@ def compute_dfs_numba(
         edge_w,
         edge_t_64,
         offset,
-        half_integer,
+        f_scale,
         pot_hi_arr,
         pot_lo_arr,
     )
@@ -13423,7 +13522,7 @@ def compute_dfs_numba(
             edge_w,
             edge_t_64,
             offset,
-            half_integer,
+            f_scale,
             is_branch=False,
             is_refined=False,
             pot_hi=pot_hi_arr,
@@ -13449,7 +13548,7 @@ def _dfs_parallel_numba_core(
     edge_w: np.ndarray,
     edge_t: np.ndarray,
     offset: int,
-    half_integer: int,
+    flux_scale: int,
     num_cpus: int,
     pot_hi: np.ndarray,
     pot_lo: np.ndarray,
@@ -13469,7 +13568,7 @@ def _dfs_parallel_numba_core(
         edge_w (np.ndarray): Edge multiplicities.
         edge_t (np.ndarray): Packed 64-bit edge charge/type descriptors.
         offset (int): Unused series offset parameter.
-        half_integer (int): Nonzero when fluxes are stored doubled (`2*m`).
+        flux_scale (int): Positive integer magnetic flux scale `k >= 1`.
         num_cpus (int): Number of worker threads.
         pot_hi (np.ndarray): Precomputed higher-endpoint root potentials.
         pot_lo (np.ndarray): Precomputed lower-endpoint root potentials.
@@ -13504,7 +13603,7 @@ def _dfs_parallel_numba_core(
         edge_v,
         edge_w,
         edge_t,
-        half_integer,
+        flux_scale,
         -1,
         False,
         0,
@@ -13647,7 +13746,7 @@ def _dfs_parallel_numba_core(
                     flux_indices,
                     ranks,
                     flux_arr,
-                    half_integer,
+                    flux_scale,
                     pot_hi,
                     pot_lo,
                     step_e_start,
@@ -13774,7 +13873,7 @@ def _dfs_parallel_numba_core(
                         flux_indices,
                         ranks,
                         flux_arr,
-                        half_integer,
+                        flux_scale,
                         pot_hi,
                         pot_lo,
                         step_e_start,
@@ -13882,7 +13981,7 @@ def compute_dfs_parallel_numba(
     edge_w: np.ndarray,
     edge_t: np.ndarray,
     offset: int,
-    half_integer: int,
+    flux_scale: int | bool,
     num_cpus: int = 4,
     pot_hi: np.ndarray | None = None,
     pot_lo: np.ndarray | None = None,
@@ -13905,8 +14004,8 @@ def compute_dfs_parallel_numba(
         edge_w (np.ndarray): Edge multiplicities.
         edge_t (np.ndarray): Bit-packed edge type and charge flags.
         offset (int): Index offset accommodating negative conformal dimensions.
-        half_integer (int): Bit-shift flag (`1` for half-integer coset, `0` for
-            integer).
+        flux_scale (int | bool): Positive integer magnetic flux scale `k >= 1`
+            (or legacy `bool` `False -> 1`, `True -> 2`).
         num_cpus (int, optional): Number of parallel CPU threads. Defaults to
             `4`.
         pot_hi (np.ndarray | None, optional): Edge potentials for higher-index
@@ -13919,6 +14018,7 @@ def compute_dfs_parallel_numba(
     Returns:
         np.ndarray: Unrefined series coefficients up to `order_2x`.
     """
+    f_scale = _normalize_flux_scale(flux_scale)
     with _configure_numba_threads(num_cpus) as eff_cpus:
         max_nf_p = (
             max(1, dim2_arr.shape[1])
@@ -13965,7 +14065,7 @@ def compute_dfs_parallel_numba(
             edge_w,
             edge_t_64,
             offset,
-            half_integer,
+            f_scale,
             eff_cpus,
             pot_hi_arr,
             pot_lo_arr,
@@ -13984,7 +14084,7 @@ def compute_dfs_parallel_numba(
                 edge_w,
                 edge_t_64,
                 offset,
-                half_integer,
+                f_scale,
                 is_branch=False,
                 is_refined=False,
                 pot_hi=pot_hi_arr,
@@ -14012,7 +14112,7 @@ def _dfs_refined_numba_core(
     offset: int,
     weight_shifts: np.ndarray,
     weight_offsets: np.ndarray,
-    half_integer: int,
+    flux_scale: int,
     pot_hi: np.ndarray,
     pot_lo: np.ndarray,
     rem_hard_bytes: np.int64,
@@ -14034,7 +14134,7 @@ def _dfs_refined_numba_core(
         offset (int): Unused series offset parameter.
         weight_shifts (np.ndarray): Bit shifts per node for packed fugacities.
         weight_offsets (np.ndarray): Non-negative net-flux offsets per node.
-        half_integer (int): Nonzero when fluxes are stored doubled (`2*m`).
+        flux_scale (int): Positive integer magnetic flux scale `k >= 1`.
         pot_hi (np.ndarray): Precomputed higher-endpoint root potentials.
         pot_lo (np.ndarray): Precomputed lower-endpoint root potentials.
         rem_hard_bytes (np.int64): Remaining byte budget for dictionary entries
@@ -14073,7 +14173,7 @@ def _dfs_refined_numba_core(
         edge_v,
         edge_w,
         edge_t,
-        half_integer,
+        flux_scale,
         -1,
         False,
         0,
@@ -14235,7 +14335,7 @@ def _dfs_refined_numba_core(
             flux_indices,
             ranks,
             flux_arr,
-            half_integer,
+            flux_scale,
             pot_hi,
             pot_lo,
             step_e_start,
@@ -14319,7 +14419,7 @@ def compute_dfs_refined_numba(
     offset: int,
     weight_shifts: np.ndarray,
     weight_offsets: np.ndarray,
-    half_integer: int,
+    flux_scale: int | bool,
     pot_hi: np.ndarray | None = None,
     pot_lo: np.ndarray | None = None,
     max_mem_gb: float = 0.0,
@@ -14345,8 +14445,8 @@ def compute_dfs_refined_numba(
             exponents.
         weight_offsets (np.ndarray): Non-negative offsets added to net magnetic
             fluxes before bit packing.
-        half_integer (int): Bit-shift flag (`1` for half-integer coset, `0` for
-            integer).
+        flux_scale (int | bool): Positive integer magnetic flux scale `k >= 1`
+            (or legacy `bool` `False -> 1`, `True -> 2`).
         pot_hi (np.ndarray | None, optional): Edge potentials for higher-index
             endpoints. Defaults to `None`.
         pot_lo (np.ndarray | None, optional): Edge potentials for lower-index
@@ -14362,6 +14462,7 @@ def compute_dfs_refined_numba(
         MemoryError: If `max_mem_gb > 0` and DFS buffers or refined dictionary
             entries exceed the configured memory limit.
     """
+    f_scale = _normalize_flux_scale(flux_scale)
     max_nf_p = (
         max(1, dim2_arr.shape[1])
         if (dim2_arr.ndim == 2 and num_nodes > 0)
@@ -14409,7 +14510,7 @@ def compute_dfs_refined_numba(
         offset,
         weight_shifts,
         weight_offsets,
-        half_integer,
+        f_scale,
         pot_hi_arr,
         pot_lo_arr,
         np.int64(rem_b),
@@ -14430,7 +14531,7 @@ def compute_dfs_refined_numba(
             edge_w,
             edge_t_64,
             offset,
-            half_integer,
+            f_scale,
             is_branch=False,
             is_refined=True,
             weight_shifts=weight_shifts,
@@ -14460,7 +14561,7 @@ def _dfs_parallel_refined_numba_core(
     offset: int,
     weight_shifts: np.ndarray,
     weight_offsets: np.ndarray,
-    half_integer: int,
+    flux_scale: int,
     num_cpus: int,
     pot_hi: np.ndarray,
     pot_lo: np.ndarray,
@@ -14483,7 +14584,7 @@ def _dfs_parallel_refined_numba_core(
         offset (int): Unused series offset parameter.
         weight_shifts (np.ndarray): Bit shifts per node for packed fugacities.
         weight_offsets (np.ndarray): Non-negative net-flux offsets per node.
-        half_integer (int): Nonzero when fluxes are stored doubled (`2*m`).
+        flux_scale (int): Positive integer magnetic flux scale `k >= 1`.
         num_cpus (int): Number of worker threads.
         pot_hi (np.ndarray): Precomputed higher-endpoint root potentials.
         pot_lo (np.ndarray): Precomputed lower-endpoint root potentials.
@@ -14523,7 +14624,7 @@ def _dfs_parallel_refined_numba_core(
         edge_v,
         edge_w,
         edge_t,
-        half_integer,
+        flux_scale,
         -1,
         False,
         0,
@@ -14676,7 +14777,7 @@ def _dfs_parallel_refined_numba_core(
                     flux_indices,
                     ranks,
                     flux_arr,
-                    half_integer,
+                    flux_scale,
                     pot_hi,
                     pot_lo,
                     step_e_start,
@@ -14839,7 +14940,7 @@ def _dfs_parallel_refined_numba_core(
                         flux_indices,
                         ranks,
                         flux_arr,
-                        half_integer,
+                        flux_scale,
                         pot_hi,
                         pot_lo,
                         step_e_start,
@@ -14992,7 +15093,7 @@ def compute_dfs_parallel_refined_numba(
     offset: int,
     weight_shifts: np.ndarray,
     weight_offsets: np.ndarray,
-    half_integer: int,
+    flux_scale: int | bool,
     num_cpus: int = 4,
     pot_hi: np.ndarray | None = None,
     pot_lo: np.ndarray | None = None,
@@ -15019,8 +15120,8 @@ def compute_dfs_parallel_refined_numba(
             exponents.
         weight_offsets (np.ndarray): Non-negative offsets added to net magnetic
             fluxes before bit packing.
-        half_integer (int): Bit-shift flag (`1` for half-integer coset, `0` for
-            integer).
+        flux_scale (int | bool): Positive integer magnetic flux scale `k >= 1`
+            (or legacy `bool` `False -> 1`, `True -> 2`).
         num_cpus (int, optional): Number of CPU worker threads. Defaults to `4`.
         pot_hi (np.ndarray | None, optional): Edge potentials for higher-index
             endpoints. Defaults to `None`.
@@ -15037,6 +15138,7 @@ def compute_dfs_parallel_refined_numba(
         MemoryError: If `max_mem_gb > 0` and DFS buffers or refined dictionary
             entries exceed the configured memory limit.
     """
+    f_scale = _normalize_flux_scale(flux_scale)
     with _configure_numba_threads(num_cpus) as eff_cpus:
         max_nf_p = (
             max(1, dim2_arr.shape[1])
@@ -15085,7 +15187,7 @@ def compute_dfs_parallel_refined_numba(
             offset,
             weight_shifts,
             weight_offsets,
-            half_integer,
+            f_scale,
             eff_cpus,
             pot_hi_arr,
             pot_lo_arr,
@@ -15107,7 +15209,7 @@ def compute_dfs_parallel_refined_numba(
                 edge_w,
                 edge_t_64,
                 offset,
-                half_integer,
+                f_scale,
                 is_branch=False,
                 is_refined=True,
                 weight_shifts=weight_shifts,
@@ -15137,7 +15239,7 @@ def _dfs_refined_numba_branch_core(
     offset: int,
     weight_shifts: np.ndarray,
     weight_offsets: np.ndarray,
-    half_integer: int,
+    flux_scale: int,
     keep_node_flux: int,
     max_cv_shift: int,
     cv_shifts: np.ndarray,
@@ -15162,7 +15264,7 @@ def _dfs_refined_numba_branch_core(
         offset (int): Negative-dimension series array offset.
         weight_shifts (np.ndarray): Bit shifts per node for packed fugacities.
         weight_offsets (np.ndarray): Non-negative net-flux offsets per node.
-        half_integer (int): Nonzero when fluxes are stored doubled (`2*m`).
+        flux_scale (int): Positive integer magnetic flux scale `k >= 1`.
         keep_node_flux (int): Index of the retained cut-vertex node.
         max_cv_shift (int): Maximum non-negative `2*Delta` truncation-order
             allowance (`-min_ext_2x >= 0`) compensating for negative conformal
@@ -15210,7 +15312,7 @@ def _dfs_refined_numba_branch_core(
         edge_v,
         edge_w,
         edge_t,
-        half_integer,
+        flux_scale,
         keep_node_flux,
         True,
         max_cv_shift,
@@ -15395,7 +15497,7 @@ def _dfs_refined_numba_branch_core(
             flux_indices,
             ranks,
             flux_arr,
-            half_integer,
+            flux_scale,
             pot_hi,
             pot_lo,
             step_e_start,
@@ -15479,7 +15581,7 @@ def compute_dfs_refined_numba_branch(
     offset: int,
     weight_shifts: np.ndarray,
     weight_offsets: np.ndarray,
-    half_integer: int,
+    flux_scale: int | bool,
     keep_node_flux: int = -1,
     max_cv_shift: int = 0,
     cv_shifts: np.ndarray | None = None,
@@ -15508,8 +15610,8 @@ def compute_dfs_refined_numba_branch(
             exponents.
         weight_offsets (np.ndarray): Non-negative offsets added to net magnetic
             fluxes before bit packing.
-        half_integer (int): Bit-shift flag (`1` for half-integer coset, `0` for
-            integer).
+        flux_scale (int | bool): Positive integer magnetic flux scale `k >= 1`
+            (or legacy `bool` `False -> 1`, `True -> 2`).
         keep_node_flux (int, optional): Index of the cut-vertex node whose flux
             index is retained. Defaults to `-1`.
         max_cv_shift (int, optional): Maximum non-negative `2*Delta`
@@ -15535,6 +15637,7 @@ def compute_dfs_refined_numba_branch(
         MemoryError: If `max_mem_gb > 0` and DFS buffers or refined dictionary
             entries exceed the configured memory limit.
     """
+    f_scale = _normalize_flux_scale(flux_scale)
     cv_shifts_arr = (
         np.empty(0, dtype=np.int64)
         if cv_shifts is None
@@ -15589,7 +15692,7 @@ def compute_dfs_refined_numba_branch(
         offset,
         weight_shifts,
         weight_offsets,
-        half_integer,
+        f_scale,
         keep_node_flux,
         max_cv_shift,
         cv_shifts_arr,
@@ -15613,7 +15716,7 @@ def compute_dfs_refined_numba_branch(
             edge_w,
             edge_t_64,
             offset,
-            half_integer,
+            f_scale,
             is_branch=True,
             is_refined=True,
             keep_node_flux=keep_node_flux,
@@ -15646,7 +15749,7 @@ def _dfs_parallel_refined_numba_branch_core(
     offset: int,
     weight_shifts: np.ndarray,
     weight_offsets: np.ndarray,
-    half_integer: int,
+    flux_scale: int,
     keep_node_flux: int,
     max_cv_shift: int,
     num_cpus: int,
@@ -15672,7 +15775,7 @@ def _dfs_parallel_refined_numba_branch_core(
         offset (int): Negative-dimension series array offset.
         weight_shifts (np.ndarray): Bit shifts per node for packed fugacities.
         weight_offsets (np.ndarray): Non-negative net-flux offsets per node.
-        half_integer (int): Nonzero when fluxes are stored doubled (`2*m`).
+        flux_scale (int): Positive integer magnetic flux scale `k >= 1`.
         keep_node_flux (int): Index of the retained cut-vertex node.
         max_cv_shift (int): Maximum non-negative `2*Delta` truncation-order
             allowance (`-min_ext_2x >= 0`) compensating for negative conformal
@@ -15722,7 +15825,7 @@ def _dfs_parallel_refined_numba_branch_core(
         edge_v,
         edge_w,
         edge_t,
-        half_integer,
+        flux_scale,
         keep_node_flux,
         True,
         max_cv_shift,
@@ -15896,7 +15999,7 @@ def _dfs_parallel_refined_numba_branch_core(
                     flux_indices,
                     ranks,
                     flux_arr,
-                    half_integer,
+                    flux_scale,
                     pot_hi,
                     pot_lo,
                     step_e_start,
@@ -16069,7 +16172,7 @@ def _dfs_parallel_refined_numba_branch_core(
                         flux_indices,
                         ranks,
                         flux_arr,
-                        half_integer,
+                        flux_scale,
                         pot_hi,
                         pot_lo,
                         step_e_start,
@@ -16226,7 +16329,7 @@ def compute_dfs_parallel_refined_numba_branch(
     offset: int,
     weight_shifts: np.ndarray,
     weight_offsets: np.ndarray,
-    half_integer: int,
+    flux_scale: int | bool,
     keep_node_flux: int = -1,
     max_cv_shift: int = 0,
     num_cpus: int = 4,
@@ -16256,8 +16359,8 @@ def compute_dfs_parallel_refined_numba_branch(
             exponents.
         weight_offsets (np.ndarray): Non-negative offsets added to net magnetic
             fluxes before bit packing.
-        half_integer (int): Bit-shift flag (`1` for half-integer coset, `0` for
-            integer).
+        flux_scale (int | bool): Positive integer magnetic flux scale `k >= 1`
+            (or legacy `bool` `False -> 1`, `True -> 2`).
         keep_node_flux (int, optional): Index of the cut-vertex node whose flux
             index is retained. Defaults to `-1`.
         max_cv_shift (int, optional): Maximum non-negative `2*Delta`
@@ -16284,6 +16387,7 @@ def compute_dfs_parallel_refined_numba_branch(
         MemoryError: If `max_mem_gb > 0` and DFS buffers or refined dictionary
             entries exceed the configured memory limit.
     """
+    f_scale = _normalize_flux_scale(flux_scale)
     with _configure_numba_threads(num_cpus) as eff_cpus:
         cv_shifts_arr = (
             np.empty(0, dtype=np.int64)
@@ -16339,7 +16443,7 @@ def compute_dfs_parallel_refined_numba_branch(
             offset,
             weight_shifts,
             weight_offsets,
-            half_integer,
+            f_scale,
             keep_node_flux,
             max_cv_shift,
             eff_cpus,
@@ -16364,7 +16468,7 @@ def compute_dfs_parallel_refined_numba_branch(
                 edge_w,
                 edge_t_64,
                 offset,
-                half_integer,
+                f_scale,
                 is_branch=True,
                 is_refined=True,
                 keep_node_flux=keep_node_flux,

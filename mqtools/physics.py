@@ -1233,11 +1233,13 @@ def compute_excess(quiver: Quiver) -> dict[int, int | float]:
 def dim_cb(quiver: Quiver) -> int:
     """Compute the quaternionic dimension of the Coulomb branch.
 
-    Evaluates `dim_H(C) = sum_{v in gauge} r_v - n_decouple`, where `r_v` is
-    the Cartan rank of gauge node `v` (`N` for `U(N)`, `N-1` for `SU(N)`,
-    `floor(N/2)` for `SO(N)`, `r` for `USp(2r)`) and `n_decouple` counts
-    connected gauge components that are unframed, purely `U(N)`, and carry a
-    cycle-consistent 1D decoupled `U(1)` subgroup.
+    Evaluates `dim_H(C) = sum_{v in gauge} r_v - n_decouple +
+    free_twisted_hypers`, where `r_v` is the Cartan rank of gauge node `v`
+    (`N` for `U(N)`, `N-1` for `SU(N)`, `floor(N/2)` for `SO(N)`, `r` for
+    `USp(2r)`), `n_decouple` counts connected gauge components that are
+    unframed, purely `U(N)`, and carry a cycle-consistent 1D decoupled `U(1)`
+    subgroup, and `free_twisted_hypers` counts decoupled Coulomb-branch
+    twisted hypermultiplets.
 
     Args:
         quiver (Quiver): The quiver object.
@@ -1245,16 +1247,17 @@ def dim_cb(quiver: Quiver) -> int:
     Returns:
         int: Quaternionic dimension of the Coulomb branch.
     """
+    fth = int(getattr(quiver, "free_twisted_hypers", 0))
     if quiver.n == 0:
-        return 0
+        return fth
 
     gauge_nodes = [node for node in quiver.nodes if not node.is_flavor]
     if not gauge_nodes:
-        return 0
+        return fth
 
     n_decouple, _ = _count_decoupled_u1(quiver)
 
-    return sum(node.rank for node in gauge_nodes) - n_decouple
+    return sum(node.rank for node in gauge_nodes) - n_decouple + fth
 
 
 def _is_u1_or_trivial_node(node: Any) -> bool:

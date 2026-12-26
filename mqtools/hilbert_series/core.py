@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import inspect
 import types
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any
 
 from .branches.coulomb.core import (
@@ -66,6 +66,8 @@ def hilbert_series(
         | dict[int, int | bool]
         | None
     ) = None,
+    cyclic_quotient: int | Sequence[int] | Mapping[int, int] | None = None,
+    baryonic_flux: Mapping[int, int] | Sequence[int] | bool | None = None,
     warn: bool = True,
     **kwargs,
 ) -> list | SeriesResult | tuple | None:
@@ -173,6 +175,15 @@ def hilbert_series(
             Half-integer magnetic flux coset specification on the Coulomb
             branch (`True`, `False`, `None`, or a Dirac-admissible subset or
             `{node_id: phase}` mapping). Defaults to `None`.
+        cyclic_quotient (int | Sequence[int] | Mapping[int, int] | None):
+            Cyclic center-quotient magnetic flux coset specification on the
+            Coulomb branch (`None`, integer `k >= 1`, sequence of gauge node
+            indices, or `{node_id: divisor}` mapping). Defaults to `None`.
+        baryonic_flux (Mapping[int, int] | Sequence[int] | bool | None):
+            Baryonic `U(1)_B` background flux sector `{node_id: m_B}` or
+            baryonic fugacity `b{u}` summation selector (`True` or sequence of
+            `SU(N)` gauge node indices) on the Coulomb branch. Defaults to
+            `None`.
         warn (bool, optional): If `True`, emit diagnostic `MqtoolsWarning`
             (`UserWarning`) notices when encountering non-Lagrangian edges,
             incomplete Higgsing, or mixed orthosymplectic-unitary refinement.
@@ -252,6 +263,8 @@ def hilbert_series(
 
     cb_only_keys = {
         "half_integer",
+        "cyclic_quotient",
+        "baryonic_flux",
         "max_flux",
         "dp_width_threshold",
         "dp_state_threshold",
@@ -303,6 +316,8 @@ def hilbert_series(
             "num_cpus": num_cpus,
             "force_dfs": force_dfs,
             "half_integer": half_integer,
+            "cyclic_quotient": cyclic_quotient,
+            "baryonic_flux": baryonic_flux,
             **cb_kwargs,
         }
         union_hb_only: dict[str, Any] = {
@@ -352,6 +367,11 @@ def hilbert_series(
         "wreathed_all",
     ):
         if is_wreathed:
+            if baryonic_flux is not None:
+                raise ValueError(
+                    "baryonic_flux is not supported for wreathed Coulomb "
+                    "branch evaluations."
+                )
             hs_cb = hilbert_series_coulomb_branch_wreathed(
                 quiver,
                 order=order,
@@ -370,6 +390,7 @@ def hilbert_series(
                 unrefine_nodes=unrefine_nodes,
                 fugacities=fugacities,
                 half_integer=half_integer,
+                cyclic_quotient=cyclic_quotient,
                 ungauge_mode=ungauge_mode,
                 lattice_constraints=lattice_constraints,
                 discrete_gauging=discrete_gauging,
@@ -393,6 +414,8 @@ def hilbert_series(
                 unrefine_nodes=unrefine_nodes,
                 fugacities=fugacities,
                 half_integer=half_integer,
+                cyclic_quotient=cyclic_quotient,
+                baryonic_flux=baryonic_flux,
                 ungauge_mode=ungauge_mode,
                 lattice_constraints=lattice_constraints,
                 discrete_gauging=discrete_gauging,

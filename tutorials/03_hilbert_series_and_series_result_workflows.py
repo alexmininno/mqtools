@@ -34,9 +34,9 @@
 # $$
 # Here, $\rho_e$ runs over half-hypermultiplet weights and $\Phi_i^+$ denotes
 # the positive roots of $G_i$. On the Higgs branch
-# $\mathcal{M}_{\mathcal{H}}(\mathcal{Q}) = \mu_{\mathbb{C}}^{-1}(0) //
-# G_{\mathbb{C}}$, the Molien--Weyl contour integral over the maximal torus
-# $T_G \subset G$ takes the form
+# $\mathcal{M}_{\mathcal{H}}(\mathcal{Q})$
+# $= \mu_{\mathbb{C}}^{-1}(0) // G_{\mathbb{C}}$, the Molien--Weyl contour
+# integral over the maximal torus $T_G \subset G$ takes the form
 # $$
 # \mathrm{HS}_{\mathcal{H}}(t; \mathbf{x})
 # = \oint_{T_G} d\mu_G(\mathbf{y}) \, \mathrm{PE}\!\left[
@@ -46,10 +46,10 @@
 # $$
 # where $d\mu_G(\mathbf{y})$ is the Haar measure and
 # $-\chi_{\mathrm{adj}(G)}(\mathbf{y}) \, t$ subtracts the $F$-term relations.
-# For the self-mirror quiver $T[\mathrm{SU}(3)] = \mathrm{U}(1) - \mathrm{U}(2)
-# - [\mathrm{U}(3)]$, both branches reproduce the regular nilpotent orbit
-# closure $\overline{\mathcal{O}}_{[3]}(\mathfrak{sl}_3)$ of quaternionic
-# dimension $3$.
+# For the self-mirror quiver
+# $T[\mathrm{SU}(3)] = \mathrm{U}(1) - \mathrm{U}(2) - [\mathrm{U}(3)]$, both
+# branches reproduce the regular nilpotent orbit closure
+# $\overline{\mathcal{O}}_{[3]}(\mathfrak{sl}_3)$ of quaternionic dimension $3$.
 
 # %%
 import mqtools as mq
@@ -405,9 +405,10 @@ step1_node0  # noqa: B018
 # %% [markdown]
 # ## 11. Disjoint Unions, Term Collection, and Export
 #
-# Since the moduli space of a disjoint union $\mathcal{Q}_1 \sqcup
-# \mathcal{Q}_2$ is the Cartesian product $\mathcal{M}(\mathcal{Q}_1) \times
-# \mathcal{M}(\mathcal{Q}_2)$, its Hilbert series factorizes into
+# Since the moduli space of a disjoint union
+# $\mathcal{Q}_1 \sqcup \mathcal{Q}_2$ is the Cartesian product
+# $\mathcal{M}(\mathcal{Q}_1) \times \mathcal{M}(\mathcal{Q}_2)$, its Hilbert
+# series factorizes into
 # $\mathrm{HS}(\mathcal{Q}_1)\,\mathrm{HS}(\mathcal{Q}_2)$, as checked below on
 # two copies of $\mathrm{U}(1) - [\mathrm{U}(2)]$.
 #
@@ -436,3 +437,117 @@ plot_quivers(
     title="Disconnected Quiver Product Factorization",
 )
 hs_c2  # noqa: B018
+
+# %% [markdown]
+# ## 12. Fractional $\mathbb{Z}_k$ Magnetic Flux Cosets
+#
+# Let us next consider the 3d mirror of the circle-reduced $(A_3, E_6)$
+# Argyres--Douglas theory, obtained by gluing two
+# $\mathrm{U}(1) - \mathrm{U}(2)$ tails and one $\mathrm{U}(1)$ node to a
+# central $\mathfrak{su}(3)$ vertex (`arXiv:2203.16550`, Section 4.1.3). When
+# the central gauge group is simply connected $\mathrm{SU}(3)$, its Coulomb
+# branch is the orbifold $\mathbb{H}^9 / \mathbb{Z}_3$. Quotienting by the
+# diagonal $\mathbb{Z}_3$ center adds GNO cosets
+# $m_{u,a} \in \mathbb{Z} + \tfrac{c\, N_u}{3}$ ($c \in \{0, 1, 2\}$) together
+# with twisted $\mathfrak{su}(3)$ coweights, whether we set `"PSU(3)"` on the
+# central node or pass `cyclic_quotient=3` to `coulomb_hs`. Here, the
+# fractional monopoles give eighteen generators at $\Delta = \tfrac{1}{2}$ and
+# lift the Coulomb branch to $\mathbb{H}^9$.
+
+# %%
+edges_a3e6 = [(0, 1), (1, 2), (2, 3), (3, 4), (2, 5)]
+q_a3e6_su3 = Quiver(
+    ["U(1)", "U(2)", "SU(3)", "U(2)", "U(1)", "U(1)"], edges_a3e6
+)
+q_a3e6_psu3 = Quiver(
+    ["U(1)", "U(2)", "PSU(3)", "U(2)", "U(1)", "U(1)"], edges_a3e6
+)
+
+hs_a3e6_su3 = q_a3e6_su3.coulomb_hs(order=2)
+hs_h9_z3 = mq.free_hypers_hilbert_series(9, order=2, quotient=3)
+hs_a3e6_psu3 = q_a3e6_psu3.coulomb_hs(order=2)
+hs_a3e6_cq = q_a3e6_su3.coulomb_hs(order=2, cyclic_quotient=3)
+hs_h9 = mq.free_hypers_hilbert_series(9, order=2)
+hs_a3e6_ref = q_a3e6_psu3.coulomb_hs(order=0.5, refined=True)
+
+print(f"SU(3) == H^9/Z_3          : {hs_a3e6_su3 == hs_h9_z3} -> {hs_a3e6_su3}")
+print(
+    f"PSU(3) == cq=3 == H^9     : "
+    f"{hs_a3e6_psu3 == hs_a3e6_cq == hs_h9} -> {hs_a3e6_psu3}"
+)
+print(f"Refined t^(1/2) count     : {hs_a3e6_ref.unrefine()[0.5]}")
+hs_a3e6_psu3  # noqa: B018
+
+# %% [markdown]
+# ## 13. Baryonic $\mathrm{U}(1)_B$ Sectors on Coulomb and Higgs Branches
+#
+# Let us now track baryonic $\mathrm{U}(1)_B$ charges on both branches. Gauging
+# the trace $\mathrm{U}(1)_B \subset \mathrm{U}(2)$ of
+# $\mathrm{U}(2) - [\mathrm{U}(4)]$ into $\mathrm{SU}(2) - [\mathrm{U}(4)]$
+# strips the Casimir factor $(1 - t)^{-1}$ and projects onto sectors of
+# baryonic flux $m_B \in \mathbb{Z}$. Passing `baryonic_flux={0: m_B}` to
+# `coulomb_hs` isolates one sector, whereas `baryonic_flux=True` sums over all
+# $m_B$ weighted by $b_0$. On the Higgs branch, no framing is required. Even
+# when a quiver has no square flavor vertices, `higgs_hs` with `refined=True`
+# finds anomaly-free abelian symmetries on the edges in row-reduced echelon
+# form. For the unframed quiver
+# $(\mathrm{SU}(2)) \stackrel{3}{=} (\mathrm{SU}(2))$, this procedure assigns
+# the fugacity $b_0$ to node $0$. Note that node $1$ carries no independent
+# abelian factor. Setting $b_0 = 1$ recovers $1 + 21 t + 216 t^2$.
+
+# %%
+q_su2_u4 = Quiver("(SU(2))-[U(4)]")
+hs_cb_bary = q_su2_u4.coulomb_hs(order=4, baryonic_flux=True)
+hs_cb_m0 = q_su2_u4.coulomb_hs(order=4, baryonic_flux={0: 0})
+hs_cb_m1 = q_su2_u4.coulomb_hs(order=4, baryonic_flux={0: 1})
+
+q_su2_pair = Quiver("(SU(2))=3=(SU(2))")
+hb_bary_ref = q_su2_pair.higgs_hs(order=2, refined=True)
+
+print(f"CB baryonic fugs & series : {hs_cb_bary.fugacities} -> {hs_cb_bary}")
+print(f"Fixed sectors m_B = 0, +1 : {hs_cb_m0}  |  {hs_cb_m1}")
+print(
+    f"HB RREF node_fugacities   : {hb_bary_ref.node_fugacities} "
+    f"-> unref={hb_bary_ref.unrefine()}"
+)
+print(f"HB b0-refined series      : {hb_bary_ref}")
+hb_bary_ref  # noqa: B018
+
+# %% [markdown]
+# ## 14. Free-Hypermultiplet Orbifolds and `convolve_free_hypers`
+#
+# For $n$ free hypermultiplets quotiented by a finite abelian subgroup
+# $\Gamma \subset \mathrm{USp}(2n)$, `mq.free_hypers_hilbert_series` computes
+# the Molien average
+# $$
+# \mathrm{HS}_{\mathbb{H}^n / \Gamma}(t)
+# = \frac{1}{|\Gamma|} \sum_{g \in \Gamma}
+# \mathrm{PE}\!\left[\chi_{\mathbf{2n}}(g)\, t^{1/2}\right] \,, \tag{4}
+# $$
+# where `order=None` returns the closed rational function in $t^{1/2}$. Setting
+# $n = 4$ and $\Gamma = \mathbb{Z}_2$ reproduces the Higgs branch
+# $\mathbb{C}^8 / \mathbb{Z}_2$ of $(\mathrm{O}^+(1)) - [\mathrm{USp}(8)]$
+# (`arXiv:2105.08064`, Section 5.3).
+#
+# We can also multiply any `SeriesResult` by a decoupled orbifold factor using
+# `hs.convolve_free_hypers`, which matches the Hilbert series of a quiver
+# carrying `+ k free / Z_m`.
+
+# %%
+hs_h4_z2 = mq.free_hypers_hilbert_series(4, order=3, quotient=2)
+hs_h4_z2_rat = mq.free_hypers_hilbert_series(4, order=None, quotient=2)
+hs_o1_usp8 = Quiver("(O+(1))-[USp(8)]").higgs_hs(order=3)
+
+q_sqed2 = Quiver("[U(2)]-(U(1))")
+hs_sqed2_conv = q_sqed2.higgs_hs(order=3).convolve_free_hypers(4, quotient=2)
+hs_sqed2_dsl = Quiver("[U(2)]-(U(1)) + 4 free / Z2").higgs_hs(order=3)
+
+print(
+    f"H^4/Z_2 == (O+(1))-[USp(8)] : {hs_h4_z2 == hs_o1_usp8} -> {hs_h4_z2}"
+)
+print(f"Closed rational H^4/Z_2     : {hs_h4_z2_rat}")
+print(
+    f"convolve_free_hypers == DSL : "
+    f"{hs_sqed2_conv == hs_sqed2_dsl} -> {hs_sqed2_conv}"
+)
+hs_sqed2_conv  # noqa: B018

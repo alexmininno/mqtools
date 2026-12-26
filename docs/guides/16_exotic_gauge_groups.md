@@ -97,6 +97,38 @@ O+(1)-USp(2)-[SO(5)] | warnings=0 | CB = 1 + 2*t**2 + t**3 + 3*t**4
 E7-[SO(6)]           | warnings=0 | CB = 1 + 2*t**2 + t**3 + 4*t**4
 ```
 
+### 1.4 Cyclic Unitary Center Quotients ($\mathrm{PSU}$, $\mathrm{SU}/\mathbb{Z}_d$, $\mathrm{U}/\mathbb{Z}_k$)
+
+Beyond orthogonal $\mathrm{Spin}$, $\mathrm{O}^\pm$, and $\mathrm{Pin}^\pm$ forms (and the centerless groups $E_6/\mathbb{Z}_3$ or $E_7/\mathbb{Z}_2$ in Section 2.1), unitary nodes admit cyclic quotients by a subgroup of their center, written `"PSU"`, `"SU/Z{d}"`, and `"U/Z{k}"`. Here, $d$ divides $N$ while $k \ge 1$. Notice that $\mathrm{SU}(N)/\mathbb{Z}_1$ reduces to $\mathrm{SU}(N)$, whereas $\mathrm{SU}(N)/\mathbb{Z}_N$ coincides with $\mathrm{PSU}(N)$ on both branches. On [`QuiverNode`](../reference/core.md#mqtools.QuiverNode), `cyclic_quotient_order` stores the divisor $d$ or $k$, so that `coulomb_hs` sums over all fractional cosets $m_{u,a} \in \mathbb{Z} + r_u / k$ allowed by Dirac quantization ([arXiv:2203.16550](https://arxiv.org/abs/2203.16550)) modulo the continuous matter kernel. Framing by fundamental flavors pins adjacent gauge fluxes back to the integer lattice $\mathbb{Z}$. When matter charges vanish modulo $k$ (or along unframed trees of bifundamentals), however, fractional sectors enter at $\Delta \in \frac{1}{2}\mathbb{Z}$ and contribute extra spin-$\frac{1}{2}$ and spin-$1$ generators to the chiral ring on $\mathcal{M}_C$. These fractional cosets arise on unframed 3d mirrors of Argyres--Douglas SCFTs whenever a central $\mathrm{SU}(N)$ junction is replaced by $\mathrm{PSU}(N)$ or $\mathrm{SU}(N)/\mathbb{Z}_d$, matching an overall `cyclic_quotient` divisor on the parent quiver. Let us compare $\mathrm{U}(2)/\mathbb{Z}_3$ with $\mathrm{U}(2)$ on a charge-$(3, -3)$ hypermultiplet below.
+
+```python
+import mqtools as mq
+
+for spec in ["PSU(3)", "SU(4)/Z2", "U(3)/Z3", "E6_Ad", "E7_Ad"]:
+    nd = mq.QuiverNode(spec)
+    print(
+        f"{spec:<8} | alg={nd.algebra:<2} form={str(nd.global_form):<5} "
+        f"q_order={nd.cyclic_quotient_order}"
+    )
+q_u_z3 = mq.Quiver(["U(1)", "U(2)/Z3"], [(0, 1, ((1, 3, -3),))])
+q_u = mq.Quiver(["U(1)", "U(2)"], [(0, 1, ((1, 3, -3),))])
+print(
+    "U(2)/Z3 vs U(2) CB:",
+    q_u_z3.coulomb_hs(order=2, warn=False),
+    "|",
+    q_u.coulomb_hs(order=2, warn=False),
+)
+```
+
+```text
+PSU(3)   | alg=SU form=PSU   q_order=3
+SU(4)/Z2 | alg=SU form=SU/Z2 q_order=2
+U(3)/Z3  | alg=U  form=U/Z3  q_order=3
+E6_Ad    | alg=E6 form=Ad    q_order=1
+E7_Ad    | alg=E7 form=Ad    q_order=1
+U(2)/Z3 vs U(2) CB: 1 + 4*t**(1/2) + 10*t + 20*t**(3/2) + 35*t**2 | 1 + 2*t**(1/2) + 4*t + 8*t**(3/2) + 13*t**2
+```
+
 ---
 
 ## 2. Exceptional Simple Gauge Groups ($G_2, F_4, E_6, E_7, E_8$)
@@ -253,7 +285,7 @@ where $m_{\text{eff}} = \frac{1}{2}$ when `matter="half"` (`half=True`) on pseud
 
 ### 4.1 Parallel Signed Unitary Edges
 
-Standard bifundamentals between $\mathfrak{u}(N_1)$ and $\mathfrak{u}(N_2)$ carry charges $(+1, -1)$. Passing edge tuples `(u, v, (mult, q_u, q_v))` between the same two vertices merges parallel signed channels into a multi-channel weight; combining `(1, 1, 1)` and `(1, 1, -1)` on $\mathrm{U}(1) - \mathrm{U}(1)$, for example, reproduces the integer-flux Coulomb branch of $\mathrm{SO}(2) - \mathrm{SO}(2)$.
+Whereas an ordinary bifundamental edge between $\mathfrak{u}(N_1)$ and $\mathfrak{u}(N_2)$ has charges $(+1, -1)$, we can attach several `(u, v, (mult, q_u, q_v))` tuples to the same pair of vertices to build a multi-channel bond. On $\mathrm{U}(1) - \mathrm{U}(1)$, for instance, pairing `(1, 1, 1)` with `(1, 1, -1)` recovers the integer-flux sector of $\mathrm{SO}(2) - \mathrm{SO}(2)$ on $\mathcal{M}_C$.
 
 ```python
 import mqtools as mq

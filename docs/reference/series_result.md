@@ -238,7 +238,7 @@ SeriesResult.coefficients(
 ) -> dict[int | sp.Rational, Any]
 ```
 
-We obtain an ordered dictionary from `coefficients()` mapping each non-zero integer or half-integer exponent of $t$ up to `order` (defaulting to the stored truncation bound, or degree $10$ on unbounded rational functions) to its scalar or Laurent-polynomial coefficient. Integer scalars are converted to Python `int` when `as_sympy=False`, while non-integer rationals remain `sp.Rational`.
+Up to `order` (using `.order` when omitted, or degree $10$ on unbounded rational functions), `coefficients()` returns an ordered dictionary from each non-zero integer or half-integer power of $t$ to its scalar or Laurent-polynomial coefficient. When `as_sympy=False`, integer scalars become Python `int` while fractions stay `sp.Rational`.
 
 ```python
 import mqtools as mq
@@ -408,7 +408,7 @@ SeriesResult.collect(
 ) -> SeriesResult
 ```
 
-`collect()` groups terms in ascending powers of `grading_var` (defaulting to `.grading_var` when omitted) and simplifies fractional exponents inside each fugacity coefficient while preserving branch and symmetry attributes.
+Ordered in ascending powers of `grading_var` (or `.grading_var` when omitted), `collect()` groups terms of equal degree and simplifies fractional exponents in each fugacity coefficient. Branch and symmetry metadata stay unchanged.
 
 ```python
 import mqtools as mq
@@ -837,6 +837,46 @@ print("SU(2)-invariant mesons:", mesons.unrefine("x"))
 
 ```text
 SU(2)-invariant mesons: 1 + 6*t**2 + 20*t**4
+```
+
+---
+
+<a id="mqtools.SeriesResult.convolve_free_hypers"></a>
+
+### 6.7 `SeriesResult.convolve_free_hypers`
+
+```python
+SeriesResult.convolve_free_hypers(
+    n_hypers: int,
+    *,
+    quotient: Any = None,
+    order: int | float | None = None,
+) -> SeriesResult
+```
+
+When an interacting cone $\mathcal{M}$ factorizes with a decoupled hypermultiplet sector $\mathbb{H}^H / G$, `convolve_free_hypers` multiplies `self` by [`free_hypers_hilbert_series`](hilbert_series.md#mqtools.free_hypers_hilbert_series) and truncates the product at `order` (or `self.order` when omitted), while keeping `branch`, `grading_var`, `double_charge`, and all stored fugacity mappings intact. Passing `n_hypers=0` returns `self` unchanged. On $\overline{\mathcal{O}}_{\min}(\mathfrak{sl}_3) \times (\mathbb{H}^4 / \mathbb{Z}_2)$, the spin-$1$ coefficient adds $\dim\mathfrak{su}(3) = 8$ and $\dim\mathfrak{usp}(8) = 36$ to give $44$.
+
+##### Parameters
+
+- **`n_hypers`** (`int`): Number $H \ge 0$ of decoupled hypermultiplets (or twisted hypermultiplets).
+- **`quotient`** (`Any`, default `None`): Finite abelian quotient $G \subset \mathrm{USp}(2H)$ (`None`, integer $k \ge 1$, sequence `(k_1, ..., k_r)`, or `{"orders": ..., "charges": ...}`).
+- **`order`** (`int | float | None`, default `None`): Truncation bound in `self.grading_var` overriding `self.order`.
+
+```python
+import mqtools as mq
+
+
+hs_a2 = mq.hilbert_series_coulomb_branch(
+    mq.affine_dynkin_quiver("A2"), order=2
+)
+hs_prod = hs_a2.convolve_free_hypers(4, quotient=2)
+print("O_min(sl3)             :", hs_a2)
+print("O_min(sl3) x (H^4/Z_2) :", hs_prod)
+```
+
+```text
+O_min(sl3)             : 1 + 8*t + 27*t**2
+O_min(sl3) x (H^4/Z_2) : 1 + 44*t + 645*t**2
 ```
 
 ---

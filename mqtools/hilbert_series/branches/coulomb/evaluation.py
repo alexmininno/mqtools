@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import contextlib
 import itertools
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any
 
 import networkx as nx
@@ -32,6 +32,7 @@ from .numba_compute import (
     _compute_peeled_bounds_numba,
     _DPSoftMemoryLimitError,
     _mixing_dim_2x_py,
+    _normalize_flux_scale,
     compute_conditioned_dp_numba,
     compute_conditioned_dp_numba_branch,
     compute_dfs_numba,
@@ -174,6 +175,145 @@ def _compute_flavor_ref_parities(
     return int_par, shift_par
 
 
+def _normalize_baryonic_flux(
+    quiver: Quiver,
+    baryonic_flux: Any,
+) -> tuple[dict[int, int], set[int]]:
+    """Validate and normalize `baryonic_flux` on `"SU"` gauge nodes.
+
+    Args:
+        quiver (Quiver): The quiver graph representation.
+        baryonic_flux (Any): Fixed background baryonic flux mapping
+            `{u: m_B}`, sequence/set of `"SU"` gauge node IDs, `True` (all
+            `"SU"` gauge nodes), `False`, or `None`.
+
+    Returns:
+        tuple[dict[int, int], set[int]]: Pair `(fixed_map, sum_nodes)` where
+        `fixed_map` maps `"SU"` gauge node IDs to fixed integer background
+        baryonic fluxes `m_B` and `sum_nodes` lists `"SU"` gauge node IDs
+        summed over all integer `m_B` sectors weighted by `b{u} ** m_B`.
+
+    Raises:
+        TypeError: If `baryonic_flux`, a node ID, or an `m_B` value has an
+            invalid type (such as `bool` for node IDs or `m_B`).
+        ValueError: If any referenced node is missing from `quiver`, is a
+            flavor node, or does not have Lie algebra `"SU"`.
+    """
+    if baryonic_flux is None or baryonic_flux is False:
+        return {}, set()
+    if baryonic_flux is True:
+        su_nodes = {
+            int(u)
+            for u in quiver.graph.nodes()
+            if not getattr(quiver.graph.nodes[u]["data"], "is_flavor", False)
+            and getattr(quiver.graph.nodes[u]["data"], "algebra", "U") == "SU"
+        }
+        return {}, su_nodes
+    if isinstance(baryonic_flux, Mapping):
+        fixed_map: dict[int, int] = {}
+        for u_raw, mb_raw in baryonic_flux.items():
+            if isinstance(u_raw, bool) or not isinstance(
+                u_raw, (int, np.integer)
+            ):
+                raise TypeError(
+                    "baryonic_flux node key must be an int, "
+                    f"got {type(u_raw).__name__}."
+                )
+            if isinstance(mb_raw, bool) or not isinstance(
+                mb_raw, (int, np.integer)
+            ):
+                raise TypeError(
+                    "baryonic_flux sector value must be an int, "
+                    f"got {type(mb_raw).__name__}."
+                )
+            u_id = int(u_raw)
+            if u_id not in quiver.graph:
+                raise ValueError(
+                    f"baryonic_flux references unknown node {u_id}."
+                )
+            nd_u = quiver.graph.nodes[u_id]["data"]
+            if getattr(nd_u, "is_flavor", False) or (
+                getattr(nd_u, "algebra", "U") != "SU"
+            ):
+                raise ValueError(
+                    f"baryonic_flux node {u_id} must be an 'SU' gauge node."
+                )
+            fixed_map[u_id] = int(mb_raw)
+        return fixed_map, set()
+    if isinstance(
+        baryonic_flux, (Sequence, set, frozenset)
+    ) and not isinstance(baryonic_flux, (str, bytes)):
+        sum_nodes: set[int] = set()
+        for u_raw in baryonic_flux:
+            if isinstance(u_raw, bool) or not isinstance(
+                u_raw, (int, np.integer)
+            ):
+                raise TypeError(
+                    "baryonic_flux sequence entries must be int node IDs, "
+                    f"got {type(u_raw).__name__}."
+                )
+            u_id = int(u_raw)
+            if u_id not in quiver.graph:
+                raise ValueError(
+                    f"baryonic_flux references unknown node {u_id}."
+                )
+            nd_u = quiver.graph.nodes[u_id]["data"]
+            if getattr(nd_u, "is_flavor", False) or (
+                getattr(nd_u, "algebra", "U") != "SU"
+            ):
+                raise ValueError(
+                    f"baryonic_flux node {u_id} must be an 'SU' gauge node."
+                )
+            sum_nodes.add(u_id)
+        return {}, sum_nodes
+    raise TypeError(
+        "baryonic_flux must be a mapping, sequence of int, bool, or None, "
+        f"got {type(baryonic_flux).__name__}."
+    )
+
+
+def _resolve_active_baryonic_pack_set(
+    baryonic_sum_nodes: set[int],
+    unrefine_nodes: Sequence[int] | int | None = None,
+    fugacities: dict | Sequence | None = None,
+) -> set[int]:
+    """Resolve `"SU"` baryonic-sum nodes retaining symbolic `b{u}` fugacities.
+
+    Args:
+        baryonic_sum_nodes (set[int]): Active `"SU"` baryonic-sum node IDs.
+        unrefine_nodes (Sequence[int] | int | None, optional): Node indices
+            whose fugacities are specialized to `1`. Defaults to `None`.
+        fugacities (dict | Sequence | None, optional): Custom fugacity mapping
+            or sequence. Defaults to `None`.
+
+    Returns:
+        set[int]: Subset of `baryonic_sum_nodes` retaining `b{u}` symbols.
+    """
+    if not baryonic_sum_nodes:
+        return set()
+    b_pack = set(baryonic_sum_nodes)
+    if unrefine_nodes is not None:
+        if isinstance(unrefine_nodes, (int, np.integer)) and not isinstance(
+            unrefine_nodes, bool
+        ):
+            b_pack.discard(int(unrefine_nodes))
+        else:
+            b_pack -= {int(u) for u in unrefine_nodes}
+    if isinstance(fugacities, dict):
+        for k, v in fugacities.items():
+            if v == 1 or v == "1" or v is False:
+                if isinstance(k, (int, np.integer)) and not isinstance(
+                    k, bool
+                ):
+                    b_pack.discard(int(k))
+                elif isinstance(k, str):
+                    if k.startswith("b_") and k[2:].isdigit():
+                        b_pack.discard(int(k[2:]))
+                    elif k.startswith("b") and k[1:].isdigit():
+                        b_pack.discard(int(k[1:]))
+    return b_pack
+
+
 def _flavor_ref_sign(
     u_node: int,
     m_flux: Sequence[int],
@@ -181,6 +321,9 @@ def _flavor_ref_sign(
     shift_mask: set[int],
     int_par: dict[int, int],
     shift_par: dict[int, int],
+    *,
+    flux_scale: int | None = None,
+    flux_residue: int = 0,
 ) -> int:
     """Evaluate the `Z_2` flavor-reflection sign `+-1` on `(u_node, m_flux)`.
 
@@ -193,26 +336,40 @@ def _flavor_ref_sign(
             `_compute_flavor_ref_parities`.
         shift_par (dict[int, int]): Shifted-coset parity map from
             `_compute_flavor_ref_parities`.
+        flux_scale (int | None, optional): Positive integer magnetic flux
+            scale `k >= 1` overriding `is_doubled`. Defaults to `None`.
+        flux_residue (int, optional): Coset residue `0 <= r_u < flux_scale`
+            when `flux_scale` is supplied. Defaults to `0`.
 
     Returns:
         int: `+1` or `-1` phase factor.
     """
     if not int_par and not shift_par:
         return 1
-    u_shifted = (
-        is_doubled
-        and (u_node in shift_mask)
-        and len(m_flux) > 0
-        and (int(m_flux[0]) % 2 != 0)
+    if flux_scale is not None:
+        eff_scale = _normalize_flux_scale(flux_scale)
+        eff_res = int(flux_residue) % eff_scale
+    else:
+        eff_scale = 2 if is_doubled else 1
+        eff_res = (
+            1
+            if (
+                is_doubled
+                and (u_node in shift_mask)
+                and len(m_flux) > 0
+                and (int(m_flux[0]) % 2 != 0)
+            )
+            else 0
+        )
+    is_half_shifted = (
+        eff_res != 0 and (2 * eff_res == eff_scale) and len(m_flux) > 0
     )
     bit = 0
-    if u_shifted and shift_par.get(u_node, 0) % 2 == 1:
+    if is_half_shifted and shift_par.get(u_node, 0) % 2 == 1:
         bit ^= 1
-    if not u_shifted and int_par.get(u_node, 0) % 2 == 1:
-        m_sum = (
-            (sum(int(x) for x in m_flux) // 2)
-            if is_doubled
-            else sum(int(x) for x in m_flux)
+    if not is_half_shifted and int_par.get(u_node, 0) % 2 == 1:
+        m_sum = _flux_int_sum(
+            m_flux, flux_scale=eff_scale, flux_residue=eff_res
         )
         if m_sum % 2 != 0:
             bit ^= 1
@@ -1324,7 +1481,7 @@ def _dfs_multi_hyperedge_unrefined_numba(
                 d2_mix = _eval_2edge_packed_numba(
                     row_o, row_cur, r_o, r_cur, e_w_arr[e_k], e_t_arr[e_k]
                 )
-            if div_e == 2 and (d2_mix & 1) != 0:
+            if div_e > 1 and (d2_mix % div_e) != 0:
                 return total_out, branch_out, 1
             new_d2 += d2_mix // div_e
 
@@ -1599,7 +1756,7 @@ def _dfs_multi_hyperedge_refined_numba(
                 d2_mix = _eval_2edge_packed_numba(
                     row_o, row_cur, r_o, r_cur, e_w_arr[e_k], e_t_arr[e_k]
                 )
-            if div_e == 2 and (d2_mix & 1) != 0:
+            if div_e > 1 and (d2_mix % div_e) != 0:
                 return res_map, 1
             new_d2 += d2_mix // div_e
 
@@ -1695,7 +1852,7 @@ def _evaluate_multi_hyperedge_core(
     multi_hyperedges: list[dict[str, Any]],
     flavor_map: dict[int, Any],
     offset: int,
-    is_doubled: bool,
+    is_doubled: int | bool,
     is_branch_eval: bool = False,
     keep_node_flux: int = -1,
     max_cv_shift: int = 0,
@@ -1825,7 +1982,8 @@ def _evaluate_multi_hyperedge_core(
 
     active_mask = [True] * num_items
     num_edges = len(edge_u)
-    div_e = 2 if is_doubled else 1
+    f_scale = _normalize_flux_scale(is_doubled)
+    div_e = f_scale
 
     # Peel degree-1 2-edge leaves that are not in any multi-item hyperedge
     peeled_progress = True
@@ -1892,10 +2050,13 @@ def _evaluate_multi_hyperedge_core(
                             raw_m = _eval_2edge_py(
                                 row_i, row_p, r_i, r_p, w_e, t_e, e_idx
                             )
-                        if div_e == 2 and raw_m % 2 != 0:
+                        if div_e > 1 and raw_m % div_e != 0:
                             raise ValueError(
                                 "Half-integer magnetic flux produces "
                                 "quarter-integer conformal dimension."
+                                if div_e == 2
+                                else "Fractional magnetic flux produces "
+                                "non-half-integer conformal dimension."
                             )
                         mix_e += raw_m // div_e
                     child_d2s.append((f_i, d2_i + mix_e))
@@ -1962,7 +2123,7 @@ def _evaluate_multi_hyperedge_core(
         charges_he = he.get("charges", (1,) * len(nodes_he))
         reps_he = he.get("reps", ("fundamental",) * len(nodes_he))
         matter_he = he.get("matter", "full")
-        denom = 4 if matter_he == "half" else 2
+        denom = (4 if matter_he == "half" else 2) * f_scale
         d_flav = 1
         leg_tables: list[tuple[int, list[tuple[int, ...]]]] = []
         max_pos = -1
@@ -1978,8 +2139,8 @@ def _evaluate_multi_hyperedge_core(
                     max_pos = pos_a
                 w_tab: list[tuple[int, ...]] = []
                 for m in flux_lists[item_a]:
-                    m_2x = m if is_doubled else tuple(2 * int(x) for x in m)
-                    w_a = _get_node_rep_weights_2x(m_2x, nd_a, rep_a, int(q_a))
+                    m_2k = tuple(2 * int(x) for x in m)
+                    w_a = _get_node_rep_weights_2x(m_2k, nd_a, rep_a, int(q_a))
                     w_tab.append(tuple(int(x) for x in w_a))
                 leg_tables.append((pos_a, w_tab))
         if max_pos >= 0 and leg_tables:
@@ -2049,8 +2210,20 @@ def _evaluate_multi_hyperedge_core(
     )
 
     # Attempt fast Numba iterative DFS path when coefficients fit in int64
+    max_w_bit = 0
+    if is_refined and weight_shifts is not None and weight_offsets is not None:
+        for item in active_items:
+            off_it = int(weight_offsets[item])
+            if off_it >= 0:
+                sh_it = int(weight_shifts[item])
+                max_w_bit = max(
+                    max_w_bit, sh_it + (2 * off_it + 1).bit_length()
+                )
     can_use_numba = (
-        edge_q_hi is None and edge_q_lo is None and order_2x <= 120
+        edge_q_hi is None
+        and edge_q_lo is None
+        and order_2x <= 120
+        and max_w_bit <= 62
     )
     max_nf_act = (
         max((int(num_fluxes[item]) for item in active_items), default=1)
@@ -2485,10 +2658,13 @@ def _evaluate_multi_hyperedge_core(
                     d2_mix = _eval_2edge_py(
                         row_lo, row_hi, r_lo, r_item, w_e, t_e, e_idx
                     )
-                if div_e == 2 and d2_mix % 2 != 0:
+                if div_e > 1 and d2_mix % div_e != 0:
                     raise ValueError(
                         "Half-integer magnetic flux produces "
                         "quarter-integer conformal dimension."
+                        if div_e == 2
+                        else "Fractional magnetic flux produces "
+                        "non-half-integer conformal dimension."
                     )
                 new_d2 += d2_mix // div_e
 
@@ -2839,6 +3015,9 @@ def _evaluate_hs_coulomb(
     unrefine_nodes: Sequence[int] | int | None = None,
     fugacities: dict | Sequence | None = None,
     *,
+    flux_scale: int = 1,
+    coset_map: Mapping[int, int] | None = None,
+    baryonic_flux: Any = None,
     warn: bool = True,
     ungauge_mode: str = "standard",
     _nbr_parity_sector: dict[int, int] | None = None,
@@ -2847,6 +3026,7 @@ def _evaluate_hs_coulomb(
     _cv_shifts: np.ndarray | None = None,
     _branch_offset: int | None = None,
     _skip_z_decoupling: bool = False,
+    _baryonic_pack_set: set[int] | None = None,
 ) -> list | sp.Expr | tuple:
     """Compute the Numba-optimized Coulomb branch Hilbert series.
 
@@ -2889,6 +3069,14 @@ def _evaluate_hs_coulomb(
             from refinement. Defaults to None.
         fugacities (dict | Sequence | None): Custom topological fugacity
             mapping. Defaults to None.
+        flux_scale (int): Positive integer magnetic flux denominator `k >= 1`
+            for fractional `Z_k` cosets (`M_a = k * m_a + r_u`). Defaults to
+            `1`.
+        coset_map (Mapping[int, int] | None): Per-node `Z_k` coset residue map
+            `{u: r_u}` (`0 <= r_u < flux_scale`). Defaults to `None`.
+        baryonic_flux (Any): Fixed background baryonic flux mapping `{u: m_B}`
+            or `"SU"` baryonic-sum node selector (`True` or sequence of `"SU"`
+            node IDs). Defaults to `None`.
         warn (bool): If `True`, emit a diagnostic `MqtoolsWarning` when the
             quiver is `'Ugly'` or `'Bad'`. Defaults to `True`.
         ungauge_mode (str): Overall `U(1)` gauge-fixing convention, either
@@ -2909,6 +3097,8 @@ def _evaluate_hs_coulomb(
             monomials without eliminating `z_{dec}` inside this call so caller
             orbit averaging can apply a single global fugacity substitution.
             Defaults to `False`.
+        _baryonic_pack_set (set[int] | None, optional): Internal pre-resolved
+            active `"SU"` baryonic fugacity node set. Defaults to `None`.
 
     Returns:
         list | sp.Expr | tuple: Evaluated Hilbert series coefficients, symbolic
@@ -2916,8 +3106,30 @@ def _evaluate_hs_coulomb(
 
     Raises:
         ValueError: If `is_branch_eval` is True and `cut_vertex` is a
-            flavor node, or if `ungauge_mode` is invalid.
+            flavor node, if `ungauge_mode` or `flux_scale` is invalid, or if
+            scaled magnetic fluxes exceed `int32` bounds.
     """
+    if isinstance(flux_scale, bool) or not isinstance(
+        flux_scale, (int, np.integer)
+    ):
+        raise TypeError(
+            "flux_scale must be an integer >= 1, "
+            f"got {type(flux_scale).__name__}."
+        )
+    if int(flux_scale) < 1:
+        raise ValueError(f"flux_scale must be >= 1, got {flux_scale}.")
+    baryonic_fixed, baryonic_sum_nodes = _normalize_baryonic_flux(
+        quiver, baryonic_flux
+    )
+    if _baryonic_pack_set is not None:
+        b_pack = set(_baryonic_pack_set)
+    else:
+        b_pack = _resolve_active_baryonic_pack_set(
+            baryonic_sum_nodes, unrefine_nodes, fugacities
+        )
+    if is_branch_eval and cut_vertex is not None:
+        b_pack.discard(cut_vertex)
+
     ungauge_mode = (
         str(ungauge_mode or "standard").strip().lower().replace("_", "-")
     )
@@ -2937,9 +3149,23 @@ def _evaluate_hs_coulomb(
         if not is_branch_eval
         else "Good"
     )
+    eff_quality = quality
+    if (
+        eff_quality == "Good"
+        and max_flux is None
+        and (baryonic_fixed or baryonic_sum_nodes)
+    ):
+        for u_b in sorted(baryonic_sum_nodes | set(baryonic_fixed)):
+            nd_b = quiver.graph.nodes[u_b]["data"]
+            n_b = int(getattr(nd_b, "N", nd_b.rank + 1))
+            if n_b >= 1:
+                probe_m = (1,) + (0,) * (n_b - 1)
+                if local_monopole_dim_2x(quiver, u_b, probe_m) <= 1:
+                    eff_quality = "Ugly"
+                    break
 
     max_flux_map = _resolve_per_node_max_flux(
-        quiver, order, max_flux, quality, ungauge_mode=ungauge_mode
+        quiver, order, max_flux, eff_quality, ungauge_mode=ungauge_mode
     )
 
     order_2x = 2 * order if isinstance(order, int) else int(round(2 * order))
@@ -3075,32 +3301,47 @@ def _evaluate_hs_coulomb(
         gauge_nodes.index(dn) for dn in dec_nodes_list if dn in gauge_nodes
     }
 
-    if is_branch_eval and isinstance(half_integer, frozenset):
-        shift_mask = set(half_integer)
-        is_doubled = True
-    elif half_integer is False or half_integer is None:
-        shift_mask = set()
-        is_doubled = False
+    if coset_map is not None or int(flux_scale) > 1:
+        eff_scale = int(flux_scale)
+        eff_coset = {
+            int(u_c): int(r_c) % eff_scale
+            for u_c, r_c in (coset_map or {}).items()
+        }
+        shift_mask = {
+            u_g
+            for u_g in gauge_nodes
+            if eff_scale % 2 == 0 and eff_coset.get(u_g, 0) == eff_scale // 2
+        }
+        is_doubled = eff_scale > 1
     else:
-        shift_mask = _resolve_half_integer_coset(
-            quiver, half_integer, cc_nodes=cc_set
-        )
-        is_doubled = len(shift_mask) > 0
-        if not is_branch_eval and not is_doubled:
-            if isinstance(refined, set):
-                is_ref_early = len(refined & set(gauge_nodes)) > 0
-            else:
-                is_ref_early = (
-                    len(
-                        _resolve_refined_set(
-                            quiver, refined, unrefine_nodes, fugacities
+        if is_branch_eval and isinstance(half_integer, frozenset):
+            shift_mask = set(half_integer)
+            is_doubled = True
+        elif half_integer is False or half_integer is None:
+            shift_mask = set()
+            is_doubled = False
+        else:
+            shift_mask = _resolve_half_integer_coset(
+                quiver, half_integer, cc_nodes=cc_set
+            )
+            is_doubled = len(shift_mask) > 0
+            if not is_branch_eval and not is_doubled:
+                if isinstance(refined, set):
+                    is_ref_early = len(refined & set(gauge_nodes)) > 0
+                else:
+                    is_ref_early = (
+                        len(
+                            _resolve_refined_set(
+                                quiver, refined, unrefine_nodes, fugacities
+                            )
                         )
+                        > 0
                     )
-                    > 0
-                )
-            if not is_ref_early and as_list:
-                return [0] * (order_2x + 1)
-            return sp.Integer(0)
+                if not is_ref_early and not b_pack and as_list:
+                    return [0] * (order_2x + 1)
+                return sp.Integer(0)
+        eff_scale = 2 if is_doubled else 1
+        eff_coset = dict.fromkeys(shift_mask, 1) if is_doubled else {}
 
     num_shifted_pin = (
         sum(
@@ -3109,7 +3350,7 @@ def _evaluate_hs_coulomb(
             if getattr(quiver.graph.nodes[u]["data"], "global_form", None)
             in ("Pin+", "Pin-")
         )
-        if (is_doubled and not is_branch_eval)
+        if (eff_scale > 1 and not is_branch_eval)
         else 0
     )
     pin_div = 1 << num_shifted_pin
@@ -3141,6 +3382,9 @@ def _evaluate_hs_coulomb(
                 cut_vertex=cut_vertex,
                 unrefine_nodes=unrefine_nodes,
                 fugacities=fugacities,
+                flux_scale=eff_scale,
+                coset_map=eff_coset,
+                baryonic_flux=baryonic_flux,
                 warn=False,
                 ungauge_mode=ungauge_mode,
                 _nbr_parity_sector=dict(
@@ -3149,6 +3393,7 @@ def _evaluate_hs_coulomb(
                 _charge_conj_nodes=cc_set,
                 _flavor_refs=_flavor_refs,
                 _skip_z_decoupling=_skip_z_decoupling,
+                _baryonic_pack_set=b_pack,
             )
             for sector_bits in itertools.product(
                 (0, 1), repeat=len(parity_nbr_nodes)
@@ -3192,7 +3437,12 @@ def _evaluate_hs_coulomb(
         if n_u_val == 1:
             return 0 if gf_u in ("O-", "Pin-") else nbr_eta
         self_eta = (
-            _flux_int_sum(m_flux, is_doubled, u_node in shift_mask) % 2
+            _flux_int_sum(
+                m_flux,
+                flux_scale=eff_scale,
+                flux_residue=eff_coset.get(u_node, 0),
+            )
+            % 2
             if gf_u in ("O-", "Pin-")
             else 0
         )
@@ -3205,38 +3455,69 @@ def _evaluate_hs_coulomb(
         algebra = getattr(node_u, "algebra", "U")
         flux_len = node_u.N if algebra == "SU" else rank
         mf_u = max_flux_map.get(u, 0)
+        eff_mf_u = mf_u + abs(baryonic_fixed.get(u, 0))
+        if eff_scale * eff_mf_u >= (1 << 30):
+            raise ValueError(
+                f"Scaled magnetic flux bound {eff_scale * eff_mf_u} "
+                "exceeds int32 limit (2**30)."
+            )
         n_val = getattr(node_u, "N", 2 * rank) if algebra == "SO" else None
         u_in_cc = u in cc_set
         is_fix_node = i in fix_node_indices
+        r_u = eff_coset.get(u, 0)
         eff_gf = (
             "O+"
             if (u_in_cc and algebra in ("SO", "O"))
             else getattr(node_u, "global_form", None)
         )
-        f_list = _generate_weyl_chamber_fluxes(
-            algebra,
-            flux_len,
-            mf_u,
-            half_integer=is_doubled,
-            n_val=n_val,
-            fix_last_zero=(
-                (
+        if algebra == "SU" and u in baryonic_sum_nodes:
+            f_list = _generate_weyl_chamber_fluxes(
+                "U",
+                flux_len,
+                eff_mf_u,
+                flux_scale=eff_scale,
+                flux_residue=r_u,
+            )
+            denom_b = flux_len * eff_scale
+            f_list = [m for m in f_list if sum(m) % denom_b == 0]
+        elif algebra == "SU" and u in baryonic_fixed:
+            t_bary = flux_len * baryonic_fixed[u] * eff_scale
+            f_list = _generate_weyl_chamber_fluxes(
+                "SU",
+                flux_len,
+                eff_mf_u,
+                global_form=eff_gf,
+                flux_scale=eff_scale,
+                flux_residue=r_u,
+                trace_target=t_bary,
+            )
+        else:
+            f_list = _generate_weyl_chamber_fluxes(
+                algebra,
+                flux_len,
+                eff_mf_u,
+                n_val=n_val,
+                fix_last_zero=(
+                    (
+                        is_fix_node
+                        and not is_fixed_charge
+                        and not (u_in_cc and algebra == "U")
+                    )
+                    or (
+                        u_in_cc
+                        and algebra in ("SO", "O")
+                        and (n_val or 0) % 2 == 0
+                    )
+                ),
+                fix_any_zero=(
                     is_fix_node
-                    and not is_fixed_charge
+                    and is_fixed_charge
                     and not (u_in_cc and algebra == "U")
-                )
-                or (
-                    u_in_cc and algebra in ("SO", "O") and (n_val or 0) % 2 == 0
-                )
-            ),
-            fix_any_zero=(
-                is_fix_node
-                and is_fixed_charge
-                and not (u_in_cc and algebra == "U")
-            ),
-            doubled_even=(is_doubled and u not in shift_mask),
-            global_form=eff_gf,
-        )
+                ),
+                global_form=eff_gf,
+                flux_scale=eff_scale,
+                flux_residue=r_u,
+            )
         if u_in_cc and algebra in ("U", "SU"):
             f_list = [
                 m
@@ -3248,7 +3529,8 @@ def _evaluate_hs_coulomb(
             f_list = [
                 m
                 for m in f_list
-                if _flux_int_sum(m, is_doubled, u in shift_mask) % 2 == target_p
+                if _flux_int_sum(m, flux_scale=eff_scale, flux_residue=r_u) % 2
+                == target_p
             ]
         flux_lists.append(f_list)
 
@@ -3272,14 +3554,18 @@ def _evaluate_hs_coulomb(
                 d2_cv = local_monopole_dim_2x(
                     quiver, cut_vertex, m_cv, flavor_map
                 )
-                if is_doubled:
-                    if d2_cv % 2 != 0:
+                if eff_scale > 1:
+                    if d2_cv % eff_scale != 0:
                         raise ValueError(
                             f"Half-integer magnetic flux on gauge node "
                             f"{cut_vertex} produces quarter-integer local "
                             "conformal dimension."
+                            if eff_scale == 2
+                            else f"Fractional magnetic flux on gauge node "
+                            f"{cut_vertex} produces non-half-integer local "
+                            "conformal dimension."
                         )
-                    d2_cv = d2_cv // 2
+                    d2_cv //= eff_scale
                 cv_shifts[kf_idx] = max(0, -int(d2_cv))
         max_cv_shift = (
             max(0, int(np.max(cv_shifts))) if len(cv_shifts) > 0 else 0
@@ -3302,14 +3588,18 @@ def _evaluate_hs_coulomb(
             d2_i = []
             for m in fl:
                 d2_l = local_monopole_dim_2x(quiver, u, m, flavor_map)
-                if is_doubled:
-                    if d2_l % 2 != 0:
+                if eff_scale > 1:
+                    if d2_l % eff_scale != 0:
                         raise ValueError(
                             f"Half-integer magnetic flux on gauge node {u} "
                             "produces quarter-integer local conformal "
                             "dimension."
+                            if eff_scale == 2
+                            else f"Fractional magnetic flux on gauge node {u} "
+                            "produces non-half-integer local conformal "
+                            "dimension."
                         )
-                    d2_l = d2_l // 2
+                    d2_l //= eff_scale
                 d2_i.append(d2_l)
             if num_nodes == 1 and not is_branch_eval:
                 filtered_fl = []
@@ -3420,9 +3710,11 @@ def _evaluate_hs_coulomb(
                         sign_bit = (1 << 60) if neg_rel else 0
                         max_mf_e = max(
                             1,
-                            max_flux_map.get(hi_u, 0),
-                            max_flux_map.get(lo_v, 0),
-                        ) * (2 if is_doubled else 1)
+                            max_flux_map.get(hi_u, 0)
+                            + abs(baryonic_fixed.get(hi_u, 0)),
+                            max_flux_map.get(lo_v, 0)
+                            + abs(baryonic_fixed.get(lo_v, 0)),
+                        ) * eff_scale
                         if (
                             q_hi_abs >= (1 << 28)
                             or q_lo_abs >= (1 << 28)
@@ -3468,9 +3760,9 @@ def _evaluate_hs_coulomb(
         refined_set = _resolve_refined_set(
             quiver, refined, unrefine_nodes, fugacities
         )
-        is_refined = len(refined_set) > 0
+        is_refined = len(refined_set) > 0 or len(b_pack) > 0
         pack_set = set(refined_set)
-        if is_refined:
+        if len(refined_set) > 0:
             for dn in dec_nodes_list:
                 if (
                     dn in quiver.graph
@@ -3509,12 +3801,25 @@ def _evaluate_hs_coulomb(
 
             quiver.graph.nodes[cv]["_is_cut_vertex"] = True
             for u_mark in quiver.graph.nodes():
+                if u_mark in baryonic_fixed:
+                    b_tag: Any = ("fixed", baryonic_fixed[u_mark])
+                elif u_mark in b_pack:
+                    b_tag = ("sum_refined", True)
+                elif u_mark in baryonic_sum_nodes:
+                    b_tag = ("sum_unrefined", True)
+                else:
+                    b_tag = None
                 quiver.graph.nodes[u_mark]["_is_refined"] = (
                     u_mark in refined_set
                 )
                 quiver.graph.nodes[u_mark]["_is_half_shifted"] = (
                     u_mark in shift_mask
                 )
+                quiver.graph.nodes[u_mark]["_flux_coset_residue"] = (
+                    eff_coset.get(u_mark, 0)
+                )
+                quiver.graph.nodes[u_mark]["_flux_scale"] = eff_scale
+                quiver.graph.nodes[u_mark]["_baryonic_tag"] = b_tag
                 quiver.graph.nodes[u_mark]["_is_cc_twisted"] = u_mark in cc_set
                 quiver.graph.nodes[u_mark]["_flavor_ref_parity"] = (
                     fref_int_par.get(u_mark, 0)
@@ -3549,6 +3854,9 @@ def _evaluate_hs_coulomb(
             for u_mark in quiver.graph.nodes():
                 quiver.graph.nodes[u_mark].pop("_is_refined", None)
                 quiver.graph.nodes[u_mark].pop("_is_half_shifted", None)
+                quiver.graph.nodes[u_mark].pop("_flux_coset_residue", None)
+                quiver.graph.nodes[u_mark].pop("_flux_scale", None)
+                quiver.graph.nodes[u_mark].pop("_baryonic_tag", None)
                 quiver.graph.nodes[u_mark].pop("_is_cc_twisted", None)
                 quiver.graph.nodes[u_mark].pop("_flavor_ref_parity", None)
                 quiver.graph.nodes[u_mark].pop("_ortho_nbr_parity", None)
@@ -3581,7 +3889,7 @@ def _evaluate_hs_coulomb(
                     edge_v,
                     edge_w,
                     edge_t,
-                    int(is_doubled),
+                    eff_scale,
                     -1,
                 )
                 (
@@ -3604,7 +3912,7 @@ def _evaluate_hs_coulomb(
                     edge_v,
                     edge_w,
                     edge_t,
-                    int(is_doubled),
+                    eff_scale,
                     cv_idx,
                     False,
                     0,
@@ -3690,6 +3998,23 @@ def _evaluate_hs_coulomb(
                     dead_cv = (dim2_arr[cv_idx, :nf_cv] + tot_b_min) > order_2x
                     branch_cv_shifts[dead_cv] = np.int64(-order_2x - 1)
 
+                b_set = set(branch_nodes)
+                branch_coset_map = (
+                    {u_b: eff_coset.get(u_b, 0) for u_b in b_set}
+                    if (eff_scale > 1 or coset_map is not None)
+                    else None
+                )
+                if baryonic_fixed:
+                    branch_baryonic_flux: Any = {
+                        u_b: m_b
+                        for u_b, m_b in baryonic_fixed.items()
+                        if u_b in b_set
+                    }
+                elif baryonic_sum_nodes:
+                    branch_baryonic_flux = sorted(baryonic_sum_nodes & b_set)
+                else:
+                    branch_baryonic_flux = None
+
                 branch_keys, branch_vals = _evaluate_hs_coulomb(
                     branch_quiver,
                     max_flux_map,
@@ -3702,18 +4027,20 @@ def _evaluate_hs_coulomb(
                     num_cpus,
                     force_dfs,
                     (pack_set - {cv}) if is_refined else False,
-                    frozenset(shift_mask & set(branch_nodes))
-                    if is_doubled
-                    else False,
+                    frozenset(shift_mask & b_set) if is_doubled else False,
                     double_charge,
                     is_branch_eval=True,
                     cut_vertex=cv,
+                    flux_scale=eff_scale,
+                    coset_map=branch_coset_map,
+                    baryonic_flux=branch_baryonic_flux,
                     ungauge_mode=ungauge_mode,
                     _nbr_parity_sector=active_sector,
                     _charge_conj_nodes=cc_set,
                     _flavor_refs=_flavor_refs,
                     _cv_shifts=branch_cv_shifts,
                     _branch_offset=shared_branch_offset,
+                    _baryonic_pack_set=(b_pack - {cv}) & b_set,
                 )
 
                 if is_refined:
@@ -3931,6 +4258,7 @@ def _evaluate_hs_coulomb(
                         for dn_k, rhs_d in elim_frac.items()
                     }
 
+                r_cv = eff_coset.get(cv, 0)
                 max_power_2x = int(order_2x)
                 deg_buckets: dict[
                     int, dict[tuple[tuple[int, int], ...], int]
@@ -3944,12 +4272,15 @@ def _evaluate_hs_coulomb(
                         and cv in dec_nodes_set
                         and not (cv in cc_set and cv_alg == "U")
                         and m
-                        and (0 not in m if is_fixed_charge else m[-1] != 0)
+                        and (0 not in m if is_fixed_charge else m[-1] != r_cv)
                     ):
                         continue
 
                     cv_net_flux = 0
-                    if is_refined and cv in pack_set and cv_alg == "U":
+                    if is_refined and (
+                        (cv in pack_set and cv_alg == "U")
+                        or (cv in b_pack and cv_alg == "SU")
+                    ):
                         cv_net_flux = int(
                             sum(m) if isinstance(m, (list, tuple)) else m
                         )
@@ -3984,6 +4315,8 @@ def _evaluate_hs_coulomb(
                         shift_mask,
                         fref_int_par,
                         fref_shift_par,
+                        flux_scale=eff_scale,
+                        flux_residue=r_cv,
                     )
 
                     for deg_p_2x, inner_z in d_poly.items():
@@ -4047,6 +4380,10 @@ def _evaluate_hs_coulomb(
                     u_idx: sp.Symbol(f"z{u_idx}", positive=True)
                     for u_idx in quiver.graph.nodes()
                 }
+                b_sym_map = {
+                    u_idx: sp.Symbol(f"b{u_idx}", positive=True)
+                    for u_idx in b_pack
+                }
                 res_terms = []
                 for tot_deg_2x, bucket in deg_buckets.items():
                     if (
@@ -4070,12 +4407,23 @@ def _evaluate_hs_coulomb(
                             sp.Integer(c_tot),
                             t_factor,
                         ]
+                        b_exp_cv: dict[int, int] = {}
                         if dec_rhs_map:
                             exp_map: dict[int, int | sp.Rational] = {}
                             for u_node, nf in full_zk:
+                                if u_node in b_pack:
+                                    n_su = int(
+                                        quiver.graph.nodes[u_node]["data"].N
+                                    )
+                                    b_e = int(nf) // (n_su * eff_scale)
+                                    if b_e != 0:
+                                        b_exp_cv[u_node] = (
+                                            b_exp_cv.get(u_node, 0) + b_e
+                                        )
+                                    continue
                                 z_exp = (
-                                    sp.Rational(nf, 2)
-                                    if is_doubled
+                                    sp.Rational(nf, eff_scale)
+                                    if eff_scale > 1
                                     else int(nf)
                                 )
                                 if u_node in dec_rhs_map:
@@ -4096,12 +4444,26 @@ def _evaluate_hs_coulomb(
                                     m_factors.append(z_sym_map[u_node] ** z_exp)
                         else:
                             for u_node, nf in full_zk:
+                                if u_node in b_pack:
+                                    n_su = int(
+                                        quiver.graph.nodes[u_node]["data"].N
+                                    )
+                                    b_e = int(nf) // (n_su * eff_scale)
+                                    if b_e != 0:
+                                        b_exp_cv[u_node] = (
+                                            b_exp_cv.get(u_node, 0) + b_e
+                                        )
+                                    continue
                                 z_exp = (
-                                    sp.Rational(nf, 2)
-                                    if is_doubled
+                                    sp.Rational(nf, eff_scale)
+                                    if eff_scale > 1
                                     else int(nf)
                                 )
                                 m_factors.append(z_sym_map[u_node] ** z_exp)
+                        for u_node in sorted(b_exp_cv):
+                            b_e = b_exp_cv[u_node]
+                            if b_e != 0:
+                                m_factors.append(b_sym_map[u_node] ** b_e)
                         res_terms.append(sp.Mul(*m_factors))
                 res_expr = sp.Add(*res_terms) if res_terms else sp.Integer(0)
 
@@ -4109,6 +4471,7 @@ def _evaluate_hs_coulomb(
                     res_expr / sp.Integer(pin_div) if pin_div > 1 else res_expr
                 )
             else:
+                r_cv = eff_coset.get(cv, 0)
                 final_res: list[int] = [0] * (order_2x + 1)
                 for k, poly in combined_table.items():
                     if not bool(np.any(poly)):
@@ -4120,7 +4483,7 @@ def _evaluate_hs_coulomb(
                         and cv in dec_nodes_set
                         and not (cv in cc_set and cv_alg == "U")
                         and m
-                        and (0 not in m if is_fixed_charge else m[-1] != 0)
+                        and (0 not in m if is_fixed_charge else m[-1] != r_cv)
                     ):
                         continue
 
@@ -4150,6 +4513,8 @@ def _evaluate_hs_coulomb(
                         shift_mask,
                         fref_int_par,
                         fref_shift_par,
+                        flux_scale=eff_scale,
+                        flux_residue=r_cv,
                     )
 
                     poly_len = len(poly)
@@ -4217,7 +4582,7 @@ def _evaluate_hs_coulomb(
             edge_v,
             edge_w,
             edge_t,
-            int(is_doubled),
+            eff_scale,
             -1,
         )
     else:
@@ -4246,7 +4611,7 @@ def _evaluate_hs_coulomb(
             edge_v,
             edge_w,
             edge_t,
-            int(is_doubled),
+            eff_scale,
             keep_node_flux,
             is_branch_eval,
             max_cv_shift,
@@ -4290,6 +4655,7 @@ def _evaluate_hs_coulomb(
         rank_u = node_u.rank
         n_u = getattr(node_u, "N", 2 * rank_u) if alg_u == "SO" else None
         gf_u = getattr(node_u, "global_form", None)
+        r_u = eff_coset.get(u, 0)
         fl = flux_lists[i]
         d2_i = d2_lists[i]
         for f_idx, m in enumerate(fl):
@@ -4329,6 +4695,8 @@ def _evaluate_hs_coulomb(
                         shift_mask,
                         fref_int_par,
                         fref_shift_par,
+                        flux_scale=eff_scale,
+                        flux_residue=r_u,
                     )
                     for e2, c in p_dict.items():
                         if e2 < coeff_size:
@@ -4355,7 +4723,7 @@ def _evaluate_hs_coulomb(
                 multi_hyperedges,
                 flavor_map,
                 offset,
-                is_doubled,
+                eff_scale,
                 is_branch_eval=True,
                 keep_node_flux=keep_node_flux,
                 max_cv_shift=max_cv_shift,
@@ -4419,7 +4787,7 @@ def _evaluate_hs_coulomb(
                     edge_w,
                     edge_t,
                     offset,
-                    is_doubled,
+                    eff_scale,
                     max_mem_gb,
                     bits_arr,
                     keep_node_flux=keep_node_flux,
@@ -4448,7 +4816,7 @@ def _evaluate_hs_coulomb(
                     edge_w,
                     edge_t,
                     offset,
-                    is_doubled,
+                    eff_scale,
                     max_mem_gb,
                     keep_node_flux=keep_node_flux,
                     max_cv_shift=max_cv_shift,
@@ -4472,7 +4840,7 @@ def _evaluate_hs_coulomb(
                 edge_w,
                 edge_t,
                 offset,
-                is_doubled,
+                eff_scale,
                 keep_node_flux=keep_node_flux,
                 max_cv_shift=max_cv_shift,
                 num_cpus=eff_cpus,
@@ -4494,7 +4862,7 @@ def _evaluate_hs_coulomb(
             edge_w,
             edge_t,
             offset,
-            is_doubled,
+            eff_scale,
             keep_node_flux=keep_node_flux,
             max_cv_shift=max_cv_shift,
             cv_shifts=cv_shifts,
@@ -4522,7 +4890,7 @@ def _evaluate_hs_coulomb(
                 multi_hyperedges,
                 flavor_map,
                 offset,
-                is_doubled,
+                eff_scale,
                 is_branch_eval=False,
                 is_refined=False,
                 edge_q_hi=edge_q_hi_list if force_py_edges else None,
@@ -4584,7 +4952,7 @@ def _evaluate_hs_coulomb(
                         edge_w,
                         edge_t,
                         offset,
-                        is_doubled,
+                        eff_scale,
                         max_mem_gb,
                         bits_arr,
                         num_cpus=eff_cpus,
@@ -4610,7 +4978,7 @@ def _evaluate_hs_coulomb(
                         edge_w,
                         edge_t,
                         offset,
-                        is_doubled,
+                        eff_scale,
                         max_mem_gb,
                         num_cpus=eff_cpus,
                         pot_hi=pot_hi,
@@ -4635,7 +5003,7 @@ def _evaluate_hs_coulomb(
                         edge_w,
                         edge_t,
                         offset,
-                        is_doubled,
+                        eff_scale,
                         num_cpus=eff_cpus,
                         pot_hi=pot_hi,
                         pot_lo=pot_lo,
@@ -4655,7 +5023,7 @@ def _evaluate_hs_coulomb(
                         edge_w,
                         edge_t,
                         offset,
-                        is_doubled,
+                        eff_scale,
                         pot_hi=pot_hi,
                         pot_lo=pot_lo,
                         max_mem_gb=max_mem_gb,
@@ -4668,10 +5036,15 @@ def _evaluate_hs_coulomb(
         for i in range(num_nodes):
             u_node = gauge_nodes[i]
             alg_i = getattr(quiver.graph.nodes[u_node]["data"], "algebra", "U")
-            if u_node in pack_set and alg_i == "U":
-                r = ranks[i]
-                mf_i = max_flux_map.get(u_node, 0)
-                bound = 2 * mf_i if is_doubled else mf_i
+            if not (is_branch_eval and i == keep_node_flux) and (
+                (u_node in pack_set and alg_i == "U")
+                or (u_node in b_pack and alg_i == "SU")
+            ):
+                r = int(ranks[i])
+                mf_i = max_flux_map.get(u_node, 0) + abs(
+                    baryonic_fixed.get(u_node, 0)
+                )
+                bound = eff_scale * mf_i
                 bits = int(np.ceil(np.log2(2 * r * bound + 2)))
                 weight_shifts[i] = curr_shift
                 weight_offsets[i] = r * bound
@@ -4702,7 +5075,7 @@ def _evaluate_hs_coulomb(
                 multi_hyperedges,
                 flavor_map,
                 offset,
-                is_doubled,
+                eff_scale,
                 is_branch_eval=is_branch_eval,
                 keep_node_flux=keep_node_flux,
                 max_cv_shift=max_cv_shift,
@@ -4730,7 +5103,7 @@ def _evaluate_hs_coulomb(
                     offset,
                     weight_shifts[:-1],
                     weight_offsets,
-                    is_doubled,
+                    eff_scale,
                     keep_node_flux,
                     max_cv_shift,
                     num_cpus=eff_cpus,
@@ -4755,7 +5128,7 @@ def _evaluate_hs_coulomb(
                     offset,
                     weight_shifts[:-1],
                     weight_offsets,
-                    is_doubled,
+                    eff_scale,
                     keep_node_flux,
                     max_cv_shift,
                     cv_shifts=cv_shifts,
@@ -4780,7 +5153,7 @@ def _evaluate_hs_coulomb(
                     offset,
                     weight_shifts[:-1],
                     weight_offsets,
-                    is_doubled,
+                    eff_scale,
                     num_cpus=eff_cpus,
                     pot_hi=pot_hi,
                     pot_lo=pot_lo,
@@ -4802,7 +5175,7 @@ def _evaluate_hs_coulomb(
                     offset,
                     weight_shifts[:-1],
                     weight_offsets,
-                    is_doubled,
+                    eff_scale,
                     pot_hi=pot_hi,
                     pot_lo=pot_lo,
                     max_mem_gb=max_mem_gb,
@@ -4812,6 +5185,10 @@ def _evaluate_hs_coulomb(
         z_map = {
             node_idx: sp.Symbol(f"z{node_idx}", positive=True)
             for node_idx in all_nodes
+        }
+        b_map = {
+            node_idx: sp.Symbol(f"b{node_idx}", positive=True)
+            for node_idx in b_pack
         }
         t_sym = sp.Symbol("t", positive=True)
         if is_branch_eval:
@@ -4824,10 +5201,12 @@ def _evaluate_hs_coulomb(
                 for i in range(num_nodes):
                     if weight_offsets[i] < 0:
                         continue
-                    if (
-                        quiver.graph.nodes[gauge_nodes[i]]["data"].algebra
-                        != "U"
-                    ):
+                    alg_bi = getattr(
+                        quiver.graph.nodes[gauge_nodes[i]]["data"],
+                        "algebra",
+                        "U",
+                    )
+                    if alg_bi not in ("U", "SU"):
                         continue
                     net_flux = int(
                         (
@@ -4871,7 +5250,7 @@ def _evaluate_hs_coulomb(
 
         terms_to_add = []
         dec_rhs_map_main: dict[int, dict[int, sp.Rational]] = {}
-        if has_dec_u1 and not _skip_z_decoupling:
+        if has_dec_u1 and not _skip_z_decoupling and len(refined_set) > 0:
             elim_frac = _solve_u1_fugacity_elimination(
                 quiver,
                 [
@@ -4893,35 +5272,48 @@ def _evaluate_hs_coulomb(
 
         for w_key, series in res_dict.items():
             exp_map: dict[int, int | sp.Rational] = {}
+            b_exp_map: dict[int, int] = {}
             for i in range(num_nodes):
                 if weight_offsets[i] < 0:
                     continue
                 u_node = gauge_nodes[i]
-                if quiver.graph.nodes[u_node]["data"].algebra != "U":
-                    continue
+                nd_un = quiver.graph.nodes[u_node]["data"]
+                alg_un = getattr(nd_un, "algebra", "U")
                 net_flux = (
                     (w_key >> weight_shifts[i])
                     & ((1 << (weight_shifts[i + 1] - weight_shifts[i])) - 1)
                 ) - weight_offsets[i]
                 if net_flux != 0:
-                    z_exp = (
-                        sp.Rational(int(net_flux), 2)
-                        if is_doubled
-                        else int(net_flux)
-                    )
-                    if u_node in dec_rhs_map_main:
-                        for tgt_u, ratio in dec_rhs_map_main[u_node].items():
-                            exp_map[tgt_u] = (
-                                exp_map.get(tgt_u, 0) + z_exp * ratio
-                            )
-                    else:
-                        exp_map[u_node] = exp_map.get(u_node, 0) + z_exp
+                    if alg_un == "SU" and u_node in b_pack:
+                        b_exp = int(net_flux) // (int(nd_un.N) * eff_scale)
+                        if b_exp != 0:
+                            b_exp_map[u_node] = b_exp_map.get(u_node, 0) + b_exp
+                    elif alg_un == "U":
+                        z_exp = (
+                            sp.Rational(int(net_flux), eff_scale)
+                            if eff_scale > 1
+                            else int(net_flux)
+                        )
+                        if u_node in dec_rhs_map_main:
+                            for tgt_u, ratio in dec_rhs_map_main[
+                                u_node
+                            ].items():
+                                exp_map[tgt_u] = (
+                                    exp_map.get(tgt_u, 0) + z_exp * ratio
+                                )
+                        else:
+                            exp_map[u_node] = exp_map.get(u_node, 0) + z_exp
 
             w_factors = [
                 z_map[u_node] ** z_exp
                 for u_node in sorted(exp_map)
                 if (z_exp := exp_map[u_node]) != 0
             ]
+            w_factors.extend(
+                b_map[u_node] ** b_exp
+                for u_node in sorted(b_exp_map)
+                if (b_exp := b_exp_map[u_node]) != 0
+            )
             term_weight = sp.Mul(*w_factors) if w_factors else sp.Integer(1)
 
             cur_s = [int(series[e]) for e in range(order_2x + 1)]
@@ -5551,6 +5943,8 @@ def _average_twisted_hs(
     unrefine_nodes: Sequence[int] | int | None = None,
     fugacities: dict | Sequence | None = None,
     *,
+    flux_scale: int = 1,
+    coset_map: Mapping[int, int] | None = None,
     warn: bool = True,
     ungauge_mode: str = "standard",
     _charge_conj_nodes: set[int] | None = None,
@@ -5589,6 +5983,10 @@ def _average_twisted_hs(
             from refinement. Defaults to None.
         fugacities (dict | Sequence | None): Custom topological fugacity
             mapping. Defaults to None.
+        flux_scale (int): Positive integer magnetic flux denominator `k >= 1`
+            for fractional `Z_k` cosets. Defaults to `1`.
+        coset_map (Mapping[int, int] | None): Per-node `Z_k` coset residue map
+            `{u: r_u}` (`0 <= r_u < flux_scale`). Defaults to `None`.
         warn (bool): If `True`, emit diagnostic `MqtoolsWarning`s when the
             quiver is `'Ugly'` or `'Bad'` or when `decoupling_node` breaks
             wreathed symmetry. Defaults to `True`.
@@ -6075,6 +6473,10 @@ def _average_twisted_hs(
             (pm[u] in shift_check) != (u in shift_check) for u in nodes
         ):
             continue
+        if coset_map is not None and any(
+            coset_map.get(pm[u], 0) != coset_map.get(u, 0) for u in nodes
+        ):
+            continue
         if is_refined and any(
             (pm[u] in refined_set) != (u in refined_set) for u in nodes
         ):
@@ -6157,6 +6559,8 @@ def _average_twisted_hs(
                 eval_refined_set if is_refined else False,
                 half_integer,
                 double_charge,
+                flux_scale=flux_scale,
+                coset_map=coset_map,
                 ungauge_mode=ungauge_mode,
                 _charge_conj_nodes=_charge_conj_nodes,
                 _flavor_refs=_flavor_refs,
@@ -6238,6 +6642,8 @@ def _evaluate_hs_twisted_element(
     is_branch_eval: bool = False,
     cut_cycle_nodes: Sequence[int] | None = None,
     *,
+    flux_scale: int = 1,
+    coset_map: Mapping[int, int] | None = None,
     ungauge_mode: str = "standard",
     _nbr_parity_sector: dict[int, int] | None = None,
     _charge_conj_nodes: set[int] | None = None,
@@ -6287,6 +6693,10 @@ def _evaluate_hs_twisted_element(
             Defaults to False.
         cut_cycle_nodes (Sequence[int] | None): Nodes belonging to the cut
             cycle during branch decomposition. Defaults to None.
+        flux_scale (int): Positive integer magnetic flux denominator `k >= 1`
+            for fractional `Z_k` cosets. Defaults to `1`.
+        coset_map (Mapping[int, int] | None): Per-node `Z_k` coset residue map
+            `{u: r_u}` (`0 <= r_u < flux_scale`). Defaults to `None`.
         ungauge_mode (str): Overall `U(1)` gauge-fixing convention, either
             `'standard'` or `'fixed-charge'`. Defaults to `'standard'`.
         _nbr_parity_sector (dict[int, int] | None, optional): Internal parity
@@ -6313,9 +6723,19 @@ def _evaluate_hs_twisted_element(
         coefficients, symbolic series, or branch evaluation tuple.
 
     Raises:
-        ValueError: If an invalid cut-cycle configuration or unsupported node
-            attribute is encountered during twisted evaluation.
+        ValueError: If an invalid cut-cycle configuration, invalid
+            `flux_scale`, or unsupported node attribute is encountered during
+            twisted evaluation.
     """
+    if isinstance(flux_scale, bool) or not isinstance(
+        flux_scale, (int, np.integer)
+    ):
+        raise TypeError(
+            "flux_scale must be an integer >= 1, "
+            f"got {type(flux_scale).__name__}."
+        )
+    if int(flux_scale) < 1:
+        raise ValueError(f"flux_scale must be >= 1, got {flux_scale}.")
     ungauge_mode = (
         str(ungauge_mode or "standard").strip().lower().replace("_", "-")
     )
@@ -6402,6 +6822,8 @@ def _evaluate_hs_twisted_element(
             force_dfs=force_dfs,
             refined=refined_set if is_refined else False,
             half_integer=half_integer,
+            flux_scale=flux_scale,
+            coset_map=coset_map,
             warn=False,
             ungauge_mode=ungauge_mode,
             _charge_conj_nodes=cc_set,
@@ -6709,21 +7131,43 @@ def _evaluate_hs_twisted_element(
                     ):
                         pack_set.add(u_dec)
 
-    if is_branch_eval and isinstance(half_integer, frozenset):
-        shift_mask = set(half_integer)
-        is_doubled = True
-    elif half_integer is False or half_integer is None:
-        shift_mask = set()
-        is_doubled = False
+    if coset_map is not None or int(flux_scale) > 1:
+        eff_scale = int(flux_scale)
+        eff_coset = {
+            int(u_c): int(r_c) % eff_scale
+            for u_c, r_c in (coset_map or {}).items()
+        }
+        shift_mask = {
+            u_g
+            for u_g in gauge_nodes
+            if eff_scale % 2 == 0 and eff_coset.get(u_g, 0) == eff_scale // 2
+        }
+        is_doubled = eff_scale > 1
     else:
-        shift_mask = _resolve_half_integer_coset(
-            quiver, half_integer, cc_nodes=cc_set
-        )
-        is_doubled = len(shift_mask) > 0
-        if not is_branch_eval and not is_doubled:
-            if not is_refined and as_list:
-                return [0] * (order_2x + 1)
-            return sp.Integer(0)
+        if is_branch_eval and isinstance(half_integer, frozenset):
+            shift_mask = set(half_integer)
+            is_doubled = True
+        elif half_integer is False or half_integer is None:
+            shift_mask = set()
+            is_doubled = False
+        else:
+            shift_mask = _resolve_half_integer_coset(
+                quiver, half_integer, cc_nodes=cc_set
+            )
+            is_doubled = len(shift_mask) > 0
+            if not is_branch_eval and not is_doubled:
+                if not is_refined and as_list:
+                    return [0] * (order_2x + 1)
+                return sp.Integer(0)
+        eff_scale = 2 if is_doubled else 1
+        eff_coset = dict.fromkeys(shift_mask, 1) if is_doubled else {}
+
+    if any(len({eff_coset.get(u_c, 0) for u_c in cyc}) > 1 for cyc in cycles):
+        if is_branch_eval:
+            return [], np.empty(0, dtype=object)
+        if not is_refined and as_list:
+            return [0] * (order_2x + 1)
+        return sp.Integer(0)
 
     num_shifted_pin = (
         sum(
@@ -6732,7 +7176,7 @@ def _evaluate_hs_twisted_element(
             if getattr(quiver.graph.nodes[u]["data"], "global_form", None)
             in ("Pin+", "Pin-")
         )
-        if (is_doubled and not is_branch_eval)
+        if (eff_scale > 1 and not is_branch_eval)
         else 0
     )
     pin_div = 1 << num_shifted_pin
@@ -6764,6 +7208,8 @@ def _evaluate_hs_twisted_element(
                 double_charge=double_charge,
                 is_branch_eval=False,
                 cut_cycle_nodes=cut_cycle_nodes,
+                flux_scale=eff_scale,
+                coset_map=eff_coset,
                 ungauge_mode=ungauge_mode,
                 _nbr_parity_sector={
                     u_c: bit
@@ -6819,7 +7265,12 @@ def _evaluate_hs_twisted_element(
         if n_u_val == 1:
             return 0 if gf_u in ("O-", "Pin-") else nbr_eta
         self_eta = (
-            _flux_int_sum(m_flux, is_doubled, u_node in shift_mask) % 2
+            _flux_int_sum(
+                m_flux,
+                flux_scale=eff_scale,
+                flux_residue=eff_coset.get(u_node, 0),
+            )
+            % 2
             if gf_u in ("O-", "Pin-")
             else 0
         )
@@ -6833,15 +7284,13 @@ def _evaluate_hs_twisted_element(
         algebra = getattr(node_u, "algebra", "U")
         flux_len = node_u.N if algebra == "SU" else rank
         mf_cyc = max(max_flux_map.get(u_c, 0) for u_c in cyc)
+        if eff_scale * mf_cyc >= (1 << 30):
+            raise ValueError(
+                f"Scaled magnetic flux bound {eff_scale * mf_cyc} "
+                "exceeds int32 limit (2**30)."
+            )
         n_val = getattr(node_u, "N", 2 * rank) if algebra == "SO" else None
-        if is_doubled:
-            in_shift = [u_c in shift_mask for u_c in cyc]
-            if any(in_shift) and not all(in_shift):
-                flux_lists.append([])
-                continue
-            cyc_doubled_even = not all(in_shift)
-        else:
-            cyc_doubled_even = False
+        r_cyc = eff_coset.get(u, 0)
         u_in_cc = any(u_c in cc_set for u_c in cyc)
         is_fix_cyc = i in fix_cycle_set and (
             not is_branch_eval
@@ -6858,7 +7307,6 @@ def _evaluate_hs_twisted_element(
             algebra,
             flux_len,
             mf_cyc,
-            half_integer=is_doubled,
             n_val=n_val,
             fix_last_zero=(
                 (
@@ -6875,8 +7323,9 @@ def _evaluate_hs_twisted_element(
                 and is_fixed_charge
                 and not (u_in_cc and algebra == "U")
             ),
-            doubled_even=cyc_doubled_even,
             global_form=eff_gf,
+            flux_scale=eff_scale,
+            flux_residue=r_cyc,
         )
         if u_in_cc and algebra in ("U", "SU"):
             f_list = [
@@ -6889,7 +7338,9 @@ def _evaluate_hs_twisted_element(
             f_list = [
                 m
                 for m in f_list
-                if _flux_int_sum(m, is_doubled, u in shift_mask) % 2 == target_p
+                if _flux_int_sum(m, flux_scale=eff_scale, flux_residue=r_cyc)
+                % 2
+                == target_p
             ]
         flux_lists.append(f_list)
 
@@ -6939,14 +7390,18 @@ def _evaluate_hs_twisted_element(
                     local_monopole_dim_2x(quiver, u_cv, m_cv, flavor_map)
                     for u_cv in cycles[keep_idx]
                 )
-                if is_doubled:
-                    if d2_cv % 2 != 0:
+                if eff_scale > 1:
+                    if d2_cv % eff_scale != 0:
                         raise ValueError(
                             f"Half-integer magnetic flux on cut cycle "
                             f"{cycles[keep_idx]} produces quarter-integer "
                             "local conformal dimension."
+                            if eff_scale == 2
+                            else f"Fractional magnetic flux on cut cycle "
+                            f"{cycles[keep_idx]} produces non-half-integer "
+                            "local conformal dimension."
                         )
-                    d2_cv = d2_cv // 2
+                    d2_cv //= eff_scale
                 cv_shifts[f_k] = max(0, int(-d2_cv))
                 if -d2_cv > max_cv_shift:
                     max_cv_shift = int(-d2_cv)
@@ -7126,27 +7581,23 @@ def _evaluate_hs_twisted_element(
                         int_edge_dim += m_w * edge_dim
                 for he_int in internal_hyperedges:
                     he_m_2x = {
-                        u_c: (
-                            tuple(int(x) for x in m)
-                            if is_doubled
-                            else tuple(2 * int(x) for x in m)
-                        )
-                        for u_c in cyc
+                        u_c: tuple(2 * int(x) for x in m) for u_c in cyc
                     }
-                    int_edge_dim += (
-                        2 if is_doubled else 1
-                    ) * _hyperedge_d2_contribution_2x(
+                    int_edge_dim += _hyperedge_d2_contribution_2x(
                         he_int, he_m_2x, quiver, flavor_map
                     )
 
                 d2_l = d2_base + int_edge_dim
-                if is_doubled:
-                    if d2_l % 2 != 0:
+                if eff_scale > 1:
+                    if d2_l % eff_scale != 0:
                         raise ValueError(
                             f"Half-integer magnetic flux on cycle {cyc} "
                             "produces quarter-integer conformal dimension."
+                            if eff_scale == 2
+                            else f"Fractional magnetic flux on cycle {cyc} "
+                            "produces non-half-integer conformal dimension."
                         )
-                    d2_l = d2_l // 2
+                    d2_l //= eff_scale
             dim2_arr[i, f_idx] = d2_l
 
     edge_u_list: list[int] = []
@@ -7223,7 +7674,7 @@ def _evaluate_hs_twisted_element(
                         1,
                         max(max_flux_map.get(u_x, 0) for u_x in cyc_i),
                         max(max_flux_map.get(v_x, 0) for v_x in cyc_j),
-                    ) * (2 if is_doubled else 1)
+                    ) * eff_scale
                     for (
                         q_hi_abs,
                         q_lo_abs,
@@ -7395,7 +7846,7 @@ def _evaluate_hs_twisted_element(
                         edge_v,
                         edge_w,
                         edge_t,
-                        int(is_doubled),
+                        eff_scale,
                         -1,
                     )
                     (
@@ -7418,7 +7869,7 @@ def _evaluate_hs_twisted_element(
                         edge_v,
                         edge_w,
                         edge_t,
-                        int(is_doubled),
+                        eff_scale,
                         best_cv_idx,
                         False,
                         0,
@@ -7585,6 +8036,11 @@ def _evaluate_hs_twisted_element(
                             ) > order_2x
                             branch_cv_shifts[dead_cv] = np.int64(-order_2x - 1)
 
+                        b_coset = (
+                            {u_b: eff_coset.get(u_b, 0) for u_b in b_nodes}
+                            if (eff_scale > 1 or coset_map is not None)
+                            else None
+                        )
                         branch_keys, branch_vals = _evaluate_hs_twisted_element(
                             branch_quiver,
                             sub_g,
@@ -7606,6 +8062,8 @@ def _evaluate_hs_twisted_element(
                             double_charge=double_charge,
                             is_branch_eval=True,
                             cut_cycle_nodes=cut_nodes,
+                            flux_scale=eff_scale,
+                            coset_map=b_coset,
                             ungauge_mode=ungauge_mode,
                             _nbr_parity_sector=active_sector,
                             _charge_conj_nodes=cc_set,
@@ -7743,6 +8201,7 @@ def _evaluate_hs_twisted_element(
                             int, dict[tuple[tuple[int, int], ...], int]
                         ] = {}
 
+                        r_cv_rep = eff_coset.get(cv_rep_node, 0)
                         for k_tuple, d_poly in (combined_table or {}).items():
                             if not d_poly:
                                 continue
@@ -7759,7 +8218,7 @@ def _evaluate_hs_twisted_element(
                                 and (
                                     0 not in m
                                     if is_fixed_charge
-                                    else m[-1] != 0
+                                    else m[-1] != r_cv_rep
                                 )
                             ):
                                 continue
@@ -7792,13 +8251,17 @@ def _evaluate_hs_twisted_element(
                                 for e_pow, c_coeff in p_dict.items()
                                 if e_pow * cyc_len <= req_cv_ord
                             }
-                            if is_doubled:
-                                if (cw_cv * sum(m)) % 2 != 0:
+                            if eff_scale > 1:
+                                if (cw_cv * sum(m)) % eff_scale != 0:
                                     raise ValueError(
                                         "Half-integer magnetic flux violates "
                                         "Z_2 wreathing transposition parity."
+                                        if eff_scale == 2
+                                        else "Fractional magnetic flux "
+                                        "violates wreathing transposition "
+                                        "parity."
                                     )
-                                parity_exp = (cw_cv * sum(m)) // 2
+                                parity_exp = (cw_cv * sum(m)) // eff_scale
                             else:
                                 parity_exp = cw_cv * sum(m)
                             cyc_fref = 1
@@ -7810,6 +8273,8 @@ def _evaluate_hs_twisted_element(
                                     shift_mask,
                                     fref_int_par,
                                     fref_shift_par,
+                                    flux_scale=eff_scale,
+                                    flux_residue=eff_coset.get(u_cv_f, 0),
                                 )
                             tot_sgn_cv = (
                                 -cyc_fref
@@ -7957,8 +8422,8 @@ def _evaluate_hs_twisted_element(
                                 exp_map: dict[int, int | sp.Rational] = {}
                                 for rep_u, eff_nf in full_zk:
                                     z_exp = (
-                                        sp.Rational(eff_nf, 2)
-                                        if is_doubled
+                                        sp.Rational(eff_nf, eff_scale)
+                                        if eff_scale > 1
                                         else int(eff_nf)
                                     )
                                     if (
@@ -7992,6 +8457,7 @@ def _evaluate_hs_twisted_element(
                             sp.Add(*res_terms) if res_terms else sp.Integer(0)
                         )
 
+                    r_cv_rep = eff_coset.get(cv_rep_node, 0)
                     final_res: list[int] = [0] * (order_2x + 1)
                     for k_tuple, poly in (combined_table or {}).items():
                         k = fl_tuple_to_idx.get(k_tuple)
@@ -8003,7 +8469,11 @@ def _evaluate_hs_twisted_element(
                             best_cv_idx in fix_cycle_set
                             and not (cv_rep_node in cc_set and cv_alg == "U")
                             and m
-                            and (0 not in m if is_fixed_charge else m[-1] != 0)
+                            and (
+                                0 not in m
+                                if is_fixed_charge
+                                else m[-1] != r_cv_rep
+                            )
                         ):
                             continue
 
@@ -8042,13 +8512,16 @@ def _evaluate_hs_twisted_element(
                             if e_pow * cyc_len <= req_cv_ord
                         }
 
-                        if is_doubled:
-                            if (cw_cv * sum(m)) % 2 != 0:
+                        if eff_scale > 1:
+                            if (cw_cv * sum(m)) % eff_scale != 0:
                                 raise ValueError(
                                     "Half-integer magnetic flux violates "
                                     "Z_2 wreathing transposition parity."
+                                    if eff_scale == 2
+                                    else "Fractional magnetic flux violates "
+                                    "wreathing transposition parity."
                                 )
-                            parity_exp = (cw_cv * sum(m)) // 2
+                            parity_exp = (cw_cv * sum(m)) // eff_scale
                         else:
                             parity_exp = cw_cv * sum(m)
                         cyc_fref = 1
@@ -8060,6 +8533,8 @@ def _evaluate_hs_twisted_element(
                                 shift_mask,
                                 fref_int_par,
                                 fref_shift_par,
+                                flux_scale=eff_scale,
+                                flux_residue=eff_coset.get(u_cv_f, 0),
                             )
                         tot_sgn_cv = (
                             -cyc_fref
@@ -8148,7 +8623,7 @@ def _evaluate_hs_twisted_element(
             edge_v,
             edge_w,
             edge_t,
-            int(is_doubled),
+            eff_scale,
             -1,
         )
         (
@@ -8171,7 +8646,7 @@ def _evaluate_hs_twisted_element(
             edge_v,
             edge_w,
             edge_t,
-            int(is_doubled),
+            eff_scale,
             keep_idx,
             is_branch_eval,
             max_cv_shift,
@@ -8274,13 +8749,16 @@ def _evaluate_hs_twisted_element(
                 and set(cyc) == set(cut_cycle_nodes)
             )
             cw = 0 if is_cut_cyc_child else int(cut_weights[i])
-            if is_doubled:
-                if (cw * sum(m)) % 2 != 0:
+            if eff_scale > 1:
+                if (cw * sum(m)) % eff_scale != 0:
                     raise ValueError(
                         "Half-integer magnetic flux violates "
                         "Z_2 wreathing transposition parity."
+                        if eff_scale == 2
+                        else "Fractional magnetic flux violates "
+                        "wreathing transposition parity."
                     )
-                parity_exp = (cw * sum(m)) // 2
+                parity_exp = (cw * sum(m)) // eff_scale
             else:
                 parity_exp = cw * sum(m)
             cyc_fref = 1
@@ -8293,6 +8771,8 @@ def _evaluate_hs_twisted_element(
                         shift_mask,
                         fref_int_par,
                         fref_shift_par,
+                        flux_scale=eff_scale,
+                        flux_residue=eff_coset.get(u_cf, 0),
                     )
             tot_sgn_i = (
                 -cyc_fref if (cw > 0 and parity_exp % 2 != 0) else cyc_fref
@@ -8340,7 +8820,7 @@ def _evaluate_hs_twisted_element(
                     inter_cycle_hyperedges,
                     flavor_map,
                     offset,
-                    is_doubled,
+                    eff_scale,
                     is_branch_eval=True,
                     keep_node_flux=keep_idx,
                     max_cv_shift=max_cv_shift,
@@ -8396,7 +8876,7 @@ def _evaluate_hs_twisted_element(
                             edge_w,
                             edge_t,
                             offset,
-                            is_doubled,
+                            eff_scale,
                             max_mem_gb,
                             bits_arr,
                             keep_node_flux=keep_idx,
@@ -8426,7 +8906,7 @@ def _evaluate_hs_twisted_element(
                                 edge_w,
                                 edge_t,
                                 offset,
-                                is_doubled,
+                                eff_scale,
                                 max_mem_gb,
                                 keep_node_flux=keep_idx,
                                 max_cv_shift=max_cv_shift,
@@ -8456,7 +8936,7 @@ def _evaluate_hs_twisted_element(
                                 edge_w,
                                 edge_t,
                                 offset,
-                                is_doubled,
+                                eff_scale,
                                 keep_node_flux=keep_idx,
                                 max_cv_shift=max_cv_shift,
                                 num_cpus=eff_cpus,
@@ -8480,7 +8960,7 @@ def _evaluate_hs_twisted_element(
                             edge_w,
                             edge_t,
                             offset,
-                            is_doubled,
+                            eff_scale,
                             keep_node_flux=keep_idx,
                             max_cv_shift=max_cv_shift,
                             cv_shifts=cv_shifts,
@@ -8509,7 +8989,7 @@ def _evaluate_hs_twisted_element(
                 inter_cycle_hyperedges,
                 flavor_map,
                 offset,
-                is_doubled,
+                eff_scale,
                 is_branch_eval=False,
                 is_refined=False,
                 edge_q_hi=edge_q_hi_tw if force_py_tw else None,
@@ -8563,7 +9043,7 @@ def _evaluate_hs_twisted_element(
                         edge_w,
                         edge_t,
                         offset,
-                        is_doubled,
+                        eff_scale,
                         max_mem_gb,
                         bits_arr,
                         num_cpus=eff_cpus,
@@ -8589,7 +9069,7 @@ def _evaluate_hs_twisted_element(
                         edge_w,
                         edge_t,
                         offset,
-                        is_doubled,
+                        eff_scale,
                         max_mem_gb,
                         num_cpus=eff_cpus,
                         pot_hi=pot_hi,
@@ -8614,7 +9094,7 @@ def _evaluate_hs_twisted_element(
                         edge_w,
                         edge_t,
                         offset,
-                        is_doubled,
+                        eff_scale,
                         num_cpus=eff_cpus,
                         pot_hi=pot_hi,
                         pot_lo=pot_lo,
@@ -8634,7 +9114,7 @@ def _evaluate_hs_twisted_element(
                         edge_w,
                         edge_t,
                         offset,
-                        is_doubled,
+                        eff_scale,
                         pot_hi=pot_hi,
                         pot_lo=pot_lo,
                         max_mem_gb=max_mem_gb,
@@ -8644,7 +9124,6 @@ def _evaluate_hs_twisted_element(
         weight_shifts = np.zeros(num_cycles + 1, dtype=np.int64)
         weight_offsets = np.zeros(num_cycles, dtype=np.int64)
         curr_shift = 0
-        flux_scale = 2 if is_doubled else 1
         for i in range(num_cycles):
             if is_branch_eval and i == keep_node_flux:
                 weight_shifts[i] = curr_shift
@@ -8655,17 +9134,12 @@ def _evaluate_hs_twisted_element(
             )
             cyc_refined = any(u in pack_set for u in cycles[i])
             if has_u_i and cyc_refined:
-                r = ranks[i]
+                r = int(ranks[i])
                 mf_cyc = max(max_flux_map.get(u_c, 0) for u_c in cycles[i])
-                bits = int(
-                    np.ceil(
-                        np.log2(
-                            2 * r * mf_cyc * flux_scale * cycle_lengths[i] + 2
-                        )
-                    )
-                )
+                bound_cyc = r * mf_cyc * eff_scale * int(cycle_lengths[i])
+                bits = int(np.ceil(np.log2(2 * bound_cyc + 2)))
                 weight_shifts[i] = curr_shift
-                weight_offsets[i] = r * mf_cyc * flux_scale * cycle_lengths[i]
+                weight_offsets[i] = bound_cyc
                 curr_shift += bits
             else:
                 weight_shifts[i] = curr_shift
@@ -8693,7 +9167,7 @@ def _evaluate_hs_twisted_element(
                 inter_cycle_hyperedges,
                 flavor_map,
                 offset,
-                is_doubled,
+                eff_scale,
                 is_branch_eval=is_branch_eval,
                 keep_node_flux=keep_node_flux,
                 max_cv_shift=max_cv_shift,
@@ -8720,7 +9194,7 @@ def _evaluate_hs_twisted_element(
                     offset,
                     weight_shifts[:-1],
                     weight_offsets,
-                    is_doubled,
+                    eff_scale,
                     keep_node_flux,
                     max_cv_shift=max_cv_shift,
                     num_cpus=eff_cpus,
@@ -8745,7 +9219,7 @@ def _evaluate_hs_twisted_element(
                     offset,
                     weight_shifts[:-1],
                     weight_offsets,
-                    is_doubled,
+                    eff_scale,
                     num_cpus=eff_cpus,
                     pot_hi=pot_hi,
                     pot_lo=pot_lo,
@@ -8768,7 +9242,7 @@ def _evaluate_hs_twisted_element(
                     offset,
                     weight_shifts[:-1],
                     weight_offsets,
-                    is_doubled,
+                    eff_scale,
                     keep_node_flux,
                     max_cv_shift=max_cv_shift,
                     cv_shifts=cv_shifts,
@@ -8792,7 +9266,7 @@ def _evaluate_hs_twisted_element(
                     offset,
                     weight_shifts[:-1],
                     weight_offsets,
-                    is_doubled,
+                    eff_scale,
                     pot_hi=pot_hi,
                     pot_lo=pot_lo,
                     max_mem_gb=max_mem_gb,
@@ -8911,8 +9385,8 @@ def _evaluate_hs_twisted_element(
                 net_flux -= weight_offsets[i]
                 if net_flux != 0:
                     z_exp = (
-                        sp.Rational(int(net_flux), 2)
-                        if is_doubled
+                        sp.Rational(int(net_flux), eff_scale)
+                        if eff_scale > 1
                         else int(net_flux)
                     )
                     for u in cycles[i]:

@@ -77,6 +77,66 @@ def _quiver_hs_dispatch(mode: str) -> Any:
             if mode == "hilbert_series":
                 from .hilbert_series.core import hilbert_series as _hs
 
+                q_kw_hs = getattr(self, "hs_kwargs", None) or {}
+                b_hs = str(
+                    call_kw.get("branch", q_kw_hs.get("branch", "coulomb"))
+                ).strip().lower()
+                if b_hs in (
+                    "both",
+                    "all",
+                    "wreathed_both",
+                    "wreathed_all",
+                ) and (
+                    "cyclic_quotient" in call_kw
+                    or "baryonic_flux" in call_kw
+                    or "cyclic_quotient" in q_kw_hs
+                    or "baryonic_flux" in q_kw_hs
+                ):
+                    cb_only_hs = {
+                        "cyclic_quotient",
+                        "baryonic_flux",
+                        "half_integer",
+                        "max_flux",
+                        "dp_width_threshold",
+                        "dp_state_threshold",
+                        "num_cpus",
+                        "force_dfs",
+                        "method",
+                        "parity",
+                        "discrete_theta",
+                        "flavor_reflection",
+                    }
+                    hb_only_hs = {"max_terms", "verbose", "slansky"}
+                    is_w_both = b_hs.startswith("wreathed")
+                    cb_b = "wreathed_coulomb" if is_w_both else "coulomb"
+                    hb_b = "wreathed_higgs" if is_w_both else "higgs"
+                    cb_call = {
+                        k: v
+                        for k, v in call_kw.items()
+                        if k != "branch" and k not in hb_only_hs
+                    }
+                    hb_call = {
+                        k: v
+                        for k, v in call_kw.items()
+                        if k != "branch" and k not in cb_only_hs
+                    }
+                    hs_params = inspect.signature(_hs).parameters
+                    has_var_kw = any(
+                        p.kind == inspect.Parameter.VAR_KEYWORD
+                        for p in hs_params.values()
+                    )
+                    if not has_var_kw:
+                        for opt_k in ("cyclic_quotient", "baryonic_flux"):
+                            if (
+                                opt_k in cb_call
+                                and cb_call[opt_k] is None
+                                and opt_k not in hs_params
+                            ):
+                                cb_call.pop(opt_k, None)
+                    return (
+                        _hs(self, branch=cb_b, **cb_call),
+                        _hs(self, branch=hb_b, **hb_call),
+                    )
                 return _hs(self, **call_kw)
 
             if mode in ("coulomb_hs", "higgs_hs"):
@@ -97,6 +157,21 @@ def _quiver_hs_dispatch(mode: str) -> Any:
                         hilbert_series_coulomb_branch,
                     )
 
+                    cb_params = inspect.signature(
+                        hilbert_series_coulomb_branch
+                    ).parameters
+                    has_cb_varkw = any(
+                        p.kind == inspect.Parameter.VAR_KEYWORD
+                        for p in cb_params.values()
+                    )
+                    if not has_cb_varkw:
+                        for opt_k in ("cyclic_quotient", "baryonic_flux"):
+                            if (
+                                opt_k in call_kw
+                                and call_kw[opt_k] is None
+                                and opt_k not in cb_params
+                            ):
+                                call_kw.pop(opt_k, None)
                     return hilbert_series_coulomb_branch(self, **call_kw)
                 from .hilbert_series.branches.higgs import (
                     hilbert_series_higgs_branch,
@@ -133,6 +208,15 @@ def _quiver_hs_dispatch(mode: str) -> Any:
             b_str = str(b_raw).strip().lower()
 
             if b_str in ("higgs", "hb", "wreathed_higgs", "wreathed_hb"):
+                eff_cq = call_kw.get(
+                    "cyclic_quotient", q_kw.get("cyclic_quotient")
+                )
+                if eff_cq is not None:
+                    raise ValueError(
+                        "cyclic_quotient is only supported on the Coulomb "
+                        "branch ('coulomb'), not 'higgs'."
+                    )
+                call_kw.pop("cyclic_quotient", None)
                 from .hilbert_series.branches.higgs import (
                     hilbert_series_higgs_branch_wreathed,
                 )
@@ -154,11 +238,23 @@ def _quiver_hs_dispatch(mode: str) -> Any:
                     for k, v in call_kw.items()
                     if k not in ("max_terms", "verbose", "slansky")
                 }
+                wcb_params = inspect.signature(
+                    hilbert_series_coulomb_branch_wreathed
+                ).parameters
+                if (
+                    "cyclic_quotient" in cb_kw
+                    and cb_kw["cyclic_quotient"] is None
+                    and "cyclic_quotient" not in wcb_params
+                ):
+                    cb_kw.pop("cyclic_quotient", None)
                 hb_kw = {
                     k: v
                     for k, v in call_kw.items()
                     if k
                     not in (
+                        "cyclic_quotient",
+                        "baryonic_flux",
+                        "method",
                         "max_flux",
                         "dp_width_threshold",
                         "dp_state_threshold",
@@ -187,6 +283,15 @@ def _quiver_hs_dispatch(mode: str) -> Any:
                     hilbert_series_coulomb_branch_wreathed,
                 )
 
+                wcb_p = inspect.signature(
+                    hilbert_series_coulomb_branch_wreathed
+                ).parameters
+                if (
+                    "cyclic_quotient" in call_kw
+                    and call_kw["cyclic_quotient"] is None
+                    and "cyclic_quotient" not in wcb_p
+                ):
+                    call_kw.pop("cyclic_quotient", None)
                 return hilbert_series_coulomb_branch_wreathed(self, **call_kw)
 
             raise ValueError(
@@ -229,6 +334,9 @@ class Quiver(CoreQuiver):
         hyperedges: Sequence[Any] | None = None,
         hs_kwargs: dict[str, Any] | None = None,
         free_hypers: int = 0,
+        free_twisted_hypers: int = 0,
+        free_hypers_quotient: Any = None,
+        free_twisted_hypers_quotient: Any = None,
     ) -> None:
         """Initializes the Quiver, computing node excesses and connectivity.
 
@@ -253,30 +361,49 @@ class Quiver(CoreQuiver):
                 Higgs, and wreathed branches (e.g. `branch`, `wreathed`,
                 `group`, `subgroup`, `generators`, `refined`,
                 `unrefine_nodes`, `fugacities`, `decoupling_node`,
-                `double_charge`, `half_integer`, `ungauge_mode`,
-                `lattice_constraints`, `discrete_gauging`, `max_flux`,
-                `slansky`). Defaults to None.
-            free_hypers (int, optional): Number of decoupled gauge-singlet free
+                `double_charge`, `half_integer`, `cyclic_quotient`,
+                `baryonic_flux`, `ungauge_mode`, `lattice_constraints`,
+                `discrete_gauging`, `max_flux`, `slansky`). Defaults to None.
+            free_hypers (int, optional): Number of decoupled Higgs-branch free
                 hypermultiplets (`>= 0`) accompanying the quiver. Contributes
-                `+free_hypers` to `dim_hb` and `(1 - t^(1/2))^(-2*free_hypers)`
-                to `higgs_hs`, while leaving `dim_cb` and `coulomb_hs`
-                unchanged. Defaults to 0.
+                `+free_hypers` to `dim_hb` and convolved free-hyper series to
+                `higgs_hs`. Defaults to 0.
+            free_twisted_hypers (int, optional): Number of decoupled
+                Coulomb-branch free twisted hypermultiplets (`>= 0`).
+                Contributes `+free_twisted_hypers` to `dim_cb` and convolved
+                free-hyper series to `coulomb_hs`. Defaults to 0.
+            free_hypers_quotient (Any, optional): Optional finite abelian
+                symplectic quotient specification acting on `free_hypers`.
+                Defaults to `None`.
+            free_twisted_hypers_quotient (Any, optional): Optional finite
+                abelian symplectic quotient specification acting on
+                `free_twisted_hypers`. Defaults to `None`.
 
         Raises:
-            TypeError: If `free_hypers` is a boolean or non-integer, or if a
-                node or edge specification has an unsupported type.
+            TypeError: If `free_hypers` or `free_twisted_hypers` is a boolean
+                or non-integer, or if a node, edge, or quotient specification
+                has an unsupported type.
             ValueError: If `node_list` is a string while `edges_list` is also
-                supplied, if `free_hypers < 0`, if a quiver string or edge
-                specification is invalid, or if `strict=True` fails on
-                underbalanced nodes.
+                supplied, if `free_hypers < 0` or `free_twisted_hypers < 0`,
+                if a quiver string, quotient, or edge specification is invalid,
+                or if `strict=True` fails on underbalanced nodes.
         """
+        from .core import _normalize_free_sector_quotient
+
         fh_explicit = _require_int_not_bool(free_hypers, "free_hypers")
         if fh_explicit < 0:
             raise ValueError(
                 f"free_hypers must be non-negative, got {free_hypers}"
             )
+        fth_explicit = _require_int_not_bool(
+            free_twisted_hypers, "free_twisted_hypers"
+        )
+        if fth_explicit < 0:
+            raise ValueError(
+                "free_twisted_hypers must be non-negative, "
+                f"got {free_twisted_hypers}"
+            )
         parsed_from_str = False
-        parsed_fth = 0
         if isinstance(node_list, str):
             if edges_list is not None:
                 raise ValueError(
@@ -288,13 +415,47 @@ class Quiver(CoreQuiver):
                 parsed_edges,
                 parsed_fh,
                 parsed_fth,
+                parsed_fh_q,
+                parsed_fth_q,
             ) = utils._parse_quiver_string_with_free_sectors(node_list)
             node_list = parsed_nodes
             edges_list = parsed_edges
             free_hypers = fh_explicit + parsed_fh
+            free_twisted_hypers = fth_explicit + parsed_fth
+            if free_hypers_quotient is not None and parsed_fh_q is not None:
+                if (
+                    _normalize_free_sector_quotient(
+                        free_hypers_quotient, n_hypers=free_hypers
+                    )
+                    != parsed_fh_q
+                ):
+                    raise ValueError(
+                        "Explicit free_hypers_quotient conflicts with quiver "
+                        f"string {node_list!r}."
+                    )
+            elif parsed_fh_q is not None:
+                free_hypers_quotient = parsed_fh_q
+            if (
+                free_twisted_hypers_quotient is not None
+                and parsed_fth_q is not None
+            ):
+                if (
+                    _normalize_free_sector_quotient(
+                        free_twisted_hypers_quotient,
+                        n_hypers=free_twisted_hypers,
+                    )
+                    != parsed_fth_q
+                ):
+                    raise ValueError(
+                        "Explicit free_twisted_hypers_quotient conflicts with "
+                        f"quiver string {node_list!r}."
+                    )
+            elif parsed_fth_q is not None:
+                free_twisted_hypers_quotient = parsed_fth_q
             parsed_from_str = True
         else:
             free_hypers = fh_explicit
+            free_twisted_hypers = fth_explicit
             if edges_list is None and not isinstance(node_list, dict):
                 edges_list = []
 
@@ -305,12 +466,10 @@ class Quiver(CoreQuiver):
             hyperedges=hyperedges,
             hs_kwargs=hs_kwargs,
             free_hypers=free_hypers,
+            free_twisted_hypers=free_twisted_hypers,
+            free_hypers_quotient=free_hypers_quotient,
+            free_twisted_hypers_quotient=free_twisted_hypers_quotient,
         )
-        if parsed_fth > 0:
-            self.graph.graph["free_twisted_hypers"] = (
-                int(self.graph.graph.get("free_twisted_hypers", 0))
-                + parsed_fth
-            )
         if parsed_from_str and not self.graph.graph.get("decoration_groups"):
             dec_buckets: dict[str, list[int]] = {}
             for nid in sorted(self.graph.nodes()):
@@ -328,15 +487,13 @@ class Quiver(CoreQuiver):
         self.validate_excess(strict=strict)
 
     def interacting_quiver(self) -> Quiver:
-        """Return a deep copy of the quiver with decoupled `free_hypers` zeroed.
+        """Return a deep copy with all decoupled free-hyper sectors cleared.
 
         Returns:
-            Quiver: Deep copy of `self` with `free_hypers == 0`.
+            Quiver: Deep copy of `self` with `free_hypers == 0`,
+            `free_twisted_hypers == 0`, and `None` free-sector quotients.
         """
-        q_int = copy.deepcopy(self)
-        q_int.free_hypers = 0
-        q_int.graph.graph.pop("_component_free_hypers", None)
-        return q_int
+        return super().interacting_quiver()
 
     def add_node(
         self, node_spec: QuiverNode | int | str | dict[str, Any]
@@ -538,24 +695,29 @@ class Quiver(CoreQuiver):
         hyperedges: Sequence[Any] | None = None,
         hs_kwargs: dict[str, Any] | None = None,
         free_hypers: int = 0,
+        free_twisted_hypers: int = 0,
+        free_hypers_quotient: Any = None,
+        free_twisted_hypers_quotient: Any = None,
     ) -> Quiver:
         """Construct a Quiver from a concise ASCII string notation.
 
         Supports:
-        * Gauge nodes `(2)`, `(U(2))`, `(SU(3))`, orthogonal/Pin global forms
-          `(SO(5))`, `(Spin(7))`, `(O(2))`, `(O+(4))`, `(O-(4))`, `(Pin+(4))`,
-          `(Pin-(6))`, symplectic `(USp(4))`, and exceptional `(G2)`, `(F4)`,
-          `(E6)`, `(E6_Ad)`, `(E7)`, `(E7_Ad)`, `(E8)`.
-        * Standalone flavor nodes `[3]`, `[U(3)]`, `[SO(8)]`, `[E6_Ad]` and
-          inline flavor attachments `([M])` such as `(2)([3])` or
-          `(USp(2))([SO(4)])`.
+        * Gauge nodes `(2)`, `(U(2))`, `(U(3)/Z3)`, `(SU(3))`, `(PSU(3))`,
+          `(SU(4)/Z2)`, orthogonal/Pin global forms `(SO(5))`, `(Spin(7))`,
+          `(O(2))`, `(O+(4))`, `(O-(4))`, `(Pin+(4))`, `(Pin-(6))`,
+          symplectic `(USp(4))`, and exceptional `(G2)`, `(F4)`, `(E6)`,
+          `(E6_Ad)`, `(E7)`, `(E7_Ad)`, `(E8)`.
+        * Standalone flavor nodes `[3]`, `[U(3)]`, `[PSU(3)]`, `[SO(8)]`,
+          `[E6_Ad]` and inline flavor attachments `([M])` such as `(2)([3])`
+          or `(USp(2))([SO(4)])`.
         * Self-loops `@`, `@m`, and representation/traceless/charged suffixes
           `@adj`, `@asym`, `@sym`, `@det`, `@tradj`, `@(q=2)`.
         * Edge connectors `-` (single), `=` (double), `===` (triple), `=m=`
           (multiplicity `m`), and non-simply-laced bonds `~k~`, `<=k=`,
           `=k=>`, `=(q_u,q_v)=`, `=mx(q_u,q_v)=`, or `=... + ...=`.
-        * Decoupled singlet suffixes `+ k free hypers` (summed with any
-          explicit `free_hypers` keyword argument).
+        * Decoupled singlet suffixes `+ k free` and `+ k twisted_free` with
+          optional abelian quotients `/ Z{k}`, `/ (Z{k1} x Z{k2})`, or
+          `{quot=...}`.
 
         Args:
             spec (str): Quiver specification string.
@@ -568,56 +730,41 @@ class Quiver(CoreQuiver):
             hs_kwargs (dict[str, Any] | None, optional): Default keyword
                 arguments forwarded to Hilbert series evaluators. Defaults to
                 None.
-            free_hypers (int, optional): Additional decoupled free
+            free_hypers (int, optional): Additional decoupled Higgs-branch free
                 hypermultiplets (`>= 0`) added to any `+ k free` count parsed
                 from `spec`. Defaults to 0.
+            free_twisted_hypers (int, optional): Additional decoupled
+                Coulomb-branch free twisted hypermultiplets (`>= 0`) added to
+                any `+ k twisted_free` count parsed from `spec`. Defaults to 0.
+            free_hypers_quotient (Any, optional): Optional abelian quotient on
+                `free_hypers`. Defaults to `None`.
+            free_twisted_hypers_quotient (Any, optional): Optional abelian
+                quotient on `free_twisted_hypers`. Defaults to `None`.
 
         Returns:
             Quiver: Constructed quiver instance.
 
         Raises:
-            TypeError: If `free_hypers` is a boolean or non-integer.
-            ValueError: If `free_hypers < 0`, `spec` is malformed, or
-                `strict=True` fails on underbalanced gauge nodes.
+            TypeError: If `free_hypers` or `free_twisted_hypers` is a boolean
+                or non-integer, or if a quotient specification has an invalid
+                type.
+            ValueError: If `free_hypers < 0`, `free_twisted_hypers < 0`, `spec`
+                or a quotient is malformed, or `strict=True` fails on
+                underbalanced gauge nodes.
         """
-        fh_explicit = _require_int_not_bool(free_hypers, "free_hypers")
-        if fh_explicit < 0:
-            raise ValueError(
-                f"free_hypers must be non-negative, got {free_hypers}"
-            )
-        (
-            nodes,
-            edges,
-            parsed_fh,
-            parsed_fth,
-        ) = utils._parse_quiver_string_with_free_sectors(spec)
-        q_obj = cls(
-            nodes,
-            edges,
+        return cls(
+            spec,
             strict=strict,
             graph_type=graph_type,
             hyperedges=hyperedges,
             hs_kwargs=hs_kwargs,
-            free_hypers=fh_explicit + parsed_fh,
+            free_hypers=free_hypers,
+            free_twisted_hypers=free_twisted_hypers,
+            free_hypers_quotient=free_hypers_quotient,
+            free_twisted_hypers_quotient=free_twisted_hypers_quotient,
         )
-        if parsed_fth > 0:
-            q_obj.graph.graph["free_twisted_hypers"] = (
-                int(q_obj.graph.graph.get("free_twisted_hypers", 0))
-                + parsed_fth
-            )
-            q_obj.compute_excess()
-        if not q_obj.graph.graph.get("decoration_groups"):
-            dec_buckets: dict[str, list[int]] = {}
-            for nid in sorted(q_obj.graph.nodes()):
-                dec_id = q_obj.graph.nodes[nid]["data"].decoration
-                if dec_id is not None:
-                    dec_buckets.setdefault(dec_id, []).append(nid)
-            q_obj.graph.graph["decoration_groups"] = [
-                {"id": gid, "nodes": tuple(g_nids), "color": None}
-                for gid, g_nids in dec_buckets.items()
-                if len(g_nids) >= 2
-            ]
-        return q_obj
+
+    from_str = from_string
 
     @classmethod
     def linear(
@@ -631,6 +778,9 @@ class Quiver(CoreQuiver):
         hyperedges: Sequence[Any] | None = None,
         hs_kwargs: dict[str, Any] | None = None,
         free_hypers: int = 0,
+        free_twisted_hypers: int = 0,
+        free_hypers_quotient: Any = None,
+        free_twisted_hypers_quotient: Any = None,
     ) -> Quiver:
         """Construct a linear chain quiver with optional flavors and weights.
 
@@ -651,8 +801,15 @@ class Quiver(CoreQuiver):
             hs_kwargs (dict[str, Any] | None, optional): Default keyword
                 arguments forwarded to Hilbert series evaluators. Defaults to
                 None.
-            free_hypers (int, optional): Number of decoupled gauge-singlet free
+            free_hypers (int, optional): Number of decoupled Higgs-branch free
                 hypermultiplets (`>= 0`). Defaults to 0.
+            free_twisted_hypers (int, optional): Number of decoupled
+                Coulomb-branch free twisted hypermultiplets (`>= 0`). Defaults
+                to 0.
+            free_hypers_quotient (Any, optional): Optional abelian quotient on
+                `free_hypers`. Defaults to `None`.
+            free_twisted_hypers_quotient (Any, optional): Optional abelian
+                quotient on `free_twisted_hypers`. Defaults to `None`.
 
         Returns:
             Quiver: Constructed linear quiver.
@@ -715,6 +872,9 @@ class Quiver(CoreQuiver):
             hyperedges=hyperedges,
             hs_kwargs=hs_kwargs,
             free_hypers=free_hypers,
+            free_twisted_hypers=free_twisted_hypers,
+            free_hypers_quotient=free_hypers_quotient,
+            free_twisted_hypers_quotient=free_twisted_hypers_quotient,
         )
 
     @classmethod
@@ -728,6 +888,9 @@ class Quiver(CoreQuiver):
         hyperedges: Sequence[Any] | None = None,
         hs_kwargs: dict[str, Any] | None = None,
         free_hypers: int = 0,
+        free_twisted_hypers: int = 0,
+        free_hypers_quotient: Any = None,
+        free_twisted_hypers_quotient: Any = None,
     ) -> Quiver:
         """Construct a star-shaped quiver with a central node and outward legs.
 
@@ -745,8 +908,15 @@ class Quiver(CoreQuiver):
             hs_kwargs (dict[str, Any] | None, optional): Default keyword
                 arguments forwarded to Hilbert series evaluators. Defaults to
                 None.
-            free_hypers (int, optional): Number of decoupled gauge-singlet free
+            free_hypers (int, optional): Number of decoupled Higgs-branch free
                 hypermultiplets (`>= 0`). Defaults to 0.
+            free_twisted_hypers (int, optional): Number of decoupled
+                Coulomb-branch free twisted hypermultiplets (`>= 0`). Defaults
+                to 0.
+            free_hypers_quotient (Any, optional): Optional abelian quotient on
+                `free_hypers`. Defaults to `None`.
+            free_twisted_hypers_quotient (Any, optional): Optional abelian
+                quotient on `free_twisted_hypers`. Defaults to `None`.
 
         Returns:
             Quiver: Constructed star-shaped quiver.
@@ -768,6 +938,9 @@ class Quiver(CoreQuiver):
             hyperedges=hyperedges,
             hs_kwargs=hs_kwargs,
             free_hypers=free_hypers,
+            free_twisted_hypers=free_twisted_hypers,
+            free_hypers_quotient=free_hypers_quotient,
+            free_twisted_hypers_quotient=free_twisted_hypers_quotient,
         )
 
     @classmethod
@@ -904,6 +1077,9 @@ class Quiver(CoreQuiver):
         hyperedges: Sequence[Any] | None = None,
         hs_kwargs: dict[str, Any] | None = None,
         free_hypers: int = 0,
+        free_twisted_hypers: int = 0,
+        free_hypers_quotient: Any = None,
+        free_twisted_hypers_quotient: Any = None,
     ) -> Quiver:
         """Construct a Quiver from a 2D adjacency matrix and a node list.
 
@@ -925,8 +1101,15 @@ class Quiver(CoreQuiver):
             hs_kwargs (dict[str, Any] | None, optional): Default keyword
                 arguments forwarded to Hilbert series evaluators. Defaults to
                 None.
-            free_hypers (int, optional): Number of decoupled gauge-singlet free
+            free_hypers (int, optional): Number of decoupled Higgs-branch free
                 hypermultiplets (`>= 0`). Defaults to 0.
+            free_twisted_hypers (int, optional): Number of decoupled
+                Coulomb-branch free twisted hypermultiplets (`>= 0`). Defaults
+                to 0.
+            free_hypers_quotient (Any, optional): Optional abelian quotient on
+                `free_hypers`. Defaults to `None`.
+            free_twisted_hypers_quotient (Any, optional): Optional abelian
+                quotient on `free_twisted_hypers`. Defaults to `None`.
 
         Returns:
             Quiver: Constructed Quiver instance.
@@ -1011,6 +1194,9 @@ class Quiver(CoreQuiver):
             hyperedges=hyperedges,
             hs_kwargs=hs_kwargs,
             free_hypers=free_hypers,
+            free_twisted_hypers=free_twisted_hypers,
+            free_hypers_quotient=free_hypers_quotient,
+            free_twisted_hypers_quotient=free_twisted_hypers_quotient,
         )
 
     @classmethod
@@ -1633,6 +1819,11 @@ class Quiver(CoreQuiver):
             else:
                 rem_fh = max(0, int(self.free_hypers) - sum(empty_fhs))
                 c_fh = rem_fh if comp_idx == 0 else 0
+            c_fth = int(self.free_twisted_hypers) if comp_idx == 0 else 0
+            c_fh_q = self.free_hypers_quotient if comp_idx == 0 else None
+            c_fth_q = (
+                self.free_twisted_hypers_quotient if comp_idx == 0 else None
+            )
             c_hs_kw = (
                 _remap_hs_kwargs(raw_hs_kw, loc_map) if raw_hs_kw else None
             )
@@ -1644,6 +1835,9 @@ class Quiver(CoreQuiver):
                     hyperedges=c_hes or None,
                     hs_kwargs=c_hs_kw,
                     free_hypers=c_fh,
+                    free_twisted_hypers=c_fth,
+                    free_hypers_quotient=c_fh_q,
+                    free_twisted_hypers_quotient=c_fth_q,
                 )
             )
         empty_tail_kw = _remap_hs_kwargs(raw_hs_kw, {}) if raw_hs_kw else None
@@ -1885,6 +2079,9 @@ class Quiver(CoreQuiver):
             graph_type=self.graph_type,
             hs_kwargs=remapped_hs_kw,
             free_hypers=self.free_hypers,
+            free_twisted_hypers=self.free_twisted_hypers,
+            free_hypers_quotient=self.free_hypers_quotient,
+            free_twisted_hypers_quotient=self.free_twisted_hypers_quotient,
         )
 
     def _check_crawley_boevey_unframe(self) -> tuple[bool, str]:
@@ -2362,7 +2559,8 @@ class Quiver(CoreQuiver):
             include_rebalancing (bool, optional): Whether to include
                 `is_rebalancing` in node labels. Defaults to True.
             include_free_hypers (bool, optional): Whether to include non-zero
-                `self.free_hypers` in the graph hash. Defaults to True.
+                free/twisted-free hypermultiplet sectors and quotients in the
+                graph hash. Defaults to True.
             include_decoration (bool, optional): Whether to include non-`None`
                 node `decoration` labels in the graph hash. Defaults to True.
 
@@ -2390,7 +2588,8 @@ class Quiver(CoreQuiver):
             include_rebalancing (bool, optional): Whether nodes must also match
                 on `is_rebalancing`. Defaults to True.
             include_free_hypers (bool, optional): Whether the two quivers must
-                also match on `free_hypers`. Defaults to True.
+                also match on `free_hypers`, `free_twisted_hypers`, and their
+                abelian quotients. Defaults to True.
             include_decoration (bool, optional): Whether nodes must also match
                 on `decoration`. Defaults to True.
 
@@ -2418,7 +2617,13 @@ class Quiver(CoreQuiver):
         """
         if up_to_isomorphism:
             return self.is_isomorphic(other)
-        if self.free_hypers != other.free_hypers:
+        if (
+            self.free_hypers != other.free_hypers
+            or self.free_twisted_hypers != other.free_twisted_hypers
+            or self.free_hypers_quotient != other.free_hypers_quotient
+            or self.free_twisted_hypers_quotient
+            != other.free_twisted_hypers_quotient
+        ):
             return False
         self_ids = sorted(self.graph.nodes())
         other_ids = sorted(other.graph.nodes())
@@ -2529,6 +2734,8 @@ class Quiver(CoreQuiver):
         order: int | float = 10,
         refined: bool | Sequence[int] | set[int] | None = None,
         *,
+        cyclic_quotient: int | Sequence[int] | Mapping[int, int] | None = None,
+        baryonic_flux: Mapping[int, int] | Sequence[int] | bool | None = None,
         warn: bool = True,
         **kwargs: Any,
     ) -> Any:
@@ -2539,6 +2746,12 @@ class Quiver(CoreQuiver):
             refined (bool | Sequence[int] | set[int] | None): If True, retain
                 topological fugacities. When `None`, inherits from
                 `self.hs_kwargs.get("refined", False)`. Defaults to None.
+            cyclic_quotient (int | Sequence[int] | Mapping[int, int] | None):
+                Optional cyclic center-quotient magnetic flux coset selector.
+                Defaults to `None`.
+            baryonic_flux (Mapping[int, int] | Sequence[int] | bool | None):
+                Optional baryonic `U(1)_B` background flux sector or refinement
+                selector on `SU(N)` gauge nodes. Defaults to `None`.
             warn (bool, optional): If `True`, emit diagnostic
                 `MqtoolsWarning` (`UserWarning`) notices on mixed
                 orthosymplectic-unitary refinement. Defaults to `True`.
@@ -2550,7 +2763,14 @@ class Quiver(CoreQuiver):
         Returns:
             Any: Evaluated Coulomb branch Hilbert series.
         """
-        return (order, refined, warn, kwargs)
+        return (
+            order,
+            refined,
+            cyclic_quotient,
+            baryonic_flux,
+            warn,
+            kwargs,
+        )
 
     @_quiver_hs_dispatch("higgs_hs")
     def higgs_hs(
@@ -2591,6 +2811,7 @@ class Quiver(CoreQuiver):
         branch: str = "coulomb",
         subgroup: Any = None,
         *,
+        cyclic_quotient: int | Sequence[int] | Mapping[int, int] | None = None,
         warn: bool = True,
         **kwargs: Any,
     ) -> Any:
@@ -2609,6 +2830,9 @@ class Quiver(CoreQuiver):
                 `"higgs"`, or `"both"`). Defaults to `"coulomb"`.
             subgroup (Any): Alias for `group` specifying the discrete symmetry
                 subgroup Gamma to wreath by. Defaults to None.
+            cyclic_quotient (int | Sequence[int] | Mapping[int, int] | None):
+                Optional cyclic center-quotient magnetic flux coset selector
+                for the Coulomb branch. Defaults to `None`.
             warn (bool, optional): If `True`, emit diagnostic
                 `MqtoolsWarning` (`UserWarning`) notices. Defaults to `True`.
             **kwargs (Any): Additional keyword arguments forwarded to the
@@ -2620,10 +2844,20 @@ class Quiver(CoreQuiver):
 
         Raises:
             ValueError: If `group` / `subgroup` is not a valid automorphism
-                subgroup or has a discrete wreathing anomaly on the Coulomb
-                chiral ring.
+                subgroup, has a discrete wreathing anomaly on the Coulomb
+                chiral ring, or `cyclic_quotient` is passed with
+                `branch="higgs"`.
         """
-        return (group, order, refined, branch, subgroup, warn, kwargs)
+        return (
+            group,
+            order,
+            refined,
+            branch,
+            subgroup,
+            cyclic_quotient,
+            warn,
+            kwargs,
+        )
 
     def hasse_diagram(
         self,
@@ -4845,17 +5079,60 @@ class Quiver(CoreQuiver):
             for pos, nd in enumerate(ordered_nodes)
             if nd.discrete_theta is not None
         ]
-        theta_part = (
-            f', "DiscreteTheta" -> <|{", ".join(theta_entries)}|>'
-            if theta_entries
-            else ""
-        )
+        def _fmt_math_quotient(q_val: Any) -> str:
+            """Format a normalized free-sector quotient for Mathematica.
+
+            Args:
+                q_val (Any): Normalized free-sector quotient.
+
+            Returns:
+                str: Mathematica expression string.
+            """
+            if isinstance(q_val, int):
+                return str(q_val)
+            if isinstance(q_val, tuple):
+                return "{" + ", ".join(str(k) for k in q_val) + "}"
+            if isinstance(q_val, Mapping):
+                ords_m = (
+                    "{" + ", ".join(str(k) for k in q_val["orders"]) + "}"
+                )
+                chgs_m = (
+                    "{"
+                    + ", ".join(
+                        "{" + ", ".join(str(x) for x in r_c) + "}"
+                        for r_c in q_val["charges"]
+                    )
+                    + "}"
+                )
+                return f'<|"Orders" -> {ords_m}, "Charges" -> {chgs_m}|>'
+            return "None"
+
+        extra_math: list[str] = []
+        if self.free_twisted_hypers > 0:
+            extra_math.append(
+                f'"FreeTwistedHypers" -> {int(self.free_twisted_hypers)}'
+            )
+        if self.free_hypers_quotient is not None:
+            extra_math.append(
+                '"FreeHypersQuotient" -> '
+                f"{_fmt_math_quotient(self.free_hypers_quotient)}"
+            )
+        if self.free_twisted_hypers_quotient is not None:
+            extra_math.append(
+                '"FreeTwistedHypersQuotient" -> '
+                f"{_fmt_math_quotient(self.free_twisted_hypers_quotient)}"
+            )
+        if theta_entries:
+            extra_math.append(
+                f'"DiscreteTheta" -> <|{", ".join(theta_entries)}|>'
+            )
+        extra_part = f", {', '.join(extra_math)}" if extra_math else ""
         return (
             f'<|"Nodes" -> {{{nodes_str}}}, '
             f'"Adjacency" -> {{{rows_str}}}, '
             f'"Edges" -> {{{", ".join(edge_entries)}}}, '
             f'"Hyperedges" -> {{{", ".join(he_entries)}}}, '
-            f'"FreeHypers" -> {int(self.free_hypers)}{theta_part}|>'
+            f'"FreeHypers" -> {int(self.free_hypers)}{extra_part}|>'
         )
 
     def summary(self) -> str:

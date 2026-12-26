@@ -19,6 +19,7 @@ import numpy as np
 _ALLOWED_ALGEBRAS = (
     "U",
     "SU",
+    "PSU",
     "SO",
     "Spin",
     "O",
@@ -47,10 +48,17 @@ _NODE_SPEC_RE = re.compile(
     r"^\s*(?P<flavor>\[)?\s*"
     r"(?:"
     r"(?P<alg>[A-Za-z_]+\d*[+-]?)\s*\(\s*(?P<N>\d+)\s*\)"
+    r"(?:\s*/\s*(?P<quot>[Zz]_?[+-]?\d+))?"
     r"|(?P<exc>(?:[Gg]_?2|[Ff]_?4|[Ee]_?[678]))(?:_(?P<exc_gf>[Aa][Dd]))?"
     r"|(?P<bare_N>\d+)"
     r")"
     r"\s*(?P<flavor_close>\])?\s*$"
+)
+_ALGEBRA_QUOT_RE = re.compile(
+    r"^\s*(?P<base>[Ss][Uu]|[Uu])\s*/\s*(?P<quot>[Zz]_?[+-]?\d+)\s*$"
+)
+_CYCLIC_GF_RE = re.compile(
+    r"^(?:(?P<pref>[Ss][Uu]|[Uu])\s*/\s*)?[Zz]_?(?P<ord>[+-]?\d+)$"
 )
 _NODE_DEC_SUFFIX_RE = re.compile(
     r"\s*\{\s*dec\s*=\s*(?P<dec>[^{}]*?)\s*\}\s*(?P<close>\])?\s*$",
@@ -166,12 +174,27 @@ def _normalize_discrete_theta(
     )
 
 
+def _split_algebra_quotient_token(algebra: str) -> tuple[str, str | None]:
+    """Split an optional `/Z{k}` suffix from a `"U"` or `"SU"` algebra token.
+
+    Args:
+        algebra (str): Raw algebra identifier string.
+
+    Returns:
+        tuple[str, str | None]: Pair `(base_algebra, cyclic_quotient_token)`.
+    """
+    m_q = _ALGEBRA_QUOT_RE.match(algebra)
+    if m_q is None:
+        return algebra, None
+    return m_q.group("base").upper(), m_q.group("quot")
+
+
 def _canonicalize_algebra_token(
     algebra: str,
     rank: int | None,
     N: int | None,
 ) -> str:
-    """Canonicalize exceptional and orthogonal algebra shorthand strings.
+    """Canonicalize exceptional, unitary, and orthogonal algebra shorthands.
 
     Args:
         algebra (str): Raw algebra identifier string.
@@ -183,6 +206,10 @@ def _canonicalize_algebra_token(
     """
     s = algebra.strip()
     su = s.upper().replace("_", "")
+    if su in ("U", "SU", "PSU", "SO"):
+        return su
+    if su == "USP":
+        return "USp"
     if su in ("G2", "F4", "E6", "E7", "E8"):
         return su
     if su == "G" and (rank in (2, 7, None) and N in (2, 7, None)):
@@ -250,6 +277,243 @@ def _validate_ncc_value(value: Any) -> int:
     return ncc_int
 
 
+def _resolve_cyclic_node_global_form(
+    algebra: str,
+    eff_n: int,
+    raw_gf: Any,
+) -> str | None:
+    """Validate and canonicalize a cyclic center-quotient `global_form`.
+
+    Args:
+        algebra (str): Canonical unitary algebra (`"SU"` or `"U"`).
+        eff_n (int): Defining fundamental dimension `N` of the node.
+        raw_gf (Any): Candidate global-form specification (`None`, `"PSU"`,
+            `"SU/Z{d}"`, `"U/Z{k}"`, or `"Z{d}"`).
+
+    Returns:
+        str | None: Canonical `global_form` (`"PSU"`, `"SU/Z{d}"`, `"U/Z{k}"`,
+        or `None`).
+
+    Raises:
+        ValueError: If `raw_gf` is unsupported for `algebra`, if `eff_n` is too
+            small, or if `d` does not divide `eff_n` on `"SU"`.
+    """
+    if raw_gf is None:
+        return None
+    if not isinstance(raw_gf, str):
+        raise ValueError(
+            f"global_form={raw_gf!r} is not supported for algebra={algebra!r}."
+        )
+    gf_clean = raw_gf.strip()
+    gf_up = gf_clean.upper()
+    if algebra == "SU":
+        if gf_up == "SU":
+            return None
+        if gf_up == "PSU":
+            if eff_n < 2:
+                raise ValueError(
+                    f"global_form='PSU' on 'SU' requires N >= 2, got N={eff_n}."
+                )
+            return "PSU"
+        m_cyc = _CYCLIC_GF_RE.match(gf_clean)
+        if m_cyc is not None:
+            pref = m_cyc.group("pref")
+            if pref is not None and pref.upper() != "SU":
+                raise ValueError(
+                    f"global_form={raw_gf!r} is not supported for "
+                    f"algebra={algebra!r}."
+                )
+            d_ord = int(m_cyc.group("ord"))
+            if eff_n < 2:
+                raise ValueError(
+                    f"Cyclic quotient global_form={raw_gf!r} on 'SU' requires "
+                    f"N >= 2, got N={eff_n}."
+                )
+            if d_ord < 1:
+                raise ValueError(
+                    f"Cyclic quotient order d must be >= 1, got d={d_ord} in "
+                    f"global_form={raw_gf!r}."
+                )
+            if eff_n % d_ord != 0:
+                raise ValueError(
+                    f"Cyclic quotient order d={d_ord} must divide N={eff_n} "
+                    f"for SU({eff_n})."
+                )
+            if d_ord == 1:
+                return None
+            if d_ord == eff_n:
+                return "PSU"
+            return f"SU/Z{d_ord}"
+        raise ValueError(
+            f"global_form={raw_gf!r} is not supported for algebra={algebra!r}."
+        )
+
+    if gf_up == "U":
+        return None
+    m_u = _CYCLIC_GF_RE.match(gf_clean)
+    if m_u is not None:
+        pref_u = m_u.group("pref")
+        if pref_u is not None and pref_u.upper() != "U":
+            raise ValueError(
+                f"global_form={raw_gf!r} is not supported for "
+                f"algebra={algebra!r}."
+            )
+        k_ord = int(m_u.group("ord"))
+        if eff_n < 1:
+            raise ValueError(
+                f"Cyclic quotient global_form={raw_gf!r} on 'U' requires "
+                f"N >= 1, got N={eff_n}."
+            )
+        if k_ord < 1:
+            raise ValueError(
+                f"Cyclic quotient order k must be >= 1, got k={k_ord} in "
+                f"global_form={raw_gf!r}."
+            )
+        if k_ord == 1:
+            return None
+        return f"U/Z{k_ord}"
+    raise ValueError(
+        f"global_form={raw_gf!r} is not supported for algebra={algebra!r}."
+    )
+
+
+def _normalize_free_sector_quotient(
+    quotient: Any,
+    n_hypers: int | None = None,
+) -> Any:
+    """Validate and canonicalize an abelian quotient on decoupled hypers.
+
+    Args:
+        quotient (Any): Quotient specification:
+            * `None` or `1` -> `None` (trivial action).
+            * `int` `k >= 2` -> `int(k)` (uniform `Z_k` action `(+1, -1) mod k`
+              on every hypermultiplet).
+            * `Sequence[int]` `(k_1, ..., k_r)` -> `tuple[int, ...]` of orders
+              `>= 2` with `1`s dropped (`None` if empty), acting with uniform
+              charge `(1, ..., 1)` on each hypermultiplet.
+            * `Mapping[str, Any]` `{"orders": (k_1, ...), "charges": ((q_11,
+              ...), ...)}` -> canonical dict with `tuple[int, ...]` orders
+              `k_j >= 2` and reduced integer charges `0 <= q_{a,j} < k_j`.
+        n_hypers (int | None, optional): Number of decoupled hypermultiplets
+            used to validate `len(charges) == n_hypers` when `n_hypers > 0`.
+            Defaults to `None`.
+
+    Returns:
+        int | tuple[int, ...] | dict[str, Any] | None: Canonical normalized
+        quotient representation.
+
+    Raises:
+        TypeError: If `quotient` (or any order/charge entry) is a `bool` or has
+            an unsupported type.
+        ValueError: If an integer quotient order is `< 1`, a mapping factor
+            order is `< 2`, mapping keys are invalid, or `charges` dimensions
+            mismatch `orders` or `n_hypers`.
+    """
+    if quotient is None:
+        return None
+    if isinstance(quotient, bool):
+        raise TypeError(
+            f"free-sector quotient cannot be a bool, got {quotient!r}."
+        )
+    if isinstance(quotient, (int, np.integer)):
+        k_val = int(quotient)
+        if k_val < 1:
+            raise ValueError(
+                f"free-sector quotient order must be >= 1, got {quotient!r}."
+            )
+        return None if k_val == 1 else k_val
+
+    if isinstance(quotient, Sequence) and not isinstance(
+        quotient, (str, bytes)
+    ):
+        orders_list: list[int] = []
+        for idx, item in enumerate(quotient):
+            k_item = _require_int_not_bool(item, f"quotient[{idx}]")
+            if k_item < 1:
+                raise ValueError(
+                    "free-sector quotient factor order must be >= 1, "
+                    f"got {item!r}."
+                )
+            if k_item >= 2:
+                orders_list.append(k_item)
+        return tuple(orders_list) if orders_list else None
+
+    if isinstance(quotient, Mapping):
+        allowed_keys = {"orders", "charges"}
+        key_set = set(quotient.keys())
+        if key_set != allowed_keys:
+            raise ValueError(
+                "Mapping free-sector quotient must contain exact keys "
+                f"{{'orders', 'charges'}}, got {sorted(key_set)!r}."
+            )
+        raw_orders = quotient["orders"]
+        raw_charges = quotient["charges"]
+        if isinstance(raw_orders, (str, bytes)) or not isinstance(
+            raw_orders, Sequence
+        ):
+            raise TypeError(
+                "quotient['orders'] must be a sequence of integers >= 2, "
+                f"got {type(raw_orders).__name__}."
+            )
+        if isinstance(raw_charges, (str, bytes)) or not isinstance(
+            raw_charges, Sequence
+        ):
+            raise TypeError(
+                "quotient['charges'] must be a sequence of per-hyper charge "
+                f"tuples, got {type(raw_charges).__name__}."
+            )
+        orders_tup = tuple(
+            _require_int_not_bool(k_raw, f"orders[{j}]")
+            for j, k_raw in enumerate(raw_orders)
+        )
+        for k_j in orders_tup:
+            if k_j < 2:
+                raise ValueError(
+                    "Mapping free-sector quotient orders must all be >= 2, "
+                    f"got {k_j}."
+                )
+        if (
+            n_hypers is not None
+            and n_hypers > 0
+            and len(raw_charges) != n_hypers
+        ):
+            raise ValueError(
+                f"quotient['charges'] length ({len(raw_charges)}) must match "
+                f"hypermultiplet count ({n_hypers})."
+            )
+        r_len = len(orders_tup)
+        charges_rows: list[tuple[int, ...]] = []
+        for a_idx, row in enumerate(raw_charges):
+            if isinstance(row, (str, bytes)) or not isinstance(row, Sequence):
+                raise TypeError(
+                    f"quotient['charges'][{a_idx}] must be a sequence of "
+                    f"integers, got {type(row).__name__}."
+                )
+            if len(row) != r_len:
+                raise ValueError(
+                    f"quotient['charges'][{a_idx}] length ({len(row)}) must "
+                    f"match len(orders)={r_len}."
+                )
+            norm_row = tuple(
+                _require_int_not_bool(q_val, f"charges[{a_idx}][{j_idx}]")
+                % orders_tup[j_idx]
+                for j_idx, q_val in enumerate(row)
+            )
+            charges_rows.append(norm_row)
+        if not orders_tup:
+            return None
+        return {
+            "orders": orders_tup,
+            "charges": tuple(charges_rows),
+        }
+
+    raise TypeError(
+        "Unsupported free-sector quotient specification; expected None, int, "
+        "Sequence[int], or Mapping with 'orders' and 'charges', got "
+        f"{type(quotient).__name__}: {quotient!r}."
+    )
+
+
 def _resolve_algebra_rank_n(
     algebra: str,
     rank: int | None,
@@ -262,8 +526,9 @@ def _resolve_algebra_rank_n(
 
     Args:
         algebra (str): Gauge or flavor Lie algebra label (`"U"`, `"SU"`,
-            `"SO"`, `"Spin"`, `"O"`, `"O+"`, `"O-"`, `"Pin"`, `"Pin+"`,
-            `"Pin-"`, `"USp"`, `"G2"`, `"F4"`, `"E6"`, `"E7"`, or `"E8"`).
+            `"PSU"`, `"SO"`, `"Spin"`, `"O"`, `"O+"`, `"O-"`, `"Pin"`,
+            `"Pin+"`, `"Pin-"`, `"USp"`, `"G2"`, `"F4"`, `"E6"`, `"E7"`, or
+            `"E8"`).
         rank (int | None): Cartan rank r of the algebra.
         N (int | None): Fundamental representation dimension N.
         epsilon (int | None): Number of zero weights in the fundamental
@@ -271,7 +536,8 @@ def _resolve_algebra_rank_n(
             8 for `E8`).
         global_form (str | None, optional): Global group form override (`"SO"`,
             `"Spin"`, `"O"`, `"O+"`, `"O-"`, `"Pin"`, `"Pin+"`, `"Pin-"`,
-            `"Ad"`, or `None`). Defaults to `None`.
+            `"Ad"`, `"PSU"`, `"SU/Z{d}"`, `"U/Z{k}"`, `"Z{d}"`, or `None`).
+            Defaults to `None`.
         discrete_theta (str | int | bool | None, optional): Discrete theta
             angle (`"+"`, `"-"`, or `None`) for disconnected orthogonal or Pin
             nodes. Defaults to `None`.
@@ -293,7 +559,8 @@ def _resolve_algebra_rank_n(
         epsilon = _require_int_not_bool(epsilon, "epsilon")
 
     norm_theta = _normalize_discrete_theta(discrete_theta)
-    algebra = _canonicalize_algebra_token(algebra, rank, N)
+    base_alg_raw, alg_quot = _split_algebra_quotient_token(algebra)
+    algebra = _canonicalize_algebra_token(base_alg_raw, rank, N)
     if algebra not in _ALLOWED_ALGEBRAS:
         raise ValueError(
             f"Unsupported algebra {algebra!r}. Allowed algebras are "
@@ -311,15 +578,25 @@ def _resolve_algebra_rank_n(
             resolved_gf = "Pin" + gf_up[3:]
         elif gf_up == "SPIN":
             resolved_gf = "Spin"
+        elif gf_up == "PSU":
+            resolved_gf = "PSU"
         elif gf_up in ("AD", "ADJOINT"):
             resolved_gf = "Ad"
         elif gf_up in ("SC", "SIMPLYCONNECTED", "SIMPLY_CONNECTED"):
             resolved_gf = None
 
+    alg_implied_gf: str | None = alg_quot
     if algebra in ("Spin", "O", "O+", "O-", "Pin", "Pin+", "Pin-"):
         if resolved_gf is None:
             resolved_gf = algebra
         algebra = "SO"
+    elif algebra == "PSU":
+        alg_implied_gf = "PSU"
+        if resolved_gf is None:
+            resolved_gf = "PSU"
+        algebra = "SU"
+    elif alg_quot is not None and resolved_gf is None:
+        resolved_gf = alg_quot
 
     if norm_theta is not None and algebra != "SO":
         raise ValueError(
@@ -327,7 +604,7 @@ def _resolve_algebra_rank_n(
             f"orthogonal ('SO'/'O'/'Pin') nodes, got algebra={algebra!r}."
         )
 
-    if resolved_gf is not None:
+    if resolved_gf is not None and algebra not in ("SU", "U"):
         if algebra == "SO":
             if resolved_gf not in _ALL_ORTHO_GLOBAL_FORMS:
                 raise ValueError(
@@ -460,6 +737,24 @@ def _resolve_algebra_rank_n(
             f"global_form={resolved_gf!r} requires N >= 2, got "
             f"N={2 * rank + eps}."
         )
+    if algebra in ("SU", "U"):
+        eff_n_unitary = (
+            rank
+            if algebra == "U"
+            else (rank + 1 if rank > 0 else 0)
+        )
+        resolved_gf = _resolve_cyclic_node_global_form(
+            algebra, eff_n_unitary, resolved_gf
+        )
+        if alg_implied_gf is not None and global_form is not None:
+            implied_norm = _resolve_cyclic_node_global_form(
+                algebra, eff_n_unitary, alg_implied_gf
+            )
+            if implied_norm != resolved_gf:
+                raise ValueError(
+                    f"Conflicting algebra quotient {alg_implied_gf!r} and "
+                    f"global_form={global_form!r}."
+                )
 
     return algebra, rank, eps, resolved_gf, norm_theta
 
@@ -638,8 +933,11 @@ class QuiverNode:
                     )
                 eff_gf = cand_gf
             if algebra is not None:
+                base_alg_in, quot_alg_in = _split_algebra_quotient_token(
+                    algebra
+                )
                 cand_tok = _canonicalize_algebra_token(
-                    algebra, parsed.rank, parsed.N
+                    base_alg_in, parsed.rank, parsed.N
                 )
                 if cand_tok not in _ALLOWED_ALGEBRAS:
                     raise ValueError(
@@ -657,9 +955,16 @@ class QuiverNode:
                 ):
                     cand_alg = "SO"
                     cand_alg_gf: str | None = cand_tok
+                elif cand_tok == "PSU":
+                    cand_alg = "SU"
+                    cand_alg_gf = "PSU"
                 else:
                     cand_alg = cand_tok
-                    cand_alg_gf = None
+                    cand_alg_gf = quot_alg_in
+                if cand_alg_gf is not None and cand_alg in ("SU", "U"):
+                    cand_alg_gf = _resolve_cyclic_node_global_form(
+                        cand_alg, parsed.N, cand_alg_gf
+                    )
                 if cand_alg != parsed.algebra or (
                     cand_alg_gf is not None
                     and parsed_gf is not None
@@ -788,10 +1093,12 @@ class QuiverNode:
 
         alg = match.group("alg")
         dim_n = int(match.group("N"))
+        quot_gf = match.group("quot")
         return cls(
             N=dim_n,
             algebra=alg,
             is_flavor=is_flavor,
+            global_form=quot_gf,
             decoration=dec_tag,
         )
 
@@ -824,7 +1131,7 @@ class QuiverNode:
         Args:
             value (int): New fundamental representation dimension N.
         """
-        _, resolved_rank, eps, _, _ = _resolve_algebra_rank_n(
+        _, resolved_rank, eps, resolved_gf, _ = _resolve_algebra_rank_n(
             algebra=self.algebra,
             rank=None,
             N=value,
@@ -834,6 +1141,25 @@ class QuiverNode:
         )
         self.rank = resolved_rank
         self.epsilon = eps
+        self.global_form = resolved_gf
+
+    @property
+    def cyclic_quotient_order(self) -> int:
+        """Return the cyclic center-quotient order `k` on `U` or `SU` nodes.
+
+        Returns:
+            int: `self.N` when `self.global_form == "PSU"`, `d` when
+            `self.global_form` is `"SU/Z{d}"` or `"U/Z{d}"`, and `1`
+            otherwise.
+        """
+        gf = self.global_form
+        if gf is None:
+            return 1
+        if self.algebra == "SU" and gf == "PSU":
+            return int(self.N)
+        if self.algebra in ("SU", "U") and "/Z" in gf:
+            return int(gf.split("/Z", 1)[1])
+        return 1
 
     @property
     def is_gauge(self) -> bool:
@@ -849,8 +1175,9 @@ class QuiverNode:
         """Return the human-readable algebra label of the node.
 
         Returns:
-            str: Label such as `"U(2)"`, `"SO(5)"`, `"Spin(7)"`, `"O+(4)"`,
-            `"Pin+(4)"`, `"G2"`, `"F4"`, or `"[USp(4)]"`.
+            str: Label such as `"U(2)"`, `"PSU(3)"`, `"SU(4)/Z2"`, `"U(3)/Z3"`,
+            `"SO(5)"`, `"Spin(7)"`, `"O+(4)"`, `"Pin+(4)"`, `"G2"`, `"F4"`, or
+            `"[USp(4)]"`.
         """
         if self.algebra in _EXCEPTIONAL_SPECS:
             core = (
@@ -858,6 +1185,17 @@ class QuiverNode:
                 if self.global_form == "Ad"
                 else self.algebra
             )
+            return f"[{core}]" if self.is_flavor else core
+        if self.algebra == "SU" and self.global_form == "PSU":
+            core = f"PSU({self.N})"
+            return f"[{core}]" if self.is_flavor else core
+        if (
+            self.algebra in ("SU", "U")
+            and self.global_form is not None
+            and "/Z" in self.global_form
+        ):
+            q_ord = self.global_form.split("/Z", 1)[1]
+            core = f"{self.algebra}({self.N})/Z{q_ord}"
             return f"[{core}]" if self.is_flavor else core
         disp_alg = (
             self.global_form
@@ -884,8 +1222,9 @@ class QuiverNode:
         r"""Return the LaTeX-formatted algebra label of the node.
 
         Returns:
-            str: LaTeX string such as `r"\mathrm{U}(2)"`, `r"G_{2}"`, or
-            `r"[\mathrm{SO}(5)]"`.
+            str: LaTeX string such as `r"\mathrm{U}(2)"`,
+            `r"\mathrm{PSU}(3)"`, `r"\mathrm{SU}(4)/\mathbb{Z}_{2}"`,
+            `r"G_{2}"`, or `r"[\mathrm{SO}(5)]"`.
         """
         if self.algebra in _EXCEPTIONAL_SPECS:
             fam = self.algebra[0]
@@ -893,6 +1232,20 @@ class QuiverNode:
             core = rf"{fam}_{{{rk}}}"
             if self.global_form == "Ad":
                 core += r"^{\mathrm{ad}}"
+            return f"[{core}]" if self.is_flavor else core
+        if self.algebra == "SU" and self.global_form == "PSU":
+            core = rf"\mathrm{{PSU}}({self.N})"
+            return f"[{core}]" if self.is_flavor else core
+        if (
+            self.algebra in ("SU", "U")
+            and self.global_form is not None
+            and "/Z" in self.global_form
+        ):
+            q_ord = self.global_form.split("/Z", 1)[1]
+            core = (
+                rf"\mathrm{{{self.algebra}}}({self.N})"
+                rf"/\mathbb{{Z}}_{{{q_ord}}}"
+            )
             return f"[{core}]" if self.is_flavor else core
         if self.global_form in ("O+", "O-", "Pin+", "Pin-"):
             base_gf = self.global_form[:-1]
@@ -1052,6 +1405,8 @@ _NODE_INDEXED_HS_DICT_KEYS = frozenset(
         "max_flux",
         "fugacities",
         "half_integer",
+        "cyclic_quotient",
+        "baryonic_flux",
         "parity",
         "discrete_theta",
         "flavor_reflection",
@@ -1330,7 +1685,7 @@ def _remap_hs_kwargs(
             rem_d = _remap_int_mapping(v, node_map)
             if rem_d:
                 out[k] = rem_d
-        elif k in ("decoupling_node", "unrefine_nodes"):
+        elif k in ("decoupling_node", "unrefine_nodes", "baryonic_flux"):
             if isinstance(v, bool) or v is None:
                 out[k] = v
             elif isinstance(v, (int, np.integer)):
@@ -1693,6 +2048,9 @@ class CoreQuiver:
         hyperedges: Sequence[Any] | None = None,
         hs_kwargs: dict[str, Any] | None = None,
         free_hypers: int = 0,
+        free_twisted_hypers: int = 0,
+        free_hypers_quotient: Any = None,
+        free_twisted_hypers_quotient: Any = None,
     ) -> None:
         """Initialize the CoreQuiver.
 
@@ -1717,20 +2075,31 @@ class CoreQuiver:
                 Higgs, and wreathed branches (e.g. `branch`, `wreathed`,
                 `group`, `subgroup`, `generators`, `refined`,
                 `unrefine_nodes`, `fugacities`, `decoupling_node`,
-                `double_charge`, `half_integer`, `ungauge_mode`,
-                `lattice_constraints`, `discrete_gauging`, `max_flux`,
-                `slansky`). Defaults to None.
-            free_hypers (int, optional): Number of decoupled gauge-singlet free
+                `double_charge`, `half_integer`, `cyclic_quotient`,
+                `baryonic_flux`, `ungauge_mode`, `lattice_constraints`,
+                `discrete_gauging`, `max_flux`, `slansky`). Defaults to None.
+            free_hypers (int, optional): Number of decoupled Higgs-branch free
                 hypermultiplets (`>= 0`) accompanying the quiver. Contributes
-                `+free_hypers` to `dim_hb` and `(1 - t^(1/2))^(-2*free_hypers)`
-                to `higgs_hs`, while leaving `dim_cb` and `coulomb_hs`
-                unchanged. Defaults to 0.
+                `+free_hypers` to `dim_hb` and convolved free-hyper series to
+                `higgs_hs`. Defaults to 0.
+            free_twisted_hypers (int, optional): Number of decoupled
+                Coulomb-branch free twisted hypermultiplets (`>= 0`).
+                Contributes `+free_twisted_hypers` to `dim_cb` and convolved
+                free-hyper series to `coulomb_hs`. Defaults to 0.
+            free_hypers_quotient (Any, optional): Optional finite abelian
+                symplectic quotient specification acting on `free_hypers`.
+                Defaults to `None`.
+            free_twisted_hypers_quotient (Any, optional): Optional finite
+                abelian symplectic quotient specification acting on
+                `free_twisted_hypers`. Defaults to `None`.
 
         Raises:
             TypeError: If `node_list` is a `str` or `bytes`, or if an element
-                of `node_list` or edge endpoint cannot be coerced as expected.
-            ValueError: If `free_hypers` is negative or an edge specification
-                is malformed.
+                of `node_list`, free-sector parameter, or edge endpoint cannot
+                be coerced as expected.
+            ValueError: If `free_hypers` or `free_twisted_hypers` is negative,
+                a free-sector quotient is invalid, or an edge specification is
+                malformed.
             KeyError: If an edge, self-loop, or hyperedge references a node
                 index absent from `self.graph`.
         """
@@ -1739,6 +2108,10 @@ class CoreQuiver:
                 "CoreQuiver node_list must be a sequence of node "
                 "specifications or a dictionary, not a string or bytes."
             )
+        fh_int = _require_int_not_bool(free_hypers, "free_hypers")
+        fth_int = _require_int_not_bool(
+            free_twisted_hypers, "free_twisted_hypers"
+        )
         raw_dec_groups: Any = None
         if isinstance(node_list, dict):
             if "quiver" in node_list and isinstance(node_list["quiver"], dict):
@@ -1749,8 +2122,26 @@ class CoreQuiver:
                 hyperedges = list(node_list["hyperedges"])
             if graph_type == "A" and "graph_type" in node_list:
                 graph_type = str(node_list["graph_type"])
-            if free_hypers == 0 and "free_hypers" in node_list:
-                free_hypers = int(node_list["free_hypers"])
+            if fh_int == 0 and "free_hypers" in node_list:
+                fh_int = _require_int_not_bool(
+                    node_list["free_hypers"], "free_hypers"
+                )
+            if fth_int == 0 and "free_twisted_hypers" in node_list:
+                fth_int = _require_int_not_bool(
+                    node_list["free_twisted_hypers"], "free_twisted_hypers"
+                )
+            if (
+                free_hypers_quotient is None
+                and "free_hypers_quotient" in node_list
+            ):
+                free_hypers_quotient = node_list["free_hypers_quotient"]
+            if (
+                free_twisted_hypers_quotient is None
+                and "free_twisted_hypers_quotient" in node_list
+            ):
+                free_twisted_hypers_quotient = node_list[
+                    "free_twisted_hypers_quotient"
+                ]
             if "decoration_groups" in node_list:
                 raw_dec_groups = node_list["decoration_groups"]
             if hs_kwargs is None:
@@ -1763,11 +2154,20 @@ class CoreQuiver:
         if edges_list is None:
             edges_list = []
 
-        fh_int = int(free_hypers)
         if fh_int < 0:
             raise ValueError(
-                f"free_hypers must be non-negative, got {free_hypers}"
+                f"free_hypers must be non-negative, got {fh_int}"
             )
+        if fth_int < 0:
+            raise ValueError(
+                f"free_twisted_hypers must be non-negative, got {fth_int}"
+            )
+        norm_fh_q = _normalize_free_sector_quotient(
+            free_hypers_quotient, n_hypers=fh_int
+        )
+        norm_fth_q = _normalize_free_sector_quotient(
+            free_twisted_hypers_quotient, n_hypers=fth_int
+        )
 
         self.graph_type = graph_type
         self.graph = nx.Graph()
@@ -1777,6 +2177,9 @@ class CoreQuiver:
             _restore_hs_kwargs(hs_kwargs) if hs_kwargs else {}
         )
         self.graph.graph["free_hypers"] = fh_int
+        self.graph.graph["free_twisted_hypers"] = fth_int
+        self.graph.graph["free_hypers_quotient"] = norm_fh_q
+        self.graph.graph["free_twisted_hypers_quotient"] = norm_fth_q
 
         for i, node in enumerate(node_list):
             if isinstance(node, QuiverNode):
@@ -2633,27 +3036,133 @@ class CoreQuiver:
 
     @property
     def free_hypers(self) -> int:
-        """Return the number of decoupled gauge-singlet free hypermultiplets.
+        """Return the number of decoupled Higgs-branch free hypermultiplets.
 
         Returns:
-            int: Count of decoupled free hypermultiplets (`>= 0`).
+            int: Count of decoupled Higgs-branch free hypermultiplets (`>= 0`).
         """
         return int(self.graph.graph.get("free_hypers", 0))
 
     @free_hypers.setter
     def free_hypers(self, value: int) -> None:
-        """Set the number of decoupled gauge-singlet free hypermultiplets.
+        """Set the number of decoupled Higgs-branch free hypermultiplets.
 
         Args:
             value (int): Non-negative count of free hypermultiplets.
 
         Raises:
-            ValueError: If `value < 0`.
+            TypeError: If `value` is a `bool` or non-integer.
+            ValueError: If `value < 0` or conflicts with
+                `self.free_hypers_quotient`.
         """
-        fh_int = int(value)
+        fh_int = _require_int_not_bool(value, "free_hypers")
         if fh_int < 0:
             raise ValueError(f"free_hypers must be non-negative, got {value}")
+        cur_q = self.graph.graph.get("free_hypers_quotient")
+        if fh_int > 0 and cur_q is not None:
+            _normalize_free_sector_quotient(cur_q, n_hypers=fh_int)
         self.graph.graph["free_hypers"] = fh_int
+
+    @property
+    def free_twisted_hypers(self) -> int:
+        """Return the number of decoupled Coulomb-branch twisted hypers.
+
+        Returns:
+            int: Count of decoupled Coulomb-branch free twisted hypermultiplets
+            (`>= 0`).
+        """
+        return int(self.graph.graph.get("free_twisted_hypers", 0))
+
+    @free_twisted_hypers.setter
+    def free_twisted_hypers(self, value: int) -> None:
+        """Set the number of decoupled Coulomb-branch twisted hypermultiplets.
+
+        Args:
+            value (int): Non-negative count of free twisted hypermultiplets.
+
+        Raises:
+            TypeError: If `value` is a `bool` or non-integer.
+            ValueError: If `value < 0` or conflicts with
+                `self.free_twisted_hypers_quotient`.
+        """
+        fth_int = _require_int_not_bool(value, "free_twisted_hypers")
+        if fth_int < 0:
+            raise ValueError(
+                f"free_twisted_hypers must be non-negative, got {value}"
+            )
+        cur_q = self.graph.graph.get("free_twisted_hypers_quotient")
+        if fth_int > 0 and cur_q is not None:
+            _normalize_free_sector_quotient(cur_q, n_hypers=fth_int)
+        self.graph.graph["free_twisted_hypers"] = fth_int
+
+    @property
+    def free_hypers_quotient(self) -> Any:
+        """Return the normalized abelian quotient on `self.free_hypers`.
+
+        Returns:
+            int | tuple[int, ...] | dict[str, Any] | None: Canonical normalized
+            quotient specification or `None`.
+        """
+        return self.graph.graph.get("free_hypers_quotient")
+
+    @free_hypers_quotient.setter
+    def free_hypers_quotient(self, value: Any) -> None:
+        """Validate and set the abelian quotient on `self.free_hypers`.
+
+        Args:
+            value (Any): Quotient specification (`None`, `int`, `Sequence[int]`,
+                or `{"orders": ..., "charges": ...}`).
+        """
+        self.graph.graph["free_hypers_quotient"] = (
+            _normalize_free_sector_quotient(value, n_hypers=self.free_hypers)
+        )
+
+    @property
+    def free_twisted_hypers_quotient(self) -> Any:
+        """Return the normalized abelian quotient on `self.free_twisted_hypers`.
+
+        Returns:
+            int | tuple[int, ...] | dict[str, Any] | None: Canonical normalized
+            quotient specification or `None`.
+        """
+        return self.graph.graph.get("free_twisted_hypers_quotient")
+
+    @free_twisted_hypers_quotient.setter
+    def free_twisted_hypers_quotient(self, value: Any) -> None:
+        """Validate and set the abelian quotient on `self.free_twisted_hypers`.
+
+        Args:
+            value (Any): Quotient specification (`None`, `int`, `Sequence[int]`,
+                or `{"orders": ..., "charges": ...}`).
+        """
+        self.graph.graph["free_twisted_hypers_quotient"] = (
+            _normalize_free_sector_quotient(
+                value, n_hypers=self.free_twisted_hypers
+            )
+        )
+
+    def interacting_quiver(self) -> Self:
+        """Return a deep copy with all decoupled free-hyper sectors cleared.
+
+        Zeros `free_hypers` and `free_twisted_hypers` and clears
+        `free_hypers_quotient`, `free_twisted_hypers_quotient`, and any
+        per-component free-sector metadata.
+
+        Returns:
+            Self: Deep copy of `self` with zero free and twisted-free hypers.
+        """
+        q_int = copy.deepcopy(self)
+        q_int.graph.graph["free_hypers_quotient"] = None
+        q_int.graph.graph["free_twisted_hypers_quotient"] = None
+        q_int.graph.graph["free_hypers"] = 0
+        q_int.graph.graph["free_twisted_hypers"] = 0
+        for k_meta in [
+            k
+            for k in q_int.graph.graph
+            if k.startswith(("_component_free_", "_empty_branch_free_"))
+        ]:
+            q_int.graph.graph.pop(k_meta, None)
+        return q_int
 
     def to_dict(self, compact: bool = False) -> dict[str, Any]:
         """Serialize this quiver into a JSON-compatible dictionary.
@@ -2713,6 +3222,14 @@ class CoreQuiver:
             out["graph_type"] = self.graph_type
         if self.free_hypers > 0:
             out["free_hypers"] = int(self.free_hypers)
+        if self.free_twisted_hypers > 0:
+            out["free_twisted_hypers"] = int(self.free_twisted_hypers)
+        if self.free_hypers_quotient is not None:
+            out["free_hypers_quotient"] = _json_val(self.free_hypers_quotient)
+        if self.free_twisted_hypers_quotient is not None:
+            out["free_twisted_hypers_quotient"] = _json_val(
+                self.free_twisted_hypers_quotient
+            )
         if self.decoration_groups:
             out["decoration_groups"] = _json_val(self.decoration_groups)
         if self.hs_kwargs:

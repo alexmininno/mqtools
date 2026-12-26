@@ -12,6 +12,7 @@ from __future__ import annotations
 import copy
 import math
 from collections.abc import Sequence
+from typing import Any
 
 import networkx as nx
 
@@ -398,7 +399,8 @@ def _build_magnetic_quiver_for_locking(
     slopes: list[int],
     n_gauges: int,
     nf_total: int,
-    free_hypers: int,
+    free_twisted_hypers: int,
+    free_twisted_hypers_quotient: Any = None,
 ) -> Quiver:
     """Construct the unitary 3d magnetic quiver for an admissible locking.
 
@@ -414,8 +416,10 @@ def _build_magnetic_quiver_for_locking(
         slopes (list[int]): NS5 linking numbers `x_0, ..., x_{n_gauges}`.
         n_gauges (int): Number of electric gauge nodes `n`.
         nf_total (int): Total flavor count `N = sum_i N_i`.
-        free_hypers (int): Decoupled free hypermultiplets inherited from the
-            parent quiver.
+        free_twisted_hypers (int): Decoupled hypermultiplets inherited from the
+            parent electric quiver as Coulomb-branch twisted hypermultiplets.
+        free_twisted_hypers_quotient (Any, optional): Optional abelian quotient
+            inherited from `parent.free_hypers_quotient`. Defaults to `None`.
 
     Returns:
         Quiver: Unframed purely unitary magnetic quiver for the cone.
@@ -476,9 +480,20 @@ def _build_magnetic_quiver_for_locking(
             if mult_jb > 0:
                 edges_mq.append((b_pos, n_black + j_idx, int(mult_jb)))
 
-    q_cone = Quiver(ranks_mq, edges_mq, free_hypers=free_hypers)
-    if int(q_cone.dim_cb) == 0 and int(q_cone.free_hypers) == 0:
+    q_cone = Quiver(
+        ranks_mq,
+        edges_mq,
+        free_twisted_hypers=free_twisted_hypers,
+        free_twisted_hypers_quotient=free_twisted_hypers_quotient,
+    )
+    if int(q_cone.dim_cb) == 0:
         return Quiver([])
+    if int(q_cone.dim_cb) - int(q_cone.free_twisted_hypers) == 0:
+        return Quiver(
+            [],
+            free_twisted_hypers=free_twisted_hypers,
+            free_twisted_hypers_quotient=free_twisted_hypers_quotient,
+        )
     return q_cone
 
 
@@ -520,10 +535,17 @@ def brane_lock_cones(
     nf_list, k_list, s_list = _extract_linear_usu_chain(q)
     n_gauges = len(k_list)
     f_hyp = int(q.free_hypers)
+    f_quot = q.free_hypers_quotient
 
     if n_gauges == 0:
         return QuiverUnion(
-            [Quiver([], free_hypers=f_hyp)],
+            [
+                Quiver(
+                    [],
+                    free_twisted_hypers=f_hyp,
+                    free_twisted_hypers_quotient=f_quot,
+                )
+            ],
             branch="coulomb",
         )
 
@@ -594,7 +616,13 @@ def brane_lock_cones(
 
     if not good_records:
         return QuiverUnion(
-            [Quiver([], free_hypers=f_hyp)],
+            [
+                Quiver(
+                    [],
+                    free_twisted_hypers=f_hyp,
+                    free_twisted_hypers_quotient=f_quot,
+                )
+            ],
             branch="coulomb",
         )
 
@@ -626,6 +654,7 @@ def brane_lock_cones(
                     n_gauges,
                     nf_total,
                     f_hyp,
+                    f_quot,
                 )
             )
 
@@ -837,6 +866,9 @@ def coulomb_orbifold_quiver(
         graph_type=work_q.graph_type,
         hs_kwargs=_remap_hs_kwargs(work_q.hs_kwargs, remap),
         free_hypers=int(work_q.free_hypers),
+        free_twisted_hypers=int(work_q.free_twisted_hypers),
+        free_hypers_quotient=work_q.free_hypers_quotient,
+        free_twisted_hypers_quotient=work_q.free_twisted_hypers_quotient,
     )
 
     for u, v, data in work_q.graph.edges(data=True):

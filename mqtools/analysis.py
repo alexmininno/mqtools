@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Any
 import networkx as nx
 import numpy as np
 
-from .core import CoreQuiver
+from .core import CoreQuiver, _normalize_free_sector_quotient
 
 
 if TYPE_CHECKING:
@@ -105,7 +105,10 @@ def is_star_shaped(quiver: Quiver) -> bool:
     Returns:
         bool: True if the quiver is star-shaped, False otherwise.
     """
-    if int(getattr(quiver, "free_hypers", 0)) > 0:
+    if (
+        int(getattr(quiver, "free_hypers", 0)) > 0
+        or int(getattr(quiver, "free_twisted_hypers", 0)) > 0
+    ):
         return False
     if quiver.hyperedges:
         return False
@@ -492,16 +495,18 @@ def get_wl_hash(
 
     Encodes node algebras, global forms, discrete theta angles, dimensions,
     ranks, flavor flags, and optionally rebalancing flags, node decorations,
-    and decoupled `free_hypers` counts into node labels, and canonicalized edge
-    multiplicities and directed non-simply-laced charges into
-    relabeling-invariant edge attributes.
+    and decoupled `free_hypers` / `free_twisted_hypers` counts and abelian
+    quotients into node labels, and canonicalized edge multiplicities and
+    directed non-simply-laced charges into relabeling-invariant edge
+    attributes.
 
     Args:
         quiver (Quiver): The quiver object to hash.
         include_rebalancing (bool, optional): Whether to include
             `is_rebalancing` in the node label. Defaults to True.
         include_free_hypers (bool, optional): Whether to include non-zero
-            `quiver.free_hypers` in the graph hash. Defaults to True.
+            free/twisted-free hypermultiplet sectors and quotients in the graph
+            hash. Defaults to True.
         include_decoration (bool, optional): Whether to include non-`None` node
             `decoration` tags in the node label. Defaults to True.
 
@@ -606,12 +611,31 @@ def get_wl_hash(
         if len(hub_ids_w) == 2:
             g_hash.add_edge(hub_ids_w[0], hub_ids_w[1], weight="__he_conj__")
 
-    fh_count = int(getattr(quiver, "free_hypers", 0))
-    if include_free_hypers and fh_count > 0:
-        g_hash.add_node(
-            "__free_hypers__",
-            label=f"__free_hypers_{fh_count}__",
+    if include_free_hypers:
+        fh_count = int(getattr(quiver, "free_hypers", 0))
+        fth_count = int(getattr(quiver, "free_twisted_hypers", 0))
+        fh_quot = _normalize_free_sector_quotient(
+            getattr(quiver, "free_hypers_quotient", None),
+            n_hypers=fh_count if fh_count > 0 else None,
         )
+        fth_quot = _normalize_free_sector_quotient(
+            getattr(quiver, "free_twisted_hypers_quotient", None),
+            n_hypers=fth_count if fth_count > 0 else None,
+        )
+        if fh_count > 0 or fh_quot is not None:
+            fh_lbl = (
+                f"__free_hypers_{fh_count}__"
+                if fh_quot is None
+                else f"__free_hypers_{fh_count}_q_{fh_quot!r}__"
+            )
+            g_hash.add_node("__free_hypers__", label=fh_lbl)
+        if fth_count > 0 or fth_quot is not None:
+            fth_lbl = (
+                f"__free_twisted_hypers_{fth_count}__"
+                if fth_quot is None
+                else f"__free_twisted_hypers_{fth_count}_q_{fth_quot!r}__"
+            )
+            g_hash.add_node("__free_twisted_hypers__", label=fth_lbl)
 
     return nx.weisfeiler_lehman_graph_hash(
         g_hash, node_attr="label", edge_attr="weight"
@@ -668,7 +692,8 @@ def are_isomorphic(
     Compares underlying graph topologies, edge multiplicities and directed
     hypermultiplet charges, node algebras, global forms, dimensions, ranks,
     flavor flags, and optionally rebalancing flags, decorations, and
-    `free_hypers` counts via the VF2 isomorphism algorithm.
+    free/twisted-free hypermultiplet counts and abelian quotients via the VF2
+    isomorphism algorithm.
 
     Args:
         quiver1 (Quiver): First quiver to compare.
@@ -676,17 +701,39 @@ def are_isomorphic(
         include_rebalancing (bool, optional): Whether nodes must also match on
             `is_rebalancing`. Defaults to True.
         include_free_hypers (bool, optional): Whether the two quivers must also
-            match on `free_hypers`. Defaults to True.
+            match on `free_hypers`, `free_twisted_hypers`, and their abelian
+            quotients. Defaults to True.
         include_decoration (bool, optional): Whether nodes must also match on
             `decoration`. Defaults to True.
 
     Returns:
         bool: True if `quiver1` and `quiver2` are isomorphic, False otherwise.
     """
-    if include_free_hypers and int(getattr(quiver1, "free_hypers", 0)) != int(
-        getattr(quiver2, "free_hypers", 0)
-    ):
-        return False
+    if include_free_hypers:
+        fh1 = int(getattr(quiver1, "free_hypers", 0))
+        fh2 = int(getattr(quiver2, "free_hypers", 0))
+        fth1 = int(getattr(quiver1, "free_twisted_hypers", 0))
+        fth2 = int(getattr(quiver2, "free_twisted_hypers", 0))
+        if fh1 != fh2 or fth1 != fth2:
+            return False
+        fhq1 = _normalize_free_sector_quotient(
+            getattr(quiver1, "free_hypers_quotient", None),
+            n_hypers=fh1 if fh1 > 0 else None,
+        )
+        fhq2 = _normalize_free_sector_quotient(
+            getattr(quiver2, "free_hypers_quotient", None),
+            n_hypers=fh2 if fh2 > 0 else None,
+        )
+        fthq1 = _normalize_free_sector_quotient(
+            getattr(quiver1, "free_twisted_hypers_quotient", None),
+            n_hypers=fth1 if fth1 > 0 else None,
+        )
+        fthq2 = _normalize_free_sector_quotient(
+            getattr(quiver2, "free_twisted_hypers_quotient", None),
+            n_hypers=fth2 if fth2 > 0 else None,
+        )
+        if fhq1 != fhq2 or fthq1 != fthq2:
+            return False
     if quiver1.n != quiver2.n:
         return False
     dg1 = _to_directed_charge_graph(quiver1.graph)
@@ -729,7 +776,11 @@ def is_scaled_affine(quiver: Quiver) -> bool:
     """
     from .generation.dynkin import AffineDynkinQuivers
 
-    if int(getattr(quiver, "free_hypers", 0)) > 0 or quiver.hyperedges:
+    if (
+        int(getattr(quiver, "free_hypers", 0)) > 0
+        or int(getattr(quiver, "free_twisted_hypers", 0)) > 0
+        or quiver.hyperedges
+    ):
         return False
 
     if quiver.n == 0:
